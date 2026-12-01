@@ -334,6 +334,9 @@ function unchangedSinceMeasurement(previous, current) {
  *   1) **履歴**: 前回計測の commit が今の HEAD の履歴にあるか。別ブランチ /
  *      別 worktree の台帳をコピーしてきた場合、その commit は HEAD の祖先ではなく、
  *      差分は fork 点から計算されるので「計測していない部分」が差分外に残る。
+ *      ただし **計測内容 (`entries`) が現在の tree と完全一致する** なら、その
+ *      commit を辿れるか否かに関係なく基準を HEAD に置き換える (#1168: squash
+ *      merge / rebase / `git gc` で commit が消えても full run に落とさない)。
  *   2) **merge-base**: `merge-base(base, HEAD)` が前回計測の commit 以前か。
  *      それより新しいと、計測時点から merge-base までの変更が差分に入らない。
  *   3) **作業ツリー**: 前回計測から内容が変わった計測対象が全部差分に入るか。
@@ -350,27 +353,32 @@ function coverageOf(base, previous, current) {
     };
   }
   const inHistory = isAncestor(measuredAt, 'HEAD');
-  if (inHistory === null) {
-    return {
-      ok: false,
-      reason: `前回計測 (${measuredAt.slice(0, 7)}) が HEAD の履歴にあるか判定できない`,
-    };
-  }
-  if (!inHistory) {
-    // squash merge / rebase で計測 commit が履歴から消えたケース (#1168)。
+  if (inHistory !== true) {
+    // squash merge / rebase で計測 commit が履歴から消えたケース (#1168)、または
+    // その commit が手元からも消えているケース (`git gc` で prune 済み)。
     // 計測内容が現在の tree と完全一致しているなら「計測状態 = 現在の内容」
     // なので、基準を HEAD に置き換えてよい (差分は空になり、未計測は生じない)。
     // 一致しない (= 計測後に内容が変わった) なら従来どおり full に落とす。
+    //
+    // 履歴を辿れないこと自体は未計測の根拠にならない (根拠は entries の一致)。
+    // `inHistory === null` は commit が解決できない (exit 128) 場合で、squash
+    // merge 後に branch を消して GC が走るとこちらに落ちる。
     if (unchangedSinceMeasurement(previous, current)) {
       return {
         ok: true,
         base: 'HEAD',
-        reason: `前回計測 (${measuredAt.slice(0, 7)}) は履歴にないが、計測内容が現在の tree と一致する (squash merge 等)`,
+        reason:
+          inHistory === null
+            ? `前回計測 (${measuredAt.slice(0, 7)}) は手元に無いが、計測内容が現在の tree と一致する`
+            : `前回計測 (${measuredAt.slice(0, 7)}) は履歴にないが、計測内容が現在の tree と一致する (squash merge 等)`,
       };
     }
     return {
       ok: false,
-      reason: `前回計測 (${measuredAt.slice(0, 7)}) が HEAD の履歴にない (別ブランチ / 別 worktree の台帳?)`,
+      reason:
+        inHistory === null
+          ? `前回計測 (${measuredAt.slice(0, 7)}) を解決できず、計測内容も現在の tree と一致しない`
+          : `前回計測 (${measuredAt.slice(0, 7)}) が HEAD の履歴にない (別ブランチ / 別 worktree の台帳?)`,
     };
   }
   const mergeBase = mergeBaseWithHead(base);

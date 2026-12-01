@@ -561,10 +561,18 @@ mutator は `git diff <since>` ではなく **`git diff <merge-base(since, HEAD)
 （いきなり 40 分超の full run に落ちないように）。
 
 **squash merge で計測 commit が履歴から消えた場合 (#1168)**: 1 の履歴検証が通らないとき、
-**台帳の内容が現在の tree と完全に一致**していれば（= 計測後に何も変わっていない）、基準を
+**台帳の内容が現在の tree と一致**していれば（= 計測後に何も変わっていない）、基準を
 `HEAD` に置き換えて差分計測を続ける（差分は空になり、未計測は生じない）。内容が変わっていれば
 従来どおり full run に落ちる（fail-closed は維持）。squash / rebase は PR ブランチの commit を
 履歴に残さないため、これがないと新規ブランチの初回計測が毎回 full になる。
+
+- 計測 commit が **手元からも消えている**（branch 削除 + `git gc` で prune 済み）場合も同じ扱い。
+  履歴を辿れるかどうかではなく entries の一致を根拠にする。
+- 一致判定は「現在ある計測対象がすべて台帳と同じ sha256」であること。**削除だけは許容**する
+  （消えた file に測る mutant はいない）。追加・変更が 1 つでもあれば full に落ちる。
+- 前提は通常の差分モードと同じで、**この端末に検証済みの全ソース marker があり、設定が一致する**
+  こと。fresh clone や設定変更時は従来どおり full run になる。
+
 結合テストは [`tests/scripts/test_mutation_wrapper_base_fallback.py`](../tests/scripts/test_mutation_wrapper_base_fallback.py)。
 
 > **削除だけの差分は 0 件になる**: mutator の `--since` は「新しい側の行」に立つ mutant を選ぶ。

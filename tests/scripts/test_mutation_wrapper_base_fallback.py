@@ -2,10 +2,12 @@
 
 squash merge で台帳 (`gui/mutation-baseline.json`) の `head` が履歴から消えると、
 従来は `coverageOf()` の履歴検証が fail-closed で full run（約 44 分）に落としていた。
-現在は「計測内容が現在の tree と完全一致していれば HEAD を基準に置き換える」ので、
-`--plan` の `mode` が `incremental` になることを確認する。
+現在は「計測内容が現在の tree と一致していれば HEAD を基準に置き換える」ので、
+`--plan` の `mode` が `incremental` になることを確認する。計測 commit 自体が手元から
+消えている (`git gc`) 場合も同じ。
 
 内容が変わっている場合は従来どおり `full` に落ちる（fail-closed の維持）ことも pin する。
+台帳にある file の**削除は許容**する（消えた file に測る mutant はいない）が、**追加は不可**。
 """
 
 from __future__ import annotations
@@ -191,3 +193,70 @@ def test_in_history_base_is_used_as_is(gui: Path) -> None:
     # 通常の差分 (計測 commit が履歴にある) は従来どおりその commit を基準にする
     assert "mode=incremental" in plan
     assert f"since={measured}" in plan
+
+
+def test_missing_commit_object_certifies_when_tree_matches(gui: Path) -> None:
+    """計測 commit が手元からも消えた (branch 削除 + `git gc`) 場合も同じ扱い。
+
+    `git merge-base --is-ancestor <unknown> HEAD` は exit 128 (解決不能) になり、
+    履歴判定は false ではなく null になる。ここで full に落ちると、squash merge 後に
+    branch を消しただけでまた 40 分 run に戻ってしまう (#1168)。
+    """
+    repo = gui.parent
+    unknown = "0" * 40
+    _write_state(gui, unknown)
+    plan = _plan(gui, repo)
+    assert "mode=incremental" in plan
+    assert "since=HEAD" in plan
+    assert "手元に無い" in plan
+
+
+def test_added_source_still_falls_back_to_full(gui: Path) -> None:
+    """台帳にない file が増えたら full（未計測の mutant が増えている）。"""
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)
+    _git(repo, "checkout", "--orphan", "squashed")
+    _git(repo, "commit", "-m", "squashed")
+    (gui / "src" / "b.ts").write_text(
+        "export const b = 1;\n", encoding="utf-8", newline="\n"
+    )
+    plan = _plan(gui, repo)
+    assert "mode=full" in plan
+    assert "履歴にない" in plan
+
+
+def test_single_changed_entry_among_unchanged_forces_full(gui: Path) -> None:
+    """一致判定は「全件一致」(every) であり「どれか一致」(some) ではない。
+
+    src の 1 file だけが変わっても、無関係な entry (`scripts/mutation.mjs` 等) が
+    一致していることを根拠に差分扱いにしてはならない。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)
+    _git(repo, "checkout", "--orphan", "squashed")
+    _git(repo, "commit", "-m", "squashed")
+    # src の file だけ変える (wrapper / 入力 file は台帳と一致したまま)
+    (gui / "src" / "a.ts").write_text(
+        "export const a = 3;\n", encoding="utf-8", newline="\n"
+    )
+    plan = _plan(gui, repo)
+    assert "mode=full" in plan
+
+
+def test_deleted_source_is_tolerated(gui: Path) -> None:
+    """削除は許容する (消えた file には測る mutant がいない)。
+
+    台帳側にあって現在ない entry は一致判定の対象外。ここを「変更」と扱うと、
+    デッドコード削除 PR のたびに full run が強制される。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)
+    _git(repo, "checkout", "--orphan", "squashed")
+    _git(repo, "commit", "-m", "squashed")
+    (gui / "src" / "a.ts").unlink()
+    plan = _plan(gui, repo)
+    assert "mode=incremental" in plan
+    assert "since=HEAD" in plan
