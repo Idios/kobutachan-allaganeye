@@ -1,19 +1,27 @@
 # cargo audit の設定 (#1163)。
 #
-# **置き場所に意味がある**: cargo-audit 0.22.1 は `<cwd>/.cargo/audit.toml` だけを読む。
-# crate 直下の `audit.toml` も、親ディレクトリの `.cargo/audit.toml` も**無視される**
-# (2026-12-01 に #1163 で実測: 前者は 13 件のまま、後者も 13 件のまま、このパスだけ 12 件)。
-# CI (`.github/workflows/security-audit.yml`) は `working-directory: gui/src-tauri` で
-# 実行するため、この位置でなければ gate に効かない。
+# **置き場所に意味がある**: cargo-audit 0.22.1 が自動で読むのは `<cwd>/.cargo/audit.toml` と
+# `$CARGO_HOME/audit.toml` の 2 か所だけ。crate 直下の `audit.toml` と親ディレクトリの
+# `.cargo/audit.toml` は**無視される** (2026-12-01 に #1163 で実測: 前者 13 件・後者 13 件のまま、
+# このパスだけ 12 件)。CI (`.github/workflows/security-audit.yml`) は
+# `working-directory: gui/src-tauri` で実行するため、この位置でなければ台帳が効かない。
+#
+# **このファイルの ignore は vulnerability を黙らせられない** (CI の 2 pass 構成):
+#   pass 1 = repo root (cwd) で `cargo audit --file gui/src-tauri/Cargo.lock` → `<cwd>/.cargo` が
+#            無いので ignore 0 件。vulnerability はここで必ず検査される
+#   pass 2 = ここ (gui/src-tauri) で `cargo audit --deny warnings` → 下の ignore を適用
+# したがって、下に vulnerability の ID を足しても CI の pass 1 は red のままだが、**追加しては
+# いけない** (ignore は warning 専用の許可証である)。
 #
 # 運用:
-#   - ignore は「解消できないと判断した advisory」だけ。**理由 + 追跡 issue を必ず添える**
+#   - ignore は「解消できないと判断した warning」だけ。**理由 + 追跡 issue を必ず添える**
 #     (追跡先: #1170 tauri 推移依存の unsound / unmaintained advisory)
 #   - 追加・変更したら `cd gui/src-tauri && cargo audit --deny warnings` が exit 0 になることを確認する
 #   - upstream 更新で解消した ID は**削除する** (ignore を残すと新規発生を見落とす)
 #
-# `--deny warnings` を CI で使うのは「解消済み or 理由付き許容」を機械強制するため。
-# ignore に無い advisory が 1 件でも出れば CI が fail する (fail-closed)。
+# 注意 (`$CARGO_HOME/audit.toml` の shadow): 手元に `$CARGO_HOME/audit.toml` があると、
+# このファイルが無い dir での実行でもその ignore が効く (実測)。CI の CARGO_HOME は fresh な
+# ので影響しないが、**手元の `cargo audit` が想定より静かに感じたらこれを疑う**。
 [advisories]
 ignore = [
   # --- unmaintained (8) ---

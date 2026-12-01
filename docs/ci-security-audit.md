@@ -23,7 +23,7 @@ Python manifest は #868 で追加した。それ以前は Python 依存だけ�
 
 | ジョブ | コマンド | fail 条件 |
 | --- | --- | --- |
-| cargo-audit | `cargo audit --deny warnings` | vulnerability (CVE 相当) に加えて warning (unmaintained / unsound / yanked) でも fail。ただし `gui/src-tauri/.cargo/audit.toml` で理由 + 追跡 issue 付きで ignore した既知の 11 件は除く (#1163) |
+| cargo-audit | `cargo audit --file gui/src-tauri/Cargo.lock` → `cargo audit --deny warnings` (2 pass) | vulnerability を **ignore 台帳の外** で検査したうえで、`gui/src-tauri/.cargo/audit.toml` で理由 + 追跡 issue 付きで ignore した既知の 11 件を除く warning で fail (#1163) |
 | pip-audit | `pip-audit` (install 済み環境を監査) | **severity を問わず advisory に 1 件でも当たれば fail** (#868) |
 | npm-audit | `npm audit --audit-level=high` | high 以上の advisory 検出。dev-only の moderate/low は warning として通過 |
 | dependency-review | `actions/dependency-review-action@v5.0.0` (`fail-on-severity: moderate`) | **base→head で追加された**依存が moderate 以上の GitHub Advisory に該当したら fail (Refs #862) |
@@ -124,7 +124,7 @@ gh api "repos/Idios/kobutachan-allaganeye/dependency-graph/compare/<base>...<hea
 
 ### cargo audit を default 設定にした理由 (v0.2.1 Track C) と、その後の変更 (#1163)
 
-`--deny warnings` で実行すると、現状 19 件の deferred warnings (tauri 2.11 系の transitive で残る `rand 0.7.3` / `glib 0.18.5` / `atk` 等 gtk-rs GTK3 bindings unmaintained) で fail する。これらは:
+`--deny warnings` で実行すると、v0.2.1 当時は 19 件の deferred warnings (tauri 2.11 系の transitive で残る `rand 0.7.3` / `glib 0.18.5` / `atk` 等 gtk-rs GTK3 bindings unmaintained) で fail した。これらは:
 
 - 配布物 (Windows Portable ZIP) には影響しない (build-dep のみ or Linux/macOS 専用)
 - tauri 上流が phf_generator / kuchikiki 等を新版へ移行するのを待つ deferred 判断 (`docs/superpowers/specs/2026-05-16-security-alerts-response-design.md` §4 Track A)
@@ -135,8 +135,17 @@ CI が常時 fail する状態を避けるため、v0.2.1 では default 設定 
 
 ### cargo audit の ignore 台帳 `gui/src-tauri/.cargo/audit.toml` (#1163)
 
-- **置き場所は固定**: cargo-audit 0.22.1 は `<cwd>/.cargo/audit.toml` しか読まない (crate 直下の `audit.toml` も、親 dir の `.cargo/audit.toml` も無視される — 2026-12-01 実測)。CI の `working-directory` を変えると ignore が効かず全件 red になる
-- **追加するとき**: 「解消できない」と判断した場合のみ。理由 + 追跡 issue を comment で添え、`cd gui/src-tauri && cargo audit --deny warnings` が exit 0 を確認する
+CI の `cargo-audit` job は **2 pass** で回す。理由は「ignore 台帳が vulnerability も黙らせられる」という穴を塞ぐため (cargo-audit 0.22 の `--ignore` / `audit.toml` は category で絞れず、vulnerability 用 ignore を禁じる設定も無い)。
+
+| pass | 実行 dir | コマンド | 何を見るか |
+| --- | --- | --- | --- |
+| 1 | repo root | `cargo audit --file gui/src-tauri/Cargo.lock` | **vulnerability のみ** (cwd に `.cargo/audit.toml` が無いので ignore 0 件) |
+| 2 | `gui/src-tauri` | `cargo audit --deny warnings` | vulnerability + warning。`audit.toml` の ignore を適用 |
+
+- **置き場所は固定**: cargo-audit 0.22.1 が自動で読むのは `<cwd>/.cargo/audit.toml` と `$CARGO_HOME/audit.toml` の 2 か所だけ。crate 直下の `audit.toml` と親 dir の `.cargo/audit.toml` は**無視される** (2026-12-01 実測: 前者 13 件・後者 13 件のまま、`<cwd>/.cargo/` だけ 12 件)。pass 2 の `working-directory` を変えると台帳が読まれず全件 red になる
+- **repo root に `.cargo/audit.toml` を置かない**: pass 1 は cwd = repo root なので、そこに置くと vulnerability 側にも ignore が効く。workflow の先頭 step (Assert no ignore ledger at the repo root) が存在を機械検査して fail させる
+- **`$CARGO_HOME/audit.toml` の shadow**: 手元にこのファイルがあると、台帳の無い dir での実行にもその ignore が効く (実測)。CI の `CARGO_HOME` は fresh なので影響しないが、手元の結果が想定より静かならこれを疑う
+- **追加するとき**: 「解消できない warning」だけ。理由 + 追跡 issue を comment で添え、`cd gui/src-tauri && cargo audit --deny warnings` が exit 0 を確認する。vulnerability の ID は決して足さない (pass 1 が red のままなので気付けるが、足すこと自体が誤り)
 - **削除するとき**: upstream 更新で解消した ID は消す (残すと新規発生を見落とす)。現行 ignore の一覧と解消条件は #1170
 
 ### npm audit の閾値を `high` のまま据え置く判断 (v0.3.1、#933 §A)

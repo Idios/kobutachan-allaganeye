@@ -51,17 +51,37 @@ jobs:
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked --version "^0.22"
 
-      - name: Run cargo audit
+      # `--deny warnings` だけだと **ignore 台帳が vulnerability も黙らせられる**
+      # (cargo-audit 0.22 の `--ignore` / `audit.toml` は category で絞れず、
+      # vulnerability 用の ignore を禁じる設定も無い)。そこで 2 pass にし、
+      # vulnerability 側は ignore 台帳の**外**で検査する (#1163)。
+      - name: Assert no ignore ledger at the repo root
+        # cargo-audit が読むのは `<cwd>/.cargo/audit.toml` と `$CARGO_HOME/audit.toml`
+        # (後者は 2026-12-01 に実測)。repo root に台帳を置くと次の step (cwd = root)
+        # に ignore が効いて vulnerability gate が黙るため、置かれていないことを
+        # 機械的に確かめる。台帳の正は `gui/src-tauri/.cargo/audit.toml` だけ。
+        run: |
+          if [ -e .cargo/audit.toml ]; then
+            echo "::error::repo root に .cargo/audit.toml を置かないでください (ignore が vulnerability 側の検査にも効きます)。ignore 台帳は gui/src-tauri/.cargo/audit.toml です"
+            exit 1
+          fi
+
+      - name: Run cargo audit (vulnerabilities, ignore ledger not applied)
+        # cwd = repo root なので `<cwd>/.cargo/audit.toml` は存在せず、ignore 0 件で
+        # 監査される (親 dir の `.cargo/audit.toml` は読まれない — 実測)。
+        # `--deny` 無しでも vulnerability は fail する (既定)。
+        run: cargo audit --file gui/src-tauri/Cargo.lock
+
+      - name: Run cargo audit (warnings, with the ignore ledger)
         working-directory: gui/src-tauri
-        # `--deny warnings` (#1163): vulnerability に加えて unmaintained / unsound /
-        # yanked も fail させる。既知の 11 件は `gui/src-tauri/.cargo/audit.toml` で
-        # 理由 + 追跡 issue (#1170) 付きで ignore 済みなので、**ignore に無い advisory が
-        # 出たときだけ** red になる (「解消済み or 理由付き許容」の機械強制)。
-        # vulnerability は ignore していない (1 件でも出たら red)。
+        # `--deny warnings`: unmaintained / unsound / yanked でも fail させる。
+        # 既知の 11 件は `.cargo/audit.toml` で理由 + 追跡 issue (#1170) 付きで
+        # ignore 済みなので、**ignore に無い advisory が出たときだけ** red になる
+        # (「解消済み or 理由付き許容」の機械強制)。
         #
-        # 注意: cargo-audit 0.22 は `<cwd>/.cargo/audit.toml` しか読まない (crate 直下の
-        # `audit.toml` / 親 dir の `.cargo/audit.toml` は無視される)。下の
-        # `working-directory` を変えると ignore が効かず全件 red になる。
+        # 注意: `working-directory` を変えると台帳が読まれず全件 red になる
+        # (cargo-audit 0.22 は crate 直下の `audit.toml` や親 dir の
+        # `.cargo/audit.toml` を読まない — 実測)。
         run: cargo audit --deny warnings
 
   dependency-review:
