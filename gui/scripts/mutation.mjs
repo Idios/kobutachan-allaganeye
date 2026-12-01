@@ -312,6 +312,17 @@ function mergeBaseWithHead(base) {
 const MUTATABLE = /^src\/.*\.(ts|tsx)$/;
 
 /**
+ * 台帳の計測内容が現在の追跡対象と完全一致しているか。
+ *
+ * 削除は許容する (消えた file には測る対象の mutant がいない)。追加・変更は
+ * 「未計測の content」なので一致とみなさない。
+ */
+function unchangedSinceMeasurement(previous, current) {
+  const before = new Map(previous.entries.map((entry) => [entry.path, entry.sha256]));
+  return current.entries.every((entry) => before.get(entry.path) === entry.sha256);
+}
+
+/**
  * `base` が「前回の計測以降に変わったソース」をすべて含むかを調べる。
  *
  * 差分 run の結果で台帳を書いてよいのは、この条件が成り立つときだけ
@@ -323,6 +334,9 @@ const MUTATABLE = /^src\/.*\.(ts|tsx)$/;
  *   1) **履歴**: 前回計測の commit が今の HEAD の履歴にあるか。別ブランチ /
  *      別 worktree の台帳をコピーしてきた場合、その commit は HEAD の祖先ではなく、
  *      差分は fork 点から計算されるので「計測していない部分」が差分外に残る。
+ *      ただし **計測内容 (`entries`) が現在の tree と完全一致する** なら、その
+ *      commit を辿れるか否かに関係なく基準を HEAD に置き換える (#1168: squash
+ *      merge / rebase / `git gc` で commit が消えても full run に落とさない)。
  *   2) **merge-base**: `merge-base(base, HEAD)` が前回計測の commit 以前か。
  *      それより新しいと、計測時点から merge-base までの変更が差分に入らない。
  *   3) **作業ツリー**: 前回計測から内容が変わった計測対象が全部差分に入るか。
@@ -339,16 +353,32 @@ function coverageOf(base, previous, current) {
     };
   }
   const inHistory = isAncestor(measuredAt, 'HEAD');
-  if (inHistory === null) {
+  if (inHistory !== true) {
+    // squash merge / rebase で計測 commit が履歴から消えたケース (#1168)、または
+    // その commit が手元からも消えているケース (`git gc` で prune 済み)。
+    // 計測内容が現在の tree と完全一致しているなら「計測状態 = 現在の内容」
+    // なので、基準を HEAD に置き換えてよい (差分は空になり、未計測は生じない)。
+    // 一致しない (= 計測後に内容が変わった) なら従来どおり full に落とす。
+    //
+    // 履歴を辿れないこと自体は未計測の根拠にならない (根拠は entries の一致)。
+    // `inHistory === null` は commit が解決できない (exit 128) 場合で、squash
+    // merge 後に branch を消して GC が走るとこちらに落ちる。
+    if (unchangedSinceMeasurement(previous, current)) {
+      return {
+        ok: true,
+        base: 'HEAD',
+        reason:
+          inHistory === null
+            ? `前回計測 (${measuredAt.slice(0, 7)}) は手元に無いが、計測内容が現在の tree と一致する`
+            : `前回計測 (${measuredAt.slice(0, 7)}) は履歴にないが、計測内容が現在の tree と一致する (squash merge 等)`,
+      };
+    }
     return {
       ok: false,
-      reason: `前回計測 (${measuredAt.slice(0, 7)}) が HEAD の履歴にあるか判定できない`,
-    };
-  }
-  if (!inHistory) {
-    return {
-      ok: false,
-      reason: `前回計測 (${measuredAt.slice(0, 7)}) が HEAD の履歴にない (別ブランチ / 別 worktree の台帳?)`,
+      reason:
+        inHistory === null
+          ? `前回計測 (${measuredAt.slice(0, 7)}) を解決できず、計測内容も現在の tree と一致しない`
+          : `前回計測 (${measuredAt.slice(0, 7)}) が HEAD の履歴にない (別ブランチ / 別 worktree の台帳?)`,
     };
   }
   const mergeBase = mergeBaseWithHead(base);
@@ -571,6 +601,14 @@ const previousState = ledger ?? markerState;
 let diffMode = false;
 let fallbackNotice = null;
 let fullReason = null;
+
+/** `coverageOf()` が基準の差し替えを要求したら反映する (#1168)。 */
+function applyBaseOverride(coverage) {
+  if (coverage.base && coverage.base !== since) {
+    since = coverage.base;
+    fallbackNotice = coverage.reason;
+  }
+}
 if (!scoped && !forceFull) {
   if (!markerValid) {
     fullReason = markerState === null ? null : 'marker が壊れている / 旧形式';
@@ -580,6 +618,7 @@ if (!scoped && !forceFull) {
     const coverage = coverageOf(since, previousState, current);
     if (coverage.ok) {
       diffMode = true;
+      applyBaseOverride(coverage);
     } else if (requestedSince !== null && since !== fallbackSince) {
       // 明示された基準が使えない場合、前回計測時点で覆えるならそちらを使う
       // (いきなり 40 分超の全ソース run に落ちないように)。
@@ -587,7 +626,10 @@ if (!scoped && !forceFull) {
       if (fallback.ok) {
         diffMode = true;
         fallbackNotice = `MUTATION_SINCE=${requestedSince} は計測範囲を網羅しないため ${fallbackSince.slice(0, 7)} (前回計測時点) を基準にします (${coverage.reason})`;
-        since = fallbackSince;
+        since = fallback.base ?? fallbackSince;
+        if (fallback.base && fallback.base !== fallbackSince) {
+          fallbackNotice = `${fallbackNotice} / ${fallback.reason}`;
+        }
       } else {
         fullReason = `差分の基準を決められない: ${fallback.reason}`;
       }

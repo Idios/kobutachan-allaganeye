@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-11-28T00:18:47.694Z",
-  "head": "d0c49a16bebb8bbc3024a49ee706e8b9f95b3455",
+  "completedAt": "2026-12-01T02:20:15.064Z",
+  "head": "bdcde61d11bfaae5b7d18ebc25951a589da522b4",
   "mode": "incremental",
   "status": 0,
   "sources": {
@@ -30,7 +30,7 @@
     },
     {
       "path": "scripts/mutation.mjs",
-      "sha256": "3cf274de1dbe75bb7ff4f182240c24fa7768ba9f98ffa3f5a0cbb5a8cfe4b7d3"
+      "sha256": "0ef7bfc31352cfb5406eb2f992caafad41720a39e1850a9f50097fb7e3ef259e"
     },
     {
       "path": "src/App.module.css",
@@ -726,17 +726,17 @@
     }
   ],
   "fullRun": {
-    "completedAt": "2026-11-28T00:07:16.172Z",
+    "completedAt": "2026-12-01T02:14:33.181Z",
     "mutants": 8601,
-    "killed": 3168,
+    "killed": 3169,
     "survived": 1790,
-    "Killed": 3168,
-    "Timeout": 48,
+    "Killed": 3169,
+    "Timeout": 47,
     "Survived": 1790,
     "NoCoverage": 436,
     "Ignored": 5,
     "RuntimeError": 5,
     "CompileError": 3149
   },
-  "carriedFrom": "2026-11-28T00:07:16.172Z"
+  "carriedFrom": "2026-12-01T02:14:33.181Z"
 }
