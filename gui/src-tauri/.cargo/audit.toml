@@ -1,0 +1,36 @@
+# cargo audit の設定 (#1163)。
+#
+# **置き場所に意味がある**: cargo-audit 0.22.1 は `<cwd>/.cargo/audit.toml` だけを読む。
+# crate 直下の `audit.toml` も、親ディレクトリの `.cargo/audit.toml` も**無視される**
+# (2026-12-01 に #1163 で実測: 前者は 13 件のまま、後者も 13 件のまま、このパスだけ 12 件)。
+# CI (`.github/workflows/security-audit.yml`) は `working-directory: gui/src-tauri` で
+# 実行するため、この位置でなければ gate に効かない。
+#
+# 運用:
+#   - ignore は「解消できないと判断した advisory」だけ。**理由 + 追跡 issue を必ず添える**
+#     (追跡先: #1170 tauri 推移依存の unsound / unmaintained advisory)
+#   - 追加・変更したら `cd gui/src-tauri && cargo audit --deny warnings` が exit 0 になることを確認する
+#   - upstream 更新で解消した ID は**削除する** (ignore を残すと新規発生を見落とす)
+#
+# `--deny warnings` を CI で使うのは「解消済み or 理由付き許容」を機械強制するため。
+# ignore に無い advisory が 1 件でも出れば CI が fail する (fail-closed)。
+[advisories]
+ignore = [
+  # --- unmaintained (8) ---
+  # いずれも tauri の HTML/CSS パーサ連鎖 (tauri-utils -> kuchikiki -> selectors) と
+  # serde_with 経由。直接依存ではないため本 repo では解消できない (#1170)。
+  "RUSTSEC-2026-0543", # chrono 0.4.44: tauri-utils -> serde_with 経由。tauri 側の差し替え待ち
+  "RUSTSEC-2025-0057", # fxhash 0.2.1: tauri-utils -> kuchikiki -> selectors
+  "RUSTSEC-2024-0370", # proc-macro-error 1.0.4: tauri-utils 系
+  "RUSTSEC-2025-0081", # unic-char-property 0.9.0: selectors
+  "RUSTSEC-2025-0075", # unic-char-range 0.9.0: selectors
+  "RUSTSEC-2025-0080", # unic-common 0.9.0: selectors
+  "RUSTSEC-2025-0100", # unic-ucd-ident 0.9.0: selectors
+  "RUSTSEC-2025-0098", # unic-ucd-version 0.9.0: selectors
+
+  # --- unsound (3) ---
+  # いずれも該当 API に到達しない (到達不能の根拠は #1170 の「顕在化時の被害詳細」)。
+  "RUSTSEC-2024-0429", # glib 0.18.5: gtk-rs の VariantStrIter。Linux ビルドのみで Windows 出荷物に含まれない
+  "RUSTSEC-2026-0097", # rand 0.7.3: tauri-utils の build-dep (phf_codegen)。カスタム logger を使わないため到達不能
+  "RUSTSEC-2026-0386", # tokio 1.52.1: AsyncFd (cfg(unix) のみ)。Windows 専用製品で未使用。>= 1.53.3 で解消
+]

@@ -5,6 +5,9 @@ on:
     paths:
       - 'gui/src-tauri/Cargo.lock'
       - 'gui/src-tauri/Cargo.toml'
+      # #1163: ignore 台帳だけを編集する PR も検査する (paths に無いと本 workflow が
+      # 起動せず、ignore の書式ミスが CI で検出されないまま merged される)。
+      - 'gui/src-tauri/.cargo/audit.toml'
       - 'gui/package-lock.json'
       - 'gui/package.json'
       # #868: Python manifest が抜けていたため、Python 依存だけを変更する PR では
@@ -50,9 +53,16 @@ jobs:
 
       - name: Run cargo audit
         working-directory: gui/src-tauri
-        # default: vulnerability 検出時のみ fail。warning (unmaintained / unsound)
-        # は通過させる (現状 19 件の deferred warnings が存在、tauri 上流 patch 待ち)
-        run: cargo audit
+        # `--deny warnings` (#1163): vulnerability に加えて unmaintained / unsound /
+        # yanked も fail させる。既知の 11 件は `gui/src-tauri/.cargo/audit.toml` で
+        # 理由 + 追跡 issue (#1170) 付きで ignore 済みなので、**ignore に無い advisory が
+        # 出たときだけ** red になる (「解消済み or 理由付き許容」の機械強制)。
+        # vulnerability は ignore していない (1 件でも出たら red)。
+        #
+        # 注意: cargo-audit 0.22 は `<cwd>/.cargo/audit.toml` しか読まない (crate 直下の
+        # `audit.toml` / 親 dir の `.cargo/audit.toml` は無視される)。下の
+        # `working-directory` を変えると ignore が効かず全件 red になる。
+        run: cargo audit --deny warnings
 
   dependency-review:
     name: dependency review (GitHub Advisory DB)
