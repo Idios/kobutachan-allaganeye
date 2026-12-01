@@ -560,6 +560,13 @@ mutator は `git diff <since>` ではなく **`git diff <merge-base(since, HEAD)
 `MUTATION_SINCE` で明示指定した値が検証を通らない場合は、前回計測時点の commit に戻して再判定する
 （いきなり 40 分超の full run に落ちないように）。
 
+**squash merge で計測 commit が履歴から消えた場合 (#1168)**: 1 の履歴検証が通らないとき、
+**台帳の内容が現在の tree と完全に一致**していれば（= 計測後に何も変わっていない）、基準を
+`HEAD` に置き換えて差分計測を続ける（差分は空になり、未計測は生じない）。内容が変わっていれば
+従来どおり full run に落ちる（fail-closed は維持）。squash / rebase は PR ブランチの commit を
+履歴に残さないため、これがないと新規ブランチの初回計測が毎回 full になる。
+結合テストは [`tests/scripts/test_mutation_wrapper_base_fallback.py`](../tests/scripts/test_mutation_wrapper_base_fallback.py)。
+
 > **削除だけの差分は 0 件になる**: mutator の `--since` は「新しい側の行」に立つ mutant を選ぶ。
 > デッドコード削除だけの PR では 1 pass 目（ゲート）が `0 in the diff` になり、ゲートは実質空振りする
 > （検証自体は 2 pass 目と `--status` で成立する）。2026-11-27 の PR #1155 がこの形だった。
