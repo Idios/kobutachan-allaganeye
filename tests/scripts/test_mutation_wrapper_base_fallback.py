@@ -24,7 +24,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WRAPPER = REPO_ROOT / "gui" / "scripts" / "mutation.mjs"
 
-# gui/scripts/mutation.mjs の TEXT_FILE と同じ allowlist（CRLF→LF 正規化の対象）
+# gui/scripts/mutation.mjs の TEXT_FILE と同じ allowlist (CRLF -> LF 正規化の対象)
 TEXT_FILE = re.compile(r"\.(ts|tsx|js|jsx|mjs|cjs|json|css|html|md|txt|yml|yaml|svg)$")
 
 # 台帳と同じ追跡対象（src 配下の全 file + 入力 file）
