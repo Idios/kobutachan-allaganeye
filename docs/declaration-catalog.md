@@ -35,6 +35,7 @@
 | sweep-classes | 用語 sweep checker の検出 class 5 種 | scripts/check_agent_migration_sweep.py | AGENTS.md, .github/workflows/ci.yml, tests/scripts/test_check_agent_migration_sweep.py | prose-only | none | active |
 | sweep-exclusions | 用語 sweep checker の除外 class と各 class の追跡状況 | scripts/check_agent_migration_sweep.py | AGENTS.md, tests/scripts/test_check_agent_migration_sweep.py | prose-only | none | active |
 | zed-hook-fallbacks | Zed 期の強制・継続機構の対応表 (hook 別の代替と強制力) | docs/l2-workflow.md | AGENTS.md | prose-only | none | active |
+| rust-audit-ignores | cargo audit の ignore 台帳 (既知 advisory 11 件) と CI gate の関係 | gui/src-tauri/.cargo/audit.toml | .github/workflows/security-audit.yml, docs/ci-security-audit.md | prose-only | none | active |
 | prose-not-restatement | 規約 doc / 台帳の備考で実装の内訳を prose 複製しない | docs/declaration-catalog.md | docs/l2-workflow.md | prose-only | none | active |
 | layer-model | レイヤー構成（L1〜L8 の名称・目的） | AGENTS.md | docs/release-process.md, docs/design-overview.md, docs/issue-policy.md, docs/superpowers/plans/2026-09-04-v040-roadmap.md | prose-only | none | active |
 
@@ -52,6 +53,7 @@
 ### prose-only の理由
 
 - `model-routing`: モデル名は外部サービス側の名称で、repo 内に機械可読な正が無い。**再確認トリガー**: モデルの追加・廃止 / ルーティング表の行追加・削除 / Zed の `spawn_agent` 仕様変更。変更時は `AGENTS.md` §モデルルーティング を起点に手動照合する
+- `rust-audit-ignores`: ignore の正は `gui/src-tauri/.cargo/audit.toml` の `[advisories] ignore` (ID 列はここにしかない)。「ignore に無い advisory が存在しないこと」は CI の `cargo audit --deny warnings` が検査するが、doc 散文・追跡 issue との整合は機械化しない。**再確認トリガー**: ignore の ID を追加・削除したとき / `security-audit.yml` の `working-directory` を変えたとき (cargo-audit は `<cwd>/.cargo/audit.toml` しか読まないため、位置が変わると ignore が効かない)
 - `gui-screens`: 画面数の正は `gui/src/state/appStateStore.ts` の `AppScreen`（現在 8）。`gui/src/screens/` には画面でないコンポーネント (`DetectionParamsPanel.tsx` / `ClipRangeView.tsx`) も同居するため、**ディレクトリの `.tsx` 数とは一致しない**（実測 10）。doc 側の画面数の主張は文脈付きで機械抽出すると誤検出が多いため prose-only。**再確認トリガー**: `AppScreen` への追加・削除。変更時に台帳の数と doc の「N 画面」を照合する
 - `detection-modules`: `AGENTS.md` §モジュール構成 は索引であり、`detection/*` は行内で列挙される。完全一致を強制すると索引の自由度を失う。**再確認トリガー**: `allaganeye/` への module 追加・削除・rename。`scripts/check_doc_code_refs.py` の symbol 検査が rename を拾う
 - `codex-invocation`: 検証対象は **外部 CLI (`codex`) の受理仕様**であり、CI に `codex` を持ち込まない方針のため機械検証しない。**再実測トリガー**: `codex` CLI を version up したとき / `codex review --help` の `[PROMPT]`・`--base` の記述が変わったとき。実測記録は `docs/l2-workflow.md` §Step 5 の invocation path の注記 (日付・version 付き)

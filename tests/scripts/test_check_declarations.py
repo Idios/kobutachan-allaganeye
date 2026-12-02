@@ -58,6 +58,7 @@ EXPECTED_IDS = {
     "sweep-exclusions",
     "prose-not-restatement",
     "zed-hook-fallbacks",
+    "rust-audit-ignores",
     "layer-model",
 }
 

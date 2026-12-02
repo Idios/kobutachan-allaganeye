@@ -1,0 +1,44 @@
+# cargo audit の設定 (#1163)。
+#
+# **置き場所に意味がある**: cargo-audit 0.22.1 が自動で読むのは `<cwd>/.cargo/audit.toml` と
+# `$CARGO_HOME/audit.toml` の 2 か所だけ。crate 直下の `audit.toml` と親ディレクトリの
+# `.cargo/audit.toml` は**無視される** (2026-12-01 に #1163 で実測: 前者 13 件・後者 13 件のまま、
+# このパスだけ 12 件)。CI (`.github/workflows/security-audit.yml`) は
+# `working-directory: gui/src-tauri` で実行するため、この位置でなければ台帳が効かない。
+#
+# **このファイルの ignore は vulnerability を黙らせられない** (CI の 2 pass 構成):
+#   pass 1 = repo root (cwd) で `cargo audit --file gui/src-tauri/Cargo.lock` → `<cwd>/.cargo` が
+#            無いので ignore 0 件。vulnerability はここで必ず検査される
+#   pass 2 = ここ (gui/src-tauri) で `cargo audit --deny warnings` → 下の ignore を適用
+# したがって、下に vulnerability の ID を足しても CI の pass 1 は red のままだが、**追加しては
+# いけない** (ignore は warning 専用の許可証である)。
+#
+# 運用:
+#   - ignore は「解消できないと判断した warning」だけ。**理由 + 追跡 issue を必ず添える**
+#     (追跡先: #1170 tauri 推移依存の unsound / unmaintained advisory)
+#   - 追加・変更したら `cd gui/src-tauri && cargo audit --deny warnings` が exit 0 になることを確認する
+#   - upstream 更新で解消した ID は**削除する** (ignore を残すと新規発生を見落とす)
+#
+# 注意 (`$CARGO_HOME/audit.toml` の shadow): 手元に `$CARGO_HOME/audit.toml` があると、
+# このファイルが無い dir での実行でもその ignore が効く (実測)。CI の CARGO_HOME は fresh な
+# ので影響しないが、**手元の `cargo audit` が想定より静かに感じたらこれを疑う**。
+[advisories]
+ignore = [
+  # --- unmaintained (8) ---
+  # いずれも tauri の HTML/CSS パーサ連鎖 (tauri-utils -> kuchikiki -> selectors) と
+  # serde_with 経由。直接依存ではないため本 repo では解消できない (#1170)。
+  "RUSTSEC-2026-0543", # chrono 0.4.44: tauri-utils -> serde_with 経由。tauri 側の差し替え待ち
+  "RUSTSEC-2025-0057", # fxhash 0.2.1: tauri-utils -> kuchikiki -> selectors
+  "RUSTSEC-2024-0370", # proc-macro-error 1.0.4: tauri-utils 系
+  "RUSTSEC-2025-0081", # unic-char-property 0.9.0: selectors
+  "RUSTSEC-2025-0075", # unic-char-range 0.9.0: selectors
+  "RUSTSEC-2025-0080", # unic-common 0.9.0: selectors
+  "RUSTSEC-2025-0100", # unic-ucd-ident 0.9.0: selectors
+  "RUSTSEC-2025-0098", # unic-ucd-version 0.9.0: selectors
+
+  # --- unsound (3) ---
+  # いずれも該当 API に到達しない (到達不能の根拠は #1170 の「顕在化時の被害詳細」)。
+  "RUSTSEC-2024-0429", # glib 0.18.5: gtk-rs の VariantStrIter。Linux ビルドのみで Windows 出荷物に含まれない
+  "RUSTSEC-2026-0097", # rand 0.7.3: tauri-utils の build-dep (phf_codegen)。カスタム logger を使わないため到達不能
+  "RUSTSEC-2026-0386", # tokio 1.52.1: AsyncFd (cfg(unix) のみ)。Windows 専用製品で未使用。>= 1.53.3 で解消
+]
