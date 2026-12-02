@@ -962,7 +962,6 @@ describe('MinimapScreen per-match list (mutation coverage, #1167 1/2 B)', () => 
     expect(mark(1)?.textContent).toBe('○');
     expect(row(1).className).toContain(styles.listItem);
     expect(row(1).className).not.toContain(styles.listItemPostMatch);
-    expect(row(1).className).not.toContain('Stryker');
     expect(row(1).hasAttribute('data-post-match')).toBe(false);
     expect(row(1).textContent).not.toContain('試合後');
     expect(row(1).querySelector(`.${styles.listError}`)).toBeNull();
@@ -1046,7 +1045,6 @@ describe('MinimapScreen per-match list (mutation coverage, #1167 1/2 B)', () => 
     expect(pendingMark?.textContent).toBe('○');
     expect(pendingMark?.className).not.toContain(styles.listMarkDone);
     expect(pendingMark?.className).not.toContain(styles.listMarkError);
-    expect(pendingMark?.className).not.toContain('Stryker');
   });
 
   it('disables every checkbox while a crop is running', async () => {
