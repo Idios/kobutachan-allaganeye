@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-01T16:47:11.059Z",
-  "head": "2a91de7cab551a68b81c3b5fc274fb240c49429c",
-  "mode": "full",
+  "completedAt": "2026-12-02T15:19:08.656Z",
+  "head": "17c31d273ec154d1599d89bca1a2bc78958d60e4",
+  "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 137,
@@ -738,5 +738,5 @@
     "Timeout": 7,
     "RuntimeError": 5
   },
-  "carriedFrom": null
+  "carriedFrom": "2026-12-01T16:47:11.059Z"
 }
