@@ -3,6 +3,10 @@
     "reason": "synthesizeFrames: count<=0 を false / count<0 にしても for (i<count) が走らないので結果は [] のまま (equivalent)",
     "where": "src/components/FrameStrip.tsx:77:7 count <= 0 -> false"
   },
+  "18x1zds9ivh": {
+    "reason": "equivalent: 既定 state の status は行の mark 分岐 (done/running/error/skipped) のどれにも当たらず既定の ○ に落ちるため、'pending' でも '' でも表示は同じ。percent は別フィールドで影響しない (MinimapScreen.tsx:993:59 / :1009-1019)",
+    "where": "src/screens/MinimapScreen.tsx:993:59 'pending' -> ''"
+  },
   "1fe7xho5357": {
     "reason": "equivalent: tick effect の cropStartMs===null 早期 return は直後の phase!=='running' ガードと同値。cropStartMs と phase は同じバッチで更新されるため phase==='running' かつ cropStartMs===null の描画は存在しない (MinimapScreen.tsx:142:9 / :143:9)",
     "where": "src/screens/MinimapScreen.tsx:142:9 cropStartMs === null -> false"

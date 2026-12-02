@@ -96,6 +96,29 @@ function renderScreen(options: { metadata?: Metadata; filePath?: string | null }
   render(<MinimapScreen />);
 }
 
+/** metadata 未ロード (DropScreen 直後など) の描画。 */
+function renderWithoutMetadata(): void {
+  useAppStateStore.getState().reset();
+  useMetadataStore.getState().clear();
+  useAppStateStore.getState().navigate('minimap' as AppScreen);
+  render(<MinimapScreen />);
+}
+
+/** skip / post_match / edited / 既存 name が混在した一覧用の fixture。 */
+function mixedMetadata(): Metadata {
+  const base = sampleMetadata();
+  return {
+    ...base,
+    matches: [
+      match({ index: 1 }),
+      match({ index: 2, type_override: 'skip' }),
+      match({ index: 3, post_match: true }),
+      match({ index: 4, edited: { start_time: 10, end_time: 210 } }),
+      match({ index: 5, duration_display: '9m99s' }),
+    ],
+  };
+}
+
 /** invoke の既定実装 (register_video は解決、それ以外は null)。 */
 function installInvoke(overrides: Record<string, () => Promise<unknown>> = {}): void {
   mockInvoke.mockImplementation((cmd: string) => {
@@ -665,11 +688,17 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
     await emitProgress({ match_index: 1, percent: 100, stage: 'done' });
     expect(row(1).textContent).toContain('✓');
 
+    await emitProgress({ match_index: 2, percent: 100, stage: 'error', message: 'boom' });
+
     await act(async () => {
       run.resolve({ success: 0, failure: 1, skipped: 0, cancelled: false });
       await Promise.resolve();
     });
     expect(screenRoot()).toHaveAttribute('data-phase', 'error');
+
+    // error フェーズでは done / error 行のバーが残る (running|completed ではない)
+    expect(row(1).querySelector(`.${styles.listProgressFill}`)).not.toBeNull();
+    expect(row(2).querySelector(`.${styles.listProgressFill}`)).not.toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '再試行' }));
     expect(screenRoot()).toHaveAttribute('data-phase', 'idle');
@@ -821,5 +850,280 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
     fireEvent.click(screen.getByRole('button', { name: '再切り抜き' }));
     expect(screenRoot()).toHaveAttribute('data-phase', 'idle');
     expect(row(1).textContent).toContain('○');
+  });
+});
+
+describe('MinimapScreen per-match list (mutation coverage, #1167 1/2 B)', () => {
+  it('lists only eligible matches in the frame selector', async () => {
+    installInvoke();
+    renderScreen({ metadata: mixedMetadata() });
+    await screen.findByTestId('minimap-video');
+
+    const select = screen.getByRole('combobox', { name: 'frame match' });
+    expect(
+      Array.from(select.querySelectorAll('option')).map((option) => option.textContent),
+    ).toEqual(['match 001', 'match 004', 'match 005']);
+    // 一覧の行自体は全件 (skip / post_match も表示する)
+    expect(screen.getByText(/切り抜き一覧 ⸱ 3 ファイル/)).toBeInTheDocument();
+    expect(screen.getByTestId('minimap-row-5')).toBeInTheDocument();
+  });
+
+  it('renders no matches before metadata is loaded', async () => {
+    installInvoke();
+    renderWithoutMetadata();
+    await screen.findByText('loading video…');
+
+    const select = screen.getByRole('combobox', { name: 'frame match' });
+    expect(select.querySelectorAll('option')).toHaveLength(0);
+    fillRegion();
+    expect(startButton()).toBeDisabled();
+    expect(startButton()).toHaveAttribute('title', '切り抜き対象が 0 件です');
+  });
+
+  it('recomputes the eligible list when metadata arrives after mount', async () => {
+    installInvoke();
+    renderWithoutMetadata();
+    expect(
+      screen.getByRole('combobox', { name: 'frame match' }).querySelectorAll('option'),
+    ).toHaveLength(0);
+
+    await act(async () => {
+      useMetadataStore.getState().loadSample();
+      useMetadataStore.setState({ filePath: 'C:/x/metadata.json', loadedMtimeMs: 42 });
+    });
+    expect(
+      screen.getByRole('combobox', { name: 'frame match' }).querySelectorAll('option'),
+    ).toHaveLength(9);
+  });
+
+  it('toggles a single row in and out of the crop set', async () => {
+    installInvoke();
+    renderScreen();
+    await screen.findByTestId('minimap-video');
+
+    const checkbox = screen.getByLabelText('include match 4') as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+    expect(checkbox).toBeEnabled();
+    expect(checkbox).toHaveAttribute('title', '切り抜き対象から除外/復帰');
+
+    fireEvent.click(checkbox);
+    expect(checkbox.checked).toBe(false);
+    expect(screen.getByText(/切り抜き一覧 ⸱ 8 ファイル/)).toBeInTheDocument();
+
+    fireEvent.click(checkbox);
+    expect(checkbox.checked).toBe(true);
+    expect(screen.getByText(/切り抜き一覧 ⸱ 9 ファイル/)).toBeInTheDocument();
+  });
+
+  it('selects and deselects every eligible row with the bulk buttons', async () => {
+    installInvoke();
+    renderScreen();
+    await screen.findByTestId('minimap-video');
+
+    fireEvent.click(screen.getByRole('button', { name: 'deselect all matches' }));
+    expect(screen.getByText(/切り抜き一覧 ⸱ 0 ファイル/)).toBeInTheDocument();
+    expect((screen.getByLabelText('include match 1') as HTMLInputElement).checked).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'select all matches' }));
+    expect(screen.getByText(/切り抜き一覧 ⸱ 9 ファイル/)).toBeInTheDocument();
+    expect((screen.getByLabelText('include match 1') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('keeps skip and post_match rows out of the excluded list sent to the CLI', async () => {
+    installInvoke({ start_minimap: () => new Promise(() => undefined) });
+    renderScreen({ metadata: mixedMetadata() });
+    await screen.findByTestId('minimap-video');
+    fillRegion();
+
+    fireEvent.click(screen.getByRole('button', { name: 'deselect all matches' }));
+    expect(screen.getByText(/切り抜き一覧 ⸱ 0 ファイル/)).toBeInTheDocument();
+    // 1 件だけ戻して開始できるようにする
+    fireEvent.click(screen.getByLabelText('include match 1'));
+    expect(screen.getByText(/切り抜き一覧 ⸱ 1 ファイル/)).toBeInTheDocument();
+
+    fireEvent.click(startButton());
+    expect(mockInvoke).toHaveBeenCalledWith(
+      'start_minimap',
+      expect.objectContaining({
+        req: expect.objectContaining({ excludedIndexes: [4, 5] }),
+      }),
+    );
+  });
+
+  it('renders marks, classes and badges per row kind', async () => {
+    installInvoke();
+    renderScreen({ metadata: mixedMetadata() });
+    await screen.findByTestId('minimap-video');
+
+    const mark = (index: number) =>
+      row(index).querySelector<HTMLElement>(`.${styles.listMark}`);
+
+    // pending
+    expect(mark(1)?.textContent).toBe('○');
+    expect(row(1).className).toContain(styles.listItem);
+    expect(row(1).className).not.toContain(styles.listItemPostMatch);
+    expect(row(1).className).not.toContain('Stryker');
+    expect(row(1).hasAttribute('data-post-match')).toBe(false);
+    expect(row(1).textContent).not.toContain('試合後');
+    expect(row(1).querySelector(`.${styles.listError}`)).toBeNull();
+    expect(row(1).querySelector(`.${styles.listProgress}`)).toBeNull();
+
+    // skip (preview で type_override='skip')。開始前の mark は既定の pending (○)
+    expect(mark(2)?.textContent).toBe('○');
+    const skipBox = screen.getByLabelText('include match 2') as HTMLInputElement;
+    expect(skipBox.checked).toBe(false);
+    expect(skipBox).toBeDisabled();
+    expect(skipBox).toHaveAttribute('title', 'preview で skip に設定されています');
+
+    // post_match は開始前から '—'
+    expect(mark(3)?.textContent).toBe('—');
+    expect(row(3).className).toContain(styles.listItemPostMatch);
+    expect(row(3)).toHaveAttribute('data-post-match', 'true');
+    expect(row(3).textContent).toContain('試合後');
+    const postBox = screen.getByLabelText('include match 3') as HTMLInputElement;
+    expect(postBox.checked).toBe(false);
+    expect(postBox).toBeDisabled();
+    expect(postBox).toHaveAttribute('title', '試合後の映像のため切り抜き対象外です');
+  });
+
+  it('shows the dash marks for skip and post_match rows once a crop starts', async () => {
+    installInvoke({ start_minimap: () => new Promise(() => undefined) });
+    renderScreen({ metadata: mixedMetadata() });
+    await screen.findByTestId('minimap-video');
+    fillRegion();
+    fireEvent.click(startButton());
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const mark = (index: number) =>
+      row(index).querySelector<HTMLElement>(`.${styles.listMark}`);
+    expect(mark(1)?.textContent).toBe('○');
+    expect(mark(2)?.textContent).toBe('—');
+    expect(mark(3)?.textContent).toBe('—');
+  });
+
+  it('shows the recomputed duration for edited rows and the CLI value otherwise', async () => {
+    installInvoke();
+    renderScreen({ metadata: mixedMetadata() });
+    await screen.findByTestId('minimap-video');
+
+    const duration = (index: number) =>
+      row(index).querySelector<HTMLElement>(`.${styles.listDur}`)?.textContent;
+    expect(duration(4)).toBe('3m20s');
+    expect(duration(5)).toBe('9m99s');
+
+    const name = (index: number) =>
+      row(index).querySelector<HTMLElement>(`.${styles.listName}`)?.textContent;
+    expect(name(1)).toBe('001_fl_match_00-00_minimap.mp4');
+    // {start} は edited.start を使う
+    expect(name(4)).toBe('004_fl_match_00-10_minimap.mp4');
+  });
+
+  it('updates marks, classes and bars as statuses change', async () => {
+    captureProgress();
+    await enterRunning();
+
+    // running 中の pending 行にもバーは出る (幅 0%、Done class なし)
+    const pendingFill = row(3).querySelector<HTMLElement>(`.${styles.listProgressFill}`);
+    expect(pendingFill?.style.width).toBe('0%');
+    expect(pendingFill?.className).not.toContain(styles.listProgressFillDone);
+
+    await emitProgress({ match_index: 1, percent: 100, stage: 'done' });
+    const doneMark = row(1).querySelector<HTMLElement>(`.${styles.listMark}`);
+    expect(doneMark?.textContent).toBe('✓');
+    expect(doneMark?.className).toContain(styles.listMarkDone);
+    const doneRowFill = row(1).querySelector<HTMLElement>(`.${styles.listProgressFill}`);
+    expect(doneRowFill?.className).toContain(styles.listProgressFillDone);
+
+    await emitProgress({ match_index: 2, percent: 100, stage: 'error', message: 'boom' });
+    const errorMark = row(2).querySelector<HTMLElement>(`.${styles.listMark}`);
+    expect(errorMark?.textContent).toBe('!');
+    expect(errorMark?.className).toContain(styles.listMarkError);
+    expect(row(2).querySelector(`.${styles.listProgressFill}`)).not.toBeNull();
+    // 正常行の mark には class が付かない
+    const pendingMark = row(3).querySelector<HTMLElement>(`.${styles.listMark}`);
+    expect(pendingMark?.textContent).toBe('○');
+    expect(pendingMark?.className).not.toContain(styles.listMarkDone);
+    expect(pendingMark?.className).not.toContain(styles.listMarkError);
+    expect(pendingMark?.className).not.toContain('Stryker');
+  });
+
+  it('disables every checkbox while a crop is running', async () => {
+    captureProgress();
+    await enterRunning();
+
+    expect(screen.getByLabelText('include match 1')).toBeDisabled();
+    expect(screen.getByLabelText('select all matches')).toBeDisabled();
+  });
+
+  it('disables the bulk buttons while running and explains why', async () => {
+    captureProgress();
+    await enterRunning();
+
+    const selectAll = screen.getByRole('button', { name: 'select all matches' });
+    const deselectAll = screen.getByRole('button', { name: 'deselect all matches' });
+    expect(selectAll).toBeDisabled();
+    expect(deselectAll).toBeDisabled();
+    expect(selectAll).toHaveAttribute('title', '切り抜き中は変更できません');
+    expect(deselectAll).toHaveAttribute('title', '切り抜き中は変更できません');
+  });
+
+  it('disables the bulk buttons in sample mode', async () => {
+    installInvoke();
+    renderScreen({ filePath: null });
+    await screen.findByTestId('minimap-video');
+
+    const selectAll = screen.getByRole('button', { name: 'select all matches' });
+    expect(selectAll).toBeDisabled();
+    expect(selectAll).toHaveAttribute('title', 'サンプル動画では保存できません');
+    // 行の checkbox も sample 理由で無効
+    const checkbox = screen.getByLabelText('include match 1') as HTMLInputElement;
+    expect(checkbox).toBeDisabled();
+    expect(checkbox).toHaveAttribute('title', 'サンプル動画では保存できません');
+  });
+
+  it('disables the bulk buttons when nothing is eligible, without a title', async () => {
+    installInvoke();
+    const base = sampleMetadata();
+    renderScreen({
+      metadata: {
+        ...base,
+        matches: base.matches.map((m) => ({ ...m, type_override: 'skip' as const })),
+      },
+    });
+    await screen.findByTestId('minimap-video');
+
+    const selectAll = screen.getByRole('button', { name: 'select all matches' });
+    expect(selectAll).toBeDisabled();
+    expect(selectAll).not.toHaveAttribute('title');
+  });
+
+  it('renders a row added by the post-run reload with a 0% bar', async () => {
+    const run = deferred<{ success: number; failure: number; skipped: number; cancelled: boolean }>();
+    installInvoke({ start_minimap: () => run.promise });
+    const base = sampleMetadata();
+    renderScreen({ metadata: base });
+    await screen.findByTestId('minimap-video');
+    fillRegion();
+
+    const extra = match({ index: 10 });
+    useMetadataStore.setState({
+      reloadFromDisk: vi.fn().mockImplementation(async () => {
+        useMetadataStore.setState({ metadata: { ...base, matches: [...base.matches, extra] } });
+      }),
+    });
+
+    fireEvent.click(startButton());
+    await act(async () => {
+      run.resolve({ success: 1, failure: 0, skipped: 0, cancelled: false });
+      await Promise.resolve();
+    });
+    expect(screenRoot()).toHaveAttribute('data-phase', 'completed');
+
+    // reload で増えた行は matchStates にない → 既定 state (0%) でバーが出る
+    const newRowFill = row(10).querySelector<HTMLElement>(`.${styles.listProgressFill}`);
+    expect(newRowFill?.style.width).toBe('0%');
+    expect(newRowFill?.className).not.toContain(styles.listProgressFillDone);
   });
 });
