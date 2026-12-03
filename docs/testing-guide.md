@@ -637,7 +637,7 @@ MinimapScreen は 2 PR に分け、範囲は before 計測の key を機械分�
 
 2/2 の before 159 のうち 38 は、再実行時の型検査で「型が通らない mutant」（未使用引数・null 検査）と
 判明した。それらはキャッシュされた runtime 判定では survived と数えられていた（#1181 と同根のずれ）。
-screen 系 (ExportScreen / DetectingScreen / PreviewScreen) は #1167 で順に補完する（上の表に載るのは完了した PR のみ）。
+screen 系 (DetectingScreen / PreviewScreen) は #1167 で順に補完する（上の表に載るのは完了した PR のみ）。
 
 **既知の傾向** (2026-11-26 の full run 時点): 画面 (screens) が全 undetected の約 6 割を占める
 （MinimapScreen 533 / ExportScreen 223 / DetectingScreen 191 / PreviewScreen 179 …）。これは「画面の分岐を

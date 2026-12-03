@@ -1,6 +1,6 @@
 {
   "11f12872gb": {
-    "reason": "equivalent: SystemInfoSchema requires gpu_vendors_available (types/metadata.schema.ts:83-86) and every metadata ingress runs MetadataSchema.parse (metadataStore.ts:337/530/628/674), so the `?? []` default cannot fire.",
+    "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (open / draft / restore, metadataStore.ts:337/530/628/674) require the field via SystemInfoSchema (types/metadata.schema.ts:83-86), and the only unparsed ingress (loadSample, metadataStore.ts:599) loads sampleMetadata, which carries no system_info, so ExportScreen.tsx:194 returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:201:64 [] -> [\"Stryker was here!\"]"
   },
   "13xpd8erbpi": {
@@ -44,7 +44,7 @@
     "where": "src/screens/MinimapScreen.tsx:1076:20 s.status === 'error' -> true"
   },
   "1krdoy7r8nz": {
-    "reason": "equivalent: SystemInfoSchema requires vendor_preference (types/metadata.schema.ts:83-86) and every metadata ingress runs MetadataSchema.parse (metadataStore.ts:337/530/628/674), so the `?? []` default cannot fire.",
+    "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (open / draft / restore, metadataStore.ts:337/530/628/674) require the field via SystemInfoSchema (types/metadata.schema.ts:83-86), and the only unparsed ingress (loadSample, metadataStore.ts:599) loads sampleMetadata, which carries no system_info, so ExportScreen.tsx:194 returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:202:63 ['nvidia', 'amd', 'intel'] -> []"
   },
   "1oiv3o0xtnx": {
@@ -216,7 +216,7 @@
     "where": "src/screens/ExportScreen.tsx:1068:24 s.errorHint && ( <span className={styles.listErrorHint}> <I… -> false"
   },
   "pv98qg110v": {
-    "reason": "equivalent: vendor_preference is schema-required (types/metadata.schema.ts:83-86) and parsed at every ingress (metadataStore.ts:337/530/628/674), so the fallback literal is unreachable.",
+    "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (open / draft / restore, metadataStore.ts:337/530/628/674) require the field via SystemInfoSchema (types/metadata.schema.ts:83-86), and the only unparsed ingress (loadSample, metadataStore.ts:599) loads sampleMetadata, which carries no system_info, so ExportScreen.tsx:194 returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:202:81 'intel' -> ''"
   },
   "q51f1mlne9": {
@@ -228,7 +228,7 @@
     "where": "src/screens/MinimapScreen.tsx:301:9 frameW > 0 -> frameW >= 0"
   },
   "ssjrlmwgxc": {
-    "reason": "equivalent: vendor_preference is schema-required (types/metadata.schema.ts:83-86) and parsed at every ingress (metadataStore.ts:337/530/628/674), so the fallback literal is unreachable.",
+    "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (open / draft / restore, metadataStore.ts:337/530/628/674) require the field via SystemInfoSchema (types/metadata.schema.ts:83-86), and the only unparsed ingress (loadSample, metadataStore.ts:599) loads sampleMetadata, which carries no system_info, so ExportScreen.tsx:194 returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:202:64 'nvidia' -> ''"
   },
   "ufg2hi17to": {
@@ -252,7 +252,7 @@
     "where": "src/screens/ExportScreen.tsx:965:25 'pending' -> ''"
   },
   "z219yfjtmj": {
-    "reason": "equivalent: vendor_preference is schema-required (types/metadata.schema.ts:83-86) and parsed at every ingress (metadataStore.ts:337/530/628/674), so the fallback literal is unreachable.",
+    "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (open / draft / restore, metadataStore.ts:337/530/628/674) require the field via SystemInfoSchema (types/metadata.schema.ts:83-86), and the only unparsed ingress (loadSample, metadataStore.ts:599) loads sampleMetadata, which carries no system_info, so ExportScreen.tsx:194 returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:202:74 'amd' -> ''"
   }
 }
