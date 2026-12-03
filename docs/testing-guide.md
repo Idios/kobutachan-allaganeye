@@ -624,8 +624,18 @@ undetected（survived + no coverage）を **218 → 0** にした（209 killed /
 | `src/components/HelpTip.tsx` | 31 | **0** | 2 |
 
 テストは `<name>.mutations.test.ts(x)` に分けている（既存テストを壊さずに網羅を足すため）。
-screen 系（MinimapScreen 533 / ExportScreen 223 / DetectingScreen 191 / PreviewScreen 179）は
-引き続き #1164 の残タスク。
+
+**#1167 (2026-12-03) 画面系のテストギャップ補完**: 画面ごとに 1 PR で進める（詳細な順序と
+完了基準は #1167）。評価は `--include <file>` の個別計測で行い、
+before / after は同じ `--include` どうしで比べる（実行間で survived が揺れるため、全体の合計は指標にしない）。
+MinimapScreen は 2 PR に分け、範囲は before 計測の key を機械分割して決める。
+
+| ファイル | 補完前 (undetected) | 補完後 (undetected) | accept | bug 待ち |
+| --- | --- | --- | --- | --- |
+| `src/screens/MinimapScreen.tsx` (1/2) | 363（ファイル全体 533 のうち part1） | **0** | 9 | 0 |
+
+MinimapScreen の残り (part2) は 2/2 で扱う。
+screen 系 (ExportScreen / DetectingScreen / PreviewScreen) は #1167 で順に補完する（上の表に載るのは完了した PR のみ）。
 
 **既知の傾向**: 画面 (screens) が全 undetected の約 6 割を占める（MinimapScreen 533 /
 ExportScreen 223 / DetectingScreen 191 / PreviewScreen 179 …）。これは「画面の分岐を

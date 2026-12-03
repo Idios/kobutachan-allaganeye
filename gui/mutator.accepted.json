@@ -3,6 +3,22 @@
     "reason": "synthesizeFrames: count<=0 を false / count<0 にしても for (i<count) が走らないので結果は [] のまま (equivalent)",
     "where": "src/components/FrameStrip.tsx:77:7 count <= 0 -> false"
   },
+  "18x1zds9ivh": {
+    "reason": "equivalent: 既定 state の status は行の mark 分岐 (done/running/error/skipped) のどれにも当たらず既定の ○ に落ちるため、'pending' でも '' でも表示は同じ。percent は別フィールドで影響しない (MinimapScreen.tsx:993:59 / :1009-1019)",
+    "where": "src/screens/MinimapScreen.tsx:993:59 'pending' -> ''"
+  },
+  "1fe7xho5357": {
+    "reason": "equivalent: tick effect の cropStartMs===null 早期 return は直後の phase!=='running' ガードと同値。cropStartMs と phase は同じバッチで更新されるため phase==='running' かつ cropStartMs===null の描画は存在しない (MinimapScreen.tsx:142:9 / :143:9)",
+    "where": "src/screens/MinimapScreen.tsx:142:9 cropStartMs === null -> false"
+  },
+  "1kpw22ymq4q": {
+    "reason": "equivalent: producer は match につき terminal event を 1 回だけ emit する (allaganeye/export/pool.py:552 の result / :563 の error) ため、status が 'error' から別の status へ移る遷移が存在しない。s.error が真になるのは error event だけであり、その event が同時に status を 'error' にするため、ガードを外しても識別可能な入力系列が無い (MinimapScreen.tsx:1076:20)",
+    "where": "src/screens/MinimapScreen.tsx:1076:20 s.status === 'error' -> true"
+  },
+  "1oiv3o0xtnx": {
+    "reason": "equivalent: markClass の else 側に足される 'Stryker was here!' は CSS 規則が存在しないため描画・操作に影響しない。状態に応じた class (listMarkDone / listMarkError) の付与と、それ以外で付かないことは別途 assert している (MinimapScreen.tsx:1020-1025)",
+    "where": "src/screens/MinimapScreen.tsx:1025:23 '' -> 'Stryker was here!'"
+  },
   "1pjrismrff5": {
     "reason": "equivalent mutants: empty input and d==1.2 are unobservable (1.2 is not representable in binary, so < and <= classify identically)",
     "where": "src/utils/brightness.ts:19:7 n === 0 -> false"
@@ -10,6 +26,10 @@
   "25fwhohg72u": {
     "reason": "equivalent mutants: empty input and d==1.2 are unobservable (1.2 is not representable in binary, so < and <= classify identically)",
     "where": "src/utils/brightness.ts:97:9 distFromEdge < 1.2 -> distFromEdge <= 1.2"
+  },
+  "2aq810hgsnv": {
+    "reason": "equivalent: cancelling 分岐は running 分岐の後ろにあり、running===false かつ disabled になる状態は cancelling だけ。idle は disabled でないため title が出ない (MinimapScreen.tsx:551-555)",
+    "where": "src/screens/MinimapScreen.tsx:553:17 cancelling -> true"
   },
   "2aqj4whnk14": {
     "reason": "refreshFromDiskPreservingEdits: metadata が null のとき ['Stryker was here!'] を map すると key は undefined になり、数値 index の lookup にヒットしないためマージ結果は同じ (equivalent)",
@@ -23,6 +43,18 @@
     "reason": "overlayPath の空文字 fallback は brightnessSamples が falsy のときだけ選ばれ、その場合 SVG ブロック自体が描画されない (unreachable)",
     "where": "src/components/FrameStrip.tsx:155:11 '' -> 'Stryker was here!'"
   },
+  "6zipnh3arf": {
+    "reason": "equivalent: 既定 prior の status を 'pending' から '' にしても表示は変わらない。未知 stage では status を代入する分岐が無く、mark は 'pending' でも '' でも done/running/error/skipped のどれにも当たらず既定の ○ に落ちる。既知の 4 段階 (encoding/done/error/fallback) では全分岐が status を代入するため既定値は残らない (MinimapScreen.tsx:173:58 / :190-201、mark 分岐は :1009-1019)",
+    "where": "src/screens/MinimapScreen.tsx:173:58 'pending' -> ''"
+  },
+  "7fcvjhqbx6": {
+    "reason": "equivalent: startReason の空文字は「開始可能」のときだけ選ばれ、DisabledTooltip は disabled かつ reason が非空のときしか title を出さない。disabled になる原因はすべて非空の reason を持つ (MinimapScreen.tsx:539-555 / components/DisabledTooltip.tsx:42)",
+    "where": "src/screens/MinimapScreen.tsx:555:19 '' -> 'Stryker was here!'"
+  },
+  "bxuee0guf2": {
+    "reason": "equivalent: pending 行の代入を消しても行は matchStates[i] ?? {status:'pending',percent:0} で同じ表示になり、進捗合計も s が undefined なら acc を返すので同値 (MinimapScreen.tsx:423:16 / :507-512 / :993)",
+    "where": "src/screens/MinimapScreen.tsx:423:16 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
+  },
   "eibs41tb14": {
     "reason": "brightness は 0.08 / 0.35 / 0.85 の 3 値しか取らず 0.15 と等しくならないため < と <= は同値 (equivalent)",
     "where": "src/components/FrameStrip.tsx:206:33 f.brightness < 0.15 -> f.brightness <= 0.15"
@@ -34,6 +66,10 @@
   "ksm9a55fkx": {
     "reason": "synthesizeFrames: count<=0 を false / count<0 にしても for (i<count) が走らないので結果は [] のまま (equivalent)",
     "where": "src/components/FrameStrip.tsx:77:7 count <= 0 -> count < 0"
+  },
+  "m75crx2i96": {
+    "reason": "equivalent: 既定 prior が {} になっても観測差がない。未知 stage では status を代入する分岐が無く、mark は done/running/error/skipped のどれにも当たらず既定の ○ に落ちる ({} では status=undefined、比較は結局どの分岐にも一致しない)。percent は直後の object literal が p.percent で必ず上書きする (MinimapScreen.tsx:173:48 / :190-201、mark 分岐は :1009-1019)",
+    "where": "src/screens/MinimapScreen.tsx:173:48 { status: 'pending' as MatchStatus, percent: 0 } -> {}"
   },
   "q51f1mlne9": {
     "reason": "document.activeElement !== trigger のとき trigger.blur() は非フォーカス要素への no-op なので、条件を常に true にしても観測差なし (equivalent)",
