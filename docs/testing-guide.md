@@ -638,8 +638,8 @@ MinimapScreen は 2 PR に分け、範囲は before 計測の key を機械分�
 判明した。それらはキャッシュされた runtime 判定では survived と数えられていた（#1181 と同根のずれ）。
 screen 系 (ExportScreen / DetectingScreen / PreviewScreen) は #1167 で順に補完する（上の表に載るのは完了した PR のみ）。
 
-**既知の傾向**: 画面 (screens) が全 undetected の約 6 割を占める（MinimapScreen 533 /
-ExportScreen 223 / DetectingScreen 191 / PreviewScreen 179 …）。これは「画面の分岐を
+**既知の傾向** (2026-11-26 の full run 時点): 画面 (screens) が全 undetected の約 6 割を占める
+（MinimapScreen 533 / ExportScreen 223 / DetectingScreen 191 / PreviewScreen 179 …）。これは「画面の分岐を
 テストが変化させていない」ことの現れで、デッドコードではなく**テストギャップ**。
 `--reporter simplify` の候補 817 件（224 関数）も同じ性質（`condition always true/false` が 661 件）。
 

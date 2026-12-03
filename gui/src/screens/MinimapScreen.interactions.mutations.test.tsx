@@ -243,7 +243,7 @@ describe('MinimapScreen drag-select and frame size (mutation coverage, #1167 2/2
 
     fireEvent.mouseUp(overlay, { clientX: 310, clientY: 270 });
 
-    // 表示 960x540 / source 1920x1080 (scale 0.5) の letterbox 補正込み
+    // 表示 960x540 / source 1920x1080 は同じ 16:9 なので letterbox の補正項は 0 (scale 0.5 の等倍アスペクト)
     expect(input('region x')).toHaveValue(200);
     expect(input('region y')).toHaveValue(100);
     expect(input('region width')).toHaveValue(400);
@@ -735,7 +735,7 @@ describe('MinimapScreen header and settings (mutation coverage, #1167 2/2 D)', (
     expect(
       screen.getAllByText('サンプル動画では保存できません').length,
     ).toBeGreaterThanOrEqual(1);
-    // 参照… と 自動検出を試す は sample 固有では無効化しない
+    // 参照… は sample 固有では無効化しない (自動検出は sample で無効)
     expect(screen.getByRole('button', { name: '参照…' })).not.toBeDisabled();
     expect(screen.getByRole('button', { name: '自動検出を試す' })).toBeDisabled();
   });
