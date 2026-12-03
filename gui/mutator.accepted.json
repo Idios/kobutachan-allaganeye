@@ -1,4 +1,8 @@
 {
+  "11f12872gb": {
+    "reason": "equivalent: SystemInfoSchema requires gpu_vendors_available (types/metadata.schema.ts:83-86) and every metadata ingress runs MetadataSchema.parse (metadataStore.ts:337/530/628/674), so the `?? []` default cannot fire.",
+    "where": "src/screens/ExportScreen.tsx:201:64 [] -> [\"Stryker was here!\"]"
+  },
   "13xpd8erbpi": {
     "reason": "synthesizeFrames: count<=0 を false / count<0 にしても for (i<count) が走らないので結果は [] のまま (equivalent)",
     "where": "src/components/FrameStrip.tsx:77:7 count <= 0 -> false"
@@ -31,17 +35,45 @@
     "reason": "equivalent: tick effect の cropStartMs===null 早期 return は直後の phase!=='running' ガードと同値。cropStartMs と phase は同じバッチで更新されるため phase==='running' かつ cropStartMs===null の描画は存在しない (MinimapScreen.tsx:142:9 / :143:9)",
     "where": "src/screens/MinimapScreen.tsx:142:9 cropStartMs === null -> false"
   },
+  "1kj8wbubi3e": {
+    "reason": "equivalent: openFolderErrorHint renders only inside `completed && openFolderError` (ExportScreen.tsx:813-827) and every catch writes error and hint together (:471-473); the RESTART path re-enters a fresh screen state either way.",
+    "where": "src/screens/ExportScreen.tsx:840:19 setOpenFolderErrorHint(null); -> ;"
+  },
   "1kpw22ymq4q": {
     "reason": "equivalent: producer は match につき terminal event を 1 回だけ emit する (allaganeye/export/pool.py:552 の result / :563 の error) ため、status が 'error' から別の status へ移る遷移が存在しない。s.error が真になるのは error event だけであり、その event が同時に status を 'error' にするため、ガードを外しても識別可能な入力系列が無い (MinimapScreen.tsx:1076:20)",
     "where": "src/screens/MinimapScreen.tsx:1076:20 s.status === 'error' -> true"
+  },
+  "1krdoy7r8nz": {
+    "reason": "equivalent: SystemInfoSchema requires vendor_preference (types/metadata.schema.ts:83-86) and every metadata ingress runs MetadataSchema.parse (metadataStore.ts:337/530/628/674), so the `?? []` default cannot fire.",
+    "where": "src/screens/ExportScreen.tsx:202:63 ['nvidia', 'amd', 'intel'] -> []"
   },
   "1oiv3o0xtnx": {
     "reason": "equivalent: markClass の else 側に足される 'Stryker was here!' は CSS 規則が存在しないため描画・操作に影響しない。状態に応じた class (listMarkDone / listMarkError) の付与と、それ以外で付かないことは別途 assert している (MinimapScreen.tsx:1020-1025)",
     "where": "src/screens/MinimapScreen.tsx:1025:23 '' -> 'Stryker was here!'"
   },
+  "1othlav3gnv": {
+    "reason": "equivalent: isSample is only read after the `if (!metadata)` early return (ExportScreen.tsx:477), so metadata is always non-null there.",
+    "where": "src/screens/ExportScreen.tsx:138:35 s.metadata !== null -> true"
+  },
   "1pjrismrff5": {
     "reason": "equivalent mutants: empty input and d==1.2 are unobservable (1.2 is not representable in binary, so < and <= classify identically)",
     "where": "src/utils/brightness.ts:19:7 n === 0 -> false"
+  },
+  "1q3c9pn29zj": {
+    "reason": "equivalent: openFolderErrorHint renders only inside `completed && openFolderError` (ExportScreen.tsx:813-827) and the retry handler clears the error on the same tick (:869), so the hint-only clear is unobservable.",
+    "where": "src/screens/ExportScreen.tsx:870:19 setOpenFolderErrorHint(null); -> ;"
+  },
+  "1s4nw76ejoh": {
+    "reason": "equivalent: every row gets an entry at START_CLICKED (:384-400); the default is read only before a run or after RESTART, where missing, empty and pending all render a plain mark with no bar (:964-992, :1052).",
+    "where": "src/screens/ExportScreen.tsx:964:49 { status: 'pending' as MatchStatus, percent: 0, } -> {}"
+  },
+  "1sfxx5npu3e": {
+    "reason": "equivalent: this branch is only reached while the start button is enabled (idle) or not rendered (completed/error), and DisabledTooltip surfaces the reason only when disabled is true (DisabledTooltip.tsx:45-50).",
+    "where": "src/screens/ExportScreen.tsx:753:23 cancelling -> true"
+  },
+  "1tn4k02f3ct": {
+    "reason": "equivalent: when idx === 0, slice(0, 0) returns the same empty string as the early return, so `idx <= 0` and `idx < 0` produce identical output (ExportScreen.tsx:1117-1126).",
+    "where": "src/screens/ExportScreen.tsx:1124:7 idx <= 0 -> idx < 0"
   },
   "1tuqqna81pf": {
     "reason": "equivalent: MinimapScreen.tsx:234-240 の戻り値は消費者が frameW > 0 && frameH > 0 で再テストする (:286, :301)。片側だけ緩めても {0, h} / {w, 0} になり、消費者は同じく検証をスキップする (MinimapScreen.tsx:236)",
@@ -51,9 +83,21 @@
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:236)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:286, :301)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:234-240, :286:9)",
     "where": "src/screens/MinimapScreen.tsx:286:23 frameH > 0 -> true"
   },
+  "227ep62dlit": {
+    "reason": "equivalent: exportStartMs is set in the same batch as START_CLICKED and never reset, so whenever it is null the phase is idle and the `phase !== running` guard at ExportScreen.tsx:176 returns anyway.",
+    "where": "src/screens/ExportScreen.tsx:175:9 exportStartMs === null -> false"
+  },
   "25fwhohg72u": {
     "reason": "equivalent mutants: empty input and d==1.2 are unobservable (1.2 is not representable in binary, so < and <= classify identically)",
     "where": "src/utils/brightness.ts:97:9 distFromEdge < 1.2 -> distFromEdge <= 1.2"
+  },
+  "266asadv5v4": {
+    "reason": "equivalent: every known stage overwrites status and percent and the remaining fields are undefined either way; nothing compares status to pending (ExportScreen.tsx:301-342).",
+    "where": "src/screens/ExportScreen.tsx:302:48 { status: 'pending' as MatchStatus, percent: 0, } -> {}"
+  },
+  "26c7ypuwobp": {
+    "reason": "equivalent: openFolderErrorHint renders only inside `completed && openFolderError` (ExportScreen.tsx:813-827) and every catch writes error and hint together (:471-473), so clearing only the hint in handleOpenFolder is unobservable.",
+    "where": "src/screens/ExportScreen.tsx:467:5 setOpenFolderErrorHint(null); -> ;"
   },
   "27sg213xfdu": {
     "reason": "unreachable: 早期 return 節に入るのは !v || !dragStart || !dragCur のときだけだが、dragStart / dragCur / dragRect は同時に設定され (:246-253) 同時にクリアされる (:289-291) ため 3 つとも既に null。setX(null) は no-op で return だけが効く。死にコードは #1180 で削除予定 (MinimapScreen.tsx:270-274)",
@@ -79,6 +123,10 @@
     "reason": "equivalent mutants: empty input and d==1.2 are unobservable (1.2 is not representable in binary, so < and <= classify identically)",
     "where": "src/utils/brightness.ts:53:7 samples.length === 0 -> false"
   },
+  "2cyl2u3p1h7": {
+    "reason": "equivalent: the empty-string fallthrough is only reached in idle where the start button is enabled, and DisabledTooltip drops reasons when disabled is false (DisabledTooltip.tsx:45-50).",
+    "where": "src/screens/ExportScreen.tsx:755:25 '' -> 'Stryker was here!'"
+  },
   "2d4wjqwaf4h": {
     "reason": "unreachable: drag 終了時の setDragCur(null) は観測不能。dragCur は dragStart が非 null の間しか読まれず、次の mousedown が両方を上書きする (:245-247)。死にコードは #1180 で削除予定 (MinimapScreen.tsx:290:5)",
     "where": "src/screens/MinimapScreen.tsx:290:5 setDragCur(null); -> ;"
@@ -90,6 +138,14 @@
   "2de5d8wfo0q": {
     "reason": "equivalent: 依存配列を定数にしても再実行タイミングは変わらない。['Stryker was here!'] は固定値なので mount 時の 1 回だけ実行され、[] と同じ (MinimapScreen.tsx:215:6)",
     "where": "src/screens/MinimapScreen.tsx:215:6 [] -> [\"Stryker was here!\"]"
+  },
+  "2emt2i4x3a": {
+    "reason": "equivalent: the empty-string base reason is only used while the bulk buttons are enabled, and DisabledTooltip drops reasons when disabled is false (DisabledTooltip.tsx:45-50).",
+    "where": "src/screens/ExportScreen.tsx:912:23 '' -> 'Stryker was here!'"
+  },
+  "4hml4jo8d3": {
+    "reason": "unreachable (#1180): MatchState.errorHint is never assigned (the listener copies prior.errorHint at :338 and seeding writes only {status, percent}), so this conditional renders nothing; the dead branch is slated for removal in #1180.",
+    "where": "src/screens/ExportScreen.tsx:1068:24 s.errorHint && ( <span className={styles.listErrorHint}> <I… -> true"
   },
   "6574ec15vm": {
     "reason": "overlayPath の空文字 fallback は brightnessSamples が falsy のときだけ選ばれ、その場合 SVG ブロック自体が描画されない (unreachable)",
@@ -107,9 +163,21 @@
     "reason": "equivalent: startReason の空文字は「開始可能」のときだけ選ばれ、DisabledTooltip は disabled かつ reason が非空のときしか title を出さない。disabled になる原因はすべて非空の reason を持つ (MinimapScreen.tsx:539-555 / components/DisabledTooltip.tsx:42)",
     "where": "src/screens/MinimapScreen.tsx:555:19 '' -> 'Stryker was here!'"
   },
+  "8a89bjhsho": {
+    "reason": "unreachable: the only caller is the start button, which is disabled when !videoSource (ExportScreen.tsx:746 and :769); React never dispatches onClick for a disabled button.",
+    "where": "src/screens/ExportScreen.tsx:379:9 !videoSource -> false"
+  },
+  "atwlzf1vm9": {
+    "reason": "equivalent: a row with no entry renders and counts exactly like pending (defaults at ExportScreen.tsx:964-967 and 526-533 with `if (!s) return acc`), so the pending init block is unobservable.",
+    "where": "src/screens/ExportScreen.tsx:396:14 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
+  },
   "bxuee0guf2": {
     "reason": "equivalent: pending 行の代入を消しても行は matchStates[i] ?? {status:'pending',percent:0} で同じ表示になり、進捗合計も s が undefined なら acc を返すので同値 (MinimapScreen.tsx:423:16 / :507-512 / :993)",
     "where": "src/screens/MinimapScreen.tsx:423:16 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
+  },
+  "c03xnt1dvl": {
+    "reason": "equivalent: the base reason is used only while the bulk buttons are enabled (idle) or overridden by the zero-target reason (:913-920), and DisabledTooltip drops reasons when disabled is false (DisabledTooltip.tsx:45-50).",
+    "where": "src/screens/ExportScreen.tsx:910:21 running || cancelling -> true"
   },
   "eibs41tb14": {
     "reason": "brightness は 0.08 / 0.35 / 0.85 の 3 値しか取らず 0.15 と等しくならないため < と <= は同値 (equivalent)",
@@ -143,6 +211,18 @@
     "reason": "equivalent: 既定 prior が {} になっても観測差がない。未知 stage では status を代入する分岐が無く、mark は done/running/error/skipped のどれにも当たらず既定の ○ に落ちる ({} では status=undefined、比較は結局どの分岐にも一致しない)。percent は直後の object literal が p.percent で必ず上書きする (MinimapScreen.tsx:173:48 / :190-201、mark 分岐は :1009-1019)",
     "where": "src/screens/MinimapScreen.tsx:173:48 { status: 'pending' as MatchStatus, percent: 0 } -> {}"
   },
+  "ov1kpsk640": {
+    "reason": "equivalent: every known stage overwrites status and percent (ExportScreen.tsx:306-310) and the other fields are undefined either way, so the prior default status is unobservable.",
+    "where": "src/screens/ExportScreen.tsx:303:21 'pending' -> ''"
+  },
+  "pmfe5mj1te": {
+    "reason": "unreachable (#1180): MatchState.errorHint is never assigned (the listener copies prior.errorHint at :338 and seeding writes only {status, percent}), so this conditional renders nothing; the dead branch is slated for removal in #1180.",
+    "where": "src/screens/ExportScreen.tsx:1068:24 s.errorHint && ( <span className={styles.listErrorHint}> <I… -> false"
+  },
+  "pv98qg110v": {
+    "reason": "equivalent: vendor_preference is schema-required (types/metadata.schema.ts:83-86) and parsed at every ingress (metadataStore.ts:337/530/628/674), so the fallback literal is unreachable.",
+    "where": "src/screens/ExportScreen.tsx:202:81 'intel' -> ''"
+  },
   "q51f1mlne9": {
     "reason": "document.activeElement !== trigger のとき trigger.blur() は非フォーカス要素への no-op なので、条件を常に true にしても観測差なし (equivalent)",
     "where": "src/components/HelpTip.tsx:71:11 document.activeElement === triggerRef.current -> true"
@@ -150,6 +230,10 @@
   "qm23r12gs4": {
     "reason": "equivalent: getFrameDims が「両方 0 か両方正」しか返さない (:234-240) ため、片側の緩和や && -> || は検証の有無を変えない。同じ条件は onOverlayMouseUp (:286) でも再テストされている (MinimapScreen.tsx:301:9)",
     "where": "src/screens/MinimapScreen.tsx:301:9 frameW > 0 -> frameW >= 0"
+  },
+  "ssjrlmwgxc": {
+    "reason": "equivalent: vendor_preference is schema-required (types/metadata.schema.ts:83-86) and parsed at every ingress (metadataStore.ts:337/530/628/674), so the fallback literal is unreachable.",
+    "where": "src/screens/ExportScreen.tsx:202:64 'nvidia' -> ''"
   },
   "ufg2hi17to": {
     "reason": "computePlacement は mount 後の ref からしか呼ばれないため el === null 分岐は到達しない (defensive、unreachable)",
@@ -162,5 +246,17 @@
   "v9bsuikw05": {
     "reason": "synthesizeFrames: times[length] は undefined で d が NaN になり NaN<closestDist は常に false のため、余分な 1 周は closestIdx を変えない (equivalent)",
     "where": "src/components/FrameStrip.tsx:88:19 i < times.length -> i <= times.length"
+  },
+  "vgd1bcs9xj": {
+    "reason": "equivalent: the React effect deps array is a constant literal, so Object.is comparison sees the same element on every render and the effect runs once exactly as with [] (ExportScreen.tsx:355).",
+    "where": "src/screens/ExportScreen.tsx:355:6 [] -> [\"Stryker was here!\"]"
+  },
+  "w0x6gsbivd": {
+    "reason": "equivalent: a missing entry and status pending render identically (mark fallback at :992, bar condition at :1052, counters at :526-533), so the default status string is unobservable.",
+    "where": "src/screens/ExportScreen.tsx:965:25 'pending' -> ''"
+  },
+  "z219yfjtmj": {
+    "reason": "equivalent: vendor_preference is schema-required (types/metadata.schema.ts:83-86) and parsed at every ingress (metadataStore.ts:337/530/628/674), so the fallback literal is unreachable.",
+    "where": "src/screens/ExportScreen.tsx:202:74 'amd' -> ''"
   }
 }
