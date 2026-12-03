@@ -632,7 +632,7 @@ MinimapScreen は 2 PR に分け、範囲は before 計測の key を機械分�
 
 | ファイル | 補完前 (undetected) | 補完後 (undetected) | accept | bug 待ち |
 | --- | --- | --- | --- | --- |
-| `src/screens/MinimapScreen.tsx` (1/2) | 363（ファイル全体 533 のうち part1） | **0** | 8 | 0 |
+| `src/screens/MinimapScreen.tsx` (1/2) | 363（ファイル全体 533 のうち part1） | **0** | 9 | 0 |
 
 MinimapScreen の残り (part2) は 2/2 で扱う。
 screen 系 (ExportScreen / DetectingScreen / PreviewScreen) は #1167 で順に補完中（進捗は上の表）。
