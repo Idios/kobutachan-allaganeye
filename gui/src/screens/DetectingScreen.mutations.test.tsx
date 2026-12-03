@@ -592,6 +592,335 @@ describe('DetectingScreen mutation gaps: live log', () => {
   });
 });
 
+function startDetectCalls(): unknown[][] {
+  return invokeMock.mock.calls.filter(([cmd]) => cmd === 'start_detect');
+}
+
+function lastStartDetectArgs(): { runId?: string; videoPath?: string } {
+  const calls = startDetectCalls();
+  return (calls[calls.length - 1]?.[1] ?? {}) as { runId?: string };
+}
+
+function progressText(): string | null {
+  return document.querySelector(`.${styles.progressNum}`)?.textContent ?? null;
+}
+
+describe('DetectingScreen mutation gaps: run lifecycle', () => {
+  it('passes the crypto UUID as the run id', async () => {
+    const originalRandomUUID = crypto.randomUUID;
+    Object.defineProperty(crypto, 'randomUUID', {
+      configurable: true,
+      value: () => '00000000-0000-4000-8000-000000000000',
+    });
+    try {
+      render(<DetectingScreen />);
+      await waitFor(() => expect(startDetectCalls()).toHaveLength(1));
+      expect(lastStartDetectArgs().runId).toBe(
+        '00000000-0000-4000-8000-000000000000',
+      );
+    } finally {
+      Object.defineProperty(crypto, 'randomUUID', {
+        configurable: true,
+        value: originalRandomUUID,
+      });
+    }
+  });
+
+  it('gives a retried run a new id and ignores the stale one', async () => {
+    render(<DetectingScreen />);
+    await waitForHandler();
+    await waitFor(() => expect(startDetectCalls()).toHaveLength(1));
+    const runId1 = lastStartDetectArgs().runId;
+
+    emit({ phase: 'error', message: 'boom' });
+    await waitFor(() => {
+      expect(screen.getByTestId('detecting-error')).toBeInTheDocument();
+    });
+    act(() => {
+      fireEvent.click(screen.getByTestId('detecting-error-retry'));
+    });
+    await waitFor(() => expect(startDetectCalls()).toHaveLength(2));
+    const runId2 = lastStartDetectArgs().runId;
+    expect(runId2).not.toBe(runId1);
+
+    emit({ phase: 'probing', run_id: runId1, width: 1280, height: 720 });
+    expect(screen.getByTestId('detecting-meta').textContent).toBe(
+      'phase: start',
+    );
+  });
+
+  it('tears down the listener that resolves after a teardown', async () => {
+    const unlistenSpy = vi.fn();
+    let resolveListen!: (fn: () => void) => void;
+    const pendingListen = new Promise<() => void>((res) => {
+      resolveListen = res;
+    });
+    listenMock.mockImplementation(async (channel: string) => {
+      if (channel === 'detect-progress') progressHandler = null;
+      return pendingListen;
+    });
+
+    const { unmount } = render(<DetectingScreen />);
+    await waitFor(() => expect(listenMock).toHaveBeenCalled());
+    unmount();
+
+    await act(async () => {
+      resolveListen(unlistenSpy);
+      await Promise.resolve();
+    });
+    expect(unlistenSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not load metadata after the run was torn down', async () => {
+    const start = deferred<{ metadata_path: string; matches: number }>();
+    routeInvoke({ start_detect: () => start.promise });
+
+    const { unmount } = render(<DetectingScreen />);
+    await waitFor(() => expect(startDetectCalls()).toHaveLength(1));
+    unmount();
+
+    await act(async () => {
+      start.resolve({ metadata_path: 'C:/x/metadata.json', matches: 1 });
+      await Promise.resolve();
+    });
+
+    expect(
+      invokeMock.mock.calls.some(([cmd]) => cmd === 'load_metadata'),
+    ).toBe(false);
+    expect(useMetadataStore.getState().metadata).toBeNull();
+  });
+
+  it('shows 100% while the detected metadata is still loading', async () => {
+    const load = deferred<unknown>();
+    routeInvoke({
+      start_detect: () =>
+        Promise.resolve({ metadata_path: 'C:/x/metadata.json', matches: 1 }),
+      load_metadata: () => load.promise,
+    });
+
+    render(<DetectingScreen />);
+    await waitFor(() => {
+      expect(
+        invokeMock.mock.calls.some(([cmd]) => cmd === 'load_metadata'),
+      ).toBe(true);
+    });
+    expect(progressText()).toBe('100%');
+  });
+
+  it('loads the metadata path reported by the CLI', async () => {
+    routeInvoke({
+      start_detect: () =>
+        Promise.resolve({
+          metadata_path: 'D:/elsewhere/out/metadata.json',
+          matches: 1,
+        }),
+      load_metadata: () => Promise.resolve(SAMPLE_METADATA),
+    });
+
+    render(<DetectingScreen />);
+    await waitFor(() => {
+      expect(useMetadataStore.getState().filePath).toBe(
+        'D:/elsewhere/out/metadata.json',
+      );
+    });
+    expect(
+      invokeMock.mock.calls.find(([cmd]) => cmd === 'load_metadata')?.[1],
+    ).toEqual({ path: 'D:/elsewhere/out/metadata.json' });
+  });
+
+  it('ignores a rejection from the previous run after a retry', async () => {
+    const first = deferred<never>();
+    let startCount = 0;
+    routeInvoke({
+      start_detect: () => {
+        startCount += 1;
+        return startCount === 1 ? first.promise : hangingStartDetect();
+      },
+    });
+
+    render(<DetectingScreen />);
+    await waitForHandler();
+    await waitFor(() => expect(startCount).toBe(1));
+
+    emit({ phase: 'error', message: 'boom' });
+    await waitFor(() => {
+      expect(screen.getByTestId('detecting-error')).toBeInTheDocument();
+    });
+    act(() => {
+      fireEvent.click(screen.getByTestId('detecting-error-retry'));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('detecting-screen')).toBeInTheDocument();
+    });
+    await waitFor(() => expect(startCount).toBe(2));
+
+    await act(async () => {
+      first.reject(new Error('late failure'));
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('detecting-screen')).toBeInTheDocument();
+    expect(screen.queryByTestId('detecting-error')).toBeNull();
+  });
+
+  it('ignores a metadata load that resolves after a retry', async () => {
+    const load = deferred<unknown>();
+    let startCount = 0;
+    routeInvoke({
+      start_detect: () => {
+        startCount += 1;
+        return startCount === 1
+          ? Promise.resolve({ metadata_path: 'C:/x/metadata.json', matches: 1 })
+          : hangingStartDetect();
+      },
+      load_metadata: () => load.promise,
+    });
+
+    render(<DetectingScreen />);
+    await waitFor(() => expect(startCount).toBe(1));
+    await waitFor(() => {
+      expect(
+        invokeMock.mock.calls.some(([cmd]) => cmd === 'load_metadata'),
+      ).toBe(true);
+    });
+
+    emit({ phase: 'error', message: 'boom' });
+    await waitFor(() => {
+      expect(screen.getByTestId('detecting-error')).toBeInTheDocument();
+    });
+    act(() => {
+      fireEvent.click(screen.getByTestId('detecting-error-retry'));
+    });
+    await waitFor(() => expect(startCount).toBe(2));
+
+    await act(async () => {
+      load.resolve(SAMPLE_METADATA);
+      await Promise.resolve();
+    });
+
+    expect(useAppStateStore.getState().screen).toBe('detecting');
+  });
+
+  it('ignores a progress event delivered by the previous handler', async () => {
+    render(<DetectingScreen />);
+    await waitForHandler();
+    await waitFor(() => expect(startDetectCalls()).toHaveLength(1));
+    const staleHandler = progressHandler as ProgressHandler;
+
+    emit({ phase: 'error', message: 'boom' });
+    await waitFor(() => {
+      expect(screen.getByTestId('detecting-error')).toBeInTheDocument();
+    });
+    act(() => {
+      fireEvent.click(screen.getByTestId('detecting-error-retry'));
+    });
+    await waitForHandler();
+    await waitFor(() => {
+      expect(screen.getByTestId('detecting-screen')).toBeInTheDocument();
+    });
+
+    act(() => {
+      staleHandler({ payload: { phase: 'error', message: 'late' } });
+    });
+
+    expect(screen.getByTestId('detecting-screen')).toBeInTheDocument();
+    expect(screen.queryByTestId('detecting-error')).toBeNull();
+  });
+
+  it('falls back to unknown error when an error event carries no message', async () => {
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    emit({ phase: 'error' });
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('detecting-error-message').textContent,
+      ).toBe('unknown error');
+    });
+  });
+
+  it('never moves the overall bar backwards', async () => {
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    emit({ phase: 'scan', completed: 50, total: 100 });
+    expect(progressText()).toBe('37%');
+
+    // A cache_hit event carries no totals, so its window start is 0%.
+    emit({ phase: 'cache_hit', boundaries: 3 });
+    expect(progressText()).toBe('37%');
+  });
+
+  it('observes and disconnects the log viewport', async () => {
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    const originalRO = globalThis.ResizeObserver;
+    class StubObserver {
+      observe = observe;
+      unobserve = vi.fn();
+      disconnect = disconnect;
+    }
+    globalThis.ResizeObserver =
+      StubObserver as unknown as typeof ResizeObserver;
+
+    try {
+      const { unmount } = render(<DetectingScreen />);
+      await waitForHandler();
+      expect(observe).toHaveBeenCalledWith(screen.getByRole('log'));
+      unmount();
+      expect(disconnect).toHaveBeenCalledTimes(1);
+    } finally {
+      globalThis.ResizeObserver = originalRO;
+    }
+  });
+
+  it('does not let Escape leave the screen after a retry', async () => {
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    emit({ phase: 'error', message: 'boom' });
+    await waitFor(() => {
+      expect(screen.getByTestId('detecting-error')).toBeInTheDocument();
+    });
+    // The keydown listener attaches in the same mount effect as the focus.
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByTestId('detecting-error-back'),
+      );
+    });
+
+    act(() => {
+      fireEvent.click(screen.getByTestId('detecting-error-retry'));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('detecting-screen')).toBeInTheDocument();
+    });
+
+    act(() => {
+      fireEvent.keyDown(window, { key: 'Escape' });
+    });
+    expect(useAppStateStore.getState().screen).toBe('detecting');
+  });
+
+  it('never kills processes on a run that completes normally', async () => {
+    routeInvoke({
+      start_detect: () =>
+        Promise.resolve({ metadata_path: 'C:/x/metadata.json', matches: 1 }),
+      load_metadata: () => Promise.resolve(SAMPLE_METADATA),
+    });
+
+    render(<DetectingScreen />);
+    await waitFor(() => {
+      expect(useAppStateStore.getState().screen).toBe('complete');
+    });
+
+    expect(
+      invokeMock.mock.calls.some(([cmd]) => cmd === 'kill_tracked_processes'),
+    ).toBe(false);
+  });
+});
+
 describe('DetectingScreen mutation gaps: computeOverallPercent', () => {
   it('maps a zero total to the window start', () => {
     expect(
