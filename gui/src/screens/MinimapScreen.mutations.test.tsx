@@ -822,22 +822,25 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
     expect(screen.queryByRole('button', { name: '再試行' })).toBeNull();
   });
 
-  it('keeps the per-row error and the percent while later events arrive', async () => {
+  it('keeps the per-row error and the percent while other rows progress', async () => {
     captureProgress();
     await enterRunning();
 
     await emitProgress({ match_index: 1, percent: 100, stage: 'error', message: 'boom' });
-    const errorText = row(1).querySelector<HTMLElement>(`.${styles.listError}`);
-    expect(errorText?.textContent).toBe('boom');
+    expect(row(1).querySelector(`.${styles.listError}`)?.textContent).toBe('boom');
+    expect(row(1).querySelector(`.${styles.listMark}`)?.textContent).toBe('!');
     // error の行は進捗合計に寄与しない (percent 100 でも 0%)
     expect(progressBoxText()).toContain('0%');
 
-    await emitProgress({ match_index: 1, percent: 100, stage: 'done' });
-    // done に遷移したらエラー表示は消える (status === 'error' のときだけ描画する)
-    expect(row(1).querySelector(`.${styles.listError}`)).toBeNull();
+    // 別 match の done は error 行の表示を変えない (match ごとに独立)。
+    // producer は match につき terminal event を 1 回だけ emit するため、
+    // 同じ match に error の後で done を送る系列は固定しない。
+    await emitProgress({ match_index: 2, percent: 100, stage: 'done' });
+    expect(row(1).querySelector(`.${styles.listError}`)?.textContent).toBe('boom');
+    expect(row(1).querySelector(`.${styles.listMark}`)?.textContent).toBe('!');
     expect(progressBoxText()).toContain('11%');
     // encoding / done では fallback 通知を出さない
-    expect(screen.queryByTestId('minimap-fallback-notice-1')).toBeNull();
+    expect(screen.queryByTestId('minimap-fallback-notice-2')).toBeNull();
   });
 
   it('clears the open-folder error when the button is pressed again', async () => {

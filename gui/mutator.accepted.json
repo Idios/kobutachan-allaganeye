@@ -11,6 +11,10 @@
     "reason": "equivalent: tick effect の cropStartMs===null 早期 return は直後の phase!=='running' ガードと同値。cropStartMs と phase は同じバッチで更新されるため phase==='running' かつ cropStartMs===null の描画は存在しない (MinimapScreen.tsx:142:9 / :143:9)",
     "where": "src/screens/MinimapScreen.tsx:142:9 cropStartMs === null -> false"
   },
+  "1kpw22ymq4q": {
+    "reason": "equivalent: producer は match につき terminal event を 1 回だけ emit する (allaganeye/export/pool.py:552 の result / :563 の error) ため、status が 'error' から別の status へ移る遷移が存在しない。s.error が真になるのは error event だけであり、その event が同時に status を 'error' にするため、ガードを外しても識別可能な入力系列が無い (MinimapScreen.tsx:1076:20)",
+    "where": "src/screens/MinimapScreen.tsx:1076:20 s.status === 'error' -> true"
+  },
   "1oiv3o0xtnx": {
     "reason": "equivalent: markClass の else 側に足される 'Stryker was here!' は CSS 規則が存在しないため描画・操作に影響しない。状態に応じた class (listMarkDone / listMarkError) の付与と、それ以外で付かないことは別途 assert している (MinimapScreen.tsx:1020-1025)",
     "where": "src/screens/MinimapScreen.tsx:1025:23 '' -> 'Stryker was here!'"
