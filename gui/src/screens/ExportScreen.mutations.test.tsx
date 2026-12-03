@@ -667,3 +667,317 @@ describe('ExportScreen mutation gaps: per-row state', () => {
     expect(within(row(2)).getByText('—')).toBeInTheDocument();
   });
 });
+
+describe('ExportScreen mutation gaps: settings and selection', () => {
+  it('shows (video) for a path ending in a separator and the parent dir as secondary', () => {
+    useAppStateStore.getState().setSelectedVideoPath('E:/videos/');
+    render(<ExportScreen />);
+    const header = screen.getByTestId('export-path');
+    expect(within(header).getByText('(video)')).toBeInTheDocument();
+    expect(within(header).getByText('E:/videos')).toHaveClass(
+      pathStyles.pathSecondary,
+    );
+  });
+
+  it('omits the parent dir line for a bare file name', () => {
+    useAppStateStore.getState().setSelectedVideoPath('clip.mkv');
+    render(<ExportScreen />);
+    expect(
+      screen
+        .getByTestId('export-path')
+        .querySelector(`.${pathStyles.pathSecondary}`),
+    ).toBeNull();
+  });
+
+  it('marks the selected codec button and swaps the active class', async () => {
+    render(<ExportScreen />);
+    const copy = screen.getByRole('button', {
+      name: 'コーデック: 無損失 copy',
+    });
+    const h264 = screen.getByRole('button', {
+      name: 'コーデック: H.264 再エンコード',
+    });
+    expect([...copy.classList]).toEqual([
+      styles.codecButton,
+      styles.codecButtonActive,
+    ]);
+    expect([...h264.classList]).toEqual([styles.codecButton]);
+
+    const user = userEvent.setup();
+    await user.click(h264);
+    expect([...h264.classList]).toEqual([
+      styles.codecButton,
+      styles.codecButtonActive,
+    ]);
+    expect([...copy.classList]).toEqual([styles.codecButton]);
+  });
+
+  it('renders the codec copy texts and the naming variable hint', () => {
+    render(<ExportScreen />);
+    expect(screen.getByText('無損失 copy')).toBeInTheDocument();
+    expect(screen.getByText('高速 / 前 I フレーム吸着')).toBeInTheDocument();
+    expect(
+      screen.getByText('変数: {idx} {idx:03} {start} {type} {date}'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the sample reason as inline hints under the settings controls', () => {
+    useMetadataStore.setState({ filePath: null });
+    useAppStateStore.getState().setSelectedVideoPath('C:/videos/x.mkv');
+    render(<ExportScreen />);
+    const outDir = screen.getByLabelText('output directory');
+    expect(
+      within(outDir.parentElement as HTMLElement).getByText(
+        'サンプル動画では保存できません',
+      ),
+    ).toBeInTheDocument();
+    const name = screen.getByLabelText('name pattern');
+    expect(
+      within(name.parentElement as HTMLElement).getByText(
+        'サンプル動画では保存できません',
+      ),
+    ).toBeInTheDocument();
+    const copy = screen.getByRole('button', {
+      name: 'コーデック: 無損失 copy',
+    });
+    expect(
+      within(copy.parentElement as HTMLElement).getByText(
+        'サンプル動画では保存できません',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('lets the user type the output directory and sends it to start_export', async () => {
+    const start = deferred<ExportSummary>();
+    const calls: unknown[] = [];
+    invokeMock.mockImplementation((cmd: string, args?: unknown) => {
+      if (cmd === 'start_export') {
+        calls.push(args);
+        return start.promise;
+      }
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    const input = screen.getByLabelText('output directory') as HTMLInputElement;
+    expect(input).toBeEnabled();
+    await user.clear(input);
+    await user.type(input, 'E:/out');
+    expect(input.value).toBe('E:/out');
+
+    await clickStart(user);
+    expect(calls).toHaveLength(1);
+    const req = (calls[0] as { req: { outputDir: string } }).req;
+    expect(req.outputDir).toBe('E:/out');
+  });
+
+  it('passes the metadata gpu vendors and preference to enumerate_h264_encoders', async () => {
+    withSystemInfo({
+      gpu_vendors_available: ['amd'],
+      gpu_vendor_used: null,
+      vendor_preference: ['amd', 'nvidia', 'intel'],
+    });
+    render(<ExportScreen />);
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith('enumerate_h264_encoders', {
+        req: {
+          vendors: ['amd'],
+          preference: ['amd', 'nvidia', 'intel'],
+          gpuModels: [],
+        },
+      });
+    });
+  });
+
+  it('falls back to libx264 when enumeration returns no slots', async () => {
+    withSystemInfo({
+      gpu_vendors_available: ['nvidia'],
+      gpu_vendor_used: 'nvidia',
+      vendor_preference: ['nvidia'],
+      gpu: ['RTX 4090'],
+    });
+    routeInvoke({ enumerate_h264_encoders: () => Promise.resolve([]) });
+    render(<ExportScreen />);
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith(
+        'enumerate_h264_encoders',
+        expect.anything(),
+      );
+    });
+    expect(
+      screen.getByText('遅い / 正確な秒指定 (libx264 (CPU))'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows a GPU badge and resets it when enumeration fails after a source change', async () => {
+    withSystemInfo({
+      gpu_vendors_available: ['nvidia'],
+      gpu_vendor_used: 'nvidia',
+      vendor_preference: ['nvidia'],
+      gpu: ['RTX 4090'],
+    });
+    let call = 0;
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'enumerate_h264_encoders') {
+        call += 1;
+        if (call === 1) {
+          return Promise.resolve([
+            { slot_index: 0, encoder_kind: 'Nvenc', display_label: 'NVENC 0' },
+            { slot_index: 1, encoder_kind: 'Nvenc', display_label: 'NVENC 1' },
+            { slot_index: 2, encoder_kind: 'Nvenc', display_label: 'NVENC 2' },
+          ]);
+        }
+        return Promise.reject(new Error('boom'));
+      }
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    expect(
+      await screen.findByText('遅い / 正確な秒指定 (NVENC ×3)'),
+    ).toBeInTheDocument();
+
+    useMetadataStore.setState({
+      metadata: {
+        ...currentMeta(),
+        source: 'E:/other/clip.mkv',
+      } as never,
+    });
+    expect(
+      await screen.findByText('遅い / 正確な秒指定 (libx264 (CPU))'),
+    ).toBeInTheDocument();
+  });
+
+  it('re-includes a match when its checkbox is checked again', async () => {
+    const start = deferred<ExportSummary>();
+    let args: unknown;
+    invokeMock.mockImplementation((cmd: string, payload?: unknown) => {
+      if (cmd === 'start_export') {
+        args = payload;
+        return start.promise;
+      }
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    const checkbox = screen.getByLabelText('include match 3');
+    await user.click(checkbox);
+    expect(checkbox).not.toBeChecked();
+    expect(screen.getByText('8 試合を書き出す')).toBeInTheDocument();
+
+    await user.click(checkbox);
+    expect(checkbox).toBeChecked();
+    expect(screen.getByText('9 試合を書き出す')).toBeInTheDocument();
+
+    await clickStart(user);
+    const req = (args as { req: { excludedIndexes: number[] } }).req;
+    expect(req.excludedIndexes).toEqual([]);
+  });
+
+  it('excludes persist-skip matches from counted rows and bulk deselect', async () => {
+    withMeta((meta) => ({
+      ...meta,
+      matches: meta.matches.map((m) =>
+        m.index === 1 ? { ...m, type_override: 'skip' } : m,
+      ),
+    }));
+    const start = deferred<ExportSummary>();
+    let args: unknown;
+    invokeMock.mockImplementation((cmd: string, payload?: unknown) => {
+      if (cmd === 'start_export') {
+        args = payload;
+        return start.promise;
+      }
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    expect(screen.getByText('8 試合を書き出す')).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole('button', { name: 'deselect all matches' }),
+    );
+    await clickStart(user);
+    const req = (args as { req: { excludedIndexes: number[] } }).req;
+    expect(req.excludedIndexes).not.toContain(1);
+    expect(req.excludedIndexes).toEqual(
+      expect.arrayContaining([2, 3, 4, 5, 6, 7, 8, 9]),
+    );
+  });
+
+  it('shows the sample reason on the bulk buttons', () => {
+    useMetadataStore.setState({ filePath: null });
+    useAppStateStore.getState().setSelectedVideoPath('C:/videos/x.mkv');
+    render(<ExportScreen />);
+    expect(
+      screen.getByRole('button', { name: 'select all matches' }),
+    ).toHaveAttribute('title', 'サンプル動画では保存できません');
+    expect(
+      screen.getByRole('button', { name: 'deselect all matches' }),
+    ).toHaveAttribute('title', 'サンプル動画では保存できません');
+  });
+
+  it('disables the bulk buttons with the zero-target reason when all matches are skipped', () => {
+    withMeta((meta) => ({
+      ...meta,
+      matches: meta.matches.map((m) => ({ ...m, type_override: 'skip' })),
+    }));
+    render(<ExportScreen />);
+    const selectAll = screen.getByRole('button', { name: 'select all matches' });
+    expect(selectAll).toBeDisabled();
+    expect(selectAll).toHaveAttribute(
+      'title',
+      '対象が 0 件のため全選択できません',
+    );
+    expect(
+      screen.getByRole('button', { name: 'deselect all matches' }),
+    ).toHaveAttribute('title', '対象が 0 件のため全解除できません');
+  });
+});
+
+describe('ExportScreen mutation gaps: elapsed clock', () => {
+  it('ticks elapsed time, estimates the remaining time and freezes on completion', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    vi.setSystemTime(new Date('2026-05-01T00:00:00Z'));
+    const start = deferred<ExportSummary>();
+    routeInvoke({ start_export: () => start.promise });
+    render(<ExportScreen />);
+    await act(async () => {});
+    const user = userEvent.setup();
+    await clickStart(user);
+
+    expect(screen.getByText('残り —')).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(screen.getByText('経過 00:05')).toBeInTheDocument();
+
+    emit({ match_index: 1, percent: 50, stage: 'encoding' });
+    await act(async () => {
+      vi.advanceTimersByTime(10000);
+    });
+    expect(screen.getByText('経過 00:15')).toBeInTheDocument();
+    expect(screen.getByText('残り 04:15')).toBeInTheDocument();
+
+    await act(async () => {
+      start.resolve({ success: 1, failure: 0, skipped: 0, cancelled: false });
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(screen.getByText('経過 00:15')).toBeInTheDocument();
+    expect(screen.getByText('残り —')).toBeInTheDocument();
+  });
+
+  it('measures elapsed time from the start click, not from mount', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    vi.setSystemTime(new Date('2026-05-01T00:01:00Z'));
+    const start = deferred<ExportSummary>();
+    routeInvoke({ start_export: () => start.promise });
+    render(<ExportScreen />);
+    await act(async () => {});
+    vi.setSystemTime(new Date('2026-05-01T00:00:00Z'));
+    const user = userEvent.setup();
+    await clickStart(user);
+    expect(screen.getByText('経過 00:00')).toBeInTheDocument();
+  });
+});
