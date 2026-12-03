@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-03T17:20:39.982Z",
-  "head": "0a8c9ab0e1b7fa29983df7fd7fb1a47a86368404",
+  "completedAt": "2026-12-03T17:48:36.299Z",
+  "head": "a1be8a3cfdbe0e7c4a35bbfc92e0873d5917eb05",
   "mode": "incremental",
   "status": 0,
   "sources": {
-    "count": 141,
-    "hash": "a936f39ed57f2248b518e8203963cf0724793cc042bc27e6224222a5ed842152"
+    "count": 142,
+    "hash": "5fce75f113ddeff34f36c6778be9f08835d6372ab4b11eec3b94ddcf84aca49b"
   },
   "config": {
     "hash": "aaba22acb675b06f06710e4a13aad4d90ceeaf114119b6b450389e6ba44b33ef"
@@ -14,7 +14,7 @@
   "entries": [
     {
       "path": "mutator.accepted.json",
-      "sha256": "3e6ac852432458d0e86b026c72f3e4ab0cdfeecf6525ec362cedb813e52aa2d7"
+      "sha256": "1523a66afc29f9e05caee8066236850d8f2a5a1bd6071cbac39fcdc47e4fe197"
     },
     {
       "path": "mutator.config.ts",
@@ -493,6 +493,10 @@
       "sha256": "362b61d1fba362aac28845535ab8447d317731f04343a38eb2ac73066f0bf59d"
     },
     {
+      "path": "src/screens/PreviewScreen.mutations.test.tsx",
+      "sha256": "bb8e81fb2b6a866c7bbed7a13fdcc1abd991d0c7f119bb3f51d1067758b5c668"
+    },
+    {
       "path": "src/screens/PreviewScreen.test.tsx",
       "sha256": "f2d910307f5d7379678b33f5375dbde9de731cd72296f3472773328446fea09e"
     },
@@ -754,5 +758,5 @@
     "Timeout": 7,
     "RuntimeError": 5
   },
-  "carriedFrom": "2026-12-03T13:59:54.952Z"
+  "carriedFrom": "2026-12-03T17:20:39.982Z"
 }
