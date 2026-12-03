@@ -666,6 +666,82 @@ describe('ExportScreen mutation gaps: per-row state', () => {
     ]);
     expect(within(row(2)).getByText('—')).toBeInTheDocument();
   });
+
+  it('clears the per-row state when retrying after a failed run', async () => {
+    const start = deferred<ExportSummary>();
+    routeInvoke({ start_export: () => start.promise });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await clickStart(user);
+    await waitForHandler();
+    emit({ match_index: 1, percent: 40, stage: 'error', message: 'x' });
+    expect(row(1).querySelector(`.${styles.listProgress}`)).not.toBeNull();
+
+    await act(async () => {
+      start.resolve({ success: 0, failure: 9, skipped: 0, cancelled: false });
+    });
+    await waitFor(() => expect(phase()).toBe('error'));
+
+    await user.click(
+      screen.getByRole('button', { name: '設定変更して再試行' }),
+    );
+    expect(phase()).toBe('idle');
+    expect(within(row(1)).getByText('○')).toBeInTheDocument();
+    expect(row(1).querySelector(`.${styles.listProgress}`)).toBeNull();
+    expect(within(row(1)).queryByRole('alert')).toBeNull();
+  });
+
+  it('clears the folder error even when a late open-folder rejection arrives', async () => {
+    const openCall = deferred<void>();
+    let startCall = 0;
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'start_export') {
+        startCall += 1;
+        if (startCall === 2) {
+          return Promise.resolve({
+            success: 0,
+            failure: 9,
+            skipped: 0,
+            cancelled: false,
+          });
+        }
+        return Promise.resolve({
+          success: 2,
+          failure: 0,
+          skipped: 0,
+          cancelled: false,
+        });
+      }
+      if (cmd === 'open_folder_in_explorer') return openCall.promise;
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await clickStart(user);
+    await waitFor(() => expect(phase()).toBe('completed'));
+
+    await user.click(
+      screen.getByRole('button', { name: '✓ 完了 — フォルダを開く' }),
+    );
+    await user.click(
+      screen.getByRole('button', { name: '設定変更して再書き出し' }),
+    );
+    expect(phase()).toBe('idle');
+    await act(async () => {
+      openCall.reject(new Error('A'));
+    });
+
+    await clickStart(user);
+    await waitFor(() => expect(phase()).toBe('error'));
+    await user.click(
+      screen.getByRole('button', { name: '設定変更して再試行' }),
+    );
+    expect(phase()).toBe('idle');
+
+    await clickStart(user);
+    await waitFor(() => expect(phase()).toBe('completed'));
+    expect(screen.queryByText('フォルダを開けませんでした:')).toBeNull();
+  });
 });
 
 describe('ExportScreen mutation gaps: settings and selection', () => {
