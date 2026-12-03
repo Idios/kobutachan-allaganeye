@@ -328,6 +328,7 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
   });
 
   it('sends the exact start_minimap request and completes', async () => {
+    captureProgress();
     const run = deferred<{ success: number; failure: number; skipped: number; cancelled: boolean }>();
     installInvoke({ start_minimap: () => run.promise });
     renderScreen();
@@ -348,17 +349,24 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
     });
 
     await act(async () => {
+      await Promise.resolve();
+    });
+    // producer は result ごとに done event を出してから summary を返す。
+    // summary だけ success:1 にして 0/9 0% を表明すると、実在しない組合せを固定する。
+    await emitProgress({ match_index: 1, percent: 100, stage: 'done' });
+
+    await act(async () => {
       run.resolve({ success: 1, failure: 0, skipped: 0, cancelled: false });
       await Promise.resolve();
     });
     expect(screenRoot()).toHaveAttribute('data-phase', 'completed');
     expect(progressBoxText()).toContain('完了');
-    expect(progressBoxText()).toContain('0 / 9 files');
-    expect(progressBoxText()).toContain('0%');
+    expect(progressBoxText()).toContain('1 / 9 files');
+    expect(progressBoxText()).toContain('11%');
     // 失敗 0 件では「(0 失敗)」を出さない
     expect(progressBoxText()).not.toContain('失敗');
     // 完了時は fill に Done class が付く
-    expect(progressFill()?.className).toContain(styles.progressFillDone);
+    expect(progressFill()).toHaveClass(styles.progressFillDone);
     expect(screen.getByRole('button', { name: '✓ 完了 — フォルダを開く' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '再切り抜き' })).toBeInTheDocument();
     // 完了後は開始ボタンが消える (completed では描画しない)
@@ -474,7 +482,7 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
     expect(progressBoxText()).toContain('切り抜き中');
     expect(startButton()).toHaveAttribute('title', '切り抜き中です');
     // まだ Done class は付かない
-    expect(progressFill()?.className).not.toContain(styles.progressFillDone);
+    expect(progressFill()).not.toHaveClass(styles.progressFillDone);
 
     await emitProgress({ match_index: 1, percent: 40, stage: 'encoding' });
     expect(progressBoxText()).toContain('0 / 9 files');
@@ -482,6 +490,10 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
     expect(progressFill()?.style.width).toBe('4%');
     expect(progressPercentSpan()?.style.marginLeft).toBe('12px');
     expect(row(1).textContent).toContain('●');
+    // 行のバーも部分進捗を反映する (未知 stage のテストから percent 表明を移した)
+    expect(
+      row(1).querySelector<HTMLElement>(`.${styles.listProgressFill}`)?.style.width,
+    ).toBe('40%');
 
     await emitProgress({ match_index: 1, percent: 100, stage: 'done' });
     expect(progressBoxText()).toContain('1 / 9 files');
@@ -491,6 +503,9 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
     expect(doneFill?.style.width).toBe('100%');
 
     const longError = `${'x'.repeat(200)}`;
+    // producer は error を percent 0 で emit するが、ここは意図的に 100 を渡す。
+    // running 分岐の percent 加算 (MinimapScreen.tsx:510) を殺すには非ゼロが必要
+    // (percent 0 ではどの status でも合計が変わらず、mutant を検知できない)。
     await emitProgress({ match_index: 2, percent: 100, stage: 'error', message: longError });
     expect(progressBoxText()).toContain('(1 失敗)');
     expect(progressErrorSpan()?.style.marginLeft).toBe('8px');
@@ -519,12 +534,14 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
     // IPC 境界の stage は Rust 側では String (lib.rs の ExportProgress) なので、
     // 未知の値が届いても既知の 4 段階に一致しない限り行の状態を巻き戻さない。
     // `fallback` 分岐を無条件 true にする変異は done → running に倒れて落ちる。
+    // percent はここで表明しない (terminal event 後の上書きは producer が作れない値)。
     await emitProgress({ match_index: 1, percent: 50, stage: 'unknown' as unknown as Stage });
 
     expect(row(1).querySelector(`.${styles.listMark}`)?.textContent).toBe('✓');
-    const fill = row(1).querySelector<HTMLElement>(`.${styles.listProgressFill}`);
-    expect(fill?.className).toContain(styles.listProgressFillDone);
-    expect(fill?.style.width).toBe('50%');
+    expect(row(1).querySelector(`.${styles.listMark}`)).toHaveClass(styles.listMarkDone);
+    expect(row(1).querySelector(`.${styles.listProgressFill}`)).toHaveClass(
+      styles.listProgressFillDone,
+    );
   });
 
   it('keeps an error message when a progress event has an unknown stage', async () => {
@@ -724,8 +741,11 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
 
     await emitProgress({ match_index: 2, percent: 100, stage: 'error', message: 'boom' });
 
+    // producer が result を出した後に summary 無しで落ちる経路 (Rust の
+    // subprocess.exit_failed) を再現する。summary success:0 + done event の
+    // 組合せは producer が作れないため固定しない。
     await act(async () => {
-      run.resolve({ success: 0, failure: 1, skipped: 0, cancelled: false });
+      run.reject({ code: 'subprocess.exit_failed', message: 'python crashed' });
       await Promise.resolve();
     });
     expect(screenRoot()).toHaveAttribute('data-phase', 'error');
@@ -1065,25 +1085,25 @@ describe('MinimapScreen per-match list (mutation coverage, #1167 1/2 B)', () => 
     // running 中の pending 行にもバーは出る (幅 0%、Done class なし)
     const pendingFill = row(3).querySelector<HTMLElement>(`.${styles.listProgressFill}`);
     expect(pendingFill?.style.width).toBe('0%');
-    expect(pendingFill?.className).not.toContain(styles.listProgressFillDone);
+    expect(pendingFill).not.toHaveClass(styles.listProgressFillDone);
 
     await emitProgress({ match_index: 1, percent: 100, stage: 'done' });
     const doneMark = row(1).querySelector<HTMLElement>(`.${styles.listMark}`);
     expect(doneMark?.textContent).toBe('✓');
-    expect(doneMark?.className).toContain(styles.listMarkDone);
+    expect(doneMark).toHaveClass(styles.listMarkDone);
     const doneRowFill = row(1).querySelector<HTMLElement>(`.${styles.listProgressFill}`);
-    expect(doneRowFill?.className).toContain(styles.listProgressFillDone);
+    expect(doneRowFill).toHaveClass(styles.listProgressFillDone);
 
     await emitProgress({ match_index: 2, percent: 100, stage: 'error', message: 'boom' });
     const errorMark = row(2).querySelector<HTMLElement>(`.${styles.listMark}`);
     expect(errorMark?.textContent).toBe('!');
-    expect(errorMark?.className).toContain(styles.listMarkError);
+    expect(errorMark).toHaveClass(styles.listMarkError);
     expect(row(2).querySelector(`.${styles.listProgressFill}`)).not.toBeNull();
     // 正常行の mark には class が付かない
     const pendingMark = row(3).querySelector<HTMLElement>(`.${styles.listMark}`);
     expect(pendingMark?.textContent).toBe('○');
-    expect(pendingMark?.className).not.toContain(styles.listMarkDone);
-    expect(pendingMark?.className).not.toContain(styles.listMarkError);
+    expect(pendingMark).not.toHaveClass(styles.listMarkDone);
+    expect(pendingMark).not.toHaveClass(styles.listMarkError);
   });
 
   it('disables every checkbox while a crop is running', async () => {
@@ -1161,6 +1181,6 @@ describe('MinimapScreen per-match list (mutation coverage, #1167 1/2 B)', () => 
     // reload で増えた行は matchStates にない → 既定 state (0%) でバーが出る
     const newRowFill = row(10).querySelector<HTMLElement>(`.${styles.listProgressFill}`);
     expect(newRowFill?.style.width).toBe('0%');
-    expect(newRowFill?.className).not.toContain(styles.listProgressFillDone);
+    expect(newRowFill).not.toHaveClass(styles.listProgressFillDone);
   });
 });
