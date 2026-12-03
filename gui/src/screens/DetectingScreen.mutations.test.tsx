@@ -573,6 +573,28 @@ describe('DetectingScreen mutation gaps: live log', () => {
     );
   });
 
+  it('gives every rendered log line a unique key', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      render(<DetectingScreen />);
+      await waitForHandler();
+
+      emit({ phase: 'start' });
+      emit({ phase: 'probing', duration_s: 600, codec: 'h264' });
+      emit({ phase: 'audio' });
+
+      const sameKeyWarnings = errorSpy.mock.calls.filter((args) =>
+        args.some(
+          (arg) => typeof arg === 'string' && /same key/i.test(arg),
+        ),
+      );
+      expect(sameKeyWarnings).toEqual([]);
+      expect(logLines()).toHaveLength(3);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
   it('keeps only the newest 80 log lines', async () => {
     render(<DetectingScreen />);
     await waitForHandler();
@@ -617,6 +639,26 @@ describe('DetectingScreen mutation gaps: run lifecycle', () => {
       await waitFor(() => expect(startDetectCalls()).toHaveLength(1));
       expect(lastStartDetectArgs().runId).toBe(
         '00000000-0000-4000-8000-000000000000',
+      );
+    } finally {
+      Object.defineProperty(crypto, 'randomUUID', {
+        configurable: true,
+        value: originalRandomUUID,
+      });
+    }
+  });
+
+  it('falls back to a well-formed run id without crypto.randomUUID', async () => {
+    const originalRandomUUID = crypto.randomUUID;
+    Object.defineProperty(crypto, 'randomUUID', {
+      configurable: true,
+      value: undefined,
+    });
+    try {
+      render(<DetectingScreen />);
+      await waitFor(() => expect(startDetectCalls()).toHaveLength(1));
+      expect(lastStartDetectArgs().runId).toMatch(
+        /^run-[0-9a-z]+-[0-9a-z]*$/,
       );
     } finally {
       Object.defineProperty(crypto, 'randomUUID', {
