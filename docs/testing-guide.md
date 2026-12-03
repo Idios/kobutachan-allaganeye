@@ -632,13 +632,14 @@ MinimapScreen は 2 PR に分け、範囲は before 計測の key を機械分�
 
 | ファイル | 補完前 (undetected) | 補完後 (undetected) | accept | bug 待ち |
 | --- | --- | --- | --- | --- |
-| `src/screens/MinimapScreen.tsx` (1/2) | 363（ファイル全体 533 のうち part1） | **0** | 9 | 0 |
+| `src/screens/MinimapScreen.tsx`（1/2 + 2/2） | 533（1/2 363 / 2/2 170。2/2 のうち 11 は 1/2 のテストで解消） | **1** | 29 | 1 |
 
-MinimapScreen の残り (part2) は 2/2 で扱う。
+2/2 の before 159 のうち 38 は、再実行時の型検査で「型が通らない mutant」（未使用引数・null 検査）と
+判明した。それらはキャッシュされた runtime 判定では survived と数えられていた（#1181 と同根のずれ）。
 screen 系 (ExportScreen / DetectingScreen / PreviewScreen) は #1167 で順に補完する（上の表に載るのは完了した PR のみ）。
 
-**既知の傾向**: 画面 (screens) が全 undetected の約 6 割を占める（MinimapScreen 533 /
-ExportScreen 223 / DetectingScreen 191 / PreviewScreen 179 …）。これは「画面の分岐を
+**既知の傾向** (2026-11-26 の full run 時点): 画面 (screens) が全 undetected の約 6 割を占める
+（MinimapScreen 533 / ExportScreen 223 / DetectingScreen 191 / PreviewScreen 179 …）。これは「画面の分岐を
 テストが変化させていない」ことの現れで、デッドコードではなく**テストギャップ**。
 `--reporter simplify` の候補 817 件（224 関数）も同じ性質（`condition always true/false` が 661 件）。
 
