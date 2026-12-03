@@ -257,6 +257,7 @@ describe('ExportScreen mutation gaps: phase UI', () => {
       styles.progressFillDone,
     ]);
     expect((fill as HTMLElement).style.width).toBe('0%');
+    expect(screen.queryByText('(0 失敗)')).toBeNull();
 
     const restart = screen.getByRole('button', {
       name: '設定変更して再書き出し',
@@ -433,5 +434,236 @@ describe('ExportScreen mutation gaps: phase UI', () => {
     expect(
       screen.getByRole('button', { name: 'ミニマップ切抜きへ' }),
     ).toBeDisabled();
+  });
+});
+
+describe('ExportScreen mutation gaps: per-row state', () => {
+  function markOf(index: number): HTMLElement {
+    const rowEl = row(index);
+    const marks = ['○', '●', '✓', '!', '—'];
+    for (const mark of marks) {
+      const el = within(rowEl).queryByText(mark);
+      if (el) return el;
+    }
+    throw new Error(`no mark found in row ${index}`);
+  }
+
+  function barOf(index: number) {
+    return row(index).querySelector(`.${styles.listProgress}`);
+  }
+
+  function fillOf(index: number) {
+    return row(index).querySelector(`.${styles.listProgressFill}`);
+  }
+
+  it('shows marks and zero-width bars after starting a run', async () => {
+    withMeta((meta) => ({
+      ...meta,
+      matches: meta.matches.map((m) =>
+        m.index === 2 ? { ...m, type_override: 'skip' } : m,
+      ),
+    }));
+    const start = deferred<ExportSummary>();
+    routeInvoke({ start_export: () => start.promise });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText('include match 3'));
+    await clickStart(user);
+
+    expect(markOf(1)).toHaveTextContent('○');
+    expect([...markOf(1).classList]).toEqual([styles.listMark]);
+    expect([...row(1).classList]).toEqual([styles.listItem]);
+    expect(markOf(2)).toHaveTextContent('—');
+    expect(markOf(3)).toHaveTextContent('—');
+
+    for (const index of [1, 2, 3]) {
+      expect(barOf(index)).not.toBeNull();
+      expect([...(fillOf(index) as HTMLElement).classList]).toEqual([
+        styles.listProgressFill,
+      ]);
+      expect((fillOf(index) as HTMLElement).style.width).toBe('0%');
+    }
+    expect(screen.getByText('7 試合を書き出す')).toBeInTheDocument();
+  });
+
+  it('renders no per-row bars before a run', () => {
+    render(<ExportScreen />);
+    expect(document.querySelector(`.${styles.listProgress}`)).toBeNull();
+  });
+
+  it('reflects encoding, done and error progress events in the rows', async () => {
+    const start = deferred<ExportSummary>();
+    routeInvoke({ start_export: () => start.promise });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await clickStart(user);
+    await waitForHandler();
+
+    emit({ match_index: 1, percent: 50, stage: 'encoding' });
+    expect(markOf(1)).toHaveTextContent('●');
+    expect((fillOf(1) as HTMLElement).style.width).toBe('50%');
+    expect(screen.getByText('6%')).toBeInTheDocument();
+    expect(screen.getByText('0 / 9 files')).toBeInTheDocument();
+
+    emit({ match_index: 1, percent: 100, stage: 'done' });
+    expect(markOf(1)).toHaveTextContent('✓');
+    expect([...markOf(1).classList]).toEqual([
+      styles.listMark,
+      styles.listMarkDone,
+    ]);
+    expect([...(fillOf(1) as HTMLElement).classList]).toEqual([
+      styles.listProgressFill,
+      styles.listProgressFillDone,
+    ]);
+    expect(screen.getByText('11%')).toBeInTheDocument();
+    expect(screen.getByText('1 / 9 files')).toBeInTheDocument();
+
+    emit({
+      match_index: 2,
+      percent: 40,
+      stage: 'error',
+      message: 'E'.repeat(130),
+    });
+    expect(markOf(2)).toHaveTextContent('!');
+    expect([...markOf(2).classList]).toEqual([
+      styles.listMark,
+      styles.listMarkError,
+    ]);
+    const alert = within(row(2)).getByRole('alert');
+    expect(alert.textContent).toBe('E'.repeat(120));
+    expect(
+      row(2).querySelector(`.${styles.listErrorHint}`),
+    ).toBeNull();
+    expect(screen.getByText('11%')).toBeInTheDocument();
+    expect(screen.getByText('(1 失敗)').style.marginLeft).toBe('8px');
+    expect(screen.getByText('(1 失敗)').style.color).toBe('var(--ae-danger)');
+  });
+
+  it('keeps the bars only on finished rows while cancelling', async () => {
+    const start = deferred<ExportSummary>();
+    routeInvoke({
+      start_export: () => start.promise,
+      kill_tracked_processes: () => Promise.resolve(0),
+    });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await clickStart(user);
+    await waitForHandler();
+    emit({ match_index: 1, percent: 100, stage: 'done' });
+    emit({ match_index: 2, percent: 40, stage: 'error', message: 'x' });
+
+    await user.click(screen.getByRole('button', { name: '中断' }));
+    expect(phase()).toBe('cancelling');
+    expect(barOf(1)).not.toBeNull();
+    expect(barOf(2)).not.toBeNull();
+    expect(barOf(3)).toBeNull();
+  });
+
+  it('shows fallback notices with the backend message or a composed template', async () => {
+    const start = deferred<ExportSummary>();
+    routeInvoke({ start_export: () => start.promise });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await clickStart(user);
+    await waitForHandler();
+
+    emit({ match_index: 1, percent: 10, stage: 'encoding' });
+    expect(screen.queryByTestId('fallback-notice-1')).toBeNull();
+
+    emit({
+      match_index: 1,
+      percent: 0,
+      stage: 'fallback',
+      message: 'NVENC の初期化に失敗したため libx264 で再試行します',
+      fallback_from: 'h264_nvenc -> libx264',
+    });
+    const notice = screen.getByTestId('fallback-notice-1');
+    expect(notice.textContent).toBe(
+      'NVENC の初期化に失敗したため libx264 で再試行します',
+    );
+    expect(notice.style.color).toBe('var(--ae-gold-bright)');
+
+    emit({
+      match_index: 2,
+      percent: 0,
+      stage: 'fallback',
+      fallback_from: 'h264_nvenc -> libx264',
+    });
+    expect(screen.getByTestId('fallback-notice-2').textContent).toBe(
+      'h264_nvenc -> libx264 失敗、libx264 で再試行',
+    );
+
+    emit({ match_index: 3, percent: 0, stage: 'fallback' });
+    expect(screen.getByTestId('fallback-notice-3').textContent).toBe(
+      'GPU encoder 失敗、libx264 で再試行',
+    );
+  });
+
+  it('keeps the error mark and message when a later event arrives', async () => {
+    const start = deferred<ExportSummary>();
+    routeInvoke({ start_export: () => start.promise });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await clickStart(user);
+    await waitForHandler();
+
+    emit({ match_index: 1, percent: 0, stage: 'error', message: 'boom' });
+    emit({ match_index: 1, percent: 5, stage: 'queued', message: 'other' });
+    expect(markOf(1)).toHaveTextContent('!');
+    expect(within(row(1)).getByRole('alert').textContent).toBe('boom');
+    expect(within(row(1)).queryByText('●')).toBeNull();
+
+    emit({ match_index: 1, percent: 10, stage: 'encoding' });
+    expect(markOf(1)).toHaveTextContent('●');
+    expect(within(row(1)).queryByRole('alert')).toBeNull();
+  });
+
+  it('shows the CLI duration unless the match bounds were edited', () => {
+    withMeta((meta) => ({
+      ...meta,
+      matches: meta.matches.map((m) =>
+        m.index === 1 ? { ...m, duration_display: '15m16s' } : m,
+      ),
+    }));
+    const { unmount } = render(<ExportScreen />);
+    expect(within(row(1)).getByText('15m16s')).toBeInTheDocument();
+    unmount();
+
+    withMeta((meta) => ({
+      ...meta,
+      matches: meta.matches.map((m) =>
+        m.index === 1
+          ? { ...m, edited: { start_time: 5, end_time: 605 } }
+          : m,
+      ),
+    }));
+    render(<ExportScreen />);
+    expect(within(row(1)).getByText('10m00s')).toBeInTheDocument();
+  });
+
+  it('shows the sample reason on the per-row checkbox', () => {
+    useMetadataStore.setState({ filePath: null });
+    render(<ExportScreen />);
+    expect(screen.getByLabelText('include match 1')).toHaveAttribute(
+      'title',
+      'サンプル動画では保存できません',
+    );
+  });
+
+  it('pins the post-match row mark and class', () => {
+    useMetadataStore.setState({
+      metadata: {
+        ...currentMeta(),
+        matches: currentMeta().matches.map((m) =>
+          m.index === 2 ? { ...m, post_match: true } : m,
+        ),
+      } as never,
+    });
+    render(<ExportScreen />);
+    expect([...row(2).classList]).toEqual([
+      styles.listItem,
+      styles.listItemPostMatch,
+    ]);
+    expect(within(row(2)).getByText('—')).toBeInTheDocument();
   });
 });
