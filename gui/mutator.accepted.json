@@ -55,10 +55,7 @@
     "reason": "equivalent: pending 行の代入を消しても行は matchStates[i] ?? {status:'pending',percent:0} で同じ表示になり、進捗合計も s が undefined なら acc を返すので同値 (MinimapScreen.tsx:423:16 / :507-512 / :993)",
     "where": "src/screens/MinimapScreen.tsx:423:16 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
   },
-  "cgpovoe99e": {
-    "reason": "equivalent: else-if 連鎖の最後の分岐で、到達するのは stage==='fallback' のときだけ (Stage は閉じた 4 値 union: encoding/done/error/fallback) (MinimapScreen.tsx:188:20)",
-    "where": "src/screens/MinimapScreen.tsx:188:20 p.stage === 'fallback' -> true"
-  },
+
   "eibs41tb14": {
     "reason": "brightness は 0.08 / 0.35 / 0.85 の 3 値しか取らず 0.15 と等しくならないため < と <= は同値 (equivalent)",
     "where": "src/components/FrameStrip.tsx:206:33 f.brightness < 0.15 -> f.brightness <= 0.15"
@@ -86,9 +83,5 @@
   "v9bsuikw05": {
     "reason": "synthesizeFrames: times[length] は undefined で d が NaN になり NaN<closestDist は常に false のため、余分な 1 周は closestIdx を変えない (equivalent)",
     "where": "src/components/FrameStrip.tsx:88:19 i < times.length -> i <= times.length"
-  },
-  "xaij9cwj0y": {
-    "reason": "equivalent: prior.error は status==='error' のときだけ描画され、error への遷移は同じイベントの p.message で必ず上書きする。非 error イベントで error を書いても表示されない (MinimapScreen.tsx:199:22 / :1076-1080)",
-    "where": "src/screens/MinimapScreen.tsx:199:22 p.stage === 'error' -> true"
   }
 }

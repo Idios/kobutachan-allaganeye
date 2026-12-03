@@ -509,6 +509,40 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
     );
   });
 
+  it('keeps a done row done when a progress event has an unknown stage', async () => {
+    captureProgress();
+    await enterRunning();
+
+    await emitProgress({ match_index: 1, percent: 100, stage: 'done' });
+    expect(row(1).querySelector(`.${styles.listMark}`)?.textContent).toBe('✓');
+
+    // IPC 境界の stage は Rust 側では String (lib.rs の ExportProgress) なので、
+    // 未知の値が届いても既知の 4 段階に一致しない限り行の状態を巻き戻さない。
+    // `fallback` 分岐を無条件 true にする変異は done → running に倒れて落ちる。
+    await emitProgress({ match_index: 1, percent: 50, stage: 'unknown' as unknown as Stage });
+
+    expect(row(1).querySelector(`.${styles.listMark}`)?.textContent).toBe('✓');
+    const fill = row(1).querySelector<HTMLElement>(`.${styles.listProgressFill}`);
+    expect(fill?.className).toContain(styles.listProgressFillDone);
+    expect(fill?.style.width).toBe('50%');
+  });
+
+  it('keeps an error message when a progress event has an unknown stage', async () => {
+    captureProgress();
+    await enterRunning();
+
+    await emitProgress({ match_index: 1, percent: 100, stage: 'error', message: 'boom' });
+    expect(row(1).querySelector(`.${styles.listMark}`)?.textContent).toBe('!');
+    expect(row(1).querySelector(`.${styles.listError}`)?.textContent).toBe('boom');
+
+    // 未知 stage は status も error 本文も変えない。`error` 判定を無条件 true に
+    // する変異は p.message (undefined) で既存の本文を消してしまい、ここで落ちる。
+    await emitProgress({ match_index: 1, percent: 60, stage: 'unknown' as unknown as Stage });
+
+    expect(row(1).querySelector(`.${styles.listMark}`)?.textContent).toBe('!');
+    expect(row(1).querySelector(`.${styles.listError}`)?.textContent).toBe('boom');
+  });
+
   it('drops stray progress events for post_match rows and warns once', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     installInvoke({ start_minimap: () => new Promise(() => undefined) });
