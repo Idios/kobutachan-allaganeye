@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-03T01:29:17.393Z",
-  "head": "7d9448817e4f904f9906d0edbd417f99f6e41b4b",
+  "completedAt": "2026-12-03T04:25:18.975Z",
+  "head": "e5764be3a97a9e22c2f167220471b91cd1ca6b7b",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 138,
-    "hash": "79736d5ec7801c50e4e01b7d9e1942452bec0f84b09d316b59244d79507a9ea6"
+    "hash": "3445de36c1e63967b351217a18773d74448f8fa7f9d13ec092a070c7657f4662"
   },
   "config": {
     "hash": "aaba22acb675b06f06710e4a13aad4d90ceeaf114119b6b450389e6ba44b33ef"
@@ -466,7 +466,7 @@
     },
     {
       "path": "src/screens/MinimapScreen.mutations.test.tsx",
-      "sha256": "49d356dec6444235ccacb40a1846b1c8ef281314d763b417489949ff4cb52b1f"
+      "sha256": "636c36e7e1cfa884444e0d938e46cfba8496fa7ac1d5fb605bb220576acb016e"
     },
     {
       "path": "src/screens/MinimapScreen.test.tsx",
@@ -742,5 +742,5 @@
     "Timeout": 7,
     "RuntimeError": 5
   },
-  "carriedFrom": "2026-12-03T00:49:44.042Z"
+  "carriedFrom": "2026-12-03T01:29:17.393Z"
 }
