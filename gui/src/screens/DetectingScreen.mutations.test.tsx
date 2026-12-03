@@ -492,6 +492,106 @@ describe('DetectingScreen mutation gaps: phase rows', () => {
   });
 });
 
+describe('DetectingScreen mutation gaps: live log', () => {
+  function logLines(): HTMLElement[] {
+    return Array.from(
+      screen.getByRole('log').querySelectorAll('[data-kind]'),
+    ) as HTMLElement[];
+  }
+
+  it('timestamps each line relative to the mount and marks the newest one', async () => {
+    const t0 = new Date('2026-12-03T00:00:00Z').getTime();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(t0);
+
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    emit({ phase: 'start' });
+    vi.setSystemTime(t0 + 65_000);
+    emit({ phase: 'audio' });
+
+    const lines = logLines();
+    expect(lines).toHaveLength(2);
+    expect(lines[0].textContent).toBe('[00:00] detect 開始');
+    expect(lines[1].textContent).toBe('[01:05] audio Fanfare scan');
+
+    const firstTime = lines[0].querySelector(`.${styles.logTime}`);
+    expect(firstTime?.textContent).toBe('[00:00]');
+    expect(firstTime?.className).toBe(styles.logTime);
+    const lastTime = lines[1].querySelector(`.${styles.logTimeActive}`);
+    expect(lastTime?.textContent).toBe('[01:05]');
+    expect(lastTime?.className).toBe(styles.logTimeActive);
+  });
+
+  it('drops the startup placeholder once the first entry arrives', async () => {
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    expect(screen.getByText(/起動中…/)).toBeInTheDocument();
+    emit({ phase: 'start' });
+    expect(screen.queryByText(/起動中…/)).toBeNull();
+  });
+
+  it('uses the exact kind class for info and done lines', async () => {
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    emit({ phase: 'start' });
+    emit({ phase: 'done', matches: 3 });
+
+    const lines = logLines();
+    const infoLine = lines.find((el) => el.getAttribute('data-kind') === 'info');
+    const doneLine = lines.find((el) => el.getAttribute('data-kind') === 'done');
+    expect(infoLine?.className).toBe(styles.logEntry);
+    expect(doneLine?.className).toBe(
+      `${styles.logEntry} ${styles.logEntryDone}`,
+    );
+  });
+
+  it('uses the exact error class for a CLI error folded into cancelled', async () => {
+    // The error line is only reachable while the running view stays mounted:
+    // a CLI error during cancelling is folded into `cancelled`.
+    routeInvoke({
+      start_detect: hangingStartDetect,
+      kill_tracked_processes: () => new Promise(() => {}),
+    });
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: '中断' }));
+    });
+    emit({ phase: 'error', message: 'cancelled' });
+
+    expect(screen.queryByTestId('detecting-error')).toBeNull();
+    const errorLine = logLines().find(
+      (el) => el.getAttribute('data-kind') === 'error',
+    );
+    expect(errorLine?.className).toBe(
+      `${styles.logEntry} ${styles.logEntryError}`,
+    );
+  });
+
+  it('keeps only the newest 80 log lines', async () => {
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    act(() => {
+      for (let i = 1; i <= 81; i += 1) {
+        (progressHandler as ProgressHandler)({
+          payload: { phase: 'chunk', completed: i, total: 100 },
+        });
+      }
+    });
+
+    const lines = logLines();
+    expect(lines).toHaveLength(80);
+    expect(lines[0].textContent?.endsWith('チャンク完了 2/100')).toBe(true);
+    expect(lines[79].textContent?.endsWith('チャンク完了 81/100')).toBe(true);
+  });
+});
+
 describe('DetectingScreen mutation gaps: computeOverallPercent', () => {
   it('maps a zero total to the window start', () => {
     expect(
