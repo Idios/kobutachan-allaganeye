@@ -635,12 +635,15 @@ MinimapScreen は 2 PR に分け、範囲は before 計測の key を機械分�
 | `src/screens/MinimapScreen.tsx`（1/2 + 2/2） | 533（1/2 363 / 2/2 170。2/2 のうち 11 は 1/2 のテストで解消） | **1** | 29 | 1 |
 | `src/screens/ExportScreen.tsx` | 223（S 192 / NC 31） | **0** | 23 | 0 |
 | `src/screens/DetectingScreen.tsx` | 195（S 174 / NC 21） | **5**（S 5 / NC 0） | 23 | 5 |
+| `src/screens/PreviewScreen.tsx` | 191（S 154 / NC 37。単独計測） | **33**（S 28 / NC 5） | 33 | 0 |
 
 2/2 の before 159 のうち 38 は、再実行時の型検査で「型が通らない mutant」（未使用引数・null 検査）と
 判明した。それらはキャッシュされた runtime 判定では survived と数えられていた（#1181 と同根のずれ）。
 DetectingScreen の 5 件は #1174（KO / ASSIST 行が検出失敗時も 100% になる）の bug 待ちで、
 fallback を通してしか観測できないため kill も accept もしない。
-PreviewScreen は #1167 で補完する（上の表に載るのは完了した PR のみ）。
+PreviewScreen の 33 件は equivalent / 到達不能として理由付きで accept した（単独計測の before が full run の目安より
++12 多いのは、#1181 の型検査上書き漏れで full run では CompileError に隠れていた既存 survivor が見えるため）。
+これで #1167 の画面系 4 画面は完了（bug 待ちは PreviewScreen では 0）。
 
 **既知の傾向** (2026-11-26 の full run 時点): 画面 (screens) が全 undetected の約 6 割を占める
 （MinimapScreen 533 / ExportScreen 223 / DetectingScreen 191 / PreviewScreen 179 …）。これは「画面の分岐を
