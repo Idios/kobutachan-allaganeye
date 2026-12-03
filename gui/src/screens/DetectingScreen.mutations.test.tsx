@@ -401,6 +401,97 @@ describe('DetectingScreen mutation gaps: buildLogText', () => {
   });
 });
 
+describe('DetectingScreen mutation gaps: phase rows', () => {
+  it('starts every row pending at 0% with an empty bar', async () => {
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    for (const name of ['Detecting', 'Refining', 'Indicators']) {
+      expect(rowPercent(name)).toBe('0%');
+      expect(rowName(name).className).toBe(
+        `${styles.phaseName} ${styles.phaseNamePending}`,
+      );
+      expect(rowFill(name).className).toBe(styles.barFill);
+      expect(rowFill(name).style.width).toBe('0%');
+    }
+    // Indicators has not started scanning yet.
+    expect(rowSub('Indicators')).toBe('wait');
+  });
+
+  it('marks Detecting running and shows its own progress during the scan', async () => {
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    emit({ phase: 'scan', completed: 50, total: 100 });
+
+    // pct1 = 36.5 * 100 / 70 = 52.14 -> 52%
+    expect(rowPercent('Detecting')).toBe('52%');
+    expect(rowName('Detecting').className).toBe(
+      `${styles.phaseName} ${styles.phaseNameRunning}`,
+    );
+    expect(rowName('Refining').className).toBe(
+      `${styles.phaseName} ${styles.phaseNamePending}`,
+    );
+  });
+
+  it('marks Detecting and Refining done at scorebar completion', async () => {
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    emit({ phase: 'scorebar', completed: 35, total: 35 });
+
+    for (const name of ['Detecting', 'Refining']) {
+      expect(rowPercent(name)).toBe('100%');
+      expect(rowName(name).className).toBe(
+        `${styles.phaseName} ${styles.phaseNameDone}`,
+      );
+      expect(rowFill(name).className).toBe(
+        `${styles.barFill} ${styles.barFillDone}`,
+      );
+      expect(rowFill(name).style.width).toBe('100%');
+    }
+  });
+
+  it('keeps the Indicators row at 0% for a zero-total scan', async () => {
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    emit({ phase: 'indicators', completed: 0, total: 0 });
+
+    expect(rowPercent('Indicators')).toBe('0%');
+    expect(rowSub('Indicators')).toBe('scan');
+  });
+
+  it('drives the Indicators row from its own ratio while scanning', async () => {
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    emit({ phase: 'indicators', completed: 900, total: 1800 });
+
+    expect(rowPercent('Indicators')).toBe('50%');
+    expect(rowSub('Indicators')).toBe('scan');
+  });
+
+  it('keeps the Indicators row on its own ratio when phases arrive out of order', async () => {
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    // A zero-total indicators event leaves the scan at 0 (the row must not
+    // claim a completed scan). Asserts here must not pin the overall-progress
+    // fallback (see #1174); the phase label stays indeterminate for it.
+    emit({ phase: 'writing_metadata' });
+    emit({ phase: 'indicators', completed: 0, total: 0 });
+    expect(rowPercent('Indicators')).toBe('0%');
+
+    emit({ phase: 'indicators', completed: 900, total: 1800 });
+    expect(rowPercent('Indicators')).toBe('50%');
+
+    // A later non-indicator phase must not move the KO / ASSIST row.
+    emit({ phase: 'audio' });
+    expect(rowPercent('Indicators')).toBe('50%');
+  });
+});
+
 describe('DetectingScreen mutation gaps: computeOverallPercent', () => {
   it('maps a zero total to the window start', () => {
     expect(
