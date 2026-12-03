@@ -921,6 +921,92 @@ describe('DetectingScreen mutation gaps: run lifecycle', () => {
   });
 });
 
+describe('DetectingScreen mutation gaps: header', () => {
+  it('renders the exact probe meta line', async () => {
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    emit({
+      phase: 'probing',
+      width: 1920,
+      height: 1080,
+      fps: 60,
+      codec: 'h264',
+      duration_s: 7215.371,
+    });
+
+    expect(screen.getByTestId('detecting-meta').textContent).toBe(
+      '1920x1080 · 60.00fps · h264 · 2:00:15',
+    );
+  });
+
+  it('omits the resolution unless both dimensions are known', async () => {
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    emit({ phase: 'probing', width: 1920, codec: 'h264' });
+    expect(screen.getByTestId('detecting-meta').textContent).toBe('h264');
+
+    emit({ phase: 'probing', height: 1080, codec: 'h264' });
+    expect(screen.getByTestId('detecting-meta').textContent).toBe('h264');
+  });
+
+  it('shows the parent directory as its own path line while running', async () => {
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    const container = screen.getByTestId('detecting-path');
+    expect(within(container).getByText('C:/videos')).toHaveClass(
+      pathStyles.pathSecondary,
+    );
+  });
+
+  it('renders the (video) placeholder without a parent directory in sample mode', async () => {
+    useAppStateStore.getState().reset();
+    useAppStateStore.getState().navigate('detecting');
+
+    render(<DetectingScreen />);
+
+    const container = screen.getByTestId('detecting-path');
+    expect(container).toHaveTextContent('(video)');
+    expect(container).toHaveAttribute('title', '');
+    expect(container.querySelector(`.${pathStyles.pathSecondary}`)).toBeNull();
+  });
+
+  it('shows the parent directory as its own path line in the error view', async () => {
+    routeInvoke({
+      start_detect: () => Promise.reject(new Error('spawn allaganeye failed')),
+    });
+
+    render(<DetectingScreen />);
+    const container = await screen.findByTestId('detecting-error-path');
+    expect(within(container).getByText('C:/videos')).toHaveClass(
+      pathStyles.pathSecondary,
+    );
+  });
+
+  it('rotates the sigil only while running', async () => {
+    routeInvoke({
+      start_detect: hangingStartDetect,
+      kill_tracked_processes: () => new Promise(() => {}),
+    });
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    const sigilClass = () =>
+      screen
+        .getByTestId('detecting-screen')
+        .querySelector('svg')
+        ?.getAttribute('class') ?? '';
+    expect(sigilClass()).toMatch(/rotate/i);
+
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: '中断' }));
+    });
+    expect(sigilClass()).not.toMatch(/rotate/i);
+  });
+});
+
 describe('DetectingScreen mutation gaps: computeOverallPercent', () => {
   it('maps a zero total to the window start', () => {
     expect(
