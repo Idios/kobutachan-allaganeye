@@ -994,8 +994,10 @@ describe('MinimapScreen per-match list (mutation coverage, #1167 1/2 B)', () => 
 
     // pending
     expect(mark(1)?.textContent).toBe('○');
-    expect(row(1).className).toContain(styles.listItem);
-    expect(row(1).className).not.toContain(styles.listItemPostMatch);
+    // className の部分一致は token の融合 (例: `${styles.listItem}` の直後に
+    // 文字列を連結) を見逃すため、class 単位の完全一致で pin する。
+    expect(row(1)).toHaveClass(styles.listItem);
+    expect(row(1)).not.toHaveClass(styles.listItemPostMatch);
     expect(row(1).hasAttribute('data-post-match')).toBe(false);
     expect(row(1).textContent).not.toContain('試合後');
     expect(row(1).querySelector(`.${styles.listError}`)).toBeNull();
@@ -1010,7 +1012,7 @@ describe('MinimapScreen per-match list (mutation coverage, #1167 1/2 B)', () => 
 
     // post_match は開始前から '—'
     expect(mark(3)?.textContent).toBe('—');
-    expect(row(3).className).toContain(styles.listItemPostMatch);
+    expect(row(3)).toHaveClass(styles.listItemPostMatch);
     expect(row(3)).toHaveAttribute('data-post-match', 'true');
     expect(row(3).textContent).toContain('試合後');
     const postBox = screen.getByLabelText('include match 3') as HTMLInputElement;
