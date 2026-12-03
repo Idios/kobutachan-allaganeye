@@ -328,7 +328,7 @@
     "where": "src/screens/ExportScreen.tsx:355:6 [] -> [\"Stryker was here!\"]"
   },
   "vuv6w2ywtr": {
-    "reason": "equivalent: for len <= 80, next.slice(len - 80) starts at a negative index and returns the whole array, so '>' vs '>=' at the 80-line cap produces the same log (DetectingScreen.tsx:650-652).",
+    "reason": "equivalent: the condition can only branch differently when next.length === 80; the normal arm then returns the same 80-element array while the >= arm returns slice(0), an identical copy (DetectingScreen.tsx:650-652).",
     "where": "src/screens/DetectingScreen.tsx:650:24 next.length > MAX_LOG_LINES -> next.length >= MAX_LOG_LINES"
   },
   "w0x6gsbivd": {
