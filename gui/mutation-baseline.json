@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-03T13:27:59.744Z",
-  "head": "b29ee361d195b26e70755f4aad685d3f7f6bf24b",
+  "completedAt": "2026-12-03T13:59:54.952Z",
+  "head": "87028d83d20405d3aaf5a094b577170debe25565",
   "mode": "incremental",
   "status": 0,
   "sources": {
@@ -14,7 +14,7 @@
   "entries": [
     {
       "path": "mutator.accepted.json",
-      "sha256": "7751f3b84abf195da0777d46f3da56910ff933aae37fd6f2a30c72333b3f6521"
+      "sha256": "3e6ac852432458d0e86b026c72f3e4ab0cdfeecf6525ec362cedb813e52aa2d7"
     },
     {
       "path": "mutator.config.ts",
@@ -754,5 +754,5 @@
     "Timeout": 7,
     "RuntimeError": 5
   },
-  "carriedFrom": "2026-12-03T11:51:02.845Z"
+  "carriedFrom": "2026-12-03T13:27:59.744Z"
 }
