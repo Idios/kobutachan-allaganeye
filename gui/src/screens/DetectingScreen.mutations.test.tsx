@@ -1007,6 +1007,76 @@ describe('DetectingScreen mutation gaps: header', () => {
   });
 });
 
+describe('DetectingScreen mutation gaps: timers and cancelling', () => {
+  function useClockTimers(): void {
+    // Keep setTimeout real so RTL waitFor keeps polling; fake only the clock.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+  }
+
+  function elapsedText(): string {
+    return screen.getByTestId('detect-timing').textContent ?? '';
+  }
+
+  it('ticks the elapsed clock once per second', async () => {
+    useClockTimers();
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    expect(elapsedText()).toContain('経過 00:00');
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(elapsedText()).toContain('経過 00:01');
+    act(() => {
+      vi.advanceTimersByTime(64_000);
+    });
+    expect(elapsedText()).toContain('経過 01:05');
+  });
+
+  it('freezes the elapsed clock while cancelling', async () => {
+    useClockTimers();
+    routeInvoke({
+      start_detect: hangingStartDetect,
+      kill_tracked_processes: () => new Promise(() => {}),
+    });
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(elapsedText()).toContain('経過 00:01');
+
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: '中断' }));
+    });
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(elapsedText()).toContain('経過 00:01');
+  });
+
+  it('disables the cancel button with a reason once cancelling', async () => {
+    routeInvoke({
+      start_detect: hangingStartDetect,
+      kill_tracked_processes: () => new Promise(() => {}),
+    });
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    const cancelButton = screen.getByRole('button', { name: '中断' });
+    expect(cancelButton).not.toBeDisabled();
+    expect(cancelButton.hasAttribute('title')).toBe(false);
+
+    act(() => {
+      fireEvent.click(cancelButton);
+    });
+
+    expect(cancelButton).toBeDisabled();
+    expect(cancelButton.getAttribute('title')).toBe('検知実行中のみ中断できます');
+  });
+});
+
 describe('DetectingScreen mutation gaps: computeOverallPercent', () => {
   it('maps a zero total to the window start', () => {
     expect(
