@@ -633,14 +633,17 @@ MinimapScreen は 2 PR に分け、範囲は before 計測の key を機械分�
 | ファイル | 補完前 (undetected) | 補完後 (undetected) | accept | bug 待ち |
 | --- | --- | --- | --- | --- |
 | `src/screens/MinimapScreen.tsx`（1/2 + 2/2） | 533（1/2 363 / 2/2 170。2/2 のうち 11 は 1/2 のテストで解消） | **1** | 29 | 1 |
-| `src/screens/ExportScreen.tsx` | 223（S 192 / NC 31） | **0** | 23 | 0 |
+| `src/screens/ExportScreen.tsx` | 223（S 192 / NC 31） | **0** | 24 | 0 |
 | `src/screens/DetectingScreen.tsx` | 195（S 174 / NC 21） | **5**（S 5 / NC 0） | 23 | 5 |
-| `src/screens/PreviewScreen.tsx` | 191（S 154 / NC 37。単独計測） | **33**（S 28 / NC 5） | 33 | 0 |
+| `src/screens/PreviewScreen.tsx` | 191（S 154 / NC 37。単独計測） | **0**（33 件は accept。accept 前の after は S 28 / NC 5） | 33 | 0 |
 
 2/2 の before 159 のうち 38 は、再実行時の型検査で「型が通らない mutant」（未使用引数・null 検査）と
 判明した。それらはキャッシュされた runtime 判定では survived と数えられていた（#1181 と同根のずれ）。
 DetectingScreen の 5 件は #1174（KO / ASSIST 行が検出失敗時も 100% になる）の bug 待ちで、
 fallback を通してしか観測できないため kill も accept もしない。
+ExportScreen の `1othlav3gnv` は、台帳計測が Timeout を「検出」と数えた報告（`accepted, but detected now`）を
+受けて一度 accept を外したが、kill ではなく equivalent だったため accept し直した（#1167 の後始末）。
+Timeout も検出として数えられるため、この報告は kill を意味しない（accept を外す前の確認手順は #1177 で定める）。
 PreviewScreen の 33 件は equivalent / 到達不能として理由付きで accept した（単独計測の before が full run の目安より
 +12 多いのは、#1181 の型検査上書き漏れで full run では CompileError に隠れていた既存 survivor が見えるため）。
 これで #1167 の画面系 4 画面は完了（bug 待ちは PreviewScreen では 0）。
