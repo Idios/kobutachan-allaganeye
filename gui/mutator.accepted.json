@@ -88,7 +88,7 @@
     "where": "src/screens/ExportScreen.tsx:840:19 setOpenFolderErrorHint(null); -> ;"
   },
   "1kpw22ymq4q": {
-    "reason": "契約外の系列でのみ観測できる（equivalent ではない。契約外の入力でテストを固定しない方針で accept。Idios 判断 2026-12-04、#1183 のコメント）: producer は match につき terminal event を 1 回だけ emit する (allaganeye/export/pool.py:552 の result / :563 の error) ため、status が 'error' から別の status へ移る遷移が存在しない。s.error が真になるのは error event だけであり、その event が同時に status を 'error' にするため、生成側の契約に沿った入力系列ではガードを外しても識別できない。識別できるのは、同じ match の error の後に別の event が届く契約外の系列だけ（prior.error が残る。MinimapScreen.tsx:1076:20）",
+    "reason": "契約外の系列でのみ観測できる（equivalent ではない。同じ match に error の後で別の event を送る系列（生成側は出さない）でこの mutant を kill していたテストを、#1183 の Round 3（7d94488）で差し替えたため、kill せず accept している。accept の維持は Idios 判断 2026-12-04（#1167 の再開コメント、#1183 のコメント）。台帳計測の「detection regressed」の表示はこの差し替えによる）: producer は match につき terminal event を 1 回だけ emit する (allaganeye/export/pool.py:552 の result / :563 の error) ため、status が 'error' から別の status へ移る遷移が存在しない。s.error が真になるのは error event だけであり、その event が同時に status を 'error' にするため、生成側の契約に沿った入力系列ではガードを外しても識別できない。識別できるのは、同じ match の error の後に別の event が届く契約外の系列だけ（prior.error が残る。MinimapScreen.tsx:1076:20）",
     "where": "src/screens/MinimapScreen.tsx:1076:20 s.status === 'error' -> true"
   },
   "1krdoy7r8nz": {
@@ -112,7 +112,7 @@
     "where": "src/screens/MinimapScreen.tsx:1025:23 '' -> 'Stryker was here!'"
   },
   "1othlav3gnv": {
-    "reason": "equivalent: isSample is only read after the `if (!metadata)` early return (ExportScreen.tsx:477; every read is at :604 or later), so metadata is always non-null there and `s.metadata !== null` -> `true` cannot be observed. A multi-file ledger run can report it as detected because a Timeout counts as detected, but that is not a kill: single-file runs re-run it with 3x the budget and it survives (#1167 reopen comment, 2026-12-04).",
+    "reason": "equivalent: isSample is only read after the `if (!metadata)` early return (ExportScreen.tsx:477; every read is at :604 or later), so metadata is always non-null there and `s.metadata !== null` -> `true` cannot be observed. mutator counts a Timeout as detected: the default-scope cache holds a run where both the first attempt and the 3x re-run timed out, and ledger runs reuse it and report \"accepted, but detected now\". That is not a kill (no killing test); runs that finish the 3x re-run, such as single-file --include runs, show it survives (#1167 reopen comment, 2026-12-04).",
     "where": "src/screens/ExportScreen.tsx:138:35 s.metadata !== null -> true"
   },
   "1pjrismrff5": {
@@ -120,11 +120,11 @@
     "where": "src/utils/brightness.ts:19:7 n === 0 -> false"
   },
   "1pk0ohvm18b": {
-    "reason": "equivalent: runCount is used only as the key of DetectingRunningView, and any different value remounts the child, so the direction of the increment is unobservable (DetectingScreen.tsx:437,454). The counter itself is needed (it remounts the run view); not tracked in #1180.",
+    "reason": "equivalent: runCount is used only as the key of DetectingRunningView (DetectingScreen.tsx:454). handleRetry (:433) is reachable only from DetectingErrorView's onRetry (:446), and while that view is shown the component returns it instead of DetectingRunningView (:440-450), so a retry always mounts a fresh run view whatever the key is; the direction of the increment is unobservable. The key bump is redundant with the error-view swap; not part of #1180 (noted there as a candidate).",
     "where": "src/screens/DetectingScreen.tsx:437:24 c + 1 -> c - 1"
   },
   "1q12yzbmq7l": {
-    "reason": "unreachable defensive: detection_params and blackout_threshold are both required by the schema and every store write is schema-parsed, so the second optional chain never short-circuits. #1180 lists :257 under keep (not scheduled for deletion).",
+    "reason": "unreachable defensive: detection_params and blackout_threshold are required by the schema. The parsed ingresses (metadataStore.ts:337/530/628/674) enforce them, and the only unparsed one, loadSample (:599-603), stores sampleMetadata, which defines both (data/sampleMetadata.ts:32-34), so the second optional chain never short-circuits. #1180 lists :257 under keep (not scheduled for deletion).",
     "where": "src/screens/PreviewScreen.tsx:257:40 ?. -> ."
   },
   "1q3c9pn29zj": {
