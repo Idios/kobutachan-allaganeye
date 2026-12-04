@@ -20,7 +20,7 @@
     "where": "src/screens/MinimapScreen.tsx:286:9 frameW > 0 && frameH > 0 -> (frameW > 0 || frameH > 0)"
   },
   "15dhs62akc3": {
-    "reason": "unreachable: the error view renders only after onError, which always assigns both error and errorHint before DETECT_ERROR, so the retry reset of error is never observable (DetectingScreen.tsx:463-467); hygiene deletion tracked in #1180.",
+    "reason": "unreachable: the error view renders only after onError, which always assigns both error and errorHint before DETECT_ERROR, so the retry reset of error is never observable (DetectingScreen.tsx:463-467). #1180 lists :434-435 under keep (not scheduled for deletion).",
     "where": "src/screens/DetectingScreen.tsx:434:5 setError(null); -> ;"
   },
   "15s2rxn836i": {
@@ -52,7 +52,7 @@
     "where": "src/screens/MinimapScreen.tsx:301:23 frameH > 0 -> true"
   },
   "1d9302ddvib": {
-    "reason": "unreachable: 早期 return 節に入るのは !v || !dragStart || !dragCur のときだけだが、dragStart / dragCur / dragRect は同時に設定され (:246-253) 同時にクリアされる (:289-291) ため 3 つとも既に null。setX(null) は no-op で return だけが効く。死にコードは #1180 で削除予定 (MinimapScreen.tsx:270-274)",
+    "reason": "unreachable: 早期 return 節に入るのは !v || !dragStart || !dragCur のときだけだが、dragStart / dragCur / dragRect は同時に設定され (:246-253) 同時にクリアされる (:289-291) ため 3 つとも既に null。setX(null) は no-op で return だけが効く。#1180 はこの箇所を「残す」に分類している（削除予定ではない。MinimapScreen.tsx:270-274）",
     "where": "src/screens/MinimapScreen.tsx:273:7 setDragRect(null); -> ;"
   },
   "1eyyfsbzzr0": {
@@ -88,7 +88,7 @@
     "where": "src/screens/ExportScreen.tsx:840:19 setOpenFolderErrorHint(null); -> ;"
   },
   "1kpw22ymq4q": {
-    "reason": "equivalent: producer は match につき terminal event を 1 回だけ emit する (allaganeye/export/pool.py:552 の result / :563 の error) ため、status が 'error' から別の status へ移る遷移が存在しない。s.error が真になるのは error event だけであり、その event が同時に status を 'error' にするため、ガードを外しても識別可能な入力系列が無い (MinimapScreen.tsx:1076:20)",
+    "reason": "契約外の系列でのみ観測できる（equivalent ではない。契約外の入力でテストを固定しない方針で accept。Idios 判断 2026-12-04、#1183 のコメント）: producer は match につき terminal event を 1 回だけ emit する (allaganeye/export/pool.py:552 の result / :563 の error) ため、status が 'error' から別の status へ移る遷移が存在しない。s.error が真になるのは error event だけであり、その event が同時に status を 'error' にするため、生成側の契約に沿った入力系列ではガードを外しても識別できない。識別できるのは、同じ match の error の後に別の event が届く契約外の系列だけ（prior.error が残る。MinimapScreen.tsx:1076:20）",
     "where": "src/screens/MinimapScreen.tsx:1076:20 s.status === 'error' -> true"
   },
   "1krdoy7r8nz": {
@@ -111,16 +111,20 @@
     "reason": "equivalent: markClass の else 側に足される 'Stryker was here!' は CSS 規則が存在しないため描画・操作に影響しない。状態に応じた class (listMarkDone / listMarkError) の付与と、それ以外で付かないことは別途 assert している (MinimapScreen.tsx:1020-1025)",
     "where": "src/screens/MinimapScreen.tsx:1025:23 '' -> 'Stryker was here!'"
   },
+  "1othlav3gnv": {
+    "reason": "equivalent: isSample is only read after the `if (!metadata)` early return (ExportScreen.tsx:477; every read is at :604 or later), so metadata is always non-null there and `s.metadata !== null` -> `true` cannot be observed. A multi-file ledger run can report it as detected because a Timeout counts as detected, but that is not a kill: single-file runs re-run it with 3x the budget and it survives (#1167 reopen comment, 2026-12-04).",
+    "where": "src/screens/ExportScreen.tsx:138:35 s.metadata !== null -> true"
+  },
   "1pjrismrff5": {
     "reason": "equivalent mutants: empty input and d==1.2 are unobservable (1.2 is not representable in binary, so < and <= classify identically)",
     "where": "src/utils/brightness.ts:19:7 n === 0 -> false"
   },
   "1pk0ohvm18b": {
-    "reason": "equivalent: runCount is used only as the key of DetectingRunningView, and any different value remounts the child, so the direction of the increment is unobservable (DetectingScreen.tsx:437,454); dead-code cleanup tracked in #1180.",
+    "reason": "equivalent: runCount is used only as the key of DetectingRunningView, and any different value remounts the child, so the direction of the increment is unobservable (DetectingScreen.tsx:437,454). The counter itself is needed (it remounts the run view); not tracked in #1180.",
     "where": "src/screens/DetectingScreen.tsx:437:24 c + 1 -> c - 1"
   },
   "1q12yzbmq7l": {
-    "reason": "unreachable defensive (#1180): detection_params and blackout_threshold are both required by the schema and every store write is schema-parsed, so the second optional chain never short-circuits.",
+    "reason": "unreachable defensive: detection_params and blackout_threshold are both required by the schema and every store write is schema-parsed, so the second optional chain never short-circuits. #1180 lists :257 under keep (not scheduled for deletion).",
     "where": "src/screens/PreviewScreen.tsx:257:40 ?. -> ."
   },
   "1q3c9pn29zj": {
@@ -136,7 +140,7 @@
     "where": "src/screens/PreviewScreen.tsx:807:21 'sec' -> ''"
   },
   "1ro5wfqxty7": {
-    "reason": "unreachable (#1180): the timer clear in the selection-reset effect is dead. flushUpdate depends on matchIndex, so on every selection change the cleanup of the unmount-flush effect (line 217) runs first (React passive destroys before creates) and has already cleared and nulled debounceTimerRef.",
+    "reason": "unreachable: the timer clear in the selection-reset effect is dead. flushUpdate depends on matchIndex, so on every selection change the cleanup of the unmount-flush effect (line 217) runs first (React passive destroys before creates) and has already cleared and nulled debounceTimerRef. #1180 lists :174-181 under keep (not scheduled for deletion).",
     "where": "src/screens/PreviewScreen.tsx:176:44 { clearTimeout(debounceTimerRef.current); debounceTimerRef.… -> {}"
   },
   "1s4nw76ejoh": {
@@ -168,7 +172,7 @@
     "where": "src/screens/ExportScreen.tsx:1124:7 idx <= 0 -> idx < 0"
   },
   "1tqq9fgdvhf": {
-    "reason": "unreachable: onError always overwrites errorHint before the error view renders, so the retry reset of the hint cannot be observed (DetectingScreen.tsx:463-467); hygiene deletion tracked in #1180.",
+    "reason": "unreachable: onError always overwrites errorHint before the error view renders, so the retry reset of the hint cannot be observed (DetectingScreen.tsx:463-467). #1180 lists :434-435 under keep (not scheduled for deletion).",
     "where": "src/screens/DetectingScreen.tsx:435:5 setErrorHint(null); -> ;"
   },
   "1tuqqna81pf": {
@@ -212,7 +216,7 @@
     "where": "src/screens/PreviewScreen.tsx:829:17 step.value > 0 -> step.value >= 0"
   },
   "27sg213xfdu": {
-    "reason": "unreachable: 早期 return 節に入るのは !v || !dragStart || !dragCur のときだけだが、dragStart / dragCur / dragRect は同時に設定され (:246-253) 同時にクリアされる (:289-291) ため 3 つとも既に null。setX(null) は no-op で return だけが効く。死にコードは #1180 で削除予定 (MinimapScreen.tsx:270-274)",
+    "reason": "unreachable: 早期 return 節に入るのは !v || !dragStart || !dragCur のときだけだが、dragStart / dragCur / dragRect は同時に設定され (:246-253) 同時にクリアされる (:289-291) ため 3 つとも既に null。setX(null) は no-op で return だけが効く。#1180 はこの箇所を「残す」に分類している（削除予定ではない。MinimapScreen.tsx:270-274）",
     "where": "src/screens/MinimapScreen.tsx:272:7 setDragCur(null); -> ;"
   },
   "28so66njkxi": {
@@ -252,7 +256,7 @@
     "where": "src/screens/ExportScreen.tsx:755:25 '' -> 'Stryker was here!'"
   },
   "2d4wjqwaf4h": {
-    "reason": "unreachable: drag 終了時の setDragCur(null) は観測不能。dragCur は dragStart が非 null の間しか読まれず、次の mousedown が両方を上書きする (:245-247)。死にコードは #1180 で削除予定 (MinimapScreen.tsx:290:5)",
+    "reason": "unreachable: drag 終了時の setDragCur(null) は観測不能。dragCur は dragStart が非 null の間しか読まれず、次の mousedown が両方を上書きする (:245-247)。#1180 はこの箇所を「残す」に分類している（削除予定ではない。MinimapScreen.tsx:290:5）",
     "where": "src/screens/MinimapScreen.tsx:290:5 setDragCur(null); -> ;"
   },
   "2ddaxi14zu6": {
@@ -280,7 +284,7 @@
     "where": "src/screens/PreviewScreen.tsx:676:27 isSample -> true"
   },
   "3er3d71q7b": {
-    "reason": "unreachable (#1180): commitEnd has no caller in clip mode - the panes are unmounted and the window keydown handler returns at line 569 using the same render's clipMode.",
+    "reason": "unreachable: commitEnd has no caller in clip mode - the panes are unmounted and the window keydown handler returns at line 569 using the same render's clipMode. Defensive guard; not part of #1180.",
     "where": "src/screens/PreviewScreen.tsx:534:11 clipMode -> false"
   },
   "4hml4jo8d3": {
@@ -292,7 +296,7 @@
     "where": "src/components/FrameStrip.tsx:155:11 '' -> 'Stryker was here!'"
   },
   "67klesdh0y": {
-    "reason": "unreachable (#1180): same as 176:44 - the unmount-flush cleanup at line 217 always clears debounceTimerRef before the selection-reset effect runs, so this clearTimeout never has an effect.",
+    "reason": "unreachable: same as 176:44 - the unmount-flush cleanup at line 217 always clears debounceTimerRef before the selection-reset effect runs, so this clearTimeout never has an effect. #1180 lists :174-181 under keep (not scheduled for deletion).",
     "where": "src/screens/PreviewScreen.tsx:177:7 clearTimeout(debounceTimerRef.current); -> ;"
   },
   "6k2nd2h7t": {
@@ -428,7 +432,7 @@
     "where": "src/screens/DetectingScreen.tsx:566:6 [] -> [\"Stryker was here!\"]"
   },
   "tswa10sx7p": {
-    "reason": "unreachable (#1180): the clip-mode guard in commitStart is unreachable. In clip mode the panes and FrameStrip are unmounted and the window keydown handler returns at line 569 using the same render's clipMode, so commitStart is never called with clipMode true.",
+    "reason": "unreachable: the clip-mode guard in commitStart is unreachable. In clip mode the panes and FrameStrip are unmounted and the window keydown handler returns at line 569 using the same render's clipMode, so commitStart is never called with clipMode true. Defensive guard; not part of #1180.",
     "where": "src/screens/PreviewScreen.tsx:523:11 clipMode -> false"
   },
   "tuuvvij8u8": {
@@ -440,7 +444,7 @@
     "where": "src/components/HelpTip.tsx:32:27 'below' -> ''"
   },
   "v991soyfs5": {
-    "reason": "unreachable: 早期 return 節に入るのは !v || !dragStart || !dragCur のときだけだが、dragStart / dragCur / dragRect は同時に設定され (:246-253) 同時にクリアされる (:289-291) ため 3 つとも既に null。setX(null) は no-op で return だけが効く。死にコードは #1180 で削除予定 (MinimapScreen.tsx:270-274)",
+    "reason": "unreachable: 早期 return 節に入るのは !v || !dragStart || !dragCur のときだけだが、dragStart / dragCur / dragRect は同時に設定され (:246-253) 同時にクリアされる (:289-291) ため 3 つとも既に null。setX(null) は no-op で return だけが効く。#1180 はこの箇所を「残す」に分類している（削除予定ではない。MinimapScreen.tsx:270-274）",
     "where": "src/screens/MinimapScreen.tsx:271:7 setDragStart(null); -> ;"
   },
   "v9bsuikw05": {
