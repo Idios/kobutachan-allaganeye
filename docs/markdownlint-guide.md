@@ -30,6 +30,8 @@ CI: `.github/workflows/markdownlint.yml` (paths filter `**/*.md`)。
 
 ### 現在の ignores (2026-12 時点)
 
+表は現状の設定値で、既存 entry には上の規約より前の書き方が残っている。新規追加時は上の規約に従う。
+
 | パターン | 由来 PR / 理由 |
 | --- | --- |
 | `node_modules/**` / `**/node_modules/**` | 依存物。nested `gui/node_modules` も除外 (#700 PR #717) |
@@ -38,13 +40,11 @@ CI: `.github/workflows/markdownlint.yml` (paths filter `**/*.md`)。
 | `.pytest_cache/**` | pytest キャッシュ |
 | `.ruff_cache/**` | ruff キャッシュ |
 | `**/kobutachan_allaganeye.egg-info/**` | pip install -e . の egg-info |
-| `build/**` / `build-cache/**` | PowerShell installer build 出力 / Portable ZIP build キャッシュ (#723 PR #724) |
+| `build/**` / `build-cache/**` | Portable ZIP build dry-run 出力 / Portable ZIP build キャッシュ (#723 PR #724) |
 | `output/**` | detect output / temp PR body draft 等の local 生成物 (#793) |
 | `gui/.mutator/**` | mutation testing の作業ファイル置き場 (計測ログ・PR 本文の下書き等、`.gitignore` 済み、#1190) |
 | `**/.agents/skills/mutator/**` / `**/.agents/skills/mutation-test-loop/**` | @mizchi/mutator 同梱 skill (#1154)。`npx mutator init-skill` の出力を無改変で置く (upstream の表組みは MD060 と異なる) |
 | `**/.superpowers/**` | superpowers SDD scratch (task brief / report / ledger。`.gitignore` 済み local 生成物、#481 PoC session) |
-
-新規 build / cache dir が増えたら早めに `**/<name>/**` 形式で追加する。裸の 1 階層パターン (例: `dist/**`) は nested ケース (例: `gui/dist/**`) を捕捉しないため避ける。
 
 ## 典型的な lint violation (発火しやすい上位 3 ルール)
 
