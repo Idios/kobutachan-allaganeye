@@ -81,6 +81,12 @@ describe('deriveDefaultOutDir', () => {
     expect(deriveDefaultOutDir('E:/rec.mkv')).toBe('E:/');
     expect(deriveDefaultOutDir('\\\\?\\E:\\rec.mkv')).toBe('E:\\');
   });
+
+  // 区切り直前が「2 文字のドライブ」でない `...:` はドライブ扱いしない
+  // (POSIX では ':' をファイル名に使える)。
+  it('only treats a bare two-character drive as a drive root', () => {
+    expect(deriveDefaultOutDir('/tmp/x:/y.mkv')).toBe('/tmp/x:');
+  });
 });
 
 // stripExtendedPathPrefix の単体テストは utils/path.test.ts に移動済。
