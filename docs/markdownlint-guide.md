@@ -28,6 +28,8 @@ CI: `.github/workflows/markdownlint.yml` (paths filter `**/*.md`)。
 
 `.markdownlint-cli2.yaml` の `ignores` に追加するときは **`**/<name>/**` 形式** で書く。1 階層 path 直書きは禁止 (例えば `node_modules/` 単独では nested `gui/node_modules/` に効かない)。
 
+例外: 特定の親ディレクトリ配下にしか作られない作業ディレクトリは、除外範囲を狭く保つため 1 階層 path で指定してよい。現在の例外は `gui/.mutator/**`（#1190）。
+
 ### 現在の ignores (2026-05 時点)
 
 | パターン | 由来 PR / 理由 |
@@ -39,6 +41,7 @@ CI: `.github/workflows/markdownlint.yml` (paths filter `**/*.md`)。
 | `**/kobutachan_allaganeye.egg-info/**` | pip install -e . の egg-info |
 | `**/build-cache/**` | CI cache extracted artifacts |
 | `**/.superpowers/**` | superpowers SDD scratch (task brief / report / ledger。`.gitignore` 済み local 生成物、#481 PoC session) |
+| `gui/.mutator/**` | mutation testing の作業ファイル置き場 (計測ログ・PR 本文の下書き等、`.gitignore` 済み、#1190)。`gui/` 配下専用のため 1 階層 path の例外 |
 | `**/.agents/skills/mutator/**` / `**/.agents/skills/mutation-test-loop/**` | @mizchi/mutator 同梱 skill (#1154)。`npx mutator init-skill` の出力を無改変で置く (upstream の表組みは MD060 と異なる) |
 
 新規 build / cache dir が増えたら早めに `**/<name>/**` 形式で追加する。1 階層パターン (例: `dist/**`) は nested ケース (例: `gui/dist/**`) を捕捉しないため避ける。
