@@ -22,7 +22,7 @@ bash scripts/check-markdownlint.sh
 npx --yes markdownlint-cli2 --fix <path>...
 ```
 
-CI: `.github/workflows/markdownlint.yml` (paths filter `**/*.md`)。
+CI: `.github/workflows/markdownlint.yml`（全 PR で実行、globs `**/*.md`。paths filter は #947 で撤去）。
 
 ## ignore パターン規約
 
