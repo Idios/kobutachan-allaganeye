@@ -24,6 +24,9 @@ export default [
       'src-tauri/target/',
       'node_modules/',
       '.vite/',
+      // #1190: mutation testing の作業ファイル置き場 (gitignore 済み)。
+      // セッションが置く .cjs / .mjs のスクリプトを検査しない。
+      '.mutator/',
       // #612: generated from schemas/metadata.schema.json. Linting the
       // output is pointless because the generator owns formatting.
       'src/types/metadata.generated.ts',
