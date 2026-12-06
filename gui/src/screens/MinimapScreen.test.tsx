@@ -485,6 +485,26 @@ describe('MinimapScreen', () => {
       expect(input.value).not.toContain('_allaganeye');
     });
 
+    // #1172: 動画がドライブ直下にあるときも、既定の出力先はドライブ相対の
+    // "E:" ではなく、区切り文字付きの絶対パスにする。
+    it('defaults outDir to the drive root for a video directly under a drive', () => {
+      useAppStateStore.getState().reset();
+      useMetadataStore.getState().clear();
+      useMetadataStore.getState().loadSample();
+      useMetadataStore.setState({
+        filePath: 'E:/rec_allaganeye/metadata.json',
+        loadedMtimeMs: 42,
+        dirty: false,
+      });
+      useAppStateStore.getState().setSelectedVideoPath('E:/rec.mkv');
+      useAppStateStore.getState().navigate('minimap' as AppScreen);
+      render(<MinimapScreen />);
+
+      const input = screen.getByLabelText('output directory') as HTMLInputElement;
+      expect(input.value).toBe('E:/');
+      expect(input.value).not.toBe('E:');
+    });
+
     it('falls back to the metadata source when no video path is selected', () => {
       // Reload-from-disk entry: selectedVideoPath is null, so videoSource
       // resolves via metadata.source -- same precedence as ExportScreen.

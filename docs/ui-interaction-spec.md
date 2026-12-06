@@ -1010,7 +1010,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | 状態 | `idle` / `disabled` (`running \|\| cancelling \|\| isSample`。sample mode disabled + tooltip 理由「サンプル動画では保存できません」、[#633](https://github.com/Idios/kobutachan-allaganeye/issues/633) → §1.4) |
 | 遷移トリガー | `onChange` → 即時 `setOutDir(value)` (local state) |
 | store mutation | なし (session-local config、§1.1 例外: metadata 編集ではない設定値は store に上げない)。ただし **[⬦ 書き出し開始] 時のみ** `handleStartExport` が `appStateStore.setLastExportOutputDir(outDir)` を呼び、minimap 画面 (§2.6.9) の出力先 default として引き継ぐ ([#893](https://github.com/Idios/kobutachan-allaganeye/issues/893)) |
-| 例外 / edge case | default 値は `deriveDefaultOutDir(videoSource)` ([ExportScreen.tsx](../gui/src/screens/ExportScreen.tsx)) = **`dirname(videoSource)` (source 動画の親ディレクトリそのもの)**。[#680](https://github.com/Idios/kobutachan-allaganeye/issues/680) で旧実装の `<parent>/output` を廃止した (export 画面到達時点で `<parent>/output` は物理的に存在せず「存在しないフォルダが default にプリセットされている」混乱を招いたため、必ず存在する `<parent>` に変更)。videoSource 欠損時は空文字列で必須選択。Windows extended-length path prefix (`\\?\`) は `stripExtendedPathPrefix` で除去。親ディレクトリが存在しない場合は Rust 側で error (silent mkdir は廃止) |
+| 例外 / edge case | default 値は `deriveDefaultOutDir(videoSource)` ([ExportScreen.tsx](../gui/src/screens/ExportScreen.tsx)) = **`dirname(videoSource)` (source 動画の親ディレクトリそのもの)**。[#680](https://github.com/Idios/kobutachan-allaganeye/issues/680) で旧実装の `<parent>/output` を廃止した (export 画面到達時点で `<parent>/output` は物理的に存在せず「存在しないフォルダが default にプリセットされている」混乱を招いたため、必ず存在する `<parent>` に変更)。videoSource 欠損時は空文字列で必須選択。動画がドライブの直下にあるときは、ドライブ相対の `E:` ではなく区切り文字を残した `E:\` / `E:/` を返す ([#1172](https://github.com/Idios/kobutachan-allaganeye/issues/1172))。Windows extended-length path prefix (`\\?\`) は `stripExtendedPathPrefix` で除去。親ディレクトリが存在しない場合は Rust 側で error (silent mkdir は廃止) |
 
 #### §2.5.4 [参照…] dir picker button
 
@@ -1264,7 +1264,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | 状態 | `disabled={isSample \|\| running \|\| cancelling}`。`DisabledTooltip disabled={isSample} reason={sampleReason} inlineHint` (§1.2) |
 | 遷移トリガー | `onChange` → `setOutDir` |
 | store mutation | なし (§1.1 例外の session-local config) |
-| 例外 / edge case | default は `lastExportOutputDir ?? deriveDefaultOutDir(videoSource)`。export 画面 (§2.5.3 / §2.5.9) で一度書き出していればその出力先を引き継ぎ ([#893](https://github.com/Idios/kobutachan-allaganeye/issues/893))、未実行なら export と同じ [ExportScreen.tsx](../gui/src/screens/ExportScreen.tsx) の `deriveDefaultOutDir` (= `videoSource` の親ディレクトリ) に落ちる。fallback の基準は metadata.json のパス (`filePath`) ではなく **`videoSource` (= `selectedVideoPath ?? metadata?.source`)** である ([#928](https://github.com/Idios/kobutachan-allaganeye/issues/928))。GUI の detect フローは metadata.json を `<video dir>/<stem>_allaganeye/` に書くため、`filePath` 基準では試合動画と別の場所に出力されてしまう |
+| 例外 / edge case | default は `lastExportOutputDir ?? deriveDefaultOutDir(videoSource)`。export 画面 (§2.5.3 / §2.5.9) で一度書き出していればその出力先を引き継ぎ ([#893](https://github.com/Idios/kobutachan-allaganeye/issues/893))、未実行なら export と同じ [ExportScreen.tsx](../gui/src/screens/ExportScreen.tsx) の `deriveDefaultOutDir` (= `videoSource` の親ディレクトリ) に落ちる。fallback の基準は metadata.json のパス (`filePath`) ではなく **`videoSource` (= `selectedVideoPath ?? metadata?.source`)** である ([#928](https://github.com/Idios/kobutachan-allaganeye/issues/928))。GUI の detect フローは metadata.json を `<video dir>/<stem>_allaganeye/` に書くため、`filePath` 基準では試合動画と別の場所に出力されてしまう。動画がドライブの直下にあるときも、[#1172](https://github.com/Idios/kobutachan-allaganeye/issues/1172) によりドライブ相対の `E:` ではなく区切り文字付きのドライブルート (`E:\` / `E:/`) になる |
 
 #### §2.6.10 [参照…] ボタン
 

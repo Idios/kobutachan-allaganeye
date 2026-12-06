@@ -72,6 +72,15 @@ describe('deriveDefaultOutDir', () => {
       deriveDefaultOutDir('\\\\?\\UNC\\server\\share\\clip.mkv'),
     ).toBe('\\\\server\\share');
   });
+
+  // #1172: 動画がドライブ直下にあるとき、parent が "E:" だけになる。`E:` は
+  // Windows ではドライブ相対 (= そのドライブのカレントディレクトリ) なので、
+  // 区切り文字を残して絶対パスにする。
+  it('keeps the separator when the video sits directly under a drive root', () => {
+    expect(deriveDefaultOutDir('E:\\rec.mkv')).toBe('E:\\');
+    expect(deriveDefaultOutDir('E:/rec.mkv')).toBe('E:/');
+    expect(deriveDefaultOutDir('\\\\?\\E:\\rec.mkv')).toBe('E:\\');
+  });
 });
 
 // stripExtendedPathPrefix の単体テストは utils/path.test.ts に移動済。
