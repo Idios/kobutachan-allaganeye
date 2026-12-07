@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-07T04:08:17.505Z",
-  "head": "a2c08e741ec741f4a66b4b604945f775112ce859",
+  "completedAt": "2026-12-07T04:26:42.401Z",
+  "head": "91d401282a2d0147aa6fb07a770b2b0f70f6edc4",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 142,
-    "hash": "8db349796cef4d1224e38df7f473cd4ec1bdd494674e2972d41c488bcb7a2b4a"
+    "hash": "ec7458fe9f43ae6527398660cbe0c8ef6b5c7d0535794fdc8586aa66ad88f25f"
   },
   "config": {
     "hash": "aaba22acb675b06f06710e4a13aad4d90ceeaf114119b6b450389e6ba44b33ef"
@@ -14,7 +14,7 @@
   "entries": [
     {
       "path": "mutator.accepted.json",
-      "sha256": "4b87ed4ea66bf65458eb94f181b35b6f35a1d3451b6e8f8ecdc58b44ecd7654f"
+      "sha256": "1ac2e13fd6bdb4dea47ddb2b4221edbd82461ffaf1cba54da88a6824cb88d235"
     },
     {
       "path": "mutator.config.ts",
@@ -454,7 +454,7 @@
     },
     {
       "path": "src/screens/ExportScreen.tsx",
-      "sha256": "0999d373e61ce8a87f5f14df90edfe56a4c2400151cf854da365487bedb6cc51"
+      "sha256": "f8fc3dc5965b710c9faf45f9ea1f0a5db68412140b47fda39c6f81da3e4b9e2e"
     },
     {
       "path": "src/screens/IndicatorsScreen.module.css",
@@ -758,5 +758,5 @@
     "Timeout": 7,
     "RuntimeError": 5
   },
-  "carriedFrom": "2026-12-06T09:05:08.004Z"
+  "carriedFrom": "2026-12-07T04:08:17.505Z"
 }
