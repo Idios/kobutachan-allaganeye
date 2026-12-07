@@ -138,10 +138,9 @@ Tauri command 失敗時の error 表示は以下を厳守する:
 ### 1.6 ファイルパス表示の原則 (#676)
 
 **原則**: ユーザーが現在扱っている動画ファイルを「どのフォルダのどのファイルか」識別できるよう、
-path 表示領域を持つ 5 画面 (drop / detecting / complete / preview / export) のすべての主要表示領域で
+path 表示領域を持つ 6 画面 (drop / detecting / complete / preview / export / minimap) のすべての主要表示領域で
 **絶対 path** を可視化する。fileName だけの表示は禁止 (同名ファイル区別不能のため)。
-minimap (§2.6) は現状 path 表示領域そのものを持たない (動画は `<video>` プレビューで直接提示される) ため
-本節の適用対象外。indicators (§2.7) は header に本節準拠の path 表示を持つ(`data-testid="indicators-path"`)。
+indicators (§2.7) は header に本節準拠の path 表示を持つ(`data-testid="indicators-path"`)。
 将来 path 表示を追加する場合は本節の 2 段構造に従う。
 
 | 観点 | 規定 |
@@ -151,7 +150,7 @@ minimap (§2.6) は現状 path 表示領域そのものを持たない (動画�
 | secondary 行 | parent dir のみ。`gui/src/styles/path-display.module.css` の `.pathSecondary` クラスを使用 (11px / `--ae-text-dim` / `--ae-font-mono`) |
 | truncate | secondary 行は左側省略 (RTL ellipsis + `unicode-bidi:plaintext`)。`.pathSecondary` に集約 |
 | hover ツールチップ | 必ず container `<div>` に `title={fullPath}` を付与。primary/secondary 個別ではなく container 1 個 |
-| path source-of-truth | drop=`info.path` / detecting=`selectedVideoPath` / complete・preview・export・indicators=`videoSource` (= `selectedVideoPath ?? metadata.source`) |
+| path source-of-truth | drop=`info.path` / detecting=`selectedVideoPath` / complete・preview・export・minimap・indicators=`videoSource` (= `selectedVideoPath ?? metadata.source`) |
 | path 分解 | `gui/src/utils/path.ts` の `splitPath(absPath)` で `{fileName, parentDir}` を取得 (例外不投げ) |
 | parentDir 空 | セパレータを含まない path などで parentDir が空文字列のとき、secondary 行は非表示 (primary 単独)。drive root の path (`C:\foo.mkv` / `C:/foo.mkv`) は区切り文字を残した `C:\` / `C:/` を表示する ([#1172](https://github.com/Idios/kobutachan-allaganeye/issues/1172)) |
 | data-testid | container に `<screen>-path` を基本とする。1 画面に複数 path 表示があるとき or phase 固有のとき context 接尾辞を入れる (例: `drop-selected-path` は `phase=selected` 限定 / `detecting-path` (running) と `detecting-error-path` (error view) で区別) |
@@ -168,7 +167,8 @@ minimap (§2.6) は現状 path 表示領域そのものを持たない (動画�
 1 行版だが「直近 path 識別」の同種要求への先行解。本 §1.6 は SelectedCard を含む他全画面用の 2 段版。
 
 **画面別適用箇所**: §2.1.4 (Drop SelectedCard) / §2.2.2 (Detecting Header) / §2.2.8 (Detecting error view、新規) /
-§2.3.2 (Complete sourceBox) / §2.4.16 (Preview header path display、新規) / §2.5.2 (Export header) / §2.7.10 (Indicators header) — 各節に「§1.6 準拠」リンク。
+§2.3.2 (Complete sourceBox) / §2.4.16 (Preview header path display、新規) / §2.5.2 (Export header) /
+§2.6 (Minimap header、`data-testid="minimap-path"`) / §2.7.10 (Indicators header) — 各節に「§1.6 準拠」リンク。
 新規サブセクション (§2.2.8 / §2.4.16) は既存 anchor 互換のため各 §2 の末尾に追加する。
 
 ### 1.7 設定項目の help 表示 (#1135)
@@ -1174,7 +1174,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 **sample mode**: §1.4 通り。`isSample` (= `filePath === null && metadata !== null`) のとき [自動検出を試す] (§2.6.3) / [⬦ 切抜き開始] (§2.6.4) / 出力先 input (§2.6.9) / 命名規則 input (§2.6.11) / listHeader bulk (§2.6.15) / listItem checkbox (§2.6.16) を disabled にし read-only 化する。理由文言は共通の `sampleReason` = `サンプル動画では保存できません`。`SampleModeBanner` は `styles.screen` 直下に常設。
 
-**他画面との非対称 (実装現況)**: 本画面には §1.6 のファイルパス表示がない (§1.6 が minimap を適用対象外と明記しているとおり。動画は `<video>` プレビューで直接提示される)。また [◀ 一覧へ] (§2.6.18) / 数値入力 (§2.6.2) / drag-select overlay (§2.6.1) / frame match select (§2.6.8) は `running` / `cancelling` 中も操作可能で、export (§2.5.1 等) のような実行中 lock を持たない。
+**他画面との非対称 (実装現況)**: [◀ 一覧へ] (§2.6.18) / 数値入力 (§2.6.2) / drag-select overlay (§2.6.1) / frame match select (§2.6.8) は `running` / `cancelling` 中も操作可能で、export (§2.5.1 等) のような実行中 lock を持たない。header のファイルパス表示は §1.6 準拠 (`data-testid="minimap-path"`)。
 
 #### §2.6.1 drag-select overlay
 

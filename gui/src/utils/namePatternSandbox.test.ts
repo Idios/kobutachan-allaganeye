@@ -113,6 +113,23 @@ describe('computeNamePatternIssues: duplicate identity', () => {
   });
 });
 
+describe('computeNamePatternIssues: drive-root output dir (#1172)', () => {
+  // #1172: 既定の出力先は drive root (`C:\`) にもなりうる。root の parts が空で
+  // も同じ規則で判定できることを pin する。
+  it('accepts a normal name under a drive root', () => {
+    expect(issues('match_{idx:03}.mp4', 'C:\\', rows('match'))).toEqual([]);
+  });
+
+  it('accepts a same-drive drive-relative name under its root', () => {
+    expect(issues('C:x.mp4', 'C:\\', rows('match'))).toEqual([]);
+  });
+
+  it('still rejects an absolute name on another drive', () => {
+    const got = issues('D:/victim.mp4', 'C:\\', rows('match'));
+    expect(got.map((i) => i.kind)).toEqual(['escape']);
+  });
+});
+
 describe('computeNamePatternIssues: edge inputs', () => {
   it('returns no warnings for an empty output dir or empty rows', () => {
     expect(issues('{idx}.mp4', '', rows('match'))).toEqual([]);
