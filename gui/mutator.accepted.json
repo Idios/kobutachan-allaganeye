@@ -83,6 +83,10 @@
     "reason": "unreachable (#1180): same as 472:54 - the effect cleanup already clears and nulls brightnessDebounceTimerRef before the next run.",
     "where": "src/screens/PreviewScreen.tsx:473:7 clearTimeout(brightnessDebounceTimerRef.current); -> ;"
   },
+  "1kj017hw2me": {
+    "reason": "equivalent: the default \"\" is evaluated only when videoSource is null; a separator-less replacement still yields parentDir \"\" through splitPath idx < 0, and for non-null videoSource the ?? short-circuits so the literal is unused.",
+    "where": "src/screens/ExportScreen.tsx:1122:35 '' -> 'Stryker was here!'"
+  },
   "1kj8wbubi3e": {
     "reason": "equivalent: openFolderErrorHint renders only inside `completed && openFolderError` (ExportScreen.tsx:813-827) and every catch writes error and hint together (:471-473); the RESTART path re-enters a fresh screen state either way.",
     "where": "src/screens/ExportScreen.tsx:840:19 setOpenFolderErrorHint(null); -> ;"
@@ -166,10 +170,6 @@
   "1tmewcuk0yr": {
     "reason": "unreachable: when crypto is missing the call inside the try throws a ReferenceError, the catch falls through to the identical run-<ts>-<rand> fallback, so forcing the feature-test condition to true cannot be observed (DetectingScreen.tsx:325-336).",
     "where": "src/screens/DetectingScreen.tsx:328:7 typeof crypto !== 'undefined' && typeof crypto.randomUUID =… -> true"
-  },
-  "1tn4k02f3ct": {
-    "reason": "equivalent: when idx === 0, slice(0, 0) returns the same empty string as the early return, so `idx <= 0` and `idx < 0` produce identical output (ExportScreen.tsx:1117-1126).",
-    "where": "src/screens/ExportScreen.tsx:1124:7 idx <= 0 -> idx < 0"
   },
   "1tqq9fgdvhf": {
     "reason": "unreachable: onError always overwrites errorHint before the error view renders, so the retry reset of the hint cannot be observed (DetectingScreen.tsx:463-467). #1180 lists :434-435 under keep (not scheduled for deletion).",

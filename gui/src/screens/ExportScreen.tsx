@@ -1109,26 +1109,15 @@ export function ExportScreen() {
  * <parent> のみへ変更し、必ず存在するフォルダを default とする。
  *
  * #545 review #2 (2026-04-25): Windows の `\\?\` extended-length path prefix
- * は `stripExtendedPathPrefix` で取り除いてから親 dir を切り出す。
- * (なお Tauri 側からの flow としては `appStateStore.setSelectedVideoPath`
- * が pipeline 上の strip ポイントなので通常 prefix は来ないが、defense-in-depth
- * として deriveDefaultOutDir 内でも適用しておく。)
+ * は親 dir を切り出す前に取り除く (`splitPath` が `stripExtendedPathPrefix`
+ * を通す。`appStateStore.setSelectedVideoPath` が pipeline 上の strip
+ * ポイントなので通常 prefix は来ないが、defense-in-depth として残している)。
  *
- * #1172: 動画がドライブ直下 (`E:\rec.mkv` 等) のとき、切り出した親は `E:`
- * だけになる。Windows の `E:` はドライブ相対 (= そのドライブのカレント
- * ディレクトリ) を意味し、GUI プロセスの cwd に依存して解決されるため、
- * 区切り文字を残して絶対パス (`E:\` / `E:/`) を返す。
+ * #1172: 動画がドライブ直下 (`E:\rec.mkv` 等) のときは区切り文字を残した
+ * 絶対パス (`E:\` / `E:/`) を返す。親 dir の算出はパス表示と同じ
+ * {@link splitPath} に一本化しており、drive root の規則が 2 箇所に
+ * 分岐しない。
  */
 export function deriveDefaultOutDir(videoSource: string | null): string {
-  if (!videoSource) return '';
-  const normalized = stripExtendedPathPrefix(videoSource);
-  const idx = Math.max(
-    normalized.lastIndexOf('/'),
-    normalized.lastIndexOf('\\'),
-  );
-  if (idx <= 0) return '';
-  const parent = normalized.slice(0, idx);
-  // #1172: parent がドライブだけのときは区切り文字を残す。
-  if (/^[A-Za-z]:$/.test(parent)) return normalized.slice(0, idx + 1);
-  return parent;
+  return splitPath(videoSource ?? '').parentDir;
 }
