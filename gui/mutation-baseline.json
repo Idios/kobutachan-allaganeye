@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-04T05:31:54.785Z",
-  "head": "5c0b642631809e5e8505702e152926c8566a0671",
+  "completedAt": "2026-12-06T09:05:08.004Z",
+  "head": "96d5e99b4a17ad711e9137fc14144dd18d373a88",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 142,
-    "hash": "5fce75f113ddeff34f36c6778be9f08835d6372ab4b11eec3b94ddcf84aca49b"
+    "hash": "3872085cc97db51c6095749d878279b98ba8e4970cae90efed019e90377d532c"
   },
   "config": {
     "hash": "aaba22acb675b06f06710e4a13aad4d90ceeaf114119b6b450389e6ba44b33ef"
@@ -450,11 +450,11 @@
     },
     {
       "path": "src/screens/ExportScreen.test.tsx",
-      "sha256": "2a85192f7ac9cbf49494ae35575613267d83780b8caa3c3501e3a37e302c8acb"
+      "sha256": "017c0a837b2352acfb3a4953a21675ca7e144eba9cbe98c43a7a8917a9f75a73"
     },
     {
       "path": "src/screens/ExportScreen.tsx",
-      "sha256": "dc45aeef77593a56c85f5056be302213aacc81414a4e61be78d59a8f89722386"
+      "sha256": "0999d373e61ce8a87f5f14df90edfe56a4c2400151cf854da365487bedb6cc51"
     },
     {
       "path": "src/screens/IndicatorsScreen.module.css",
@@ -482,7 +482,7 @@
     },
     {
       "path": "src/screens/MinimapScreen.test.tsx",
-      "sha256": "fa987b5745cdf012a073254327b4ae4c9e8f31a17b674c46dcae24250b4ec6ad"
+      "sha256": "c2f1b00a928c495e467e9144f99470c3f8a3b3343f4c6b350f7c64ff587b1bc2"
     },
     {
       "path": "src/screens/MinimapScreen.tsx",
@@ -758,5 +758,5 @@
     "Timeout": 7,
     "RuntimeError": 5
   },
-  "carriedFrom": "2026-12-04T04:33:31.861Z"
+  "carriedFrom": "2026-12-06T08:35:09.170Z"
 }

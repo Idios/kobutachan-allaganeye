@@ -38,6 +38,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   説明が出ます。あわせて知りたいときは
   [パラメータ調整ガイド](docs/tuning-guide.md) を参照してください。
 
+### Fixed
+
+- **ドライブの直下にある動画の既定の出力先が、動画の隣にならない問題を修正しました**
+  ([#1172](https://github.com/Idios/kobutachan-allaganeye/issues/1172)):
+  `E:\rec.mkv` のようなドライブ直下の動画を開くと、書き出し画面とエリアマップ
+  切り抜き画面の既定の出力先が `E:` になっていました。Windows では `E:` は
+  「E ドライブのカレントフォルダ」を意味するため、出力は動画の隣ではなく
+  アプリの作業フォルダにできていました。既定の出力先が `E:\` のような
+  ドライブのルートを指すように修正しました。
+
 ## [0.3.2] - 2026-09-03
 
 ### Changed

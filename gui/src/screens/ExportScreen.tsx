@@ -1113,6 +1113,11 @@ export function ExportScreen() {
  * (なお Tauri 側からの flow としては `appStateStore.setSelectedVideoPath`
  * が pipeline 上の strip ポイントなので通常 prefix は来ないが、defense-in-depth
  * として deriveDefaultOutDir 内でも適用しておく。)
+ *
+ * #1172: 動画がドライブ直下 (`E:\rec.mkv` 等) のとき、切り出した親は `E:`
+ * だけになる。Windows の `E:` はドライブ相対 (= そのドライブのカレント
+ * ディレクトリ) を意味し、GUI プロセスの cwd に依存して解決されるため、
+ * 区切り文字を残して絶対パス (`E:\` / `E:/`) を返す。
  */
 export function deriveDefaultOutDir(videoSource: string | null): string {
   if (!videoSource) return '';
@@ -1122,5 +1127,8 @@ export function deriveDefaultOutDir(videoSource: string | null): string {
     normalized.lastIndexOf('\\'),
   );
   if (idx <= 0) return '';
-  return normalized.slice(0, idx);
+  const parent = normalized.slice(0, idx);
+  // #1172: parent がドライブだけのときは区切り文字を残す。
+  if (/^[A-Za-z]:$/.test(parent)) return normalized.slice(0, idx + 1);
+  return parent;
 }
