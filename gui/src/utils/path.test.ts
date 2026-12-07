@@ -50,6 +50,22 @@ describe('splitPath', () => {
 
   it('handles drive-root file', () => {
     expect(splitPath('C:\\foo.mkv'))
-      .toEqual({ fileName: 'foo.mkv', parentDir: 'C:' });
+      .toEqual({ fileName: 'foo.mkv', parentDir: 'C:\\' });
+    expect(splitPath('C:/foo.mkv'))
+      .toEqual({ fileName: 'foo.mkv', parentDir: 'C:/' });
+    expect(splitPath('\\\\?\\C:\\foo.mkv'))
+      .toEqual({ fileName: 'foo.mkv', parentDir: 'C:\\' });
+  });
+
+  // #1172: drive root の parentDir は区切り文字を残す。区切り直前が 2 文字の
+  // ドライブでない `...:` はドライブ扱いしない (POSIX では ':' を名前に使える)。
+  it('only treats a bare two-character drive as a drive root', () => {
+    expect(splitPath('/tmp/x:/y.mkv'))
+      .toEqual({ fileName: 'y.mkv', parentDir: '/tmp/x:' });
+  });
+
+  it('returns empty parentDir for a POSIX root file', () => {
+    expect(splitPath('/foo.mkv'))
+      .toEqual({ fileName: 'foo.mkv', parentDir: '' });
   });
 });

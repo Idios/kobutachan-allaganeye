@@ -283,6 +283,10 @@
     "reason": "equivalent: exportNavReason is used only when exportNavDisabled (= isSample). When not sample the reason is unused; when sample the reason is sampleReason on both branches.",
     "where": "src/screens/PreviewScreen.tsx:676:27 isSample -> true"
   },
+  "2frwk0urdwv": {
+    "reason": "equivalent: for \"\" the early return and the idx < 0 branch return the same {fileName: \"\", parentDir: \"\"}, so skipping the guard cannot change the result. splitPath takes a string and callers pass `source ?? \"\"`, so no other falsy value reaches it.",
+    "where": "src/utils/path.ts:48:7 !absPath -> false"
+  },
   "3er3d71q7b": {
     "reason": "unreachable: commitEnd has no caller in clip mode - the panes are unmounted and the window keydown handler returns at line 569 using the same render's clipMode. Defensive guard; not part of #1180.",
     "where": "src/screens/PreviewScreen.tsx:534:11 clipMode -> false"

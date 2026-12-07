@@ -27,8 +27,12 @@ export function stripExtendedPathPrefix(p: string): string {
 /**
  * 絶対 path を fileName (basename) と parentDir に分解する。
  * Windows `\\?\` 拡張長 prefix は内部で {@link stripExtendedPathPrefix} を通す。
- * セパレータ末尾 / セパレータなし / parentDir 空 (= drive root) の edge case
- * もすべて空文字列にフォールバックする (例外を投げない、UI 表示用)。
+ * セパレータ末尾 / セパレータなし / parentDir 空 の edge case もすべて空文字列に
+ * フォールバックする (例外を投げない、UI 表示用)。
+ *
+ * #1172: parentDir がドライブだけ (`C:` / `c:`) のときは区切り文字を残す。
+ * `C:` は Windows ではドライブ相対 (そのドライブのカレントディレクトリ) を
+ * 意味するため、絶対パスとして `C:\` / `C:/` を返す。
  *
  * #676 — 5 画面 (drop / detecting / complete / preview / export) のファイルパス
  * 表示で共通利用。詳細は docs/ui-interaction-spec.md §1.6 参照。
@@ -36,7 +40,7 @@ export function stripExtendedPathPrefix(p: string): string {
  * 例:
  *  - "E:\\videos\\foo.mkv"  → { fileName: "foo.mkv",  parentDir: "E:\\videos" }
  *  - "/tmp/foo.mp4"         → { fileName: "foo.mp4",  parentDir: "/tmp" }
- *  - "\\\\?\\C:\\foo.mkv"   → { fileName: "foo.mkv",  parentDir: "C:" }
+ *  - "\\\\?\\C:\\foo.mkv"   → { fileName: "foo.mkv",  parentDir: "C:\\" }
  *  - "foo.mkv"              → { fileName: "foo.mkv",  parentDir: "" }
  *  - ""                     → { fileName: "",         parentDir: "" }
  */
@@ -48,8 +52,12 @@ export function splitPath(absPath: string): { fileName: string; parentDir: strin
     normalized.lastIndexOf('\\'),
   );
   if (idx < 0) return { fileName: normalized, parentDir: '' };
+  const parentDir = normalized.slice(0, idx);
   return {
     fileName: normalized.slice(idx + 1),
-    parentDir: normalized.slice(0, idx),
+    // #1172: drive root は区切り文字を残して絶対パスにする。
+    parentDir: /^[A-Za-z]:$/.test(parentDir)
+      ? normalized.slice(0, idx + 1)
+      : parentDir,
   };
 }
