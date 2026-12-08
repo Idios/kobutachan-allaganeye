@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -113,7 +114,8 @@ def _write_state(gui: Path, head: str) -> None:
     )
 
 
-def _plan(gui: Path, repo: Path) -> str:
+def _plan(gui: Path, repo: Path, env: dict[str, str] | None = None) -> str:
+    run_env = {**os.environ, **(env or {})}
     result = subprocess.run(
         ["node", str(gui / "scripts" / "mutation.mjs"), "--plan"],
         cwd=repo,
@@ -122,6 +124,7 @@ def _plan(gui: Path, repo: Path) -> str:
         text=True,
         encoding="utf-8",
         errors="replace",
+        env=run_env,
     )
     return result.stderr
 
@@ -243,6 +246,65 @@ def test_single_changed_entry_among_unchanged_forces_full(gui: Path) -> None:
     )
     plan = _plan(gui, repo)
     assert "mode=full" in plan
+
+
+def test_squash_base_found_for_committed_changes(gui: Path) -> None:
+    """#1179 案 A: squash 相当で計測 commit が履歴に無くても、内容が一致する祖先
+    commit (squash commit) を `--since` の基準にして差分モード + ゲートで回す。
+
+    文書どおり「変更を commit してから計測する」手順が、変更ソースのゲートを
+    迂回して full に落ちないことを pin する。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)
+    # squash 相当: 計測内容と同じ tree の orphan commit を develop の先頭にする
+    _git(repo, "checkout", "--orphan", "squashed")
+    _git(repo, "commit", "-m", "squashed")
+    squash = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/develop-0.4.0", squash)
+    # 変更を commit 済み (文書どおりの手順)
+    (gui / "src" / "a.ts").write_text(
+        "export const a = 2;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "change")
+    plan = _plan(gui, repo)
+    assert "mode=incremental" in plan
+    assert f"since={squash}" in plan
+    assert '"--fail-on-survived"' in plan  # 変更ソースのゲート pass
+
+
+def test_full_mode_gates_when_base_determinable(gui: Path) -> None:
+    """#1179 案 B: MUTATION_FULL で全ソースを回す certify run でも、基準が決まれば
+    変更ソースのゲート pass (`--since <base> --fail-on-survived`) を足す。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)
+    (gui / "src" / "b.ts").write_text(
+        "export const b = 1;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "change")
+    plan = _plan(gui, repo, env={"MUTATION_FULL": "1"})
+    assert "mode=full" in plan
+    assert f'"--since","{measured}"' in plan  # ゲート pass の基準
+    assert '"--fail-on-survived"' in plan
+
+
+def test_full_mode_without_base_records_reason(gui: Path) -> None:
+    """#1179 案 B: 基準が決まらない certify run はゲートを掛けず、理由を 1 行出す。
+
+    台帳も marker も無い初回相当。台帳を書く側なので certify=true のまま。
+    """
+    repo = gui.parent
+    plan = _plan(gui, repo, env={"MUTATION_FULL": "1"})
+    assert "mode=full" in plan
+    # ゲートを掛けない理由の 1 行 (--plan の出力に含まれる)
+    assert "ゲート" in plan
+    assert "基準" in plan
+    assert '"--fail-on-survived"' not in plan  # ゲート pass は無い
 
 
 def test_deleted_source_is_tolerated(gui: Path) -> None:
