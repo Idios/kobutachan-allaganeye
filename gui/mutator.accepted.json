@@ -43,6 +43,10 @@
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:236)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:286, :301)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:234-240, :286:9)",
     "where": "src/screens/MinimapScreen.tsx:286:23 frameH > 0 -> frameH >= 0"
   },
+  "19qypegq67p": {
+    "reason": "equivalent: 依存配列を定数にしても再実行タイミングは変わらない。['Stryker was here!'] は固定値なので mount 時の 1 回だけ実行され、[] と同じ (MinimapScreen.tsx:220:6)",
+    "where": "src/screens/MinimapScreen.tsx:220:6 [] -> [\"Stryker was here!\"]"
+  },
   "1a9oziu16le": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:236)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:286, :301)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:234-240, :286:9)",
     "where": "src/screens/MinimapScreen.tsx:286:9 frameW > 0 -> true"
@@ -75,6 +79,10 @@
     "reason": "equivalent: same reasoning at the indicators milestone check - completed === total implies pct === 100 and the first disjunct fires. Redundant term slated for removal in #1180 (DetectingScreen.tsx:204).",
     "where": "src/screens/DetectingScreen.tsx:204:31 event.completed === event.total -> false"
   },
+  "1jx65x5t34c": {
+    "reason": "equivalent: option の value は数値 index (:692) で frameMatchIndex は eligible の実在 index か null しか取らない (:79-81)。一致しない値では React がどちらも同じ表示 (未選択) になるため '' と 'Stryker was here!' は区別できない (MinimapScreen.tsx:688:35)",
+    "where": "src/screens/MinimapScreen.tsx:688:35 '' -> 'Stryker was here!'"
+  },
   "1k7q4f3yri0": {
     "reason": "equivalent: suppressScheduleRef initial value is irrelevant. The selection-reset effect (line 175) sets it to true before the schedule effect reads it at line 185, so the initial true/false never decides a branch.",
     "where": "src/screens/PreviewScreen.tsx:145:38 true -> false"
@@ -99,9 +107,17 @@
     "reason": "equivalent: after flushUpdate commits, pendingPatchRef is null, so the leftover timer callback is a no-op; any later edit clears the stale handle because debounceTimerRef still holds it (line 194). No observable difference.",
     "where": "src/screens/PreviewScreen.tsx:205:44 { clearTimeout(debounceTimerRef.current); debounceTimerRef.… -> {}"
   },
+  "1mdhltlc84a": {
+    "reason": "equivalent: the React effect deps array is a constant literal, so Object.is comparison sees the same element on every render and the effect runs once exactly as with [] (ExportScreen.tsx:358).",
+    "where": "src/screens/ExportScreen.tsx:358:6 [] -> [\"Stryker was here!\"]"
+  },
   "1o47c9ybpy3": {
     "reason": "unreachable: phase 'error' is only entered through onError, whose message is always a string (isAppError requires a string message and toErrorState always returns one), so the ?? fallback never shows (DetectingScreen.tsx:989).",
     "where": "src/screens/DetectingScreen.tsx:989:19 'unknown error' -> ''"
+  },
+  "1o7mvcrn8at": {
+    "reason": "equivalent: startReason の空文字は「開始可能」のときだけ選ばれ、DisabledTooltip は disabled かつ reason が非空のときしか title を出さない。disabled になる原因はすべて非空の reason を持つ (MinimapScreen.tsx:551-565 / components/DisabledTooltip.tsx:42)",
+    "where": "src/screens/MinimapScreen.tsx:565:19 '' -> 'Stryker was here!'"
   },
   "1oh1l91jhjr": {
     "reason": "equivalent: brightnessWindow.t_start is never read. Only brightnessWindow.samples is passed to FrameStrip (line 879), so the synthetic t_start value does not affect the DOM.",
@@ -130,6 +146,10 @@
   "1q3c9pn29zj": {
     "reason": "equivalent: openFolderErrorHint renders only inside `completed && openFolderError` (ExportScreen.tsx:813-827) and the retry handler clears the error on the same tick (:869), so the hint-only clear is unobservable.",
     "where": "src/screens/ExportScreen.tsx:870:19 setOpenFolderErrorHint(null); -> ;"
+  },
+  "1q6i79e53mz": {
+    "reason": "equivalent: cancelling 分岐は running 分岐の後ろにあり、running===false かつ disabled になる状態は cancelling だけ。idle は disabled でないため title が出ない (MinimapScreen.tsx:561-565)",
+    "where": "src/screens/MinimapScreen.tsx:563:17 cancelling -> true"
   },
   "1q713th6ueh": {
     "reason": "equivalent: frame step values are +/-1, never 0, so '> 0' and '>= 0' select the same label.",
@@ -235,10 +255,6 @@
     "reason": "equivalent: the ten-second rows have |value|=10, never 0, so '> 0' and '>= 0' select the same keyHint.",
     "where": "src/screens/PreviewScreen.tsx:826:17 step.value > 0 -> step.value >= 0"
   },
-  "2aq810hgsnv": {
-    "reason": "equivalent: cancelling 分岐は running 分岐の後ろにあり、running===false かつ disabled になる状態は cancelling だけ。idle は disabled でないため title が出ない (MinimapScreen.tsx:551-555)",
-    "where": "src/screens/MinimapScreen.tsx:553:17 cancelling -> true"
-  },
   "2aqj4whnk14": {
     "reason": "refreshFromDiskPreservingEdits: metadata が null のとき ['Stryker was here!'] を map すると key は undefined になり、数値 index の lookup にヒットしないためマージ結果は同じ (equivalent)",
     "where": "src/state/metadataStore.ts:681:37 [] -> [\"Stryker was here!\"]"
@@ -267,9 +283,9 @@
     "reason": "equivalent: MinimapScreen.tsx:234-240 の戻り値は消費者が frameW > 0 && frameH > 0 で再テストする (:286, :301)。片側だけ緩めても {0, h} / {w, 0} になり、消費者は同じく検証をスキップする (MinimapScreen.tsx:236)",
     "where": "src/screens/MinimapScreen.tsx:236:14 v.videoWidth > 0 -> v.videoWidth >= 0"
   },
-  "2de5d8wfo0q": {
-    "reason": "equivalent: 依存配列を定数にしても再実行タイミングは変わらない。['Stryker was here!'] は固定値なので mount 時の 1 回だけ実行され、[] と同じ (MinimapScreen.tsx:215:6)",
-    "where": "src/screens/MinimapScreen.tsx:215:6 [] -> [\"Stryker was here!\"]"
+  "2dlakqx6ryi": {
+    "reason": "equivalent: a row with no entry renders and counts exactly like pending (defaults at ExportScreen.tsx:977-980 and 536-543 with `if (!s) return acc`), so the pending init block is unobservable. (ExportScreen.tsx:398:14)",
+    "where": "src/screens/ExportScreen.tsx:398:14 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
   },
   "2ebavwsqbzp": {
     "reason": "equivalent: same zero-width window case as the =false mutant - start + 0 * inner = start, so range < 0 vs <= 0 is unobservable. Redundant guard slated for removal in #1180.",
@@ -311,10 +327,6 @@
     "reason": "equivalent: getFrameDims が「両方 0 か両方正」しか返さない (:234-240) ため、片側の緩和や && -> || は検証の有無を変えない。同じ条件は onOverlayMouseUp (:286) でも再テストされている (MinimapScreen.tsx:301:9)",
     "where": "src/screens/MinimapScreen.tsx:301:9 frameW > 0 && frameH > 0 -> (frameW > 0 || frameH > 0)"
   },
-  "7fcvjhqbx6": {
-    "reason": "equivalent: startReason の空文字は「開始可能」のときだけ選ばれ、DisabledTooltip は disabled かつ reason が非空のときしか title を出さない。disabled になる原因はすべて非空の reason を持つ (MinimapScreen.tsx:539-555 / components/DisabledTooltip.tsx:42)",
-    "where": "src/screens/MinimapScreen.tsx:555:19 '' -> 'Stryker was here!'"
-  },
   "8a89bjhsho": {
     "reason": "unreachable: the only caller is the start button, which is disabled when !videoSource (ExportScreen.tsx:746 and :769); React never dispatches onClick for a disabled button.",
     "where": "src/screens/ExportScreen.tsx:379:9 !videoSource -> false"
@@ -322,14 +334,6 @@
   "8w2vwsjyn3": {
     "reason": "equivalent: sec step values are +/-1 or +/-10, never 0, so '> 0' and '>= 0' select the same label.",
     "where": "src/screens/PreviewScreen.tsx:817:15 step.value > 0 -> step.value >= 0"
-  },
-  "atwlzf1vm9": {
-    "reason": "equivalent: a row with no entry renders and counts exactly like pending (defaults at ExportScreen.tsx:964-967 and 526-533 with `if (!s) return acc`), so the pending init block is unobservable.",
-    "where": "src/screens/ExportScreen.tsx:396:14 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
-  },
-  "bxuee0guf2": {
-    "reason": "equivalent: pending 行の代入を消しても行は matchStates[i] ?? {status:'pending',percent:0} で同じ表示になり、進捗合計も s が undefined なら acc を返すので同値 (MinimapScreen.tsx:423:16 / :507-512 / :993)",
-    "where": "src/screens/MinimapScreen.tsx:423:16 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
   },
   "c03xnt1dvl": {
     "reason": "equivalent: the base reason is used only while the bulk buttons are enabled (idle) or overridden by the zero-target reason (:913-920), and DisabledTooltip drops reasons when disabled is false (DisabledTooltip.tsx:45-50).",
@@ -379,10 +383,6 @@
     "reason": "equivalent: frame step values are +/-1, never 0, so '> 0' and '>= 0' select the same keyHint.",
     "where": "src/screens/PreviewScreen.tsx:822:15 step.value > 0 -> step.value >= 0"
   },
-  "lh04vgj38n": {
-    "reason": "equivalent: option の value は数値 index (:682) で frameMatchIndex は eligible の実在 index か null しか取らない (:78-80)。一致しない値では React がどちらも同じ表示 (未選択) になるため '' と 'Stryker was here!' は区別できない (MinimapScreen.tsx:678:35)",
-    "where": "src/screens/MinimapScreen.tsx:678:35 '' -> 'Stryker was here!'"
-  },
   "m5e45y0yi4": {
     "reason": "equivalent: the no-match initial matchName is never rendered. The early return at PreviewScreen.tsx:606 renders only 'No match selected.', and when a match exists the setState-in-render resync (lines 157-166) overwrites the name in the same commit.",
     "where": "src/screens/PreviewScreen.tsx:129:9 '' -> 'Stryker was here!'"
@@ -414,6 +414,10 @@
   "rs19k157z5": {
     "reason": "equivalent: remaining = elapsed * (100 / percent) - elapsed is <= 0 whenever percent >= 100, so the trailing 'remaining > 0' already returns null. Redundant guard slated for removal in #1180 (DetectingScreen.tsx:269-274).",
     "where": "src/screens/DetectingScreen.tsx:270:23 percent >= 100 -> false"
+  },
+  "rwlqvkr1iv": {
+    "reason": "equivalent: pending 行の代入を消しても行は matchStates[i] ?? {status:'pending',percent:0} で同じ表示になり、進捗合計も s が undefined なら acc を返すので同値 (MinimapScreen.tsx:429:16 / :516-521 / :1006)",
+    "where": "src/screens/MinimapScreen.tsx:429:16 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
   },
   "s3hw7lkzr1": {
     "reason": "equivalent: same as 671:11 - the empty-string reason is unused while the apply control is enabled.",
@@ -450,10 +454,6 @@
   "v9bsuikw05": {
     "reason": "synthesizeFrames: times[length] は undefined で d が NaN になり NaN<closestDist は常に false のため、余分な 1 周は closestIdx を変えない (equivalent)",
     "where": "src/components/FrameStrip.tsx:88:19 i < times.length -> i <= times.length"
-  },
-  "vgd1bcs9xj": {
-    "reason": "equivalent: the React effect deps array is a constant literal, so Object.is comparison sees the same element on every render and the effect runs once exactly as with [] (ExportScreen.tsx:355).",
-    "where": "src/screens/ExportScreen.tsx:355:6 [] -> [\"Stryker was here!\"]"
   },
   "vuv6w2ywtr": {
     "reason": "equivalent: the condition can only branch differently when next.length === 80; the normal arm then returns the same 80-element array while the >= arm returns slice(0), an identical copy (DetectingScreen.tsx:650-652).",

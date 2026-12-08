@@ -7,7 +7,7 @@ import { DisabledTooltip } from '../components/DisabledTooltip';
 import { InlineErrorHint } from '../components/InlineErrorHint';
 import { NamePatternWarnings } from '../components/NamePatternWarnings';
 import { SampleModeBanner } from '../components/SampleModeBanner';
-import { toErrorState } from '../lib/appError';
+import { toErrorState, type ErrorState } from '../lib/appError';
 import { useAppStateStore } from '../state/appStateStore';
 import { useMetadataStore } from '../state/metadataStore';
 import { formatMatchFilename } from '../utils/filename';
@@ -168,6 +168,9 @@ export function ExportScreen() {
   // 推定 (done=0 のときは null = 「-」表示)。
   const [exportStartMs, setExportStartMs] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  // #1182: 開始失敗 (reject) の理由。summary 経路の失敗は per-match の
+  // listError に出るのでここには持たない。
+  const [startError, setStartError] = useState<ErrorState | null>(null);
 
   // 1 秒間隔の wall-clock tick (running 中のみ)。完了 / 中断 / idle に
   // なれば clearInterval。
@@ -378,6 +381,8 @@ export function ExportScreen() {
     if (!metadata) return;
     if (!videoSource) return;
 
+    setStartError(null);
+
     // Initialize per-match state. Skip = `type_override === 'skip'` (永続)
     // または excludedIndexes に含まれる (ad-hoc UI 選択、#466 review #1)。
     const nextStates: Record<number, MatchState> = {};
@@ -430,8 +435,12 @@ export function ExportScreen() {
       } else {
         dispatch({ type: 'PROGRESS_COMPLETE' });
       }
-    } catch {
+    } catch (e) {
       // Unexpected (Python subprocess spawn failure / metadata parse failure / etc.)
+      // #1182: Rust の AppError.message は CLI stderr の末尾を含む。開始前の
+      // 失敗では進捗イベントが 1 件も来ないため、ここで保持する理由が画面に
+      // 出す唯一の情報になる。
+      setStartError(toErrorState(e));
       dispatch({ type: 'EXPORT_ERROR' });
     }
   }
@@ -694,7 +703,9 @@ export function ExportScreen() {
           <div className={styles.bottomActions}>
             {error && (
               <div className={styles.errorMessage} role="alert">
-                すべての試合の書き出しが失敗しました
+                <div>すべての試合の書き出しが失敗しました</div>
+                {startError && <div>{startError.message}</div>}
+                {startError && <InlineErrorHint hint={startError.hint} />}
               </div>
             )}
             {(running || completed || cancelling) && (
