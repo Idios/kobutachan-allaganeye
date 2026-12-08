@@ -172,6 +172,133 @@ describe('MinimapScreen', () => {
     await waitFor(() => expect(reload).toHaveBeenCalled());
   });
 
+  // #1182: reject の理由を error phase に出す。message は Rust の
+  // AppError.message をそのまま使う (ClipsScreen / IndicatorsScreen と同じ形)。
+  it('shows the AppError message when start_minimap rejects (#1182)', async () => {
+    const reload = vi.fn().mockResolvedValue(undefined);
+    useMetadataStore.setState({ reloadFromDisk: reload });
+    const message =
+      'python minimap subprocess exited unexpectedly (status: Some(2)) without emitting summary: Error: source video not found: E:/rec.mp4';
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'start_minimap') {
+        return Promise.reject({
+          code: 'subprocess.exit_failed',
+          message,
+          hint: 'run the CLI once to see the traceback',
+        });
+      }
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByText('切り抜きが失敗しました')).toBeInTheDocument();
+    expect(
+      screen.getByText(/run the CLI once to see the traceback/),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('minimap-screen').dataset.phase).toBe('error');
+  });
+
+  it.each([
+    ['a String reject', 'boom: source video not found'],
+    ['an Error reject', new Error('spawn failed')],
+  ])('shows the reason for %s (#1182, toErrorState)', async (_label, reject) => {
+    const reload = vi.fn().mockResolvedValue(undefined);
+    useMetadataStore.setState({ reloadFromDisk: reload });
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'start_minimap') return Promise.reject(reject);
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    const expected = reject instanceof Error ? reject.message : reject;
+    expect(await screen.findByText(expected)).toBeInTheDocument();
+  });
+
+  it('clears the reject reason when 再試行 is pressed (#1182)', async () => {
+    const reload = vi.fn().mockResolvedValue(undefined);
+    useMetadataStore.setState({ reloadFromDisk: reload });
+    const message = 'reason that must disappear on retry';
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'start_minimap') {
+        return Promise.reject({ code: 'subprocess.exit_failed', message });
+      }
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    await screen.findByText(message);
+    fireEvent.click(screen.getByRole('button', { name: '再試行' }));
+    expect(screen.queryByText(message)).toBeNull();
+    expect(screen.getByTestId('minimap-screen').dataset.phase).toBe('idle');
+  });
+
+  it('does not carry a previous reason into a summary-path failure (#1182)', async () => {
+    const reload = vi.fn().mockResolvedValue(undefined);
+    useMetadataStore.setState({ reloadFromDisk: reload });
+    const message = 'reason from the previous attempt';
+    let starts = 0;
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'start_minimap') {
+        starts += 1;
+        if (starts === 1) {
+          return Promise.reject({ code: 'subprocess.exit_failed', message });
+        }
+        return Promise.resolve({ success: 0, failure: 1, skipped: 0, cancelled: false });
+      }
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    await screen.findByText(message);
+    fireEvent.click(screen.getByRole('button', { name: '再試行' }));
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(await screen.findByText('切り抜きが失敗しました')).toBeInTheDocument();
+    expect(screen.queryByText(message)).toBeNull();
+  });
+
+  it('keeps the fixed text only when the summary reports failures (#1182)', async () => {
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'start_minimap') {
+        return Promise.resolve({ success: 0, failure: 1, skipped: 0, cancelled: false });
+      }
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(await screen.findByText('切り抜きが失敗しました')).toBeInTheDocument();
+  });
+
+  it('does not show a reject reason for the mtime_conflict path (#1182)', async () => {
+    const reload = vi.fn().mockResolvedValue(undefined);
+    useMetadataStore.setState({ reloadFromDisk: reload });
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'start_minimap') {
+        return Promise.reject({
+          code: 'state.mtime_conflict',
+          message: 'conflict-detail-should-not-render',
+        });
+      }
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(await screen.findByTestId('conflict-modal')).toBeInTheDocument();
+    expect(screen.queryByText('conflict-detail-should-not-render')).toBeNull();
+  });
+
   it('surfaces ConflictModal on state.mtime_conflict', async () => {
     const reload = vi.fn().mockResolvedValue(undefined);
     useMetadataStore.setState({ reloadFromDisk: reload });

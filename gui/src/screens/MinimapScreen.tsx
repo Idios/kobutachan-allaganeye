@@ -18,11 +18,12 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import pathStyles from '../styles/path-display.module.css';
 
 import { DisabledTooltip } from '../components/DisabledTooltip';
+import { InlineErrorHint } from '../components/InlineErrorHint';
 import { SampleModeBanner } from '../components/SampleModeBanner';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useRegisteredVideo } from '../hooks/useRegisteredVideo';
-import { isAppError } from '../lib/appError';
+import { isAppError, toErrorState, type ErrorState } from '../lib/appError';
 import { useAppStateStore } from '../state/appStateStore';
 import { useMetadataStore } from '../state/metadataStore';
 import { NamePatternWarnings } from '../components/NamePatternWarnings';
@@ -131,6 +132,10 @@ export function MinimapScreen() {
 
   // Open-folder error
   const [openFolderError, setOpenFolderError] = useState<string | null>(null);
+
+  // #1182: 開始失敗 (reject) の理由。summary 経路の失敗は per-match の
+  // listError に出るのでここには持たない。
+  const [startError, setStartError] = useState<ErrorState | null>(null);
 
   const running = phase === 'running';
   const completed = phase === 'completed';
@@ -412,6 +417,7 @@ export function MinimapScreen() {
     }
     if (!filePath || !region || regionError) return;
 
+    setStartError(null);
     dispatch({ type: 'START_CLICKED' });
 
     // Initialize per-match states
@@ -468,6 +474,10 @@ export function MinimapScreen() {
         // cancelling), so we use the dedicated CONFLICT_RESOLVED action.
         dispatch({ type: 'CONFLICT_RESOLVED' });
       } else {
+        // #1182: Rust の AppError.message は CLI stderr の末尾を含む。
+        // 開始前の失敗では進捗イベントが 1 件も来ないため、ここで保持する
+        // 理由が画面に出す唯一の情報になる。
+        setStartError(toErrorState(e));
         dispatch({ type: 'EXPORT_ERROR' });
       }
     } finally {
@@ -829,7 +839,9 @@ export function MinimapScreen() {
       <div className={styles.executeSection}>
         {error && (
           <div className={styles.errorMessage} role="alert">
-            切り抜きが失敗しました
+            <div>切り抜きが失敗しました</div>
+            {startError && <div>{startError.message}</div>}
+            {startError && <InlineErrorHint hint={startError.hint} />}
           </div>
         )}
 

@@ -1046,11 +1046,11 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 | 項目 | 内容 |
 | --- | --- |
-| 種類 | inline alert ([ExportScreen.tsx](../gui/src/screens/ExportScreen.tsx) の `styles.errorMessage`)。`role="alert"`、文言: `すべての試合の書き出しが失敗しました` |
-| 状態 | `displayOnly`。`phase === 'error'` のみ表示 (= `successCount === 0 && failureCount > 0`) |
-| 遷移トリガー | reducer `EXPORT_ERROR` 遷移時に表示開始、`DISMISS_ERROR` / `RESTART` で消える |
-| store mutation | なし |
-| 例外 / edge case | per-match の個別 error は §2.5.15 listItem 側で `s.error` が表示されるため、本 alert は overall failure のサマリ役。`successCount > 0` なら `completed` phase に遷移し本 alert は出ない (per-match error を listItem で確認させる設計) |
+| 種類 | inline alert ([ExportScreen.tsx](../gui/src/screens/ExportScreen.tsx) の `styles.errorMessage`)。`role="alert"`、固定文言 `すべての試合の書き出しが失敗しました` と、reject で保持した理由 (`startError.message` と `InlineErrorHint` の `hint`) |
+| 状態 | `displayOnly`。`phase === 'error'` のみ表示。理由の行は reject 経路で保持したときだけ出る |
+| 遷移トリガー | reducer `EXPORT_ERROR` 遷移時に表示開始 (= summary の `successCount === 0 && failureCount > 0`、または `start_export` の reject)。理由は開始時に消え、`DISMISS_ERROR` / `RESTART` でも消える |
+| store mutation | 画面ローカルの `startError` |
+| 例外 / edge case | per-match の個別 error は §2.5.15 listItem 側で `s.error` が表示されるため、本 alert は overall failure のサマリ役。summary 経路では理由の行を出さない (#1182)。reject の理由は Rust の `AppError.message` (`subprocess.exit_failed` は CLI の stderr 末尾を含む) をそのまま出し、`ClipsScreen` / `IndicatorsScreen` と同形。`successCount > 0` なら `completed` phase に遷移し本 alert は出ない (per-match error を listItem で確認させる設計) |
 
 #### §2.5.8 progressBox (label + counts + percent + bar + time)
 
@@ -1290,11 +1290,11 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 | 項目 | 内容 |
 | --- | --- |
-| 種類 | inline alert (`styles.errorMessage`、`role="alert"`、固定文言 `切り抜きが失敗しました`) |
-| 状態 | `phase === 'error'` のみ表示 |
-| 遷移トリガー | `EXPORT_ERROR` dispatch (= `summary.success === 0 && summary.failure > 0`、または `state.mtime_conflict` 以外の reject) |
-| store mutation | なし |
-| 例外 / edge case | 画面レベルは固定文言のみで、失敗理由は per-match の `styles.listError` (§2.6.16) に出る。1 件でも成功していれば `error` にはならず `completed` 扱いになり、部分失敗は §2.6.6 progressHeader の `(N 失敗)` と per-match マークで表現する |
+| 種類 | inline alert (`styles.errorMessage`、`role="alert"`、固定文言 `切り抜きが失敗しました` と、reject で保持した理由 (`startError.message` と `InlineErrorHint` の `hint`)) |
+| 状態 | `phase === 'error'` のみ表示。理由の行は reject 経路で保持したときだけ出る |
+| 遷移トリガー | `EXPORT_ERROR` dispatch (= `summary.success === 0 && summary.failure > 0`、または `state.mtime_conflict` 以外の reject)。理由は開始時に消え、[再試行] (`RESTART`) でも消える |
+| store mutation | 画面ローカルの `startError` |
+| 例外 / edge case | summary 経路では失敗理由が per-match の `styles.listError` (§2.6.16) に出るため、画面レベルの理由行は出さない。`state.mtime_conflict` は ConflictModal 経路で理由行を出さない。reject の理由は Rust の `AppError.message` (CLI の stderr 末尾を含む) をそのまま出し、`ClipsScreen` / `IndicatorsScreen` と同形。1 件でも成功していれば `error` にはならず `completed` 扱いになり、部分失敗は §2.6.6 progressHeader の `(N 失敗)` と per-match マークで表現する (#1182) |
 
 #### §2.6.13 [✓ 完了 — フォルダを開く] + openFolderError
 

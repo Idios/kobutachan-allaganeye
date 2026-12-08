@@ -547,6 +547,105 @@ describe('ExportScreen (Phase 4 #466)', () => {
     });
   });
 
+  // #1182: reject の理由を error phase に出す (Rust の AppError.message をそのまま)。
+  it('shows the AppError message when start_export rejects (#1182)', async () => {
+    const message =
+      'python export subprocess exited unexpectedly (status: Some(2)) without emitting summary: error: source video not found: E:/rec.mp4';
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'start_export') {
+        return Promise.reject({
+          code: 'subprocess.exit_failed',
+          message,
+          hint: 'run the CLI once to see the traceback',
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(
+      screen.getByText('すべての試合の書き出しが失敗しました'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/run the CLI once to see the traceback/),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('export-screen').dataset.phase).toBe('error');
+  });
+
+  it.each([
+    ['a String reject', 'boom: source video not found'],
+    ['an Error reject', new Error('spawn failed')],
+  ])('shows the reason for %s (#1182, toErrorState)', async (_label, reject) => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'start_export') return Promise.reject(reject);
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    const expected = reject instanceof Error ? reject.message : reject;
+    expect(await screen.findByText(expected)).toBeInTheDocument();
+  });
+
+  it('clears the reject reason when 設定変更して再試行 is pressed (#1182)', async () => {
+    const message = 'reason that must disappear on retry';
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'start_export') {
+        return Promise.reject({ code: 'subprocess.exit_failed', message });
+      }
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    await screen.findByText(message);
+    await user.click(screen.getByRole('button', { name: /設定変更して再試行/ }));
+    expect(screen.queryByText(message)).toBeNull();
+    expect(screen.getByTestId('export-screen').dataset.phase).toBe('idle');
+  });
+
+  it('does not carry a previous reason into a summary-path failure (#1182)', async () => {
+    const message = 'reason from the previous attempt';
+    let starts = 0;
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'start_export') {
+        starts += 1;
+        if (starts === 1) {
+          return Promise.reject({ code: 'subprocess.exit_failed', message });
+        }
+        return Promise.resolve({ success: 0, failure: 1, skipped: 0, cancelled: false });
+      }
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    await screen.findByText(message);
+    await user.click(screen.getByRole('button', { name: /設定変更して再試行/ }));
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    expect(
+      await screen.findByText('すべての試合の書き出しが失敗しました'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(message)).toBeNull();
+  });
+
+  it('keeps the fixed text only when the summary reports failures (#1182)', async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'start_export') {
+        return Promise.resolve({ success: 0, failure: 1, skipped: 0, cancelled: false });
+      }
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    expect(
+      await screen.findByText('すべての試合の書き出しが失敗しました'),
+    ).toBeInTheDocument();
+  });
+
   // #678 Lane II-b §2.1 — handleOpenFolder catch path: AppError struct +
   // legacy Error + raw value + null/undefined reject の 4 系統を
   // toErrorState(e) の .message / .hint で扱えていることを確認。
