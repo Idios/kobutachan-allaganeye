@@ -116,7 +116,7 @@
     "where": "src/screens/DetectingScreen.tsx:989:19 'unknown error' -> ''"
   },
   "1o7mvcrn8at": {
-    "reason": "equivalent: startReason の空文字は「開始可能」のときだけ選ばれ、DisabledTooltip は disabled かつ reason が非空のときしか title を出さない。disabled になる原因はすべて非空の reason を持つ (MinimapScreen.tsx:551-565 / components/DisabledTooltip.tsx:42)",
+    "reason": "equivalent: startReason の空文字は「開始可能」のときだけ選ばれ、DisabledTooltip は disabled かつ reason が非空のときしか title を出さない。disabled になる原因はすべて非空の reason を持つ (MinimapScreen.tsx:551-565 / components/DisabledTooltip.tsx:45)",
     "where": "src/screens/MinimapScreen.tsx:565:19 '' -> 'Stryker was here!'"
   },
   "1oh1l91jhjr": {
@@ -284,8 +284,8 @@
     "where": "src/screens/MinimapScreen.tsx:236:14 v.videoWidth > 0 -> v.videoWidth >= 0"
   },
   "2dlakqx6ryi": {
-    "reason": "equivalent: a row with no entry renders and counts exactly like pending (defaults at ExportScreen.tsx:977-980 and 536-543 with `if (!s) return acc`), so the pending init block is unobservable. (ExportScreen.tsx:398:14)",
-    "where": "src/screens/ExportScreen.tsx:398:14 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
+    "reason": "equivalent: a row with no entry renders and counts exactly like pending (defaults at ExportScreen.tsx:975-978 and 535-542 with `if (!s) return acc`), so the pending init block is unobservable. (ExportScreen.tsx:401:14)",
+    "where": "src/screens/ExportScreen.tsx:401:14 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
   },
   "2ebavwsqbzp": {
     "reason": "equivalent: same zero-width window case as the =false mutant - start + 0 * inner = start, so range < 0 vs <= 0 is unobservable. Redundant guard slated for removal in #1180.",
@@ -416,7 +416,7 @@
     "where": "src/screens/DetectingScreen.tsx:270:23 percent >= 100 -> false"
   },
   "rwlqvkr1iv": {
-    "reason": "equivalent: pending 行の代入を消しても行は matchStates[i] ?? {status:'pending',percent:0} で同じ表示になり、進捗合計も s が undefined なら acc を返すので同値 (MinimapScreen.tsx:429:16 / :516-521 / :1006)",
+    "reason": "equivalent: pending 行の代入を消しても行は matchStates[i] ?? {status:'pending',percent:0} で同じ表示になり、進捗合計も s が undefined なら acc を返すので同値 (MinimapScreen.tsx:429:16 / :516-522 / :1005)",
     "where": "src/screens/MinimapScreen.tsx:429:16 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
   },
   "s3hw7lkzr1": {
