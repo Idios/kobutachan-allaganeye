@@ -540,6 +540,15 @@ codex adversarial-review 2026-11-19 P1）。**未完走のまま kill すると 
 （Ctrl+C / タイムアウト kill で 48 分を 2 回捨てた実例あり）。区切るなら `--time-budget`
 を使い、最後に 1 回完走させて台帳を書かせる。
 
+**full モードのゲート (#1179)**: 上の表で「全ソース」になる run も、**基準が決まれば**先頭に
+`--since <基準> --fail-on-survived` のゲート pass を回す（survivor が残れば exit 2 で台帳を書かず、
+full pass を回す前に止まる）。基準は「履歴にある前回計測 commit」または「内容が一致する祖先 commit」で、
+どちらも決まらない run（台帳も marker も無い初回等）だけが **ゲートなしで certify** し、理由を
+`--plan` と stderr に 1 行出す。squash 後は `merge-base(HEAD, origin/develop-0.4.0)` の内容一致祖先を
+基準にする（#1179 案 A）ので、変更を commit してから計測しても差分モードで回る。ゲートが数えるのは
+`Survived` だけで、`NoCoverage`（`not reached`）は対象外 — 変更ソースの NoCoverage は pass 1 のログの
+`not reached` 節と 1 file 計測の gap で拾う。
+
 **差分の基準は「前回の計測時点の commit」**（台帳 / marker の `head`）を使う。release base（`origin/develop-x.y.z`）
 を基準にすると、base が前進（develop の取り込み）したときに「base 側の変更が差分に入らない」ため
 full run が避けられない。前回計測の commit を基準にすれば、「前回の計測 + 今回の差分 = 全ソース計測済み」
@@ -673,8 +682,11 @@ full run は **1 時間規模**（2026-11-26 実測 47 分 + typecheck）。`--t
 
 - [ ] `cd gui && npm run test:mutation` を**完走**させた（`--time-budget` で切ったままにしない）
 - [ ] **計測対象を commit してから**計測した（未コミットのままでは台帳が書かれない）
-- [ ] **変更したソース**に検出されない mutant が残っていない
-      （`--fail-on-survived` が効く。残っていると台帳が更新されない）
+- [ ] **変更したソース**に Survived が残っていない
+      （`--fail-on-survived` が効く。残っていると exit 2 で止まり台帳が更新されない）
+- [ ] 変更したソースの **NoCoverage**（`not reached`）も残っていない
+      （ゲートは `Survived` だけを数えるので自動では止まらない。pass 1 のログの `not reached` 節と
+      1 file 計測の gap で確かめる）
 - [ ] 新しく Survived / NoCoverage になった mutant を triage した
       （テスト追加 / デッドコード削除 / `accept` + 理由。未 triage のまま放置しない）
 - [ ] `accept` した / `mutator.accepted.json` を変えた場合は、その後もう一度計測した

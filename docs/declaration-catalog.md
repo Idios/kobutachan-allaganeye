@@ -38,6 +38,7 @@
 | rust-audit-ignores | cargo audit の ignore 台帳 (既知 advisory 11 件) と CI gate の関係 | gui/src-tauri/.cargo/audit.toml | .github/workflows/security-audit.yml, docs/ci-security-audit.md | prose-only | none | active |
 | prose-not-restatement | 規約 doc / 台帳の備考で実装の内訳を prose 複製しない | docs/declaration-catalog.md | docs/l2-workflow.md | prose-only | none | active |
 | layer-model | レイヤー構成（L1〜L8 の名称・目的） | AGENTS.md | docs/release-process.md, docs/design-overview.md, docs/issue-policy.md, docs/superpowers/plans/2026-09-04-v040-roadmap.md | prose-only | none | active |
+| mutation-gate-scope | mutation wrapper で変更ソースのゲートが掛かる run と掛からない run の条件 | gui/scripts/mutation.mjs | AGENTS.md, docs/testing-guide.md | prose-only | none | active |
 
 ## 備考
 
@@ -51,6 +52,8 @@
 - `iron-law`: hook (`.claude/hooks/session-start.sh`) は本文を持たず、`AGENTS.md` §Iron Law を `awk` で切り出して注入する。複製を持たないことが gate の検査対象。`AGENTS.md` が無い場合は stderr に警告し、他の注入は継続する
 
 ### prose-only の理由
+
+- `mutation-gate-scope`: ゲートが掛かるかは wrapper (`gui/scripts/mutation.mjs`) の実行時の分岐で決まり、`--plan` / stderr に出る。gate pass の argv 生成 と CI job `mutation-baseline` が発火点。**再確認トリガー**: `runs` の組み立て / モード判定（差分 vs full）/ 基準解決（履歴の head・内容一致祖先）を変えたとき。`tests/scripts/test_mutation_wrapper_base_fallback.py` の `--plan` ベースの pin test が挙動を固定する
 
 - `model-routing`: モデル名は外部サービス側の名称で、repo 内に機械可読な正が無い。**再確認トリガー**: モデルの追加・廃止 / ルーティング表の行追加・削除 / Zed の `spawn_agent` 仕様変更。変更時は `AGENTS.md` §モデルルーティング を起点に手動照合する
 - `rust-audit-ignores`: ignore の正は `gui/src-tauri/.cargo/audit.toml` の `[advisories] ignore` (ID 列はここにしかない)。「ignore に無い advisory が存在しないこと」は CI の `cargo audit --deny warnings` が検査するが、doc 散文・追跡 issue との整合は機械化しない。**再確認トリガー**: ignore の ID を追加・削除したとき / `security-audit.yml` の `working-directory` を変えたとき (cargo-audit は `<cwd>/.cargo/audit.toml` しか読まないため、位置が変わると ignore が効かない)
