@@ -389,6 +389,33 @@ function findContentMatchingAncestor(previous) {
 }
 
 /**
+ * `base` からの差分 (untracked 含む) が「台帳から変わった計測対象」をすべて含むか。
+ * 含まない = 未計測のまま certified になりうる、なので ok:false。削除は current に
+ * 無いので対象外 (削除許容)。merge-base 経路と祖先探索経路 (#1179 案 A) の両方で
+ * 使う。祖先 (squash commit) に台帳に無い source が追加されているケース
+ * (codex review 2026-12-09 P1) を弾くのが目的の 1 つ。
+ */
+function diffCoversChangedSources(base, previous, current) {
+  const files = changedSince(base);
+  if (files === null) {
+    return { ok: false, reason: `\`${base}\` を git の ref として解決できない` };
+  }
+  const before = new Map(previous.entries.map((entry) => [entry.path, entry.sha256]));
+  const changed = current.entries
+    .filter((entry) => MUTATABLE.test(entry.path) && before.get(entry.path) !== entry.sha256)
+    .map((entry) => entry.path);
+  if (changed.length === 0) return { ok: true, reason: '前回の計測以降に変わったソースはない' };
+  const missing = changed.filter((path) => !files.has(path));
+  if (missing.length > 0) {
+    return {
+      ok: false,
+      reason: `差分に含まれない変更が ${missing.length} 件ある (例: ${missing[0]})`,
+    };
+  }
+  return { ok: true, reason: '' };
+}
+
+/**
  * `base` が「前回の計測以降に変わったソース」をすべて含むかを調べる。
  *
  * 差分 run の結果で台帳を書いてよいのは、この条件が成り立つときだけ
@@ -444,10 +471,20 @@ function coverageOf(base, previous, current) {
     // DEFAULT_SINCE の ref が無い repo では null になり、従来どおり full に落ちる。
     const ancestor = findContentMatchingAncestor(previous);
     if (ancestor !== null) {
+      // 祖先の内容が台帳と一致しても、台帳に無い source がその祖先に追加されていたり、
+      // 差分が変更を網羅しない場合がある (codex review 2026-12-09 P1)。
+      // 差分が「台帳から変わった計測対象」を全部含むときだけ基準に採用する。
+      const covered = diffCoversChangedSources(ancestor, previous, current);
+      if (covered.ok) {
+        return {
+          ok: true,
+          base: ancestor,
+          reason: `前回計測 (${measuredAt.slice(0, 7)}) は履歴にないが、内容が一致する祖先 (${ancestor.slice(0, 7)}) を基準にします (squash merge 等)`,
+        };
+      }
       return {
-        ok: true,
-        base: ancestor,
-        reason: `前回計測 (${measuredAt.slice(0, 7)}) は履歴にないが、内容が一致する祖先 (${ancestor.slice(0, 7)}) を基準にします (squash merge 等)`,
+        ok: false,
+        reason: `内容が一致する祖先 (${ancestor.slice(0, 7)}) はあるが ${covered.reason}`,
       };
     }
     return {
@@ -469,23 +506,7 @@ function coverageOf(base, previous, current) {
       reason: `\`${base}\` の差分は ${mergeBase.slice(0, 7)} からで、前回計測 (${measuredAt.slice(0, 7)}) より新しい区間を含まない`,
     };
   }
-  const files = changedSince(mergeBase);
-  if (files === null) {
-    return { ok: false, reason: `\`${base}\` を git の ref として解決できない` };
-  }
-  const before = new Map(previous.entries.map((entry) => [entry.path, entry.sha256]));
-  const changed = current.entries
-    .filter((entry) => MUTATABLE.test(entry.path) && before.get(entry.path) !== entry.sha256)
-    .map((entry) => entry.path);
-  if (changed.length === 0) return { ok: true, reason: '前回の計測以降に変わったソースはない' };
-  const missing = changed.filter((path) => !files.has(path));
-  if (missing.length > 0) {
-    return {
-      ok: false,
-      reason: `差分に含まれない変更が ${missing.length} 件ある (例: ${missing[0]})`,
-    };
-  }
-  return { ok: true, reason: '' };
+  return diffCoversChangedSources(mergeBase, previous, current);
 }
 
 /** 台帳 (baseline) と現状を比べる。fresh なら再計測不要。 */

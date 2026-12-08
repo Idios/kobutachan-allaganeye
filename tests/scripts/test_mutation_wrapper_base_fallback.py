@@ -307,6 +307,33 @@ def test_full_mode_without_base_records_reason(gui: Path) -> None:
     assert '"--fail-on-survived"' not in plan  # ゲート pass は無い
 
 
+def test_squash_with_unmeasured_source_addition_falls_back_to_full(gui: Path) -> None:
+    """#1179 (Codex P1): squash commit に台帳に無い source (未計測) が含まれていても、
+    現在の変更 (a.ts) だけを差分にすると、その追加 source の mutant がゲート外になる。
+    追加は「未計測の content」なので full に落とすこと (削除の許容は保つ)。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)  # ledger = {a.ts}
+    _git(repo, "checkout", "--orphan", "squashed")
+    # squash commit に台帳に無い b.ts を追加 (未計測 source)
+    (gui / "src" / "b.ts").write_text(
+        "export const b = 1;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "squashed+added")
+    squash = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/develop-0.4.0", squash)
+    # a.ts を変更して commit (差分は a.ts だけ)
+    (gui / "src" / "a.ts").write_text(
+        "export const a = 2;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "change")
+    plan = _plan(gui, repo)
+    assert "mode=full" in plan
+
+
 def test_deleted_source_is_tolerated(gui: Path) -> None:
     """削除は許容する (消えた file には測る mutant がいない)。
 
