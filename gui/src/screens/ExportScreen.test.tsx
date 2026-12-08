@@ -566,6 +566,9 @@ describe('ExportScreen (Phase 4 #466)', () => {
     await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(
+      screen.getByText('すべての試合の書き出しが失敗しました'),
+    ).toBeInTheDocument();
+    expect(
       screen.getByText(/run the CLI once to see the traceback/),
     ).toBeInTheDocument();
     expect(screen.getByTestId('export-screen').dataset.phase).toBe('error');

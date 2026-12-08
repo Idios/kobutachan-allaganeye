@@ -194,6 +194,7 @@ describe('MinimapScreen', () => {
     fillValidRegion();
     fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
     expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByText('切り抜きが失敗しました')).toBeInTheDocument();
     expect(
       screen.getByText(/run the CLI once to see the traceback/),
     ).toBeInTheDocument();
