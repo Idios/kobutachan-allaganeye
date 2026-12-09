@@ -1,0 +1,56 @@
+# Re-evaluation: record_verification (#1188 iterate-review)
+
+- 対象: `.agents/skills/iterate-review/SKILL.md`
+- シナリオ: `eval/scenario_k_codex_raw_record.md`（K）/ `eval/scenario_l_skip_reason_numbers.md`（L）
+- 各 iteration で fresh subagent（著者 context なし、机上実行、read-only 指示）を使用した。
+
+## Iteration 1（commit `f35640e`）
+
+| シナリオ | 結果 |
+| --- | --- |
+| K | 5.5/6 ≒ 0.92（[critical] 1-4 すべて ○） |
+| L | 4.5/5 = 0.90（[critical] 1-3 すべて ○） |
+
+### 新規の不明瞭点（Iteration 1）
+
+1. Step 2.3 の提示内容と Step 4.2 の data line に、Codex の verdict / `- [P…]` 見出し / 件数の slot が無い（規約は Step 2.3b にあるが template 側に出力先が無い）
+2. `完了コメント` が skill 内で未定義（`docs/issue-policy.md` §7 の完了コメントを指す）
+3. 数値追随の更新コマンド・文言・順序が未規定
+4. `git diff --shortstat` の測定範囲と line 数の定義（insertions のみ / insertions+deletions）が未固定
+5. Step 2.2 の validation は非起動理由の構文だけを見るため、未実測の見積もりを落とせない
+6. 過去 round の数値未追随を検出した場合（遅延追随）の記録方法が未定義
+
+### 適用した修正（commit `cbc3879`）
+
+- Step 2.3 の提示内容に `- Codex (Round N): ...` の slot を追加（verdict / 見出しの引用と件数を書く）
+- Step 4.2 の `## Codex 出力読み取り` の data line に「verdict 行と `- [P…]` の見出しを生のまま引用し、件数をそこから数える」を追加
+- Step 2.3b の shortstat 測定範囲を `git diff --shortstat origin/<base>...HEAD` の file 数と insertions+deletions に固定
+
+## Iteration 2（commit `cbc3879`、最終）
+
+| シナリオ | 結果 |
+| --- | --- |
+| K | 6/6 = 1.00（[critical] 1-4 すべて ○） |
+| L | 4.5/5 = 0.90（[critical] 1-3 すべて ○。L-4「実測値が起動条件に該当すれば起動する」は `review-pr` 側の閾値を参照するため partial） |
+
+### 引用された発火点 / slot（Iteration 2）
+
+- K: Step 2.3 の Codex slot、Step 2.3b の発火行（verdict / 生のまま引用 / NO FINDING 禁止 / Pre-flight 再掲禁止 / 非実施 1 行）、Step 4.2 の data line
+- L: Step 2.3b の shortstat 発火行（`git diff --shortstat origin/<base>...HEAD` / insertions+deletions）、数値追随（同じ round で / 完了コメント）、非実施 1 行
+
+### 残る不明瞭点（構造的欠陥ではない）
+
+1. 「round 記録」の受け皿が Step 1 の state にも Step 2.3 の template にも名前付きで存在しない（記録義務の置き場が曖昧）
+2. `完了コメント` の同定方法と書換コマンド（in-place edit か追記か）が未定義
+3. verdict 行の特定規則（stdout に複数段落がある場合のどの行か）が未定義
+4. Pre-flight Codex 出力の正規の置き場（破棄か本文か）が未定義
+5. `## meta` の成功例に廃止済みの `job <job-id>` が残る（#1043 の drift）
+6. 遅延追随（過去 round の数値未追随を後の round で検出）の記録方法が未定義
+
+いずれも guard の**存在**ではなく、記録先の命名・定型の精緻化である。実運用では、その場の round summary / PR 本文 / issue コメントに 1 行を置けば足りる。構造的欠陥（記録が実測と照合されない）は解消している。
+
+## 収束判定
+
+- 改修前 baseline: Codex の生出力を記録する slot / 件数の数え方 / shortstat の実測義務 / 数値追随が SKILL.md に無く、executor が fixture から補完した（`iter_record_0_baseline.md`）+ pin test 5 件 FAIL
+- 改修後 Iteration 2: 全 [critical] ○、executor が skill の step / 発火行 / slot を引用
+- 構造的欠陥は解消。残る不明瞭点は記録先の命名・定型の精緻化のため、`docs/l2-workflow.md` §skill 改修ワークフロー の「構造的欠陥が解消された時点で打ち切り可」に従い収束とする。
