@@ -334,6 +334,58 @@ def test_squash_with_unmeasured_source_addition_falls_back_to_full(gui: Path) ->
     assert "mode=full" in plan
 
 
+def test_full_mode_skips_gate_when_ancestor_hides_unmeasured_source(gui: Path) -> None:
+    """#1179 round1 finding1: 祖先が台帳に無い source を隠す場合は、full モード
+    でもゲート基準に採らない (ゲートを掛けず理由を出す)。resolveGateBase が
+    diffCoversChangedSources を通すことを pin する。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)  # ledger = {a.ts}
+    _git(repo, "checkout", "--orphan", "squashed")
+    (gui / "src" / "b.ts").write_text(
+        "export const b = 1;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "squashed+added")
+    squash = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/develop-0.4.0", squash)
+    (gui / "src" / "a.ts").write_text(
+        "export const a = 2;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "change")
+    plan = _plan(gui, repo, env={"MUTATION_FULL": "1"})
+    assert "mode=full" in plan
+    assert "gate=none" in plan  # 祖先 (b.ts を隠す) を基準に採らない
+    assert '"--fail-on-survived"' not in plan
+    assert "ゲート" in plan and "基準" in plan
+
+
+def test_full_mode_with_ledger_but_no_base_records_reason(gui: Path) -> None:
+    """#1179 round1 finding5: 台帳はあるが基準が決まらない full run (head が履歴に無く、
+    内容一致する祖先も無い) でも理由 1 行を出し、ゲート pass を足さない。
+
+    `test_full_mode_without_base_records_reason` (台帳・marker ゼロ) とは別分岐
+    (previous が存在するが base を採れない) を pin する。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)
+    _git(repo, "checkout", "--orphan", "squashed")
+    _git(repo, "commit", "-m", "squashed")
+    # 内容を変えて内容一致祖先も無効化し、origin ref も無い (DEFAULT_SINCE 解決不可)
+    (gui / "src" / "a.ts").write_text(
+        "export const a = 9;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "change")
+    plan = _plan(gui, repo, env={"MUTATION_FULL": "1"})
+    assert "mode=full" in plan
+    assert "ゲート" in plan and "基準" in plan
+    assert '"--fail-on-survived"' not in plan
+
+
 def test_deleted_source_is_tolerated(gui: Path) -> None:
     """削除は許容する (消えた file には測る mutant がいない)。
 

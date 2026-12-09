@@ -526,7 +526,7 @@ $ npm run test:mutation:status
 | `--time-budget` / `--mutants-per-line` / `--shard` を明示 | 全ソース（`--since` を付けない）。**marker も台帳も書かない**（`Pending` が残るため） |
 | `--config-file` / `--root` / `--runner` / `--config` / `--jest-config` / `--playwright-config` を明示 | そのまま渡す（実効スコープを argv から確定できないので **台帳も書かない**） |
 | `--exclude-mutator` / `--plugin` / `--scope` / `--experimental-callgraph` / `--full-dry-run` / `--shared-cache` / `--no-arid` / `--arid-callee` / `--no-weak-mutation` / `--[no-]typecheck` / `--critical` / `--threshold-break` を明示 | 同上（計測対象 / 判定が変わるので台帳を書かない） |
-| `--no-fail-on-survived` を明示 | **無視**する。差分モードのゲートは外せない（fail-closed） |
+| `--no-fail-on-survived` を明示 | **無視**する。変更ソースのゲートは外せない（差分・full モードとも fail-closed） |
 | `--status` | 計測せず FRESH / STALE だけを返す |
 | `--plan` | 計測せず、選んだモード / `since` / 実際に渡す argv を表示する |
 | `--help` / `-h` / `--version` / `-v` | 何もしない |

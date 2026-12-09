@@ -753,17 +753,26 @@ if (!scoped && !forceFull) {
 // ただし **ゲートなしで回る**ので、この run では台帳を書かない (書くと
 // `--reporter` を付けるだけでゲートを迂回できてしまう。codex review 2026-11-19 P1)。
 const reporterExplicit = hasFlag('--reporter');
-const certifying = !informational && !scoped && !(diffMode && reporterExplicit);
+// `--reporter` 付きの run は 1 pass で回し、台帳を書かない (diff / full を問わず)。
+// `--reporter agent` は stdout に JSON を 1 つだけ吐く前提なので 2 pass にすると
+// JSON が 2 つ並んで壊れ、台帳を書くとゲートを迂回できてしまう (#1179 review round 1)。
+const certifying = !informational && !scoped && !reporterExplicit;
 
 /**
  * full モードで certify する run に掛ける「変更ソースのゲート」の基準 (#1179 案 B)。
  * 台帳の head が HEAD の履歴にあればそれを、無ければ内容が一致する祖先 commit を
- * 使う。どちらも決まらなければ null (ゲートを掛けず、理由を 1 行出す)。
+ * 使う。**どちらも「台帳から変わった計測対象」を差分に含むときだけ**基準に採る
+ * (覆わない祖先 = 台帳外 source を隠す場合は採らない。#1179 review round 1 P1)。
+ * 採れなければ null (ゲートを掛けず、理由を 1 行出す)。
  */
 function resolveGateBase(previous) {
   if (!previous || typeof previous.head !== 'string' || previous.head === '') return null;
-  if (isAncestor(previous.head, 'HEAD') === true) return previous.head;
-  return findContentMatchingAncestor(previous);
+  const candidate =
+    isAncestor(previous.head, 'HEAD') === true
+      ? previous.head
+      : findContentMatchingAncestor(previous);
+  if (candidate === null) return null;
+  return diffCoversChangedSources(candidate, previous, current).ok ? candidate : null;
 }
 
 // #1179 案 B: full モードで certify する run にも「変更ソースのゲート」を掛ける。
@@ -779,18 +788,20 @@ if (!diffMode && certifying) {
       '変更ソースのゲートは掛けません — 基準 (履歴にある前回計測 commit / 内容が一致する祖先 commit) が決まらない';
   }
 }
-const runs = diffMode
-  ? reporterExplicit
+const runs = reporterExplicit
+  ? diffMode
     ? [['--since', since, '--include-test-changes']]
-    : [
+    : [[]] // full + --reporter: 単一 JSON を保つため 1 pass、ゲートなし
+  : diffMode
+    ? [
         ['--since', since, '--fail-on-survived'],
         ['--since', since, '--include-test-changes'],
       ]
-  : [
-      // 案 B: ゲート pass を先に回す (落ちたら full pass を回さずに止める)。
-      ...(gateBase !== null ? [['--since', gateBase, '--fail-on-survived']] : []),
-      [...(requestedGate && !requestedNoGate ? ['--fail-on-survived'] : [])],
-    ];
+    : [
+        // 案 B: ゲート pass を先に回す (落ちたら full pass を回さずに止める)。
+        ...(gateBase !== null ? [['--since', gateBase, '--fail-on-survived']] : []),
+        [...(requestedGate && !requestedNoGate ? ['--fail-on-survived'] : [])],
+      ];
 
 // ゲート pass の index (survived で落ちたら gateFailed = 台帳を書かない)。
 // 差分モードの 1 pass 目と、full モードの先頭 (ゲート pass) のどちらも index 0。
@@ -827,9 +838,9 @@ if (informational) {
     console.error(`[mutation]                    2) --since ${since} --include-test-changes`);
   }
 }
-if (!informational && !scoped && diffMode && requestedNoGate) {
+if (!informational && !scoped && requestedNoGate && (diffMode || gateBase !== null)) {
   console.error(
-    '[mutation] 差分モードのゲート (--fail-on-survived) は無効化できません (--no-fail-on-survived は無視します)',
+    '[mutation] 変更ソースのゲート (--fail-on-survived) は無効化できません (--no-fail-on-survived は無視します)',
   );
 }
 // #1179 案 B: full モードで certify する run のゲート状態を 1 行で示す。
@@ -848,8 +859,9 @@ if (!informational && !scoped && !diffMode) {
 // モード判定 (marker 検証 / config 変更 / 差分基準の網羅性) のデバッグと、
 // docs に載せる検証用 (gate の判定を実行せずに確かめられる)。
 if (argv.includes('--plan')) {
+  const planBase = diffMode ? `since=${since}` : `since=${since} gate=${gateBase ?? 'none'}`;
   console.error(
-    `[mutation] plan: mode=${diffMode ? 'incremental' : 'full'} certify=${certifying} since=${since} runs=${JSON.stringify(runs)}`,
+    `[mutation] plan: mode=${diffMode ? 'incremental' : 'full'} certify=${certifying} ${planBase} runs=${JSON.stringify(runs)}`,
   );
   process.exit(0);
 }
@@ -1061,9 +1073,9 @@ if (certifying && completed) {
       '  3) もう一度 npm run test:mutation (通ると台帳が更新されます。skill `mutation-test-loop` も使えます)',
     );
   }
-  if (diffMode && reporterExplicit) {
+  if (reporterExplicit) {
     console.error(
-      '[mutation] --reporter 付きの差分 run はゲートを挟まないため、計測台帳を更新しません',
+      '[mutation] --reporter 付きの run はゲートを挟まず計測台帳も更新しません（差分 / full を問わず）',
     );
     console.error(
       '  台帳を更新するには --reporter を外して npm run test:mutation を実行してください',
