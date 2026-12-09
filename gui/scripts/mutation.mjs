@@ -829,7 +829,11 @@ else if (!diffMode && gateBase !== null) gateIndex = 0;
 const gateBaseForHint = diffMode ? since : gateBase;
 
 if (informational) {
-  console.error('[mutation] 引数を表示/検証するだけで実行しません');
+  // subcommand (accept / select-tests / init-skill) は mutator 側で実際に処理される
+  // (accept は accepted.json を書く)。「計測」をしない、が正確な意味。
+  console.error(
+    '[mutation] 計測は実行しません (subcommand / help / version はそのまま mutator に渡します)',
+  );
 } else if (scoped) {
   console.error('[mutation] 部分実行 / 明示指定: そのまま渡します (計測台帳は更新しません)');
 } else if (forceFull) {

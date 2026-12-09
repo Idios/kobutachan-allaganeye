@@ -597,3 +597,34 @@ def test_informational_passes_through_without_managed_flags(
     _write_state(gui, measured)
     plan = _plan(gui, repo, env=env, args=args)
     assert "runs=[[]]" in plan
+    # informational は certify しない (ゲートを通らない run で台帳を書く迂回を塞ぐ)
+    assert "certify=false" in plan
+    if env is None:
+        # 差分モードが実際に選ばれていること (--plan の pin が空洞化しないように)
+        assert "mode=incremental" in plan
+
+
+def test_accept_via_wrapper_passes_through_and_keeps_ledger_marker(gui: Path) -> None:
+    """#1178 (受け入れ条件 1): 差分モードでも wrapper 経由の accept は mutator に
+    `accept` を先頭で渡し (managed flag を前置しない)、台帳と marker を書かない。
+
+    `--plan` 出力の substring だけでなく、実際の spawn の argv と書込の有無を pin する。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)
+    _fake_mutator(gui)
+    ledger_before = (gui / "mutation-baseline.json").read_bytes()
+    marker_before = (gui / ".mutator" / "full-run.json").read_bytes()
+    result = _run_wrapper(
+        gui, repo, args=["accept", "src/a.ts:1:1", "--reason", "probe"]
+    )
+    assert result.returncode == 0, result.stderr
+    log = (gui / ".mutator" / "invocations.log").read_text(encoding="utf-8")
+    lines = [line for line in log.splitlines() if line]
+    assert len(lines) == 1  # informational は 1 回だけ渡す
+    assert lines[0].startswith("accept ")
+    assert "--since" not in lines[0]
+    assert "--fail-on-survived" not in lines[0]
+    assert (gui / "mutation-baseline.json").read_bytes() == ledger_before
+    assert (gui / ".mutator" / "full-run.json").read_bytes() == marker_before
