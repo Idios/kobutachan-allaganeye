@@ -60,6 +60,7 @@ EXPECTED_IDS = {
     "zed-hook-fallbacks",
     "rust-audit-ignores",
     "layer-model",
+    "mutation-gate-scope",
 }
 
 

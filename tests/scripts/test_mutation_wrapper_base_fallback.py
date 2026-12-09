@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -65,6 +66,12 @@ def _entries(gui: Path) -> list[dict[str, str]]:
     for path in sorted(files):
         rel = path.relative_to(gui).as_posix()
         entries.append({"path": rel, "sha256": _digest(path)})
+    # CONFIG_FILES 相当の gui 外 path (`../schemas/...`) を再現する (#1179 round3 finding2)。
+    # CONFIG_FILES (`metadata.schema.json`) とは別名にして config.hash を変えない
+    # (存在するときだけ追加するので既存テストへの影響はない)。
+    extra = gui.parent / "schemas" / "extra.json"
+    if extra.is_file():
+        entries.append({"path": "../schemas/extra.json", "sha256": _digest(extra)})
     return entries
 
 
@@ -113,7 +120,8 @@ def _write_state(gui: Path, head: str) -> None:
     )
 
 
-def _plan(gui: Path, repo: Path) -> str:
+def _plan(gui: Path, repo: Path, env: dict[str, str] | None = None) -> str:
+    run_env = {**os.environ, **(env or {})}
     result = subprocess.run(
         ["node", str(gui / "scripts" / "mutation.mjs"), "--plan"],
         cwd=repo,
@@ -122,8 +130,54 @@ def _plan(gui: Path, repo: Path) -> str:
         text=True,
         encoding="utf-8",
         errors="replace",
+        env=run_env,
     )
     return result.stderr
+
+
+def _run_wrapper(
+    gui: Path,
+    repo: Path,
+    env: dict[str, str] | None = None,
+    args: list[str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """wrapper を --plan なしで実行し、exit code を観測する（例外にしない）。"""
+    run_env = {**os.environ, **(env or {})}
+    return subprocess.run(
+        ["node", str(gui / "scripts" / "mutation.mjs"), *(args or [])],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=run_env,
+    )
+
+
+def _fake_mutator(gui: Path, *, fail_on_gate: bool = True) -> None:
+    """@mizchi/mutator の fake。起動ごとに argv を `.mutator/invocations.log` に残し、
+    `--fail-on-survived` 付きなら fail_on_gate に従った exit、なければ exit 0。
+    wrapper のゲート success/fail 両経路を mutator なしで検証する。"""
+    pkg = gui / "node_modules" / "@mizchi" / "mutator"
+    pkg.mkdir(parents=True, exist_ok=True)
+    (pkg / "package.json").write_text(
+        json.dumps({"name": "@mizchi/mutator", "version": "0.0.0", "main": "index.js"})
+        + "\n",
+        encoding="utf-8",
+    )
+    (pkg / "index.js").write_text("module.exports = {};\n", encoding="utf-8")
+    gate_exit = 2 if fail_on_gate else 0
+    (pkg / "cli.js").write_text(
+        "const fs=require('fs');const path=require('path');\n"
+        "const argv=process.argv.slice(2);\n"
+        "const gate=argv.includes('--fail-on-survived');\n"
+        "try{fs.mkdirSync('.mutator',{recursive:true});\n"
+        "fs.appendFileSync(path.join('.mutator','invocations.log'),argv.join(' ')+'\\n');\n"
+        "fs.writeFileSync(path.join('.mutator','snapshot.json'),"
+        "JSON.stringify({rows:[['k',0,0,0,'Survived']]}));}catch(e){}\n"
+        f"process.exit(gate?{gate_exit}:0);\n",
+        encoding="utf-8",
+    )
 
 
 @pytest.fixture()
@@ -243,6 +297,252 @@ def test_single_changed_entry_among_unchanged_forces_full(gui: Path) -> None:
     )
     plan = _plan(gui, repo)
     assert "mode=full" in plan
+
+
+def test_squash_base_found_for_committed_changes(gui: Path) -> None:
+    """#1179 案 A: squash 相当で計測 commit が履歴に無くても、内容が一致する祖先
+    commit (squash commit) を `--since` の基準にして差分モード + ゲートで回す。
+
+    文書どおり「変更を commit してから計測する」手順が、変更ソースのゲートを
+    迂回して full に落ちないことを pin する。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)
+    # squash 相当: 計測内容と同じ tree の orphan commit を develop の先頭にする
+    _git(repo, "checkout", "--orphan", "squashed")
+    _git(repo, "commit", "-m", "squashed")
+    squash = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/develop-0.4.0", squash)
+    # 変更を commit 済み (文書どおりの手順)
+    (gui / "src" / "a.ts").write_text(
+        "export const a = 2;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "change")
+    plan = _plan(gui, repo)
+    assert "mode=incremental" in plan
+    assert f"since={squash}" in plan
+    assert '"--fail-on-survived"' in plan  # 変更ソースのゲート pass
+
+
+def test_full_mode_gates_when_base_determinable(gui: Path) -> None:
+    """#1179 案 B: MUTATION_FULL で全ソースを回す certify run でも、基準が決まれば
+    変更ソースのゲート pass (`--since <base> --fail-on-survived`) を足す。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)
+    (gui / "src" / "b.ts").write_text(
+        "export const b = 1;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "change")
+    plan = _plan(gui, repo, env={"MUTATION_FULL": "1"})
+    assert "mode=full" in plan
+    assert f'"--since","{measured}"' in plan  # ゲート pass の基準
+    assert '"--fail-on-survived"' in plan
+
+
+def test_full_mode_without_base_records_reason(gui: Path) -> None:
+    """#1179 案 B: 基準が決まらない certify run はゲートを掛けず、理由を 1 行出す。
+
+    台帳も marker も無い初回相当。台帳を書く側なので certify=true のまま。
+    """
+    repo = gui.parent
+    plan = _plan(gui, repo, env={"MUTATION_FULL": "1"})
+    assert "mode=full" in plan
+    # ゲートを掛けない理由の 1 行 (--plan の出力に含まれる)
+    assert "ゲート" in plan
+    assert "基準" in plan
+    assert '"--fail-on-survived"' not in plan  # ゲート pass は無い
+
+
+def test_squash_with_unmeasured_source_addition_falls_back_to_full(gui: Path) -> None:
+    """#1179 (Codex P1): squash commit に台帳に無い source (未計測) が含まれていても、
+    現在の変更 (a.ts) だけを差分にすると、その追加 source の mutant がゲート外になる。
+    追加は「未計測の content」なので full に落とすこと (削除の許容は保つ)。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)  # ledger = {a.ts}
+    _git(repo, "checkout", "--orphan", "squashed")
+    # squash commit に台帳に無い b.ts を追加 (未計測 source)
+    (gui / "src" / "b.ts").write_text(
+        "export const b = 1;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "squashed+added")
+    squash = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/develop-0.4.0", squash)
+    # a.ts を変更して commit (差分は a.ts だけ)
+    (gui / "src" / "a.ts").write_text(
+        "export const a = 2;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "change")
+    plan = _plan(gui, repo)
+    assert "mode=full" in plan
+
+
+def test_full_mode_skips_gate_when_ancestor_hides_unmeasured_source(gui: Path) -> None:
+    """#1179 round1 finding1: 祖先が台帳に無い source を隠す場合は、full モード
+    でもゲート基準に採らない (ゲートを掛けず理由を出す)。resolveGateBase が
+    diffCoversChangedSources を通すことを pin する。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)  # ledger = {a.ts}
+    _git(repo, "checkout", "--orphan", "squashed")
+    (gui / "src" / "b.ts").write_text(
+        "export const b = 1;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "squashed+added")
+    squash = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/develop-0.4.0", squash)
+    (gui / "src" / "a.ts").write_text(
+        "export const a = 2;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "change")
+    plan = _plan(gui, repo, env={"MUTATION_FULL": "1"})
+    assert "mode=full" in plan
+    assert "gate=none" in plan  # 祖先 (b.ts を隠す) を基準に採らない
+    assert '"--fail-on-survived"' not in plan
+    assert "ゲート" in plan and "基準" in plan
+    assert "差分に含まれない" in plan  # finding3: 棄却理由を 1 行に連結
+
+
+def test_full_mode_with_ledger_but_no_base_records_reason(gui: Path) -> None:
+    """#1179 round1 finding5: 台帳はあるが基準が決まらない full run (head が履歴に無く、
+    内容一致する祖先も無い) でも理由 1 行を出し、ゲート pass を足さない。
+
+    `test_full_mode_without_base_records_reason` (台帳・marker ゼロ) とは別分岐
+    (previous が存在するが base を採れない) を pin する。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)
+    _git(repo, "checkout", "--orphan", "squashed")
+    _git(repo, "commit", "-m", "squashed")
+    # 内容を変えて内容一致祖先も無効化し、origin ref も無い (DEFAULT_SINCE 解決不可)
+    (gui / "src" / "a.ts").write_text(
+        "export const a = 9;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "change")
+    plan = _plan(gui, repo, env={"MUTATION_FULL": "1"})
+    assert "mode=full" in plan
+    assert "ゲート" in plan and "基準" in plan
+    assert '"--fail-on-survived"' not in plan
+
+
+def test_corrupt_ledger_entries_does_not_crash_full_mode(gui: Path) -> None:
+    """#1179 round2 finding1: entries が配列でない台帳 (head は実在の祖先) でも
+    --full が TypeError で落ちない (shape guard)。理由を 1 行出す。
+    """
+    repo = gui.parent
+    a = _git(repo, "rev-parse", "HEAD")
+    (gui / "mutation-baseline.json").write_text(
+        json.dumps(
+            {
+                "schemaVersion": 2,
+                "completedAt": "2026-12-09T00:00:00.000Z",
+                "head": a,
+                "mode": "incremental",
+                "status": 0,
+                "entries": {},
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    plan = _plan(gui, repo, env={"MUTATION_FULL": "1"})
+    assert "mode=full" in plan
+    assert "ゲート" in plan and "基準" in plan
+
+
+def test_full_mode_gate_failure_does_not_write_ledger(gui: Path) -> None:
+    """#1179 round2 finding2: full モードでゲート pass が survivor (exit 2) で落ちたら、
+    full pass を回さず台帳を書かない (安全側の核)。fake mutator で自動 test する。
+    """
+    repo = gui.parent
+    _fake_mutator(gui)
+    a = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, a)
+    before = (gui / "mutation-baseline.json").read_bytes()
+    result = _run_wrapper(gui, repo, env={"MUTATION_FULL": "1"})
+    assert result.returncode == 2, result.stderr
+    assert (gui / "mutation-baseline.json").read_bytes() == before  # 台帳不変
+
+
+def test_full_mode_gate_success_updates_ledger_as_full(gui: Path) -> None:
+    """#1179 round3 finding1: gate pass が通ったら full pass を回し、台帳を mode=full で
+    更新する（成功側）。fake mutator が 2 回起動され、2 回目に --fail-on-survived
+    が無いことを確認する（成功側が未駆動の穴を塞ぐ）。"""
+    repo = gui.parent
+    _fake_mutator(gui, fail_on_gate=False)
+    a = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, a)
+    result = _run_wrapper(gui, repo, env={"MUTATION_FULL": "1"})
+    assert result.returncode == 0, result.stderr
+    baseline = json.loads((gui / "mutation-baseline.json").read_text(encoding="utf-8"))
+    assert baseline["mode"] == "full"
+    inv = (
+        (gui / ".mutator" / "invocations.log").read_text(encoding="utf-8").splitlines()
+    )
+    assert len(inv) == 2  # gate pass + full pass
+    assert "--fail-on-survived" in inv[0]
+    assert "--fail-on-survived" not in inv[1]
+    assert "--since" not in inv[1]  # 2 pass 目は full (--since 無し) でなければならない
+
+
+def test_full_mode_with_reporter_does_not_write_ledger(gui: Path) -> None:
+    """#1179 round4 finding1: full モード + --reporter は 1 pass・非 certify。
+    reporter 経路の回帰はゲート迂回の静かな再発になるため pin する。"""
+    repo = gui.parent
+    _fake_mutator(gui, fail_on_gate=False)
+    a = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, a)
+    before = (gui / "mutation-baseline.json").read_bytes()
+    result = _run_wrapper(
+        gui, repo, env={"MUTATION_FULL": "1"}, args=["--reporter", "agent"]
+    )
+    assert result.returncode == 0, result.stderr
+    assert (gui / "mutation-baseline.json").read_bytes() == before  # 台帳不変
+    inv = (
+        (gui / ".mutator" / "invocations.log").read_text(encoding="utf-8").splitlines()
+    )
+    assert len(inv) == 1  # 1 pass
+    assert "--fail-on-survived" not in inv[0]
+
+
+def test_squash_base_with_parent_relative_entry(gui: Path) -> None:
+    """#1179 round3 finding2: 台帳 entries に `../schemas/...` のような root 外 path が
+    あっても squash 祖先の内容一致が成立する（repoTrackedPath の `..` 畳み込み）。
+    実台帳はこの entry を持つため、この分岐が壊れると squash 後のゲートが
+    "ゲートなし full" に silent 降格する。"""
+    repo = gui.parent
+    (repo / "schemas").mkdir()
+    (repo / "schemas" / "extra.json").write_text('{"x":1}\n', encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "schema")
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)  # entries に ../schemas/extra.json を含む
+    _git(repo, "checkout", "--orphan", "squashed")
+    _git(repo, "commit", "-m", "squashed")
+    squash = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/develop-0.4.0", squash)
+    (gui / "src" / "a.ts").write_text(
+        "export const a = 2;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "change")
+    plan = _plan(gui, repo)
+    assert "mode=incremental" in plan
+    assert f"since={squash}" in plan
+    assert '"--fail-on-survived"' in plan
 
 
 def test_deleted_source_is_tolerated(gui: Path) -> None:

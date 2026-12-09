@@ -522,23 +522,32 @@ $ npm run test:mutation:status
 | marker の `config` ハッシュが不一致 | 全ソース（設定 / 依存 / テスト入力の変更で再計測が必要になるため） |
 | `--since` の基準が前回計測以降の変更を網羅しない | 全ソース。`MUTATION_SINCE` の上書き値が使えない場合は**前回計測時点の commit** に戻して再判定する |
 | `--include` / `--exclude` / `--only` / `--since` を明示 | そのまま渡す（marker も台帳も触らない） |
-| `--reporter` を明示（差分モード） | 1 pass（`--since --include-test-changes`）。**台帳は更新しない**（ゲートを挟まないため） |
+| `--reporter` を明示（差分・full モードとも） | 1 pass（差分は `--since --include-test-changes`、full は `--since` 無し）。**台帳は更新しない**（ゲートを挟まないため） |
 | `--time-budget` / `--mutants-per-line` / `--shard` を明示 | 全ソース（`--since` を付けない）。**marker も台帳も書かない**（`Pending` が残るため） |
 | `--config-file` / `--root` / `--runner` / `--config` / `--jest-config` / `--playwright-config` を明示 | そのまま渡す（実効スコープを argv から確定できないので **台帳も書かない**） |
 | `--exclude-mutator` / `--plugin` / `--scope` / `--experimental-callgraph` / `--full-dry-run` / `--shared-cache` / `--no-arid` / `--arid-callee` / `--no-weak-mutation` / `--[no-]typecheck` / `--critical` / `--threshold-break` を明示 | 同上（計測対象 / 判定が変わるので台帳を書かない） |
-| `--no-fail-on-survived` を明示 | **無視**する。差分モードのゲートは外せない（fail-closed） |
+| `--no-fail-on-survived` を明示 | **無視**する。変更ソースのゲートは外せない（差分・full モードとも fail-closed） |
 | `--status` | 計測せず FRESH / STALE だけを返す |
 | `--plan` | 計測せず、選んだモード / `since` / 実際に渡す argv を表示する |
 | `--help` / `-h` / `--version` / `-v` | 何もしない |
 | `MUTATION_FULL=1` / `--full` | marker があっても全ソース（marker と台帳を更新） |
 
-**台帳を書く条件は「スコープ制限なし、`--reporter` なし（差分モード時）、終了コード 0 / 2、
+**台帳を書く条件は「スコープ制限なし、`--reporter` なし（差分・full モードとも）、終了コード 0 / 2、
 `--time-budget` 等なし、差分範囲の妥当性検証を通る」のすべて**。
 `--time-budget` 付きの full run は mutant を `Pending` のまま残すので「全ソースを測った」
 証拠にならない（書いてしまうと次の run が差分モードに入り、未計測のファイルが永久に測られない。
 codex adversarial-review 2026-11-19 P1）。**未完走のまま kill すると cache が保存されない**
 （Ctrl+C / タイムアウト kill で 48 分を 2 回捨てた実例あり）。区切るなら `--time-budget`
 を使い、最後に 1 回完走させて台帳を書かせる。
+
+**full モードのゲート (#1179)**: 上の表で「全ソース」になる run も、**基準が決まれば**先頭に
+`--since <基準> --fail-on-survived` のゲート pass を回す（survivor が残れば exit 2 で台帳を書かず、
+full pass を回す前に止まる）。基準は「履歴にある前回計測 commit」または「内容が一致する祖先 commit」で、
+どちらも決まらない run（台帳も marker も無い初回等）だけが **ゲートなしで certify** し、理由を
+`--plan` と stderr に 1 行出す。squash 後は `merge-base(HEAD, origin/develop-0.4.0)` の内容一致祖先を
+基準にする（#1179 案 A）ので、変更を commit してから計測しても差分モードで回る。ゲートが数えるのは
+`Survived` だけで、`NoCoverage`（`not reached`）は対象外 — 変更ソースの NoCoverage は pass 1 のログの
+`not reached` 節と 1 file 計測の gap で拾う。
 
 **差分の基準は「前回の計測時点の commit」**（台帳 / marker の `head`）を使う。release base（`origin/develop-x.y.z`）
 を基準にすると、base が前進（develop の取り込み）したときに「base 側の変更が差分に入らない」ため
@@ -673,8 +682,11 @@ full run は **1 時間規模**（2026-11-26 実測 47 分 + typecheck）。`--t
 
 - [ ] `cd gui && npm run test:mutation` を**完走**させた（`--time-budget` で切ったままにしない）
 - [ ] **計測対象を commit してから**計測した（未コミットのままでは台帳が書かれない）
-- [ ] **変更したソース**に検出されない mutant が残っていない
-      （`--fail-on-survived` が効く。残っていると台帳が更新されない）
+- [ ] **変更したソース**に Survived が残っていない
+      （`--fail-on-survived` が効く。残っていると exit 2 で止まり台帳が更新されない）
+- [ ] 変更したソースの **NoCoverage**（`not reached`）も残っていない
+      （ゲートは `Survived` だけを数えるので自動では止まらない。pass 1 のログの `not reached` 節と
+      1 file 計測の gap で確かめる）
 - [ ] 新しく Survived / NoCoverage になった mutant を triage した
       （テスト追加 / デッドコード削除 / `accept` + 理由。未 triage のまま放置しない）
 - [ ] `accept` した / `mutator.accepted.json` を変えた場合は、その後もう一度計測した
@@ -687,7 +699,8 @@ full run は **1 時間規模**（2026-11-26 実測 47 分 + typecheck）。`--t
 までゲートすると、無関係なテスト編集でも大量の triage を強いるため。テスト変更分は
 2 pass 目で計測して台帳に反映する（ゲートはしない）。
 
-**`--reporter` を明示した場合**は 1 pass（`--since --include-test-changes`）だけ回す。
+**`--reporter` を明示した場合**は 1 pass だけ回す（差分モードは `--since --include-test-changes`、
+full モードは `--since` 無し）。
 `--reporter agent` は stdout に JSON を 1 つだけ出す前提なので、2 pass にすると JSON が
 2 つ並んで壊れるため。この経路はゲートなし（gaps の確認用）なので **台帳は更新しない**
 （更新してしまうと `--reporter` を付けるだけでゲートを迂回できてしまう。codex review 2026-11-19 P1）。

@@ -34,7 +34,9 @@
      3. ②まで通って更新された `gui/mutation-baseline.json` を commit する
      4. `npm run test:mutation:status` が `FRESH` であることを確認する
 
-     **`--reporter` を明示した run（差分モード）は台帳を更新しない**（ゲートを挟まないため）。gaps を見るのは `--reporter` 付き、台帳を書くのは `--reporter` なしで回す。モード判定は `npm run test:mutation -- --plan` で実行前に確認できる
+     **`--reporter` を明示した run（差分・full モードとも）は台帳を更新しない**（ゲートを挟まないため）。gaps を見るのは `--reporter` 付き、台帳を書くのは `--reporter` なしで回す。モード判定は `npm run test:mutation -- --plan` で実行前に確認できる
+
+     **ゲートが掛かる run (#1179)**: 差分モードに加え、**full モードでも基準が決まればゲートする** — 先頭に `--since <基準> --fail-on-survived` の pass を回し、survivor が残れば exit 2 で台帳を書かない（full pass を回す前に止まる）。基準は「履歴にある前回計測 commit」または「内容が一致する祖先 commit（squash 後。`merge-base(HEAD, origin/develop-0.4.0)` の内容一致祖先）」。どちらも決まらない run（台帳も marker も無い初回等）だけがゲートなしで certify し、理由を `--plan` と stderr に 1 行出す。ゲートが数えるのは `Survived` だけで、`NoCoverage`（`not reached`）は対象外 — 変更ソースの NoCoverage は pass 1 のログの `not reached` 節と 1 file 計測の gap で拾う（正は [docs/testing-guide.md](docs/testing-guide.md) §実行モードの切り替え）
 
      手順の正は `docs/testing-guide.md` §「GUI mutation testing」§「変更したときのチェックリスト」。skill `mutation-test-loop` を使う場合は `--since` に `--include-test-changes` を足すこと（付けないとテスト変更だけの差分が 0 件になる）
    - ロジック変更 (`gpu_detector.py` / `audio/*.py` / `video/detector.py` / `gui/src-tauri/**` 等) を含む場合は、ユーザー (Idios) に実機検証 (GPU / audio / 長時間動画 / GUI Tauri 起動) を `AskUserQuestion` で依頼する。「mock テスト pass = 実機検証不要」は Red Flag (失敗パターン B 再発)
