@@ -31,11 +31,23 @@ GUARDS = (
     ("close-issue-all-prs", CLOSE_ISSUE, ("merge 済み PR をすべて", "最新の base")),
     ("close-issue-notes-from-facts", CLOSE_ISSUE, ("PR の事実", "固定文言")),
     ("close-issue-approval-record", CLOSE_ISSUE, ("Step 7 の承認", "close コメント")),
-    ("close-issue-body-edit-guard", CLOSE_ISSUE, ("diff がその行だけ", "取り直して一致")),
+    (
+        "close-issue-body-edit-guard",
+        CLOSE_ISSUE,
+        ("diff がその行だけ", "取り直して一致"),
+    ),
     ("close-issue-skip-reason", CLOSE_ISSUE, ("実施しない場合", "理由を 1 行")),
     ("iterate-review-codex-raw", ITERATE_REVIEW, ("verdict", "生のまま引用")),
-    ("iterate-review-shortstat", ITERATE_REVIEW, ("git diff --shortstat", "起動しなかった")),
-    ("iterate-review-update-numbers", ITERATE_REVIEW, ("同じ round で", "完了コメント")),
+    (
+        "iterate-review-shortstat",
+        ITERATE_REVIEW,
+        ("git diff --shortstat", "起動しなかった"),
+    ),
+    (
+        "iterate-review-update-numbers",
+        ITERATE_REVIEW,
+        ("同じ round で", "完了コメント"),
+    ),
     ("iterate-review-no-preflight-reuse", ITERATE_REVIEW, ("Pre-flight", "再掲しない")),
     ("iterate-review-skip-reason", ITERATE_REVIEW, ("実施しない場合", "理由を 1 行")),
 )
@@ -43,7 +55,9 @@ GUARDS = (
 
 def firing_point_lines(text: str, tokens: tuple[str, ...]) -> list[str]:
     """ガードの全トークンを同一行に含む行 (発火点) を返す。"""
-    return [line for line in text.splitlines() if all(token in line for token in tokens)]
+    return [
+        line for line in text.splitlines() if all(token in line for token in tokens)
+    ]
 
 
 @pytest.mark.parametrize(
@@ -65,12 +79,15 @@ def test_negative_partial_lines_are_not_counted() -> None:
     """1 トークンだけの行 / トークンが別行に分かれた行は発火点と誤認しない。"""
     assert (
         firing_point_lines(
-            "merge 済み PR をすべて列挙する。", ("merge 済み PR をすべて", "最新の base")
+            "merge 済み PR をすべて列挙する。",
+            ("merge 済み PR をすべて", "最新の base"),
         )
         == []
     )
     assert (
-        firing_point_lines("verdict を引用する。\n生のまま引用。", ("verdict", "生のまま引用"))
+        firing_point_lines(
+            "verdict を引用する。\n生のまま引用。", ("verdict", "生のまま引用")
+        )
         == []
     )
 
