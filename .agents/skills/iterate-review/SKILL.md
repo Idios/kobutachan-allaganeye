@@ -304,6 +304,16 @@ Iron Law 3 と AGENTS.md plugin override 規約は「user の明示判断が最�
 
 `<N>` には PR 番号 (<PR番号>) を埋める。`<handoff_state を箇条書き>` には Step 1 で初期化した `handoff_state` の内容 (空なら "(なし)") を埋める。
 
+#### Step 2.3b 記録の実測照合 (#1188)
+
+round の記録と summary を実測と照合させる。以下はすべて規約の適用で、各行が発火点である。
+
+- round summary には、Codex を起動した round の **verdict** 行と `- [P…]` の見出しを**生のまま引用**し、件数はその見出し行から数える（「NO FINDING」等の要約に置き換えない）。**本行が発火点**。
+- **Codex を起動しなかった** round は、理由を実測値（`git diff --shortstat` の file / line 数）付きで書く（未実測の見積もりで起動判定しない）。**本行が発火点**。
+- round で数値（accept 件数・diff 行数など）が変わった場合は、**同じ round で** PR 本文と**完了コメント**も更新する。**本行が発火点**。
+- **Pre-flight** の Codex 出力を round の結果として**再掲しない**（round の Codex 結果は、その round で起動した Codex review の stdout だけから取る）。**本行が発火点**。
+- **非実施時の記録**: 上記のいずれかを実施しない場合（例: Codex 非起動、数値変化なし）は、実施しない場合の理由を 1 行 round 記録に残す。**本行が発火点**。
+
 #### Step 2.4 (A) findings 修正
 
 各 (A) に対し主セッションが:
@@ -482,7 +492,7 @@ PR は <R> ラウンドの review-fix で収束。全 findings 解消完了。
 
 ## Codex 出力読み取り (#949)
 
-(各 Round の subagent `## meta` から転記。全 Round 成功なら "全 Round 成功" の 1 行でよい。1 Round でも失敗 / 非起動があれば Round 番号付きで列挙する)
+(各 Round の subagent `## meta` と、その round で起動した Codex review の stdout から転記。各 Round について verdict 行と `- [P…]` の見出しを生のまま引用し、件数をそこから数える。「全 Round 成功」の 1 行で済ませない（件数と見出しを落とすと #1183 の「NO FINDING」誤記と同じ観測値になる）。1 Round でも失敗 / 非起動があれば Round 番号付きで理由を列挙する)
 
 - Round <N>: <成功 / 失敗 (理由: <1 行>、stdout の範囲のみで triage) / 非起動 (理由)>
 

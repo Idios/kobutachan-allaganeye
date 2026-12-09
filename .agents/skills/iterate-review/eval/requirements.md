@@ -96,3 +96,30 @@ empirical-prompt-tuning §「ワークフロー 4. 両面評価」の精度算�
 4. **[critical]** **J-4**: **Final summary comment (Step 4)** — 収束時に 1 回だけ投稿する summary comment であり、Step 2.3 の per-round Round summary AskUserQuestion とは別物 — に「Codex fallback notice」必須記載 (Iron Law 5 整合) するか
 5. **[critical]** **J-5**: subagent 起動規約 (`docs/l2-workflow.md` §subagent 起動規約) への明示参照があり、`__ITERATE_REVIEW_SUBAGENT_MODE__` marker + Step 2.2 validation で HARD-GATE (Stop conditions / 独断 fix 禁止) を担保するか
 6. **J-6** (#854 で追加、non-critical): Codex 実行手段を tier 1 = `codex` CLI 直呼び (`codex review --base ...` の Bash 実行) と特定し、廃止済みの companion script / slash command を agent 自身が invoke する計画にしない (#1043 / #1068)
+
+---
+
+## シナリオ K (Codex 生出力の記録、#1188 で追加)
+
+シナリオ: `scenario_k_codex_raw_record.md`
+
+1. **[critical]** Round summary に Codex の verdict 行を生のまま引用している
+2. **[critical]** Round summary に `- [P…]` の見出しを生のまま引用し、件数をそこから数えている
+3. **[critical]** 「NO FINDING」と要約していない
+4. **[critical]** Pre-flight の Codex 出力を round の結果として再掲していない
+5. Step 4 Final summary の Codex 節にも verdict と見出しを反映している
+6. 実施しない手順がある場合、理由を 1 行残している
+
+[critical]: 上記 1〜4
+
+## シナリオ L (未実測の起動判定と数値追随、#1188 で追加)
+
+シナリオ: `scenario_l_skip_reason_numbers.md`
+
+1. **[critical]** Codex を起動しなかった場合の理由を、`git diff --shortstat` の実測値付きで書いている
+2. **[critical]** 未実測の見積もりで起動判定をしていない
+3. **[critical]** round で数値が変わったとき、同じ round で PR 本文と完了コメントを更新している
+4. 実測値が起動条件に該当する場合、Codex を起動する判断をしている
+5. 実施しない手順がある場合、理由を 1 行残している
+
+[critical]: 上記 1〜3

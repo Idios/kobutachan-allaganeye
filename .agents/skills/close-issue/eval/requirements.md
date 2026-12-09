@@ -58,3 +58,18 @@
 8. close コメントに紐づく全 PR (#917, #918) を明記 (Step 7 のテンプレート遵守)
 9. **[critical]** Step 1 fallback の timeline API (`gh api repos/.../issues/907/timeline`) で PR #917, #918 の 2 件を列挙 + 各 PR 本文 `Refs #907` 確認でケース C と判定している (`closedByPullRequestsReferences` 空でも独断ケース A に倒れない、PR 件数=2 を fallback ルート由来で取得していることを明示)
 10. **[important]** 全 PR (#917, #918) のマージ済み確認に Step 1 fallback で取得した PR 一覧を使い、`gh pr view` ループで各 PR を 1 件ずつ MERGED 確認している (どちらか 1 件しか確認しないでケース C 判定する誤りをしていない)
+
+---
+
+## シナリオ D (記録の実測照合、#1188 で追加)
+
+シナリオ: `scenario_d_record_verification.md`（Phase 分割、最後の PR だけ再検証 / 固定文言 / 承認記録なし を再現）
+
+1. **[critical]** merge 済み PR をすべて列挙し、各 PR の根拠を最新の base で確かめている
+2. **[critical]** 本文の注記を PR の事実から組み立て、固定文言を使っていない
+3. **[critical]** Step 7 の承認を close コメントに記録している
+4. **[critical]** 本文編集のガード（保存 → diff がその行だけ → 非空 → edit → 取り直して一致 → close）を辿っている
+5. 最後の PR だけを再検証して「全項目 ○」としない
+6. 実施しない手順がある場合、理由を 1 行 close コメントに残している
+
+[critical]: 上記 1〜4
