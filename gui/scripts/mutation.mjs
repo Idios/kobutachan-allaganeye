@@ -396,6 +396,9 @@ function findContentMatchingAncestor(previous) {
  * (codex review 2026-12-09 P1) を弾くのが目的の 1 つ。
  */
 function diffCoversChangedSources(base, previous, current) {
+  if (!previous || !Array.isArray(previous.entries)) {
+    return { ok: false, reason: '台帳の entries が不正 (配列でない)' };
+  }
   const files = changedSince(base);
   if (files === null) {
     return { ok: false, reason: `\`${base}\` を git の ref として解決できない` };
@@ -766,13 +769,19 @@ const certifying = !informational && !scoped && !reporterExplicit;
  * 採れなければ null (ゲートを掛けず、理由を 1 行出す)。
  */
 function resolveGateBase(previous) {
-  if (!previous || typeof previous.head !== 'string' || previous.head === '') return null;
+  if (!previous || typeof previous.head !== 'string' || previous.head === '') {
+    return { base: null };
+  }
+  if (!Array.isArray(previous.entries)) {
+    return { base: null, reason: '台帳の entries が不正 (配列でない)' };
+  }
   const candidate =
     isAncestor(previous.head, 'HEAD') === true
       ? previous.head
       : findContentMatchingAncestor(previous);
-  if (candidate === null) return null;
-  return diffCoversChangedSources(candidate, previous, current).ok ? candidate : null;
+  if (candidate === null) return { base: null };
+  const covered = diffCoversChangedSources(candidate, previous, current);
+  return covered.ok ? { base: candidate } : { base: null, reason: covered.reason };
 }
 
 // #1179 案 B: full モードで certify する run にも「変更ソースのゲート」を掛ける。
@@ -782,10 +791,12 @@ function resolveGateBase(previous) {
 let gateBase = null;
 let gateSkippedReason = null;
 if (!diffMode && certifying) {
-  gateBase = resolveGateBase(previousState);
+  const resolved = resolveGateBase(previousState);
+  gateBase = resolved.base;
   if (gateBase === null) {
     gateSkippedReason =
-      '変更ソースのゲートは掛けません — 基準 (履歴にある前回計測 commit / 内容が一致する祖先 commit) が決まらない';
+      '変更ソースのゲートは掛けません — 基準 (履歴にある前回計測 commit / 内容が一致する祖先 commit) が決まらない' +
+      (resolved.reason ? ` (${resolved.reason})` : '');
   }
 }
 const runs = reporterExplicit

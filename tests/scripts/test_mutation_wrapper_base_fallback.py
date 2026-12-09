@@ -129,6 +129,44 @@ def _plan(gui: Path, repo: Path, env: dict[str, str] | None = None) -> str:
     return result.stderr
 
 
+def _run_wrapper(
+    gui: Path, repo: Path, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    """wrapper を --plan なしで実行し、exit code を観測する（例外にしない）。"""
+    run_env = {**os.environ, **(env or {})}
+    return subprocess.run(
+        ["node", str(gui / "scripts" / "mutation.mjs")],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=run_env,
+    )
+
+
+def _fake_mutator(gui: Path) -> None:
+    """@mizchi/mutator の fake。`--fail-on-survived` 付きなら Survived を 1 件書いて
+    exit 2、なければ exit 0。wrapper のゲート/台帳書込の分岐を mutator なしで検証する。"""
+    pkg = gui / "node_modules" / "@mizchi" / "mutator"
+    pkg.mkdir(parents=True, exist_ok=True)
+    (pkg / "package.json").write_text(
+        json.dumps({"name": "@mizchi/mutator", "version": "0.0.0", "main": "index.js"})
+        + "\n",
+        encoding="utf-8",
+    )
+    (pkg / "index.js").write_text("module.exports = {};\n", encoding="utf-8")
+    (pkg / "cli.js").write_text(
+        "const fs=require('fs');const path=require('path');\n"
+        "const gate=process.argv.includes('--fail-on-survived');\n"
+        "try{fs.mkdirSync('.mutator',{recursive:true});"
+        "fs.writeFileSync(path.join('.mutator','snapshot.json'),"
+        "JSON.stringify({rows:[['k',0,0,0,'Survived']]}));}catch(e){}\n"
+        "process.exit(gate?2:0);\n",
+        encoding="utf-8",
+    )
+
+
 @pytest.fixture()
 def gui(tmp_path: Path) -> Path:
     """wrapper + src 1 file だけの最小 repo を作り、計測 commit A の後に
@@ -360,6 +398,7 @@ def test_full_mode_skips_gate_when_ancestor_hides_unmeasured_source(gui: Path) -
     assert "gate=none" in plan  # 祖先 (b.ts を隠す) を基準に採らない
     assert '"--fail-on-survived"' not in plan
     assert "ゲート" in plan and "基準" in plan
+    assert "差分に含まれない" in plan  # finding3: 棄却理由を 1 行に連結
 
 
 def test_full_mode_with_ledger_but_no_base_records_reason(gui: Path) -> None:
@@ -384,6 +423,45 @@ def test_full_mode_with_ledger_but_no_base_records_reason(gui: Path) -> None:
     assert "mode=full" in plan
     assert "ゲート" in plan and "基準" in plan
     assert '"--fail-on-survived"' not in plan
+
+
+def test_corrupt_ledger_entries_does_not_crash_full_mode(gui: Path) -> None:
+    """#1179 round2 finding1: entries が配列でない台帳 (head は実在の祖先) でも
+    --full が TypeError で落ちない (shape guard)。理由を 1 行出す。
+    """
+    repo = gui.parent
+    a = _git(repo, "rev-parse", "HEAD")
+    (gui / "mutation-baseline.json").write_text(
+        json.dumps(
+            {
+                "schemaVersion": 2,
+                "completedAt": "2026-12-09T00:00:00.000Z",
+                "head": a,
+                "mode": "incremental",
+                "status": 0,
+                "entries": {},
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    plan = _plan(gui, repo, env={"MUTATION_FULL": "1"})
+    assert "mode=full" in plan
+    assert "ゲート" in plan and "基準" in plan
+
+
+def test_full_mode_gate_failure_does_not_write_ledger(gui: Path) -> None:
+    """#1179 round2 finding2: full モードでゲート pass が survivor (exit 2) で落ちたら、
+    full pass を回さず台帳を書かない (安全側の核)。fake mutator で自動 test する。
+    """
+    repo = gui.parent
+    _fake_mutator(gui)
+    a = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, a)
+    before = (gui / "mutation-baseline.json").read_bytes()
+    result = _run_wrapper(gui, repo, env={"MUTATION_FULL": "1"})
+    assert result.returncode == 2, result.stderr
+    assert (gui / "mutation-baseline.json").read_bytes() == before  # 台帳不変
 
 
 def test_deleted_source_is_tolerated(gui: Path) -> None:
