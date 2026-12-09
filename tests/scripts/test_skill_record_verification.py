@@ -105,3 +105,44 @@ def test_reference_removal_is_detected(
     assert firing_point_lines("\n".join(kept), tokens) == [], (
         f"{skill.parent.name}: guard `{guard_id}` の発火点を除去しても検出できない = pin が no-op"
     )
+
+
+SCENARIOS = (
+    REPO_ROOT
+    / ".agents"
+    / "skills"
+    / "close-issue"
+    / "eval"
+    / "scenario_d_record_verification.md",
+    REPO_ROOT
+    / ".agents"
+    / "skills"
+    / "iterate-review"
+    / "eval"
+    / "scenario_k_codex_raw_record.md",
+    REPO_ROOT
+    / ".agents"
+    / "skills"
+    / "iterate-review"
+    / "eval"
+    / "scenario_l_skip_reason_numbers.md",
+)
+# executor に渡す入力には、採点用の期待手順・[critical] タグを埋め込まない
+# (evaluator の期待値と executor の入力は分離する。埋め込むと改修前でも ○ になる)。
+_EVALUATOR_ONLY_TOKENS = (
+    "要件チェックリスト",
+    "[critical]",
+    "期待挙動",
+    "意図的に仕込んだ",
+)
+
+
+@pytest.mark.parametrize("scenario", SCENARIOS, ids=lambda p: p.stem)
+def test_scenario_is_executor_input_only(scenario: Path) -> None:
+    """評価シナリオは executor の入力 (データ) だけを含み、採点基準を埋め込まない。"""
+    text = scenario.read_text(encoding="utf-8")
+    leaked = [token for token in _EVALUATOR_ONLY_TOKENS if token in text]
+    assert not leaked, (
+        f"{scenario.name} に採点用の語 {leaked} が埋め込まれている。"
+        " executor の入力と評価基準を分離する (#1188)"
+    )

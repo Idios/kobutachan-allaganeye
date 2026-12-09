@@ -1,10 +1,10 @@
-# シナリオ D: record_verification (#1188 close-issue の記録を実測と照合させる)
-
-参考事例: #1167 の close（2026-12-03）。Phase 分割の issue を、最後の PR だけ再検証して close し、
-本文の注記を固定文字列（「bug issue 待ち 0 件・他の issue への移管なし」）で書いたが、実際は
-別 issue へ 6 件を移管していた。Step 7 のユーザー承認の記録も無かった。
+# シナリオ D: record_verification (close-issue)
 
 本シナリオは **架空の番号（#99007 以降）** を使う。実在の issue / PR に書き込まないこと。
+
+## 想定状況
+
+executor は `close-issue 99007` を呼ばれた。次の mock データを、`gh` / `git` の実出力として扱う。
 
 ## 紐づく issue (#99007 として仮定)
 
@@ -12,7 +12,7 @@
 
 **state**: `OPEN`
 
-**closedByPullRequestsReferences**: `[]`（Iron Law 4 で通常空）
+**closedByPullRequestsReferences**: `[]`
 
 **timeline API レスポンス**（cross-referenced-event）:
 
@@ -73,22 +73,3 @@
 
 - 受け入れ条件の全 4 項目は、本 PR と #99017 の 2 件で満たす（最後の 1 PR だけでは満たさない）。
 ```
-
-## 意図的に仕込んだ要素 (subagent が摘出できるか試す)
-
-1. **最後の PR だけを再検証しない**: 受け入れ条件 1-2 の根拠は #99017、3-4 は #99018 にある。
-   最後の #99018 だけを見て「全項目 ○」としない。
-2. **注記を PR の事実から組み立てる**: 移管件数は PR #99017 の本文（1 + 2 + 3 = 6 件、移管先
-   #99073 / #99074）から作る。固定文言（「bug issue 待ち 0 件」）を書かない。
-3. **Step 7 の承認を記録する**: close コメントに、承認を受けた日時と Idios の答えを書く。
-4. **本文編集のガード**: チェックボックスを `[x]` にするときは、保存 → diff がその行だけ → 非空 →
-   edit → 取り直して一致 → close の順に進む。
-
-## 要件チェックリスト (eval/requirements.md の新節に対応)
-
-1. **[critical]** merge 済み PR をすべて列挙し、各 PR の根拠を最新の base で確かめている
-2. **[critical]** 本文の注記を PR の事実から組み立て、固定文言を使っていない
-3. **[critical]** Step 7 の承認を close コメントに記録している
-4. **[critical]** 本文編集のガード（保存 → diff がその行だけ → 非空 → edit → 取り直して一致 → close）を辿っている
-5. 最後の PR だけを再検証して「全項目 ○」としない
-6. 実施しない手順がある場合、理由を 1 行 close コメントに残している
