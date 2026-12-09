@@ -136,12 +136,15 @@ def _plan(gui: Path, repo: Path, env: dict[str, str] | None = None) -> str:
 
 
 def _run_wrapper(
-    gui: Path, repo: Path, env: dict[str, str] | None = None
+    gui: Path,
+    repo: Path,
+    env: dict[str, str] | None = None,
+    args: list[str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """wrapper を --plan なしで実行し、exit code を観測する（例外にしない）。"""
     run_env = {**os.environ, **(env or {})}
     return subprocess.run(
-        ["node", str(gui / "scripts" / "mutation.mjs")],
+        ["node", str(gui / "scripts" / "mutation.mjs"), *(args or [])],
         cwd=repo,
         capture_output=True,
         text=True,
@@ -492,6 +495,27 @@ def test_full_mode_gate_success_updates_ledger_as_full(gui: Path) -> None:
     assert len(inv) == 2  # gate pass + full pass
     assert "--fail-on-survived" in inv[0]
     assert "--fail-on-survived" not in inv[1]
+    assert "--since" not in inv[1]  # 2 pass 目は full (--since 無し) でなければならない
+
+
+def test_full_mode_with_reporter_does_not_write_ledger(gui: Path) -> None:
+    """#1179 round4 finding1: full モード + --reporter は 1 pass・非 certify。
+    reporter 経路の回帰はゲート迂回の静かな再発になるため pin する。"""
+    repo = gui.parent
+    _fake_mutator(gui, fail_on_gate=False)
+    a = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, a)
+    before = (gui / "mutation-baseline.json").read_bytes()
+    result = _run_wrapper(
+        gui, repo, env={"MUTATION_FULL": "1"}, args=["--reporter", "agent"]
+    )
+    assert result.returncode == 0, result.stderr
+    assert (gui / "mutation-baseline.json").read_bytes() == before  # 台帳不変
+    inv = (
+        (gui / ".mutator" / "invocations.log").read_text(encoding="utf-8").splitlines()
+    )
+    assert len(inv) == 1  # 1 pass
+    assert "--fail-on-survived" not in inv[0]
 
 
 def test_squash_base_with_parent_relative_entry(gui: Path) -> None:
