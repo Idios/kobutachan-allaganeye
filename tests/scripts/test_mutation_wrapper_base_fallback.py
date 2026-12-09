@@ -120,10 +120,15 @@ def _write_state(gui: Path, head: str) -> None:
     )
 
 
-def _plan(gui: Path, repo: Path, env: dict[str, str] | None = None) -> str:
+def _plan(
+    gui: Path,
+    repo: Path,
+    env: dict[str, str] | None = None,
+    args: list[str] | None = None,
+) -> str:
     run_env = {**os.environ, **(env or {})}
     result = subprocess.run(
-        ["node", str(gui / "scripts" / "mutation.mjs"), "--plan"],
+        ["node", str(gui / "scripts" / "mutation.mjs"), *(args or []), "--plan"],
         cwd=repo,
         check=True,
         capture_output=True,
@@ -560,3 +565,35 @@ def test_deleted_source_is_tolerated(gui: Path) -> None:
     plan = _plan(gui, repo)
     assert "mode=incremental" in plan
     assert "since=HEAD" in plan
+
+
+# #1178: informational (subcommand / help / version) の pass-through
+
+_SUBCOMMAND_CASES = [
+    pytest.param(["accept", "src/a.ts:1:1", "--reason", "probe"], id="accept"),
+    pytest.param(["select-tests"], id="select-tests"),
+    pytest.param(["init-skill"], id="init-skill"),
+    pytest.param(["--help"], id="help"),
+    pytest.param(["--version"], id="version"),
+]
+
+
+@pytest.mark.parametrize("args", _SUBCOMMAND_CASES)
+@pytest.mark.parametrize("env", [None, {"MUTATION_FULL": "1"}], ids=["diff", "full"])
+def test_informational_passes_through_without_managed_flags(
+    gui: Path, args: list[str], env: dict[str, str] | None
+) -> None:
+    """#1178: accept / select-tests / init-skill / --help / --version は
+    managed flag (`--since <base> --fail-on-survived`) を付けず `runs=[[]]` で 1 回渡す。
+
+    wrapper は subcommand を argv の先頭に置く必要がある (上流 0.4.x は
+    `process.argv[2]` でしか subcommand を判定しない)。差分モードで managed flag を
+    前置すると subcommand が届かず exit 1 になっていた。full / 差分の両モードで
+    同じ `runs=[[]]` になることを pin する。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    # 差分モードを選ばせる (marker と台帳に計測済みの tree を書く)
+    _write_state(gui, measured)
+    plan = _plan(gui, repo, env=env, args=args)
+    assert "runs=[[]]" in plan

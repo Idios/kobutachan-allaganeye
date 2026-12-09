@@ -799,25 +799,29 @@ if (!diffMode && certifying) {
       (resolved.reason ? ` (${resolved.reason})` : '');
   }
 }
-const runs = reporterExplicit
-  ? diffMode
-    ? [['--since', since, '--include-test-changes']]
-    : [[]] // full + --reporter: 単一 JSON を保つため 1 pass、ゲートなし
-  : diffMode
-    ? [
-        ['--since', since, '--fail-on-survived'],
-        ['--since', since, '--include-test-changes'],
-      ]
-    : [
-        // 案 B: ゲート pass を先に回す (落ちたら full pass を回さずに止める)。
-        ...(gateBase !== null ? [['--since', gateBase, '--fail-on-survived']] : []),
-        [...(requestedGate && !requestedNoGate ? ['--fail-on-survived'] : [])],
-      ];
+const runs = informational
+  ? [[]] // informational は subcommand/help/version。managed flag を前置すると
+    // 上流 (0.4.x) の `process.argv[2]` 判定に乗らず `accept` 等が失敗する (#1178)
+  : reporterExplicit
+    ? diffMode
+      ? [['--since', since, '--include-test-changes']]
+      : [[]] // full + --reporter: 単一 JSON を保つため 1 pass、ゲートなし
+    : diffMode
+      ? [
+          ['--since', since, '--fail-on-survived'],
+          ['--since', since, '--include-test-changes'],
+        ]
+      : [
+          // 案 B: ゲート pass を先に回す (落ちたら full pass を回さずに止める)。
+          ...(gateBase !== null ? [['--since', gateBase, '--fail-on-survived']] : []),
+          [...(requestedGate && !requestedNoGate ? ['--fail-on-survived'] : [])],
+        ];
 
 // ゲート pass の index (survived で落ちたら gateFailed = 台帳を書かない)。
 // 差分モードの 1 pass 目と、full モードの先頭 (ゲート pass) のどちらも index 0。
+// informational (subcommand/help/version) はゲートしないので -1。
 let gateIndex = -1;
-if (diffMode && !reporterExplicit) gateIndex = 0;
+if (!informational && diffMode && !reporterExplicit) gateIndex = 0;
 else if (!diffMode && gateBase !== null) gateIndex = 0;
 // 失敗時のトリアージ案内に出す基準。差分モードは `since`、full モードはゲートの
 // 基準 (`gateBase`)。full モードの `since` は前回計測 commit (履歴に無いことがある)
