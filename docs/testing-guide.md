@@ -522,7 +522,7 @@ $ npm run test:mutation:status
 | marker の `config` ハッシュが不一致 | 全ソース（設定 / 依存 / テスト入力の変更で再計測が必要になるため） |
 | `--since` の基準が前回計測以降の変更を網羅しない | 全ソース。`MUTATION_SINCE` の上書き値が使えない場合は**前回計測時点の commit** に戻して再判定する |
 | `--include` / `--exclude` / `--only` / `--since` を明示 | そのまま渡す（marker も台帳も触らない） |
-| `--reporter` を明示（差分モード） | 1 pass（`--since --include-test-changes`）。**台帳は更新しない**（ゲートを挟まないため） |
+| `--reporter` を明示（差分・full モードとも） | 1 pass（差分は `--since --include-test-changes`、full は `--since` 無し）。**台帳は更新しない**（ゲートを挟まないため） |
 | `--time-budget` / `--mutants-per-line` / `--shard` を明示 | 全ソース（`--since` を付けない）。**marker も台帳も書かない**（`Pending` が残るため） |
 | `--config-file` / `--root` / `--runner` / `--config` / `--jest-config` / `--playwright-config` を明示 | そのまま渡す（実効スコープを argv から確定できないので **台帳も書かない**） |
 | `--exclude-mutator` / `--plugin` / `--scope` / `--experimental-callgraph` / `--full-dry-run` / `--shared-cache` / `--no-arid` / `--arid-callee` / `--no-weak-mutation` / `--[no-]typecheck` / `--critical` / `--threshold-break` を明示 | 同上（計測対象 / 判定が変わるので台帳を書かない） |
@@ -532,7 +532,7 @@ $ npm run test:mutation:status
 | `--help` / `-h` / `--version` / `-v` | 何もしない |
 | `MUTATION_FULL=1` / `--full` | marker があっても全ソース（marker と台帳を更新） |
 
-**台帳を書く条件は「スコープ制限なし、`--reporter` なし（差分モード時）、終了コード 0 / 2、
+**台帳を書く条件は「スコープ制限なし、`--reporter` なし（差分・full モードとも）、終了コード 0 / 2、
 `--time-budget` 等なし、差分範囲の妥当性検証を通る」のすべて**。
 `--time-budget` 付きの full run は mutant を `Pending` のまま残すので「全ソースを測った」
 証拠にならない（書いてしまうと次の run が差分モードに入り、未計測のファイルが永久に測られない。
@@ -699,7 +699,8 @@ full run は **1 時間規模**（2026-11-26 実測 47 分 + typecheck）。`--t
 までゲートすると、無関係なテスト編集でも大量の triage を強いるため。テスト変更分は
 2 pass 目で計測して台帳に反映する（ゲートはしない）。
 
-**`--reporter` を明示した場合**は 1 pass（`--since --include-test-changes`）だけ回す。
+**`--reporter` を明示した場合**は 1 pass だけ回す（差分モードは `--since --include-test-changes`、
+full モードは `--since` 無し）。
 `--reporter agent` は stdout に JSON を 1 つだけ出す前提なので、2 pass にすると JSON が
 2 つ並んで壊れるため。この経路はゲートなし（gaps の確認用）なので **台帳は更新しない**
 （更新してしまうと `--reporter` を付けるだけでゲートを迂回できてしまう。codex review 2026-11-19 P1）。
