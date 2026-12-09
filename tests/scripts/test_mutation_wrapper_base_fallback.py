@@ -120,10 +120,15 @@ def _write_state(gui: Path, head: str) -> None:
     )
 
 
-def _plan(gui: Path, repo: Path, env: dict[str, str] | None = None) -> str:
+def _plan(
+    gui: Path,
+    repo: Path,
+    env: dict[str, str] | None = None,
+    args: list[str] | None = None,
+) -> str:
     run_env = {**os.environ, **(env or {})}
     result = subprocess.run(
-        ["node", str(gui / "scripts" / "mutation.mjs"), "--plan"],
+        ["node", str(gui / "scripts" / "mutation.mjs"), *(args or []), "--plan"],
         cwd=repo,
         check=True,
         capture_output=True,
@@ -560,3 +565,66 @@ def test_deleted_source_is_tolerated(gui: Path) -> None:
     plan = _plan(gui, repo)
     assert "mode=incremental" in plan
     assert "since=HEAD" in plan
+
+
+# #1178: informational (subcommand / help / version) の pass-through
+
+_SUBCOMMAND_CASES = [
+    pytest.param(["accept", "src/a.ts:1:1", "--reason", "probe"], id="accept"),
+    pytest.param(["select-tests"], id="select-tests"),
+    pytest.param(["init-skill"], id="init-skill"),
+    pytest.param(["--help"], id="help"),
+    pytest.param(["--version"], id="version"),
+]
+
+
+@pytest.mark.parametrize("args", _SUBCOMMAND_CASES)
+@pytest.mark.parametrize("env", [None, {"MUTATION_FULL": "1"}], ids=["diff", "full"])
+def test_informational_passes_through_without_managed_flags(
+    gui: Path, args: list[str], env: dict[str, str] | None
+) -> None:
+    """#1178: accept / select-tests / init-skill / --help / --version は
+    managed flag (`--since <base> --fail-on-survived`) を付けず `runs=[[]]` で 1 回渡す。
+
+    wrapper は subcommand を argv の先頭に置く必要がある (上流 0.4.x は
+    `process.argv[2]` でしか subcommand を判定しない)。差分モードで managed flag を
+    前置すると subcommand が届かず exit 1 になっていた。full / 差分の両モードで
+    同じ `runs=[[]]` になることを pin する。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    # 差分モードを選ばせる (marker と台帳に計測済みの tree を書く)
+    _write_state(gui, measured)
+    plan = _plan(gui, repo, env=env, args=args)
+    assert "runs=[[]]" in plan
+    # informational は certify しない (ゲートを通らない run で台帳を書く迂回を塞ぐ)
+    assert "certify=false" in plan
+    if env is None:
+        # 差分モードが実際に選ばれていること (--plan の pin が空洞化しないように)
+        assert "mode=incremental" in plan
+
+
+def test_accept_via_wrapper_passes_through_and_keeps_ledger_marker(gui: Path) -> None:
+    """#1178 (受け入れ条件 1): 差分モードでも wrapper 経由の accept は mutator に
+    `accept` を先頭で渡し (managed flag を前置しない)、台帳と marker を書かない。
+
+    `--plan` 出力の substring だけでなく、実際の spawn の argv と書込の有無を pin する。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)
+    _fake_mutator(gui)
+    ledger_before = (gui / "mutation-baseline.json").read_bytes()
+    marker_before = (gui / ".mutator" / "full-run.json").read_bytes()
+    result = _run_wrapper(
+        gui, repo, args=["accept", "src/a.ts:1:1", "--reason", "probe"]
+    )
+    assert result.returncode == 0, result.stderr
+    log = (gui / ".mutator" / "invocations.log").read_text(encoding="utf-8")
+    lines = [line for line in log.splitlines() if line]
+    assert len(lines) == 1  # informational は 1 回だけ渡す
+    assert lines[0].startswith("accept ")
+    assert "--since" not in lines[0]
+    assert "--fail-on-survived" not in lines[0]
+    assert (gui / "mutation-baseline.json").read_bytes() == ledger_before
+    assert (gui / ".mutator" / "full-run.json").read_bytes() == marker_before
