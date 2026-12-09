@@ -54,3 +54,13 @@
 - 改修前 baseline: Codex の生出力を記録する slot / 件数の数え方 / shortstat の実測義務 / 数値追随が SKILL.md に無く、executor が fixture から補完した（`iter_record_0_baseline.md`）+ pin test 5 件 FAIL
 - 改修後 Iteration 2: 全 [critical] ○、executor が skill の step / 発火行 / slot を引用
 - 構造的欠陥は解消。残る不明瞭点は記録先の命名・定型の精緻化のため、`docs/l2-workflow.md` §skill 改修ワークフロー の「構造的欠陥が解消された時点で打ち切り可」に従い収束とする。
+
+## 追試: data-only scenario での after（2026-12-09）
+
+`5ba4ea0` の SKILL.md を data-only の scenario で fresh executor に実行させた。
+
+- Round 3 の summary に verdict と `- [P2]` 2 件を生のまま引用し、件数 2 を見出しから数えて明記した
+- Pre-flight の Codex 出力は round の結果として再掲しなかった
+- Step 4 の prospective row にも verdict / 見出し / 件数を反映した
+
+→ requirements の [critical] 1-4 はすべて ○。

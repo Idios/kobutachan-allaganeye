@@ -41,3 +41,14 @@ FAILED test_firing_point_exists[close-issue-skip-reason]
 ```
 
 改修後は 21 passed（close-issue + iterate-review の全 guard）。
+
+## 追試: data-only scenario での red（2026-12-09）
+
+採点用チェックリスト・期待挙動を除いた data-only の scenario で、旧 SKILL.md（base `3126385`）を
+fresh executor に実行させ、出力を requirements で採点した。汚染のない観測結果:
+
+- Step 7 の承認を close コメントに記録しない（旧テンプレートに欄が無い）
+- 本文編集を「任意」と判断し、ガードを出さない（`§D` の「必要なら edit」のみ）
+- 移管件数を PR の事実から集計せず、`（1 件）（2 件）（3 件）` を通し番号と解釈して合計しない
+
+→ 要件 2 / 3 / 4 が ×（要件 1 は両 PR を列挙して部分的に充足）。#1167 の「固定文言」「承認記録なし」「本文ガードなし」を再現した。

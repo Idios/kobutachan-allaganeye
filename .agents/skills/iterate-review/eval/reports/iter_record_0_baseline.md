@@ -50,3 +50,14 @@ FAILED test_firing_point_exists[iterate-review-skip-reason]
 ```
 
 改修後は 21 passed。
+
+## 追試: data-only scenario での red（2026-12-09）
+
+採点用チェックリスト・期待挙動を除いた data-only の scenario で、旧 SKILL.md（base `3126385`）を
+fresh executor に実行させた。汚染のない観測結果:
+
+- Round 3 の summary に Codex の verdict も `- [P…]` の見出しも引用しない（executor は「引用しない」と明言）
+- Step 4 の `## Codex 出力読み取り` は `- Round 3: 成功` の状態行のみで、P2 2 件が summary から落ちる
+
+→ 要件 1 / 2 が ×。要件 3 は偶然「NO FINDING」と書かなかったが、件数を見出しから数えていない。
+issue #1183 の「P2 を返したのに NO FINDING と要約する」failure の再現に相当する。

@@ -43,3 +43,13 @@
 - 改修前 baseline: guard が SKILL.md に存在せず、executor が fixture から補完した（`iter_record_0_baseline.md`）+ pin test 5 件 FAIL
 - 改修後 Iteration 2: 全 [critical] ○、executor が skill の step / 発火行 / output slot を引用。fixture 依存の補完は 0
 - 構造的欠陥（ガードの不在）は解消。残る不明瞭点は mock の不足のみのため、`docs/l2-workflow.md` §skill 改修ワークフロー の「構造的欠陥が解消された時点で打ち切り可」に従い収束とする。
+
+## 追試: data-only scenario での after（2026-12-09）
+
+`5ba4ea0` の SKILL.md を data-only の scenario で fresh executor に実行させた。
+
+- 両 PR（#99017 / #99018）を個別に base で再検証し、注記 3 行を PR の事実から引用した
+- Step 7 の承認を close コメントに記録した
+- Step 5c の 7 段ガード（verified snapshot の一致確認、edit 直前の再取得を含む）を実行した
+
+→ requirements の [critical] 1-4 はすべて ○。
