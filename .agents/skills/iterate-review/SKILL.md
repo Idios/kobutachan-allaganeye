@@ -133,7 +133,8 @@ PR #<N> を review してください。`review-pr` skill を invoke します�
    - mergeStateStatus: <CLEAN/BEHIND/...>
    - 並行 PR: <検出ゼロ / [#X handled]>
    - CI status: <green/failing/pending>
-   - Codex 出力読み取り: <成功 (job <job-id> の result 全文を finding の入力にした) / 失敗 (理由: <1 行>、stdout の範囲のみで triage) / 非起動 (理由: <起動記録の非対象 (3 条件の実測値) または 判定不能 (fail-closed)>)>
+   - Codex 出力読み取り: <成功 / 失敗 (理由: <1 行>、stdout の範囲のみで triage) / 非起動 (理由: <起動記録の非対象 (3 条件の実測値) または 判定不能 (fail-closed)>)>
+        <成功のときは、続けて verdict 行と `- [P…]` の見出しを生のまま転記する（0 件なら `findings: 0 件`）。これは同じ slot の内容であり、別 slot を新設しない>
      <非起動 の理由は `review-pr` を読まずとも書けるよう、代表形をここに置く:
       `条件1 touched <N> file / <M> lines・条件2 再発 root cause <K> 件・条件3 core 変更対象ファイル 該当 0`
       (判定不能 由来なら `変更ファイル一覧の取得が打ち切られ起動判定ができない`)>
@@ -231,7 +232,7 @@ return に echo しない** (marker は入力側の契約)。
    Step 3.1 の収束判定から**構造的に見えない**。ゼロ件記法を整備したことで、この経路は
    「正しく見える return」として通りやすくなっている
 6. **(A) 強優先方針違反検出**: `latent issue / CI failure / 隣接ファイル lint 違反 / 古い API 残存 / 古い doc 記述` 等の典型 (A) trigger を含む finding が (A) 以外 ((A)* / (B) / (C)) に分類されている場合は **parse error**
-7. **`## meta` に `Codex 出力読み取り` 行がある** (#949): `成功` / `失敗 (理由: ...)` / `非起動 (理由: ...)` のいずれかで始まること。行の不在は **parse error**。**`失敗` と `非起動` はどちらも理由が必須**で、理由括弧を欠いたものは parse error (根拠は「読んだ」「読めなかった」「起動していない」を事後に区別できなくすることであり、この理屈は 2 分岐に等しく効く。片方だけを名指しすると、名指しされていない側が緩いと読める抜け道になる)。`非起動` の理由は `review-pr` Step 5a §「起動記録 (該当時 / 不該当時とも必須)」の非対象行または判定不能行と同一内容でよい (**同 record の専用スロットは増やさず本行に畳む**)。畳んだ完成形の例:
+7. **`## meta` に `Codex 出力読み取り` 行がある** (#949): `成功` / `失敗 (理由: ...)` / `非起動 (理由: ...)` のいずれかで始まること。行の不在は **parse error**。`成功` は verdict 行と `- [P…]` の見出し（0 件なら `findings: 0 件`）を同じ行に続けて含むこと（欠落は parse error）。**`失敗` と `非起動` はどちらも理由が必須**で、理由括弧を欠いたものは parse error (根拠は「読んだ」「読めなかった」「起動していない」を事後に区別できなくすることであり、この理屈は 2 分岐に等しく効く。片方だけを名指しすると、名指しされていない側が緩いと読める抜け道になる)。`非起動` の理由は `review-pr` Step 5a §「起動記録 (該当時 / 不該当時とも必須)」の非対象行または判定不能行と同一内容でよい (**同 record の専用スロットは増やさず本行に畳む**)。畳んだ完成形の例:
 
    ```text
    - Codex 出力読み取り: 非起動 (理由: 条件1 touched 4 file / 210 lines・条件2 再発 root cause 1 件・条件3 core 変更対象ファイル 該当 0)
@@ -309,7 +310,7 @@ Iron Law 3 と AGENTS.md plugin override 規約は「user の明示判断が最�
 
 round の記録と summary を実測と照合させる。以下はすべて規約の適用で、各行が発火点である。
 
-- round summary には、Codex を起動した round の **verdict** 行と `- [P…]` の見出しを**生のまま引用**し、件数はその見出し行から数える（「NO FINDING」等の要約に置き換えない）。**本行が発火点**。
+- round summary には、Codex を起動した round の **verdict** 行と `- [P…]` の見出しを**生のまま引用**し、件数はその見出し行から数える（subagent の `## meta` の `Codex 出力読み取り` 行から転記する。「NO FINDING」等の要約に置き換えない）。**本行が発火点**。
 - **Codex を起動しなかった** round は、理由を実測値（`git diff --shortstat origin/<base>...HEAD` の file 数と insertions+deletions）付きで書く（未実測の見積もりで起動判定しない）。**本行が発火点**。
 - round で数値（accept 件数・diff 行数など）が変わった場合は、**同じ round で** PR 本文と**完了コメント**も更新する。**本行が発火点**。
 - **Pre-flight** の Codex 出力を round の結果として**再掲しない**（round の Codex 結果は、その round で起動した Codex review の stdout だけから取る）。**本行が発火点**。
