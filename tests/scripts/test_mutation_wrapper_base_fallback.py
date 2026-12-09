@@ -66,6 +66,12 @@ def _entries(gui: Path) -> list[dict[str, str]]:
     for path in sorted(files):
         rel = path.relative_to(gui).as_posix()
         entries.append({"path": rel, "sha256": _digest(path)})
+    # CONFIG_FILES 相当の gui 外 path (`../schemas/...`) を再現する (#1179 round3 finding2)。
+    # CONFIG_FILES (`metadata.schema.json`) とは別名にして config.hash を変えない
+    # (存在するときだけ追加するので既存テストへの影響はない)。
+    extra = gui.parent / "schemas" / "extra.json"
+    if extra.is_file():
+        entries.append({"path": "../schemas/extra.json", "sha256": _digest(extra)})
     return entries
 
 
@@ -145,9 +151,10 @@ def _run_wrapper(
     )
 
 
-def _fake_mutator(gui: Path) -> None:
-    """@mizchi/mutator の fake。`--fail-on-survived` 付きなら Survived を 1 件書いて
-    exit 2、なければ exit 0。wrapper のゲート/台帳書込の分岐を mutator なしで検証する。"""
+def _fake_mutator(gui: Path, *, fail_on_gate: bool = True) -> None:
+    """@mizchi/mutator の fake。起動ごとに argv を `.mutator/invocations.log` に残し、
+    `--fail-on-survived` 付きなら fail_on_gate に従った exit、なければ exit 0。
+    wrapper のゲート success/fail 両経路を mutator なしで検証する。"""
     pkg = gui / "node_modules" / "@mizchi" / "mutator"
     pkg.mkdir(parents=True, exist_ok=True)
     (pkg / "package.json").write_text(
@@ -156,13 +163,16 @@ def _fake_mutator(gui: Path) -> None:
         encoding="utf-8",
     )
     (pkg / "index.js").write_text("module.exports = {};\n", encoding="utf-8")
+    gate_exit = 2 if fail_on_gate else 0
     (pkg / "cli.js").write_text(
         "const fs=require('fs');const path=require('path');\n"
-        "const gate=process.argv.includes('--fail-on-survived');\n"
-        "try{fs.mkdirSync('.mutator',{recursive:true});"
+        "const argv=process.argv.slice(2);\n"
+        "const gate=argv.includes('--fail-on-survived');\n"
+        "try{fs.mkdirSync('.mutator',{recursive:true});\n"
+        "fs.appendFileSync(path.join('.mutator','invocations.log'),argv.join(' ')+'\\n');\n"
         "fs.writeFileSync(path.join('.mutator','snapshot.json'),"
         "JSON.stringify({rows:[['k',0,0,0,'Survived']]}));}catch(e){}\n"
-        "process.exit(gate?2:0);\n",
+        f"process.exit(gate?{gate_exit}:0);\n",
         encoding="utf-8",
     )
 
@@ -462,6 +472,53 @@ def test_full_mode_gate_failure_does_not_write_ledger(gui: Path) -> None:
     result = _run_wrapper(gui, repo, env={"MUTATION_FULL": "1"})
     assert result.returncode == 2, result.stderr
     assert (gui / "mutation-baseline.json").read_bytes() == before  # 台帳不変
+
+
+def test_full_mode_gate_success_updates_ledger_as_full(gui: Path) -> None:
+    """#1179 round3 finding1: gate pass が通ったら full pass を回し、台帳を mode=full で
+    更新する（成功側）。fake mutator が 2 回起動され、2 回目に --fail-on-survived
+    が無いことを確認する（成功側が未駆動の穴を塞ぐ）。"""
+    repo = gui.parent
+    _fake_mutator(gui, fail_on_gate=False)
+    a = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, a)
+    result = _run_wrapper(gui, repo, env={"MUTATION_FULL": "1"})
+    assert result.returncode == 0, result.stderr
+    baseline = json.loads((gui / "mutation-baseline.json").read_text(encoding="utf-8"))
+    assert baseline["mode"] == "full"
+    inv = (
+        (gui / ".mutator" / "invocations.log").read_text(encoding="utf-8").splitlines()
+    )
+    assert len(inv) == 2  # gate pass + full pass
+    assert "--fail-on-survived" in inv[0]
+    assert "--fail-on-survived" not in inv[1]
+
+
+def test_squash_base_with_parent_relative_entry(gui: Path) -> None:
+    """#1179 round3 finding2: 台帳 entries に `../schemas/...` のような root 外 path が
+    あっても squash 祖先の内容一致が成立する（repoTrackedPath の `..` 畳み込み）。
+    実台帳はこの entry を持つため、この分岐が壊れると squash 後のゲートが
+    "ゲートなし full" に silent 降格する。"""
+    repo = gui.parent
+    (repo / "schemas").mkdir()
+    (repo / "schemas" / "extra.json").write_text('{"x":1}\n', encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "schema")
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)  # entries に ../schemas/extra.json を含む
+    _git(repo, "checkout", "--orphan", "squashed")
+    _git(repo, "commit", "-m", "squashed")
+    squash = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/develop-0.4.0", squash)
+    (gui / "src" / "a.ts").write_text(
+        "export const a = 2;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "change")
+    plan = _plan(gui, repo)
+    assert "mode=incremental" in plan
+    assert f"since={squash}" in plan
+    assert '"--fail-on-survived"' in plan
 
 
 def test_deleted_source_is_tolerated(gui: Path) -> None:
