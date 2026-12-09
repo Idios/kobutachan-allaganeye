@@ -427,7 +427,7 @@ npm run test:mutation                            # 初回 full / 2 回目以降�
 npm run test:mutation:status                     # 前回の full run が今のソースに有効か (FRESH / STALE)
 npm run test:mutation -- --plan                  # 実行せず「どのモードで何を測るか」だけ見る
 npm run test:mutation -- --reporter simplify    # デッドコード候補を出す（台帳は更新しない）
-npm run test:mutation -- --reporter agent > .mutator/agent.json  # agent 用 JSON（wrapper のログは stderr なので stdout は JSON だけ）
+npm run -s test:mutation -- --reporter agent > .mutator/agent.json  # agent 用 JSON（-s で npm の banner（stdout）を抑止。wrapper のログは stderr なので stdout は JSON だけ）
 npm run test:mutation -- --kill-matrix          # 検出力ゼロ / 包含されるテストを出す
 npm run test:mutation -- --include 'src/utils/*.ts'   # 部分実行 (全ソース扱いにしない)
 MUTATION_FULL=1 npm run test:mutation            # 差分モードでも全ソースを再実行
@@ -450,6 +450,15 @@ npx mutator accept <key> --reason "<理由>"       # equivalent mutant を理由
 2. 完走すると **`gui/mutation-baseline.json` が自動で書き換わる** → そのまま commit する
 3. `npm run test:mutation:status` で `FRESH` を確認する
 4. CI の `mutation-baseline` job が同じ判定を行う（**STALE なら red**）
+
+**squash merge 後の新しいブランチでも、最初の変更より前に計測する必要はない** (#1179): 前回計測の
+tree と、`merge-base(HEAD, DEFAULT_SINCE)` の内容が一致する祖先（調べるのはこの 1 点だけ）があれば、
+変更を commit してからで差分モードになる。条件は、この worktree の marker（`.mutator/full-run.json`）
+が有効・設定が一致・`DEFAULT_SINCE`（既定 `origin/develop-0.4.0`）の ref を fetch 済みであること。
+いずれかを欠くと初回 full（基準が決まればゲート付き、決まらなければゲートなしで certify する）。
+`--reporter` で gaps を見るのも最初の commit の後に行う（未コミットのままだと `--plan` / `--reporter`
+は full になる）。詳細は §「実行モードの切り替え（marker と argv）」の「squash merge で計測 commit
+が履歴から消えた場合」を参照。
 
 **計測は commit 後に行う**。台帳は「ある commit の内容を測った」という CI への証明なので、
 計測対象（`src/**` / config / 入力 file）に未コミットの変更があると wrapper は**台帳を書かない**
@@ -569,18 +578,25 @@ mutator は `git diff <since>` ではなく **`git diff <merge-base(since, HEAD)
 `MUTATION_SINCE` で明示指定した値が検証を通らない場合は、前回計測時点の commit に戻して再判定する
 （いきなり 40 分超の full run に落ちないように）。
 
-**squash merge で計測 commit が履歴から消えた場合 (#1168)**: 1 の履歴検証が通らないとき、
-**台帳の内容が現在の tree と一致**していれば（= 計測後に何も変わっていない）、基準を
-`HEAD` に置き換えて差分計測を続ける（差分は空になり、未計測は生じない）。内容が変わっていれば
-従来どおり full run に落ちる（fail-closed は維持）。squash / rebase は PR ブランチの commit を
-履歴に残さないため、これがないと新規ブランチの初回計測が毎回 full になる。
+**squash merge で計測 commit が履歴から消えた場合 (#1168 / #1179)**: 上の検証 1（履歴）が通らないとき、
+基準を次の順で探す。基準 ref は `gui/scripts/mutation.mjs` の `DEFAULT_SINCE`（既定
+`origin/develop-0.4.0`）で、調べるのは `merge-base(HEAD, DEFAULT_SINCE)` の**1 点だけ**（遡って探さない）。
 
-- 計測 commit が **手元からも消えている**（branch 削除 + `git gc` で prune 済み）場合も同じ扱い。
-  履歴を辿れるかどうかではなく entries の一致を根拠にする。
-- 一致判定は「現在ある計測対象がすべて台帳と同じ sha256」であること。**削除だけは許容**する
-  （消えた file に測る mutant はいない）。追加・変更が 1 つでもあれば full に落ちる。
-- 前提は通常の差分モードと同じで、**この端末に検証済みの全ソース marker があり、設定が一致する**
-  こと。fresh clone や設定変更時は従来どおり full run になる。
+1. **計測後に何も変わっていない**（台帳の `entries` = 現在の tree）なら、基準を `HEAD` に置き換える
+   （差分は空になり、未計測は生じない）。一致判定は「現在ある計測対象がすべて台帳と同じ sha256」で、
+   **削除だけは許容**する（消えた file に測る mutant はいない）。#1168。計測 commit が手元からも
+   消えている（branch 削除 + `git gc` で prune 済み）場合も同じ扱いで、履歴を辿れるかではなく
+   `entries` の一致を根拠にする。
+2. 内容が変わっているなら、`merge-base(HEAD, DEFAULT_SINCE)` の**内容が台帳と一致する祖先**（squash
+   commit 等）を基準にする。#1179 案 A。これがあるため、squash 後の新しいブランチでも
+   「最初の変更より前に 1 回計測しておく」手順は要らない（変更を commit してから計測してよい）。
+   ただし未コミットのまま（最初の commit 前）だと基準が決まらず full になる（`--reporter` も同じ）。
+
+どちらも見つからないとき（別ブランチ / 別 worktree の台帳を持ち込んだ、`DEFAULT_SINCE` の ref が無い、
+計測後に rebase した等）は full run に落ちる。この full は**変更ソースのゲートなしで certify** する
+（`--plan` は `gate=none`。上の「full モードのゲート (#1179)」を参照）。
+前提は通常の差分モードと同じで、この worktree の `.mutator/full-run.json`（marker）が有効で、設定が
+一致すること（fresh clone / 設定変更 / 他 PR の設定変更で初回 full。基準が決まればゲート付き）。
 
 結合テストは [`tests/scripts/test_mutation_wrapper_base_fallback.py`](../tests/scripts/test_mutation_wrapper_base_fallback.py)。
 
@@ -592,14 +608,26 @@ snapshot の有無ではなく marker で判定するのは、**`--include` 付�
 `.mutator/snapshot.json` が書かれる**ため（部分実行で差分モードに入ると、未計測の
 ファイルが永久に測られなくなる）。`.mutator/` は gitignore だが
 **`mutator.accepted.json` だけはコミットする**（equivalent mutant の理由をレビュー可能にするため。
-`gui/.gitignore` は `.mutator/*` + `!.mutator/mutator.accepted.json`）。
+`gui/.gitignore` は `.mutator/` をディレクトリごと ignore し、`mutator.accepted.json` は
+`.mutator/` の中ではなく `gui/` 直下にある）。
 
-> **注意（実測 2026-11-26）**: `snapshot.json` は**実行スコープ単位で置き換わる**。
-> `--include` 付きの部分実行をすると、その時点の full run のキャッシュが消え、
-> 次の full run が全 mutant を再実行する（8,601 mutants で約 48 分）。
-> 部分実行は **full run を済ませた後**に行い、頻繁に切り替えない。
+> **注意（実行スコープと cache。mutator 0.4.2）**: snapshot は**スコープごとに別ファイル**に
+> 保存される。`include` / `exclude` を指定しない CLI 実行なら `.mutator/scopes/snapshot.json`、
+> 本 repo は `mutator.config.ts` が `include` / `exclude` を持つので既定は
+> `.mutator/scopes/<hash>.json`（2026-12-09 時点の config で `1muym7tosq1`）。`--include <file>` は
+> 別 hash の `scopes/<hash>.json`（同 `--include src/screens/ExportScreen.tsx` で `1jg8jt7njwd`）。
+> 各 run は**自分の scope file だけ**を読む（既定 run は `scopes/<既定>.json`）。部分実行は別の
+> scope file を書いて `.mutator/snapshot.json` を publish するが、既定 run の scope file には
+> 触れない。よって **部分実行で full run のキャッシュは消えない**。
+> full run が全 mutant を測り直す（約 48 分）のは **cache が無効になったとき**（未完走の run を
+> kill して snapshot が書かれない、または依存（package.json / lockfile / tsconfig 等）・設定値・Node の
+> 変更で mutator の cache（`envHash`）が無効になる）。部分実行はその原因にならない。
 
 ### 実測（2026-11-26、Windows / 32 論理コア、`--concurrency 32`）
+
+mutator の既定 concurrency は `max(1, floor(availableParallelism() / 2))` で、本機（32 論理コア）では **16**。
+下の表は **`--concurrency 32` を明示**した計測で、`npm run test:mutation`（既定）の所要ではない。
+既定コマンドの全ソース完走は 2026-11-27 の実測で **43 分 58 秒**（typecheck 約 10 分を含む。PR #1155 本文）。
 
 **全ソース完走（marker 記録済み）**:
 
@@ -609,7 +637,7 @@ snapshot の有無ではなく marker で判定するのは、**`--include` 付�
 | mutant 総数 | **8,601** |
 | 内訳 | Killed 2,954 / Survived 1,813 / NoCoverage 462 / CompileError 3,170 / Timeout 189 / RuntimeError 5 / Ignored 8 |
 | mutation score | **58.0%** |
-| 所要 | 47 分 33 秒（うち typecheck 約 10 分。typecheck はキャッシュされない） |
+| 所要 | 47 分 33 秒（typecheck 約 10 分を**含む**。typecheck はキャッシュされない） |
 
 **改善前後の比較（`src/utils/brightness.ts`、帯ごとの境界値を pin するテストを追加）**:
 
@@ -652,7 +680,7 @@ DetectingScreen の 5 件は #1174（KO / ASSIST 行が検出失敗時も 100% �
 fallback を通してしか観測できないため kill も accept もしない。
 ExportScreen の `1othlav3gnv` は、台帳計測が Timeout を「検出」と数えた報告（`accepted, but detected now`）を
 受けて一度 accept を外したが、kill ではなく equivalent だったため accept し直した（#1167 の後始末）。
-Timeout も検出として数えられるため、この報告は kill を意味しない（accept を外す前の確認手順は #1177 で定める）。
+Timeout も検出として数えられるため、この報告は kill を意味しない（accept を外す前の確認手順は §「生存 mutant の扱い」の「accept を外す前に確認する」を参照）。
 PreviewScreen の 33 件は equivalent / 到達不能として理由付きで accept した（単独計測の before が full run の目安より
 +12 多いのは、#1181 の型検査上書き漏れで full run では CompileError に隠れていた既存 survivor が見えるため）。
 これで #1167 の画面系 4 画面は完了（bug 待ちは PreviewScreen では 0）。
@@ -663,7 +691,7 @@ PreviewScreen の 33 件は equivalent / 到達不能として理由付きで ac
 `--reporter simplify` の候補 817 件（224 関数）も同じ性質（`condition always true/false` が 661 件）。
 
 **初回は 1 回で終わらない前提で回す**: GUI テストは jsdom + RTL で 1 mutant あたりが重く、
-full run は **1 時間規模**（2026-11-26 実測 47 分 + typecheck）。`--time-budget` で区切りながら
+full run は **1 時間規模**（2026-11-26 に `--concurrency 32` で typecheck 込み 47 分 33 秒、2026-11-27 に既定 concurrency で 43 分 58 秒）。`--time-budget` で区切りながら
 回し、最後に 1 回完走させて台帳を書かせる。新規 clone では cache が無いので最初の 1 回だけ full になる
 （台帳は commit 済みでも cache は `.mutator/` にしかない）。
 
@@ -675,6 +703,17 @@ full run は **1 時間規模**（2026-11-26 実測 47 分 + typecheck）。`--t
 1. テストを足して殺す（`not detected` / `not infected` / `not reached` の分類ごとに、足すべき入力が違う）
 2. コードを消す（`--reporter simplify` の削除系候補）
 3. `npx mutator accept <key> --reason "<理由>"` で `mutator.accepted.json` に記録する（コミットする）
+
+**accept を外す前に確認する** (#1167 の後始末 / #1185 の教訓): 台帳を書く計測が
+`accepted, but detected now` を出しても、Timeout / RuntimeError を「検出」として数えただけのことがある
+（kill を意味しない）。accept を外す前に、対象ファイルを 1 ファイル計測で取り直す
+（`cd gui && npx mutator --include <file>`）。判定は `.mutator/scopes/<その include の hash>.json` の
+`rows` の該当行で行う（既定 scope の file ではない）。`rows` の各要素は配列で、0 始まりの index 4 が
+status、index 5 が killer テスト id の配列（`jq -c --arg k <key> '.rows[] | select(.[0]==$k) | {status:.[4], killers:.[5]}'`
+で読める）。status が `Killed` かつ index 5 が空でないときだけ accept を外す（`Timeout` / `RuntimeError` /
+`Survived` なら外さない。`--reporter agent` の `acceptance.killed` は Timeout / RuntimeError も含むので
+kill の判定には使わない）。cache の Timeout は `--include` でも `--only` でも再利用されるので、fresh な
+判定が要るときは該当 scope file を消してから測り直す。
 
 ### 変更したときのチェックリスト（テスト状況を完了させる）
 
@@ -693,6 +732,13 @@ full run は **1 時間規模**（2026-11-26 実測 47 分 + typecheck）。`--t
       （追跡対象なので台帳が `STALE` になる。accept 自体は計測を変えないので差分 run で足りる）
 - [ ] 更新された `gui/mutation-baseline.json` を commit した
 - [ ] `npm run test:mutation:status` が `FRESH`（CI の `mutation-baseline` job と同じ判定）
+
+**squash merge 後の新しいブランチも同じ** (#1179): 最初の変更より前に計測する必要はない。条件は、
+この worktree の marker（`.mutator/full-run.json`）が有効・設定が一致・`DEFAULT_SINCE`（既定
+`origin/develop-0.4.0`）の ref を fetch 済みで、`merge-base(HEAD, DEFAULT_SINCE)` の内容が台帳と
+一致する祖先（この 1 点だけ）があること。未コミットのままだと full になるので、`--reporter` で gaps を
+見るのも最初の commit の後に行う（詳細は §「実行モードの切り替え（marker と argv）」の「squash merge
+で計測 commit が履歴から消えた場合」）。
 
 **ゲートの範囲**: `--fail-on-survived` は **変更したソース**（`--since <base>`）にだけ掛ける。
 `--include-test-changes` の範囲（変更テストがカバーする関数 = 本 repo では 125 件の既存 survivor）
