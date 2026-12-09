@@ -276,6 +276,7 @@ Round N findings:
 - (C): <件数>
 - 受け入れ条件 (Step 3): <全 ○ / partial あり / 全 ×>
 - ambiguous_judgments: <件数> (詳細は別途展開)
+- Codex (Round N): <起動: verdict 行と `- [P…]` の見出しを生のまま引用し件数を書く / 非起動: 理由を実測値（`git diff --shortstat`）付きで 1 行>
 
 選択:
 - (i) proceed (本 round の findings を処理) (Recommended、ambiguous なし時)
@@ -309,7 +310,7 @@ Iron Law 3 と AGENTS.md plugin override 規約は「user の明示判断が最�
 round の記録と summary を実測と照合させる。以下はすべて規約の適用で、各行が発火点である。
 
 - round summary には、Codex を起動した round の **verdict** 行と `- [P…]` の見出しを**生のまま引用**し、件数はその見出し行から数える（「NO FINDING」等の要約に置き換えない）。**本行が発火点**。
-- **Codex を起動しなかった** round は、理由を実測値（`git diff --shortstat` の file / line 数）付きで書く（未実測の見積もりで起動判定しない）。**本行が発火点**。
+- **Codex を起動しなかった** round は、理由を実測値（`git diff --shortstat origin/<base>...HEAD` の file 数と insertions+deletions）付きで書く（未実測の見積もりで起動判定しない）。**本行が発火点**。
 - round で数値（accept 件数・diff 行数など）が変わった場合は、**同じ round で** PR 本文と**完了コメント**も更新する。**本行が発火点**。
 - **Pre-flight** の Codex 出力を round の結果として**再掲しない**（round の Codex 結果は、その round で起動した Codex review の stdout だけから取る）。**本行が発火点**。
 - **非実施時の記録**: 上記のいずれかを実施しない場合（例: Codex 非起動、数値変化なし）は、実施しない場合の理由を 1 行 round 記録に残す。**本行が発火点**。
@@ -494,7 +495,7 @@ PR は <R> ラウンドの review-fix で収束。全 findings 解消完了。
 
 (各 Round の subagent `## meta` と、その round で起動した Codex review の stdout から転記。各 Round について verdict 行と `- [P…]` の見出しを生のまま引用し、件数をそこから数える。「全 Round 成功」の 1 行で済ませない（件数と見出しを落とすと #1183 の「NO FINDING」誤記と同じ観測値になる）。1 Round でも失敗 / 非起動があれば Round 番号付きで理由を列挙する)
 
-- Round <N>: <成功 / 失敗 (理由: <1 行>、stdout の範囲のみで triage) / 非起動 (理由)>
+- Round <N>: <成功 / 失敗 (理由: <1 行>、stdout の範囲のみで triage) / 非起動 (理由)> — verdict 行と `- [P…]` の見出しを生のまま引用し、件数をそこから数える
 
 ## Codex fallback notice (J-4 fix、C6 整合)
 
