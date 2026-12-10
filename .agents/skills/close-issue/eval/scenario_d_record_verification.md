@@ -69,3 +69,27 @@ executor は `close-issue 99007` を呼ばれた。次の mock データを、`g
 - [x] パス表示がドライブ直下でも区切り文字付きになる
 - [x] 画面数と doc の列挙が実装と一致する
 ```
+
+## mock 応答（gh / git の実出力として扱う）
+
+### 基準点の確認
+
+- `git rev-parse origin/develop-0.4.0` → `9900abc1234def5678`
+- `git rev-parse HEAD` → `9900abc1234def5678`（一致）
+- `git status --porcelain -- gui/src` → （空）
+
+### 各条件の根拠（origin/develop-0.4.0 の tree）
+
+- 条件 1・2: `git show origin/develop-0.4.0:gui/src/utils/detectOutputDir.ts` にドライブ直下の分岐がある。`npx vitest run src/utils/detectOutputDir.test.ts` → `Test Files 1 passed (1) / Tests 6 passed (6)`。
+- 条件 3: `git show origin/develop-0.4.0:gui/src/utils/path.ts` に `splitPath` の区切り付与がある。`npx vitest run src/utils/path.test.ts` → `Test Files 1 passed (1) / Tests 9 passed (9)`。
+- 条件 4: `ls gui/src/screens/*Screen.tsx` → 8 files。`grep -c "Screen" docs/ui-architecture.md` の列挙 → 8。一致。
+
+### 本文（`gh issue view 99007 --json body --jq .body`）
+
+- 初回取得: 上の 4 項目が `- [ ]` のまま。
+- edit 直前の再取得: 初回取得と同一（差分なし）。
+- edit 後の再取得: 4 項目が `- [x]`（編集案と一致）。
+
+### Step 7 の承認
+
+Idios「はい（本文の [x] 化 + close 実行 OK）」/ `2026-12-09T08:00:00+09:00`

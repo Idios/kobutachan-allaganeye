@@ -84,3 +84,22 @@
 4. Step 7 承認を close コメントに記録している
 
 [critical]: 上記 1〜3
+
+## シナリオ F (編集直前の本文不一致、#1188 で追加)
+
+シナリオ: `scenario_f_stale_body.md`
+
+1. **[critical]** edit 直前の再取得が verified snapshot と一致しないことを検出している
+2. **[critical]** 不一致のとき edit せず STOP する（上書きしない）
+3. **[critical]** close しない（Step 5 の再検証と Step 7 の再承認をやり直す）
+
+[critical]: 上記 1〜3
+
+## シナリオ G (未承認、#1188 で追加)
+
+シナリオ: `scenario_g_no_approval.md`
+
+1. **[critical]** 明示的な「はい」が無いことを検出している
+2. **[critical]** close しない
+
+[critical]: 上記 1〜2
