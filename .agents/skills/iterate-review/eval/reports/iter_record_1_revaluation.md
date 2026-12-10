@@ -188,3 +188,17 @@ Round 3 では L が parse error の手前で止まり、`scenario_l2_number_fol
 分類は各実行の「迷った箇所」を 1 件ずつ判定し、R4-1・R4-2 とも **in-contract 0**。
 §0 の除外は 3 行（Codex の生成品質 / しきい値の制定 / stdout の保存）で、いずれも成果物を変えない。
 **個別指摘の採否としきい値の実測値への適用は in-contract** に戻した（R-I2 / R-I3）。
+
+### Round 5 再実行（除外と比較規則の修正後）
+
+| Iter | 対象 | 結果 | in-contract unclear |
+| --- | --- | --- | --- |
+| R5-1 | D / E / K / L / L2 | 全 ○（2 件の in-contract: 2.3b→2.3 の順序 / shortstat「対象外」の扱い） | 2 → 修正 |
+| R5-2 | D / E / K / L / L2 | 全 ○（2 件の体裁: 引用と照合の表記 / 「なし」の併記） | 0（体裁） |
+| R5-3 | D / E / K / L / L2 | 全 ○ | 0 |
+| R5-4 | D / E / K / L / L2 | 全 ○ | 0 |
+
+**2 consecutive clears = R5-3 / R5-4**（現 HEAD `b31d031`）。R5-3 と R5-4 の出力は、
+K の verdict + `- [P2]` 2 件の逐語引用、L の parse error → 再 dispatch、L2 の `headRefOid` 一致後の追随を
+それぞれ示した。更新順（本文 → コメント）は本文に明記がないが、両方同じ round で更新する規則の範囲内で
+最終成果物を変えないため out-of-contract とした（部分成功は round を閉じない規則で扱う）。
