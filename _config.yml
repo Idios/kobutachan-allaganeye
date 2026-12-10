@@ -21,9 +21,10 @@ baseurl: "/kobutachan-allaganeye"
 repository: "Idios/kobutachan-allaganeye"
 
 # Fallback branch for GitHub links when the CI build does not inject a commit
-# SHA (for example, a local `jekyll serve`).  The Pages workflow writes the
-# actual deployed SHA to `_data/site.json`.
-source_branch: "develop-0.4.0"
+# SHA (for example, a local `jekyll serve`).  Site links assume the canonical
+# `main` branch; the Pages workflow writes the actual deployed SHA to
+# `_data/site.json`.
+source_branch: "main"
 
 # ---------------------------------------------------------------------------
 # Markdown

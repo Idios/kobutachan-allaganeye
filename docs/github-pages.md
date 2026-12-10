@@ -4,7 +4,7 @@
 
 - **公開 URL**: <https://idios.github.io/kobutachan-allaganeye/>
 - **ビルド**: `.github/workflows/pages.yml`（Jekyll / `github-pages` gem）
-- **デプロイ元 branch**: `main` と `develop-0.4.0`（push 時）、PR 時はビルド検証のみ
+- **デプロイ元 branch**: `main` と `develop-0.4.0`（push 時）、PR 時はビルド検証のみ。サイト内の GitHub リンクは `main` を既定にし、CI では deploy 元 commit の SHA を使う
 - **サイト設定**: `_config.yml`（`url` / `baseurl` / 公開対象 / 除外）
 
 ## 仕組み
@@ -16,6 +16,7 @@
 - `[text](quickstart.md)` 形式のリンクは `jekyll-relative-links` が `.html` に書き換えます。
 - README 内の生 HTML にある `.md` リンク、GFM の `[!WARNING]` 形式の警告、Mermaid 図は `assets/js/site.js` がクライアント側で補います。
 - サイト対象外の `CHANGELOG.md` / `docs/ci-security-audit.md` / `docs/superpowers/**` / dot path (`.github/` など) へのリンクは、`_data/site.json` に記録したビルド元 commit の GitHub URL へ書き換えます。`_data/site.json` は workflow の「Record source revision」ステップが生成します（gitignore 済み）。
+- 通常の GitHub リンク（`docs/index.md` など）は `main` を既定にします。`_config.yml` の `source_branch` も `main` で、ローカル preview のフォールバックに使います。
 - レイアウト・配色は `_layouts/default.html` / `_includes/docs-nav.html` / `assets/css/site.css` にあります。GUI の `aetherTheme`（`#0a0e14` × 金 / シアン）に合わせています。
 
 コードディレクトリ（`allaganeye/` / `gui/` / `scripts/` / `schemas/` / `tests/`）は除外していません。開発者向けドキュメントに `../gui/src/...` のようなソース参照が多数あり、それらをサイト上でも解決させるための割り切りです。`.py` / `.ts` などは静的ファイルとしてコピーされるだけで、HTML には変換されません。

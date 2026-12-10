@@ -1,6 +1,6 @@
 # ドキュメント
 
-Allagan Eye の公開ドキュメント索引です。リポジトリ内の Markdown をそのまま Jekyll で HTML 化しているため、ここに載っていない設計資料も [GitHub の docs ディレクトリ](https://github.com/Idios/kobutachan-allaganeye/tree/develop-0.4.0/docs) から辿れます。
+Allagan Eye の公開ドキュメント索引です。リポジトリ内の Markdown をそのまま Jekyll で HTML 化しているため、ここに載っていない設計資料も [GitHub の docs ディレクトリ](https://github.com/Idios/kobutachan-allaganeye/tree/main/docs) から辿れます。
 
 > [!TIP]
 > はじめて使う方は [Quick Start Guide](quickstart.md) から読んでください。分割結果が期待と異なる場合は [パラメータ調整ガイド](tuning-guide.md) を参照してください。
@@ -63,6 +63,6 @@ Allagan Eye の公開ドキュメント索引です。リポジトリ内の Mark
 - [2026-06-10 全体監査](audits/2026-06-10-full-audit.md)
 - [2026-05-16 v0.2.1 監査ログ](audit-logs/2026-05-16-v0.2.1-audit.log)
 - [ナレッジベース](knowledge/README.md)
-- [変更履歴（CHANGELOG）](https://github.com/Idios/kobutachan-allaganeye/blob/develop-0.4.0/CHANGELOG.md)
-- [CI セキュリティ監査](https://github.com/Idios/kobutachan-allaganeye/blob/develop-0.4.0/docs/ci-security-audit.md) — Liquid 構文を含むためサイトでは HTML 化せず GitHub で参照
-- [開発セッションの設計史料](https://github.com/Idios/kobutachan-allaganeye/tree/develop-0.4.0/docs/superpowers) — dated plan / spec はサイト対象外
+- [変更履歴（CHANGELOG）](https://github.com/Idios/kobutachan-allaganeye/blob/main/CHANGELOG.md)
+- [CI セキュリティ監査](https://github.com/Idios/kobutachan-allaganeye/blob/main/docs/ci-security-audit.md) — Liquid 構文を含むためサイトでは HTML 化せず GitHub で参照
+- [開発セッションの設計史料](https://github.com/Idios/kobutachan-allaganeye/tree/main/docs/superpowers) — dated plan / spec はサイト対象外
