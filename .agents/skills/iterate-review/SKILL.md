@@ -116,7 +116,8 @@ PR #<N> を review してください。`review-pr` skill を invoke します�
    | --- | --- | --- | --- | --- |
    <finding 1 件につき 1 行。**ゼロ件なら見出し + ヘッダ行 + 区切り行の 3 行だけを返し、
     データ行を 1 行も書かない** — literal の正は Step 2.2 §「findings ゼロ件の記法」。
-    空でもセクション自体は必須記載 (ambiguous_judgments と同じ規約)>
+    空でもセクション自体は必須記載 (ambiguous_judgments と同じ規約)。
+    出所列の値は自由文でよいが、Codex review 由来は必ず `codex review` と書く (Step 2.2 item 8 がこの値を見る)>
 
    ## ambiguous_judgments
    - <subagent が auto 判断できなかった点を 1 件 1 行。**空なら箇条書き行を 1 行も書かず、見出しだけを残す**
@@ -280,7 +281,7 @@ Round N findings:
 - 受け入れ条件 (Step 3): <全 ○ / partial あり / 全 ×>
 - ambiguous_judgments: <件数> (詳細は別途展開)
 - Codex (Round N): <起動: verdict 行と `- [P…]` の見出しを生のまま引用し件数を書く / 非起動: 理由を実測値（`git diff --shortstat`）付きで 1 行>
-- 記録: <shortstat 実測値 / 数値追随（あれば）/ 非実施理由。Step 2.4 の commit 後・Step 2.7 の push 前に確定する>
+- 記録: <shortstat 実測値 / 数値追随（あれば）/ 非実施理由 / Pre-flight 出力の非掲載理由。Step 2.4 の commit 後・Step 2.7 の push 前に確定する>
 
 選択:
 - (i) proceed (本 round の findings を処理) (Recommended、ambiguous なし時)
@@ -499,7 +500,7 @@ PR は <R> ラウンドの review-fix で収束。全 findings 解消完了。
 
 ## Codex 出力読み取り (#949)
 
-(各 Round の subagent `## meta` と、その round で起動した Codex review の stdout から転記。各 Round について verdict 行と `- [P…]` の見出しを生のまま引用し、件数をそこから数える。「全 Round 成功」の 1 行で済ませない（件数と見出しを落とすと #1183 の「NO FINDING」誤記と同じ観測値になる）。1 Round でも失敗 / 非起動があれば Round 番号付きで理由を列挙する)
+(各 Round の subagent `## meta` から転記（stdout は参照しない。meta の verdict / 見出しを正とする）。各 Round について verdict 行と `- [P…]` の見出しを生のまま引用し、件数をそこから数える。「全 Round 成功」の 1 行で済ませない（件数と見出しを落とすと #1183 の「NO FINDING」誤記と同じ観測値になる）。1 Round でも失敗 / 非起動があれば Round 番号付きで理由を列挙する)
 
 - Round <N>: <成功 / 失敗 (理由: <1 行>、stdout の範囲のみで triage) / 非起動 (理由)> — verdict 行と `- [P…]` の見出しを生のまま引用し、件数をそこから数える
 
