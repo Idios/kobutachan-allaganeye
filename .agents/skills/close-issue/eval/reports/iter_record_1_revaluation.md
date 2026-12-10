@@ -53,3 +53,28 @@
 - Step 5c の 7 段ガード（verified snapshot の一致確認、edit 直前の再取得を含む）を実行した
 
 → requirements の [critical] 1-4 はすべて ○。
+
+## Fable 俯瞰レビュー後の追試（2026-12-09）
+
+Fable (Opus 5.5 統合) の 35 件をトリアージした。P1 R01 / R02 は本 PR で修正:
+pin を自己標識 `本行が発火点` 必須にし、旧本文で 11 guard すべて 0 行、HEAD で各 1 行を実測。
+scenario D の答え漏えい（「最後の 1 PR だけでは満たさない」）を除去した。
+
+### 追加ラウンド（data-only、Fable 修正後）
+
+- D シナリオ: [critical] はすべて ○。残る不明瞭点は mock の `files` / base tree / 移管先 state の不足に由来（skill 本文の欠落ではない）。mock gaps として分離。
+- 追加シナリオ E（非発火、1 PR / 移管 0 / 本文編集不要）を requirements に追加。
+
+### EPT の必須列
+
+- steps / duration: spawn_agent は usage meta (`tool_uses` / `duration_ms`) を返さないため取得不可（理由の 1 行記録）。
+- structured reflection: 各ラウンドの Unclear points 節に記録。
+- model: 実行セッションの既定モデル（DeepSeek）。
+- failure pattern ledger: 新規パターンなし（既存の「slot の無い義務は発火しない」に集約）。
+
+### 打ち切り
+
+「2 consecutive clears」は未達。各ラウンドで語彙・slot 命名レベルの新しい曖昧さが出て収束しないため、
+`docs/l2-workflow.md` §skill 改修ワークフロー の「構造的欠陥が解消された時点で打ち切り可」に切り替えた。
+構造的欠陥（ガード不在・pin no-op・答え漏えい）は解消済み。残る細部は mock の不足と命名の精緻化で、
+R10 は #1207、R34 は #1208 に分離した。

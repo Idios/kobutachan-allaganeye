@@ -64,3 +64,31 @@
 - Step 4 の prospective row にも verdict / 見出し / 件数を反映した
 
 → requirements の [critical] 1-4 はすべて ○。
+
+## Fable 俯瞰レビュー後の追試（2026-12-09）
+
+Fable (Opus 5.5 統合) の 35 件をトリアージした。P1 R02（Pre-flight pin の no-op）と
+R03（removal test の恒真）を本 PR で修正: pin は自己標識 `本行が発火点` 必須にし、
+旧本文で 11 guard すべて 0 行、HEAD で各 1 行を実測。removal test は「token 置換で 0 件」に置換した。
+
+### 追加ラウンド（data-only、Fable 修正後）
+
+- K / L シナリオ: [critical] はすべて ○。Codex の verdict と `- [P2]` 2 件を生のまま引用し、
+  Pre-flight 出力を再掲しないことを確認。shortstat は controller が実測し、数値追随は
+  訂正コメントの追記で行うことを確認。
+- 残る不明瞭点: round 記録 slot の確定時点、Codex 状態語の二重定義、完了コメントの定義、
+  遅延追随、複数回 Codex の literal。本 PR で主要なものは修正済み（状態語は meta 参照、
+  完了コメント定義、遅延追随、タイミングの分岐）。
+
+### EPT の必須列
+
+- steps / duration: spawn_agent は usage meta を返さないため取得不可（1 行理由）。
+- structured reflection: 各ラウンドの Unclear points。
+- model: 実行セッションの既定モデル（DeepSeek）。
+
+### 打ち切り
+
+「2 consecutive clears」は未達。各ラウンドで命名レベルの新しい曖昧さが出て収束しないため、
+`docs/l2-workflow.md` §skill 改修ワークフロー の「構造的欠陥が解消された時点で打ち切り可」に切り替えた。
+構造的欠陥（記録が実測と照合されない）は解消済み。R10 は #1207、R34 は #1208 に分離し、
+R33（#1043 の既存 drift）と R35（HANDOFF 更新）は本 PR では扱わない。
