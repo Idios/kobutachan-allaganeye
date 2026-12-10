@@ -190,6 +190,7 @@ issue 本文中の `## 受け入れ条件` 以外の `- [ ]` (例: `## 確認項
 
 **実行（承認後、close 直前）**
 
+- edit の直前に `gh issue view <N> --repo <repo> --json body --jq .body` で本文を取り直し、**verified snapshot** と一致することを確認する。不一致なら edit せず STOP し、Step 5 の再検証と Step 7 の再承認をやり直す。
 - `gh issue edit <N> --repo <repo> --body-file <編集案>` で edit する。
 - `gh issue view <N> --repo <repo> --json body --jq .body` で **取り直して一致**（編集案と比較。不一致なら close せず STOP）を確認する。
 - その後に close する（この順序を飛ばさない）。
