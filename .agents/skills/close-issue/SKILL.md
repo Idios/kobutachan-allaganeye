@@ -151,7 +151,7 @@ git log origin/<baseRefName> --oneline -20  # マージ済 PR の commit が含�
   - **コメント取得に失敗 or 実施記録が見つからない**: `AskUserQuestion` でユーザー (Idios) に「PR 検証は既実施か」を確認。記録不在の場合は close を保留し、PR 検証の実施依頼を提示する (skill 内で PR 検証を実行しない)
   - 「PR 本文に実施したと書いてあるから OK」と独断して ○ にしない (実施記録の所在まで確認するのが必須)
 
-- **各 PR の根拠を最新の base で確かめる**: merge 済み PR をすべて列挙し、各 PR の根拠を最新の base で確かめる（ケース C でも最後の PR だけを再検証して他を省略しない。最後の PR だけでは受け入れ条件を満たさない場合、各 PR の変更を個別に base の tree で確認する）。静的検証は `git show origin/<base>:<path>` を使い、動的検証は `git rev-parse HEAD` と `origin/<base>` の一致、および `git status --porcelain -- <対象 path>` が空（未コミット変更なし）であることを確かめてから行い、その sha を close コメントに書く（未コミットがある場合は isolated checkout で検証する）。mutation 計測のような長時間の根拠は、PR の生成果物（計測 JSON / ログ）の引用で確認する。ただし引用する計測の対象ソース・テスト・設定・受け入れ記録が verified base と一致することを確かめ、食い違えば再計測するか STOP する。**本行が発火点**。
+- **各 PR の根拠を最新の base で確かめる**: merge 済み PR をすべて列挙し、各 PR の根拠を最新の base で確かめる（ケース C でも最後の PR だけを再検証して他を省略しない。最後の PR だけでは受け入れ条件を満たさない場合、各 PR の変更を個別に base の tree で確認する）。静的検証は `git show origin/<base>:<path>` を使い、動的検証は `git rev-parse HEAD` と `origin/<base>` の一致、および `git status --porcelain` が空（検証に関わるソース・テスト・fixture・設定を含むリポジトリ全体）であることを確かめてから行い、その sha を close コメントに書く（未コミットがある場合は clean な isolated checkout で検証する）。mutation 計測のような長時間の根拠は、PR の生成果物（計測 JSON / ログ）の引用で確認する。ただし引用する計測の対象ソース・テスト・設定・受け入れ記録が verified base と一致することを確かめ、食い違えば再計測するか STOP する。**本行が発火点**。
 
 各項目に判定を付ける: ○ (満たす) / × (満たさない) / 部分的 / 実測必要。
 

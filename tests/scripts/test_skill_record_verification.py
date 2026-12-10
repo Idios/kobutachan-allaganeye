@@ -42,7 +42,11 @@ GUARDS = (
         ("diff がその行だけ", "取り直して一致"),
     ),
     ("close-issue-skip-reason", CLOSE_ISSUE, ("実施しない場合", "理由を 1 行")),
-    ("close-issue-pre-close-recheck", CLOSE_ISSUE, ("close 直前に本文を再確認する", "Step 5 の再検証")),
+    (
+        "close-issue-pre-close-recheck",
+        CLOSE_ISSUE,
+        ("close 直前に本文を再確認する", "Step 5 の再検証"),
+    ),
     ("iterate-review-codex-raw", ITERATE_REVIEW, ("verdict", "生のまま引用")),
     (
         "iterate-review-shortstat",
