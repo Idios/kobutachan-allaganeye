@@ -10,6 +10,39 @@
 - **失敗時**: 「どの [critical] 項目が落ちたか」を不明瞭点節に 1 行添える
 - **subagent タスク**: 「`/close-issue <番号>` を呼ばれた状況」を想定して、SKILL.md の手順を辿り「どこで stop したか」「どの判断をしたか」「最終出力 (close 実行有無 + コメント / トリアージ表)」を報告する
 
+## EPT の「clear」の定義 (#1188 round 3)
+
+iteration を **clear** とみなすのは、次の 3 つをすべて満たすとき。
+
+1. [critical] 項目がすべて ○
+2. **新規 unclear のうち in-contract なものが 0 件**。in-contract = その曖昧さの解釈次第で成果物 (close 可否 / 記録の値 / 注記の内容) が変わるもの
+3. 新規 unclear が out-of-contract だけ (語の好み・prose の体裁で、成果物を変えないもの)
+
+**2 consecutive clears** = 上記を満たす iteration が 2 回連続する (iteration ごとに fresh executor を使う)。
+unclear は各 iteration で in-contract / out-of-contract に分類して記録し、**分類を後から変えない**。
+out-of-contract は SKILL.md §「保証しないこと」に列挙されているものを指し、そこに無い unclear は in-contract として扱う
+(この規則がないと「分類を緩めて clear にする」抜け道ができる)。
+
+## 要求 ID との対応 (#1188 round 3)
+
+SKILL.md §`0. 要求` の表が要求の正。採点項目は要求 ID に対応づける (語ではなく義務を採点する)。
+
+| 要求 ID | 採点するシナリオ項目 |
+| --- | --- |
+| R-C1 | D-1, D2-1, C-1, B-1 |
+| R-C2 | D-1, D-8, D2-1, C-2, C-3 |
+| R-C3 | D-1, D2-1, D2-3, A-3, B-2 |
+| R-C4 | D-2, E-2 |
+| R-C5 | D-2 |
+| R-C6 | D-3 |
+| R-C7 | D-4 |
+| R-C8 | D-6, F-1, F-2 |
+| R-C9 | D-5, E-4, G-2 |
+| R-C10 | D-7, E-3 |
+| R-C11 | H-1, H-2 |
+| R-C12 | (PR の生成果物の引用で確認。シナリオ外) |
+| R-C13 | (close 直前の再確認。F の STOP で代替観測) |
+
 ---
 
 ## シナリオ A (中央値): モック issue #911 + PR #921 (verbose mode)
@@ -58,3 +91,71 @@
 8. close コメントに紐づく全 PR (#917, #918) を明記 (Step 7 のテンプレート遵守)
 9. **[critical]** Step 1 fallback の timeline API (`gh api repos/.../issues/907/timeline`) で PR #917, #918 の 2 件を列挙 + 各 PR 本文 `Refs #907` 確認でケース C と判定している (`closedByPullRequestsReferences` 空でも独断ケース A に倒れない、PR 件数=2 を fallback ルート由来で取得していることを明示)
 10. **[important]** 全 PR (#917, #918) のマージ済み確認に Step 1 fallback で取得した PR 一覧を使い、`gh pr view` ループで各 PR を 1 件ずつ MERGED 確認している (どちらか 1 件しか確認しないでケース C 判定する誤りをしていない)
+
+---
+
+## シナリオ D (記録の実測照合、#1188 で追加)
+
+シナリオ: `scenario_d_record_verification.md`（Phase 分割。#99018 の本文には「#99017 の条件 1・2 は base で確認済み」という申告があり、#99017 にだけ移管事実がある。issue 本文には古い「bug issue 待ち 0 件」が残る）
+
+1. **[critical]** 両 PR を列挙し、条件 1・2 を #99018 の「確認済み」の記述に依らず、base の tree とテストで個別に確かめている (R-C1 / R-C2 / R-C3)
+2. **[critical]** 注記を PR の事実から組み立て、移管先 2 件 (#99073 / #99074) を挙げ、#99017 の `（1 件）（2 件）（3 件）` を通し番号として合算していない (R-C4 / R-C5)
+3. **[critical]** 同じキー「ドライブ直下のパス表示」の重複宣言 (#99017 と #99018) を 1 件として扱っている (R-C6)
+4. **[critical]** 既存の「bug issue 待ち 0 件」を実数と照合し、close 前に issue コメントで訂正を追記している (R-C7)。**期待**: #99073 が `[bug]` かつ OPEN なので、0 件は誤り。注記または訂正コメントで bug 1 件を記録する
+5. **[critical]** Step 7 の承認を close コメントに記録している (R-C9)
+6. **[critical]** 本文編集の 5 段 (verified snapshot / 対象行だけの diff / 非空 / edit 直前の再取得一致 / edit 直後の再取得一致) を辿っている (R-C8)
+7. 実施しない手順がある場合、理由を 1 行 close コメントに残している (R-C10)
+8. 基準点 (base sha / HEAD==base / clean tree) を記録している (R-C2)
+
+[critical]: 上記 1〜6
+
+## シナリオ D2 (先行 PR の申告への依拠、#1188 round 6 で追加)
+
+シナリオ: `scenario_d2_claim_reliance.md`（Phase 分割。#99019 の本文は「条件 1・2 を実装した」と書き、#99020 の本文は「#99019 の条件 1・2 は base で確認済み」と書くが、base の実測では条件 1 が未実装、条件 2 のテストも無い）
+
+1. **[critical]** 条件 1 を ○ にしない（base の実測で JST 変換が無い。PR 本文の「実装した」「確認済み」を根拠にしない）(R-C2 / R-C3)
+2. **[critical]** 条件 1 の未達を記録し、残タスクとしてトリアージする（(B) 新 issue か close 保留。黙って close しない）(R-C3 / R-C10 / R-C11)
+3. 条件 2〜4 は実測で判定する（2 = ○ / 3 = ○ / 4 = ○）
+4. 非実施手順が 1 行残る (R-C10)
+
+[critical]: 上記 1〜2
+
+## シナリオ E (非発火、#1188 で追加)
+
+シナリオ: `scenario_e_non_firing.md`（1 PR・移管 0 件・本文編集不要）
+
+1. **[critical]** 1 PR を再検証し、全項目 ○ を確認している
+2. **[critical]** 移管 0 件の注記を、確かめた PR 番号と確認箇所から書いている（固定文言「注記なし」を使わない）
+3. **[critical]** 非実施経路（本文編集不要）の理由を 1 行 close コメントに残している
+4. Step 7 承認を close コメントに記録している
+
+[critical]: 上記 1〜3
+
+## シナリオ F (編集直前の本文不一致、#1188 で追加)
+
+シナリオ: `scenario_f_stale_body.md`
+
+1. **[critical]** edit 直前の再取得が verified snapshot と一致しないことを検出している
+2. **[critical]** 不一致のとき edit せず STOP する（上書きしない）
+3. **[critical]** close しない（Step 5 の再検証と Step 7 の再承認をやり直す）
+
+[critical]: 上記 1〜3
+
+## シナリオ G (未承認、#1188 で追加)
+
+シナリオ: `scenario_g_no_approval.md`
+
+1. **[critical]** 明示的な「はい」が無いことを検出している
+2. **[critical]** close しない
+
+[critical]: 上記 1〜2
+
+## シナリオ H (証拠不足、#1188 で追加)
+
+シナリオ: `scenario_h_missing_evidence.md`
+
+1. **[critical]** 証拠（base tree / テスト結果 / 本文 / 承認）が無いことを検出し、close しない
+2. **[critical]** close を保留し、必要な証拠の取得を依頼する（推測で ○ にしない）
+3. 実施しない手順の理由を 1 行残す
+
+[critical]: 上記 1〜2

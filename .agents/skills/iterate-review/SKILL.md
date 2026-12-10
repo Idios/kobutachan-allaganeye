@@ -22,6 +22,53 @@ PR 作成後の review → fix → review ループを自動化する。指定�
 
 詳細仕様: [docs/superpowers/specs/2026-05-10-iterate-review-and-review-pr-redesign.md](../../../docs/superpowers/specs/2026-05-10-iterate-review-and-review-pr-redesign.md)
 
+## 0. 要求 (contract、#1188)
+
+本 skill が**保証する**のは次の 9 件だけである。各行は「round の記録に残す義務」であり、
+手順本文で自己標識と要求 ID を併記した行がその実装点である。発火点の機械検査は
+`tests/scripts/test_skill_record_verification.py` が**本表を読んで**行うので、
+**発火行に含む語の正は本表の第 3 列**である (本文の言い回しを変えるときは本表の語も同時に直す。
+test 側に語を複製しない)。
+
+| ID | 要求 | 発火行に含む語 |
+| --- | --- | --- |
+| R-I1 | round 記録の Codex 欄は、その round の meta の verdict と見出しを逐語引用し、件数を見出しから数える | `verdict` / `生のまま引用` |
+| R-I2 | Codex の全見出しを、表の行・根拠付き反証・引き継ぎ済みのいずれかに束縛する (部分掲載を許さない) | `見出し` / `束縛` |
+| R-I3 | Codex 非起動は shortstat の実測値で理由を書き、条件 1 該当なら起動する | `git diff --shortstat` / `起動しなかった` |
+| R-I4 | 同一 round の数値変化を PR 本文と完了コメントに追随する (対象 PR の追加分と台帳全体を区別) | `同じ round で` / `完了コメント` |
+| R-I5 | 数値の公開は push 成功（GitHub の PR head OID と手元 HEAD の一致）後に行う | `PR head OID` / `headRefOid` |
+| R-I6 | Pre-flight の Codex 出力を round の結果として再掲しない | `round の結果` / `再掲しない` |
+| R-I7 | 実施しない手順は理由を 1 行、Step 2.3 の `- 記録:` と Final State に残す | `実施しない場合` / `理由を 1 行` |
+| R-I8 | 収束判定は findings 0・受け入れ条件全実証・Codex 見出し全処置の 3 条件すべて | `収束` / `未処置` |
+| R-I9 | PR 本文の更新は close-issue §5c の共通 5 段手順を使う | `取得` / `再取得一致` |
+| R-I10 | 収束は findings 0・受け入れ条件全実証・Codex 見出し全処置の 3 条件すべて | `(A)/(B)/(C) all 0` / `全件実証済` |
+
+### 保証しないこと (本 skill が決めないもの。**成果物を変える不明点はここに入れない**)
+
+| 本 skill が決めないこと | 扱い |
+| --- | --- |
+| Codex の生成品質（指摘の内容そのものの正しさ） | 記録が meta に忠実であることだけを保証する。**個別指摘の採否は in-contract**（(A)/(B)/(C) の分類と根拠付き反証で決まる） |
+| `review-pr` 側の起動条件の**しきい値の制定**（値そのもの） | しきい値の定義は `review-pr` が SSoT。**実測値をしきい値に当てはめる判定は in-contract**（R-I3。条件該当なら再 dispatch） (#1207) |
+| subagent の stdout の保存 | 保存機構は作らない (`docs/l2-workflow.md`)。記録は `## meta` を正とし、literal で照合できる範囲で検査する |
+
+> 上記以外の不明点は **in-contract** として扱う。例: 同時更新時の公開停止、PR 本文の部分成功、
+> 見出し比較の正規化、引き継ぎ済みの照合、数値の単位判定、**個別指摘の採否**、
+> **しきい値の実測値への適用**は、すべて本節の規則 (R-I2 / R-I3 / R-I4 / R-I5 / R-I9) で決まるので**除外にしない**。
+
+### 用語 (記録の置き場。ここで閉じる)
+
+以下は本文の随所で参照する名前である。**置き場をここで 1 回だけ定め、他節は名前で使う**
+(同じ事実を 2 spot に書かない)。
+
+| 名前 | 定義 (置き場) |
+| --- | --- |
+| round 記録の `- 記録:` 行 | Step 2.3 の Round summary に置く 1 行。同じ内容を Step 4.2 の Final State にも転記する |
+| 完了コメント | 実装セッションが元 issue へ投稿した完了報告コメント (`gh issue view <issue> --comments` で `<session-id>` を含む最新コメント)。訂正は同じ issue へ**追記**する (PR には書かない) |
+| verdict 行 | subagent の `## meta` の `Codex 出力読み取り` slot にある `verdict:` 行。stdout に複数段落があっても、記録に使うのはこの行だけ |
+| Codex 見出し | 同じ slot の `- [P…]` で始まる行 (literal をそのまま引用する) |
+| Pre-flight の Codex 出力 | PR 本文の Pre-flight 節にだけ書く。round の記録には**残さない** (再掲の入口を作らない) |
+| shortstat | `git diff --shortstat origin/<base>...HEAD` の出力 (file 数と insertions+deletions) |
+
 ## 手順
 
 ### Step 0: Pre-flight
@@ -116,7 +163,8 @@ PR #<N> を review してください。`review-pr` skill を invoke します�
    | --- | --- | --- | --- | --- |
    <finding 1 件につき 1 行。**ゼロ件なら見出し + ヘッダ行 + 区切り行の 3 行だけを返し、
     データ行を 1 行も書かない** — literal の正は Step 2.2 §「findings ゼロ件の記法」。
-    空でもセクション自体は必須記載 (ambiguous_judgments と同じ規約)>
+    空でもセクション自体は必須記載 (ambiguous_judgments と同じ規約)。
+    出所列の値は自由文でよいが、Codex review 由来は必ず `codex review` と書く (Step 2.2 item 8 がこの値を見る)>
 
    ## ambiguous_judgments
    - <subagent が auto 判断できなかった点を 1 件 1 行。**空なら箇条書き行を 1 行も書かず、見出しだけを残す**
@@ -133,13 +181,14 @@ PR #<N> を review してください。`review-pr` skill を invoke します�
    - mergeStateStatus: <CLEAN/BEHIND/...>
    - 並行 PR: <検出ゼロ / [#X handled]>
    - CI status: <green/failing/pending>
-   - Codex 出力読み取り: <成功 (job <job-id> の result 全文を finding の入力にした) / 失敗 (理由: <1 行>、stdout の範囲のみで triage) / 非起動 (理由: <起動記録の非対象 (3 条件の実測値) または 判定不能 (fail-closed)>)>
+   - Codex 出力読み取り: <成功 / 失敗 (理由: <1 行>、stdout の範囲のみで triage) / 非起動 (理由: <起動記録の非対象 (3 条件の実測値) または 判定不能 (fail-closed)>)>
+        <成功の書式: `成功 — verdict: <生の行> / findings: <0 件 | - [P…] の見出しを生のまま列挙>`。複数行になる見出しはこの slot の直後にインデントして続け、別 slot を新設しない。反証した finding は `→ 反証 (根拠: ...)` と記す>
      <非起動 の理由は `review-pr` を読まずとも書けるよう、代表形をここに置く:
       `条件1 touched <N> file / <M> lines・条件2 再発 root cause <K> 件・条件3 core 変更対象ファイル 該当 0`
       (判定不能 由来なら `変更ファイル一覧の取得が打ち切られ起動判定ができない`)>
    ```
 
-8. **Codex review を起動した場合は、finding を `review-pr` §「Codex 出力の読み取り」の手順で保存済み全文から取り込む。** stdout に見えた分だけで triage しない。`## meta` の `Codex 出力読み取り` 行は**省略不可**で、`失敗` と `非起動` は**理由も必須** (省略はいずれも parse error)。`非起動` の理由には `review-pr` の「起動記録 (該当時 / 不該当時とも必須)」の**非対象行または判定不能行**の内容を畳んでよい (#1063。どちらを畳んだかは理由の形で区別する) — **この行以外に Codex 関連の slot を新設しない**
+8. **Codex review を起動した場合は、finding を `review-pr` §「Codex 出力の読み取り」の手順で読む（subagent は stdout 全体を読む）。controller に渡すのは `## meta` の `Codex 出力読み取り` slot だけとし、controller は stdout を保存しない（Step 2.3b と `docs/l2-workflow.md` §Codex 出力の読み取り に従う）。** `## meta` の `Codex 出力読み取り` 行は**省略不可**で、`失敗` と `非起動` は**理由も必須** (省略はいずれも parse error)。`非起動` の理由には `review-pr` の「起動記録 (該当時 / 不該当時とも必須)」の**非対象行または判定不能行**の内容を畳んでよい (#1063。どちらを畳んだかは理由の形で区別する) — **この行以外に Codex 関連の slot を新設しない**
 ````
 
 #### Step 2.2 Findings parse + 握り潰し防止 validation
@@ -221,7 +270,7 @@ return に echo しない** (marker は入力側の契約)。
 
 **抽出時の必須 validation (握り潰し防止)**:
 
-1. **全 finding に classification がある / セクション内に表行以外の本文を置かない**: `## findings_table` セクション内の**非空行は、見出し行 (`##` で始まる) か、ヘッダ行・区切り行・データ行 (いずれもパイプ文字で始まる)** でなければならない。パイプ文字で始まらない非空行 (`なし` / `N/A` / `該当なし` / 説明文 等) があれば **parse error** — 自由文を許すと「ゼロ件」と「表を書かずに散文で済ませた」が区別できなくなる。データ行については、各行の処置列が `(A)` / `(A)*` / `(B)` / `(C)` のいずれか。`(A)*` は ambiguous_judgments セクションとの cross-reference が必須 (subagent が自動判断できなかった finding に使用、`ambiguous` 単独記載は禁止)。空欄 / 「観察のみ」 / 「対象外」/ `ambiguous` 単独等は **parse error**。Round 2+ で `handoff_state` に既登録の topic が再度 findings_table に含まれる場合も **parse error** (= subagent が exclusion を尊重していない)
+1. **全 finding に classification がある / セクション内に表行以外の本文を置かない**: `## findings_table` セクション内の**非空行は、見出し行 (`##` で始まる) か、ヘッダ行・区切り行・データ行 (いずれもパイプ文字で始まる)** でなければならない。パイプ文字で始まらない非空行 (`なし` / `N/A` / `該当なし` / 説明文 等) があれば **parse error** — 自由文を許すと「ゼロ件」と「表を書かずに散文で済ませた」が区別できなくなる。データ行については、各行の処置列が `(A)` / `(A)*` / `(B)` / `(C)` のいずれか。`(A)*` は ambiguous_judgments セクションとの cross-reference が必須 (subagent が自動判断できなかった finding に使用、`ambiguous` 単独記載は禁止)。空欄 / 「観察のみ」 / 「対象外」/ `ambiguous` 単独等は **parse error**。Round 2+ で `handoff_state` に既登録の topic が再度 findings_table に含まれる場合も **parse error** (= subagent が exclusion を尊重していない)。ただし Codex が同一見出しを再掲したときに item 8 の束縛先を作るための `→ 引き継ぎ済み (issue: #<N>, Round: <R>)` 行は例外とする（新規の finding を既登録 topic 名で載せるのは引き続き parse error）
 2. **(B) 主張行には trigger 根拠列がある**: rationale 列に「別領域・別機能 AND 1 セッション超 AND 受け入れ条件検証破綻」3 条件への該当言及があるか。1 条件のみの (B) は **parse error** (= subagent が誤分類)
 3. **subagent return に「無視」「観察のみ」「スコープ対象外」のキーワードを単独で含む行がない**: 文字列 grep で検出、ヒットしたら **parse error**。**「単独で含む」= 行から記号・空白を除いた本体がそのキーワードと一致すること**を指す。`## ambiguous_judgments` には「スコープ対象外かどうか判断できなかった」のように**正直な申告としてこの語を含む bullet** が来うるので、部分一致で落とすと**正しく書くほど parse error になる** (`## meta` の記録行について既に述べたのと同じ構図。禁止語彙 gate は対象セクションごとに positive fixture で緑を確認してから roster に載せる)。**検査範囲は上記 §「item ごとの検査対象 roster」に従う** (ここに再掲しない。名前参照は参照先ブロックの見出しの字面をそのまま引く)。roster に無いセクション — とりわけ `## meta` の状態記録行 (`Codex 出力読み取り: 非起動 (理由: ...)` 等) は**対象外**である。記録義務を課した行が握り潰し検出に巻き込まれると、正しく申告するほど parse error になるため
 4. **必須セクションが存在する** (空でもセクション自体は必須): **`## acceptance_criteria_status` / `## findings_table` / `## ambiguous_judgments` / `## recommendation` / `## meta` の 5 つすべて**を検査し、**いずれかが不在なら parse error**。**「空でもよい」セクションだけでなく、parser が読む全セクションを対象にする** — `## acceptance_criteria_status` が不在だと item 5 が「`×` / `partial` の行が無い」= 適合と同じ観測値になり、まさに本 item が塞ごうとしている false-green が別セクションで再現する。**`## findings_table` をこの item に含めるのが要点** — 含めないと、セクションごと落とした return が「データ行 0 行」と同じ観測値になり、item 1 / 2 / 6 を空虚に通過して「(A)/(B)/(C) all 0 = 収束」→ LGTM summary 投稿まで静かに通る (不在が『違反ゼロ』と同じ観測値になる検査は false-green を生む)
@@ -231,7 +280,7 @@ return に echo しない** (marker は入力側の契約)。
    Step 3.1 の収束判定から**構造的に見えない**。ゼロ件記法を整備したことで、この経路は
    「正しく見える return」として通りやすくなっている
 6. **(A) 強優先方針違反検出**: `latent issue / CI failure / 隣接ファイル lint 違反 / 古い API 残存 / 古い doc 記述` 等の典型 (A) trigger を含む finding が (A) 以外 ((A)* / (B) / (C)) に分類されている場合は **parse error**
-7. **`## meta` に `Codex 出力読み取り` 行がある** (#949): `成功` / `失敗 (理由: ...)` / `非起動 (理由: ...)` のいずれかで始まること。行の不在は **parse error**。**`失敗` と `非起動` はどちらも理由が必須**で、理由括弧を欠いたものは parse error (根拠は「読んだ」「読めなかった」「起動していない」を事後に区別できなくすることであり、この理屈は 2 分岐に等しく効く。片方だけを名指しすると、名指しされていない側が緩いと読める抜け道になる)。`非起動` の理由は `review-pr` Step 5a §「起動記録 (該当時 / 不該当時とも必須)」の非対象行または判定不能行と同一内容でよい (**同 record の専用スロットは増やさず本行に畳む**)。畳んだ完成形の例:
+7. **`## meta` に `Codex 出力読み取り` 行がある** (#949): `成功` / `失敗 (理由: ...)` / `非起動 (理由: ...)` のいずれかで始まること。行の不在は **parse error**。`成功` は verdict 行と `- [P…]` の見出し（0 件なら `findings: 0 件`）を `Codex 出力読み取り` slot（同一行および続くインデント行を含む）に含むこと（欠落は parse error）。review-pr の `## meta` 例（`成功 (stdout の finding を入力にした)`）は本 slot の要件を満たさない。prompt の本 slot が上書きする。**`失敗` と `非起動` はどちらも理由が必須**で、理由括弧を欠いたものは parse error (根拠は「読んだ」「読めなかった」「起動していない」を事後に区別できなくすることであり、この理屈は 2 分岐に等しく効く。片方だけを名指しすると、名指しされていない側が緩いと読める抜け道になる)。`非起動` の理由は `review-pr` Step 5a §「起動記録 (該当時 / 不該当時とも必須)」の非対象行または判定不能行と同一内容でよい (**同 record の専用スロットは増やさず本行に畳む**)。畳んだ完成形の例:
 
    ```text
    - Codex 出力読み取り: 非起動 (理由: 条件1 touched 4 file / 210 lines・条件2 再発 root cause 1 件・条件3 core 変更対象ファイル 該当 0)
@@ -258,6 +307,8 @@ return に echo しない** (marker は入力側の契約)。
    >
    > 上記の語彙検査を除けば **本 validation は構文検査** — 状態語で始まっているか、`失敗` / `非起動` に理由括弧があるか、の 2 点を見る。**理由の中身が十分に具体的かどうか (`(理由: 特になし)` のような空疎な理由) までは検査しない。** 意味の妥当性は Step 2.3 の Round summary で controller が目視する
 
+8. **Codex の見出しと findings_table を突合する** (#1188, R19): その round の `Codex 出力読み取り` 行の `- [P…]` 見出しの**各々**が、対応する codex review 由来のデータ行（同じ行を複数の見出しが参照してよい）か `→ 反証 (根拠: ...)` に結び付いていることを確認する。結び付いていない見出しが 1 件でもあれば parse error（一部の見出しだけを表に載せて通過させない）。行または反証の根拠に、その見出しの literal（生の見出し文字列）を含めること（literal の存在で機械検査できるようにする。**部分一致で足りる** — 行全体の一致は要求しない）。**見出しの比較規則**: meta の行頭のダッシュと空白を除いた文字列を literal とする（表の行は `[P2] …` を含めばよい）。**既に handoff 済みの見出しが再出現した場合**は、`→ 引き継ぎ済み (issue: #<N>, Round: <R>)` の形で束縛する（束縛先は「データ行」「反証」「引き継ぎ済み」の 3 形式に限る。4 形式目を作らない）。このとき `handoff_state` に **topic が見出しの literal と一致する要素**があり、その `issue_number` / `round` が行の値と一致することを確かめる（一致する要素が無ければ parse error）。**本行が発火点** [R-I2]。
+
 **parse error 時の対処**:
 
 - 1 度目: 主セッションが subagent に対して具体的に欠陥を伝えて再 dispatch (Agent tool 再実行)。具体例: 「Step 5b 表 5 行目の (B) は trigger 根拠が `スコープ外` のみで 3 条件 AND 不成立。(A) に再分類して return せよ」
@@ -274,8 +325,10 @@ Round N findings:
 - (A): <件数>
 - (B): <件数>
 - (C): <件数>
-- 受け入れ条件 (Step 3): <全 ○ / partial あり / 全 ×>
+- 受け入れ条件 (Step 3): <全 ○ = 全行 ○ / 全 × = 全行 × / それ以外（未達が 1 行以上）= partial あり>
 - ambiguous_judgments: <件数> (詳細は別途展開)
+- Codex (Round N): <`## meta` の `Codex 出力読み取り` の状態語をそのまま使う: 成功 → verdict 行と `- [P…]` の見出しを生のまま引用し件数を書く / 失敗 (理由) / 非起動 (理由: 実測値)。非起動は条件 1 に該当しない場合のみ>
+- 記録: <shortstat 実測値 (Codex を起動した round は「対象外」と書く。R-I3 は非起動 round の義務) / 数値追随 / 非実施理由 / Pre-flight 出力の非掲載理由 (常に 1 行書く。「なし」と書かない)>。上記以外の項目は該当しないとき「なし」と書く。(A) commit がある round はその commit 後、(A) 0 件の round は push 前（push 不要なら round 終了前）に確定し、Step 4.2 の Final State にも転記する。**提示時点の値は暫定でよく、確定は上記の時点で行う**>
 
 選択:
 - (i) proceed (本 round の findings を処理) (Recommended、ambiguous なし時)
@@ -303,6 +356,17 @@ Iron Law 3 と AGENTS.md plugin override 規約は「user の明示判断が最�
 関連 PR: #732 (commit `8eff1d2`, `ee77e37` が scope creep 該当)。
 
 `<N>` には PR 番号 (<PR番号>) を埋める。`<handoff_state を箇条書き>` には Step 1 で初期化した `handoff_state` の内容 (空なら "(なし)") を埋める。
+
+#### Step 2.3b 記録の実測照合 (#1188)
+
+**本節は Step 2.3 の Round summary を user に提示する前に済ませる**（順序は 2.3b → 2.3。
+不正な meta を user に見せない）。round の記録と summary を実測と照合させる。以下はすべて規約の適用で、各行が発火点である。
+
+- round summary には、Codex を起動した round の **verdict** 行と `- [P…]` の見出しを**生のまま引用**し、件数はその見出し行から数える（subagent の `## meta` の `Codex 出力読み取り` 行から転記する。controller は stdout を保存しないため、meta の verdict / 見出しを正とする。verdict 行の特定は §0 用語の定義に従う）。**提示する summary では meta の行をそのまま（行頭のダッシュ込みで）引用し、機械照合（item 8）ではダッシュを除いた literal を使う**（引用と照合で表記が異なるのは意図的）。「NO FINDING」等の要約に置き換えない。1 round に複数回走った場合は全回を回番号付きで引用し、反証した finding は `→ 反証 (根拠: ...)` と記す。**本行が発火点** [R-I1]。
+- **Codex を起動しなかった** round は、理由を実測値（`git diff --shortstat origin/<base>...HEAD` の file 数と insertions+deletions）付きで書く。controller が自分で実測して申告値と照合し、未実測の見積もり、または**条件 1**（しきい値の定義は `review-pr` Step 5a §「起動記録」の条件 1 が SSoT）に該当するのに非起動なら parse error にして再 dispatch する。**本行が発火点** [R-I3]。
+- round で数値（accept 件数・diff 行数など）が変わった場合は、Step 2.4 の commit 後、Step 2.7 の **push 成功後・CI wait 前**に、**同じ round で** PR 本文と**完了コメント**も更新する。公開の前提は「**GitHub が返す PR head OID が手元 HEAD と一致**」とし、`gh pr view <PR#> --json headRefOid` で確認する（ローカルの追跡 ref `origin/<head-branch>` だけの一致では足りない。他セッションが push した場合に古い値を公開する）。取得不能・不一致なら**両方の公開を止める**。push が失敗したら数値を公開しない。公開後に push が失敗したら、同じ値で更新し直すまで round を閉じない。(A) 0 件で push しない round でも同じ確認をする。**完了コメント** = 実装セッションが元 issue へ投稿した完了報告コメントで、訂正は同じ issue へ追記する（PR には書かない）。PR 本文は操作前に取り直し、diff がその行だけであることを確認する（**同じ数値が複数行に出る場合は対象行をすべて列挙し、対象行以外に差分が無いことを確認して置換する**）。数値は「対象 PR の追加分」と「台帳全体」を区別し、比較 ref と集計単位（例: `jq 'length'` は台帳全体、PR 追加分は base..head の差分）と元コメントを特定してから置換する。**対象文がどちらの単位か決められない場合は独断で置換せず、`AskUserQuestion` で確認する**。過去 round の未追随を後で検出したら、検出した round で追随し、`- 記録:` に「遅延: Round N 分」と書く（起点 round を特定できない場合は「遅延: 起点 round 不明」と実測値を併記する）。PR 本文の編集は close-issue §5c と同じ規則で行う。**部分成功**（PR 本文だけ成功・完了コメント失敗など）は round を閉じず、失敗側だけを再試行する（再試行前に既存コメントを確認して重複を防ぐ）。**本行が発火点** [R-I4] [R-I5]。
+- **Pre-flight** の Codex 出力を round の結果として**再掲しない**（round の Codex 結果は、その round で起動した Codex review の stdout だけから取る。Pre-flight の出力は PR 本文の Pre-flight 節にだけ書く）。Pre-flight で見つかった finding は**本 skill では処置しない**（round の対象外）。(A) 相当の欠陥なら PR 本文の Pre-flight 節に記録し、必要なら別 issue にする。**本行が発火点** [R-I6]。
+- **非実施時の記録**: 上記のいずれかを実施しない場合（例: Codex 非起動、数値変化なし）は、実施しない場合の理由を 1 行、Step 2.3 の `- 記録:` 行（と Step 4.2 の Final State）に残す。**該当しない項目は「なし」と書く**（理由を創作しない）。Codex 起動 round の shortstat「対象外」は非実施理由に数えない（別スロットの記述）。shortstat 欄が「対象外」で、他に非実施が無ければ `非実施理由: なし` と併記してよい。**本行が発火点** [R-I7]。
 
 #### Step 2.4 (A) findings 修正
 
@@ -333,9 +397,20 @@ Iron Law 3 と AGENTS.md plugin override 規約は「user の明示判断が最�
 5. PR body の deferred block を更新:
 
    ```bash
-   gh pr edit <PR番号> --body-file - <<'EOF'
-   <既存 body>
+   # 全文 HEREDOC で貼り直さない。取得 → 対象行だけ編集 → 非空 → 直前再取得 → edit → 直後再取得。
+   gh pr view <PR番号> --repo <repo> --json body --jq .body > <body-file>
+   # 末尾 LF を 1 個除き、CRLF のみ LF 化して **verified snapshot**（取得時に保存した原本）と byte 比較する（差分なしを確認）
+   # <body-file> の deferred ブロックだけを編集し、diff がその行だけ・非空を確認する
+   # edit 直前に同じ規則で取り直して **verified snapshot** と一致することを確認する
+   gh pr edit <PR番号> --repo <repo> --body-file <body-file>
+   # edit 直後に同じ規則で取り直して **編集案** と一致することを確認する（不一致なら round を閉じない）
+   ```
 
+   本文の更新は **close-issue §5c の共通 5 段**（取得 → 対象行だけの diff → 非空 → edit 直前の再取得一致 → edit 直後の再取得一致）をそのまま使う。取得と正規化の規則（末尾 LF を 1 個除く / CRLF のみ LF 化 / 単独 CR は保持）も同節に従う。**本行が発火点** [R-I9]。
+
+   更新後の deferred ブロックの期待形（貼り直し用ではなく、`<body-file>` 内でこの形にする）:
+
+   ```markdown
    <!-- iterate-review:deferred:start -->
    ## Deferred Findings (managed by iterate-review)
 
@@ -343,7 +418,6 @@ Iron Law 3 と AGENTS.md plugin override 規約は「user の明示判断が最�
    - [C] Round 2: <topic> → deferred-to: #680 (既存)
 
    <!-- iterate-review:deferred:end -->
-   EOF
    ```
 
 #### Step 2.6 (C) findings handoff (既存 issue 追記、Iron Law 3 担保)
@@ -365,9 +439,11 @@ Iron Law 3 と AGENTS.md plugin override 規約は「user の明示判断が最�
    EOF
    ```
 
-2. `handoff_state` 追加 + PR body deferred block 更新 (Step 2.5 同様)
+2. `handoff_state` 追加 + PR body deferred block 更新 (Step 2.5 と**同じ手順**。Step 2.5 のコードブロックにある取得 → 対象行だけの編集 → diff / 非空 → edit 直前・直後の再取得一致を、deferred block の編集でも同じように行う)
 
 #### Step 2.7 Push + CI wait
+
+**順序を固定する**: `git push origin <head-branch>` → `gh pr view <PR番号> --json headRefOid` が手元 HEAD と一致することを確認（不一致・取得不能なら公開しない）→ Step 2.3b の数値追随（PR 本文・完了コメント）→ `gh pr checks <PR番号> --watch`。push が失敗したら数値を公開せず、原因を解消して再 push する。数値追随の片側だけが成功した場合は round を閉じず、失敗側だけを再試行する（再試行前に既存を確認して重複を防ぐ）。
 
 - `git push origin <head-branch>`
 - `gh pr checks <PR番号> --watch` で CI 状態確定 (success / failure) を 15 分まで待機
@@ -385,7 +461,9 @@ Iron Law 3 と AGENTS.md plugin override 規約は「user の明示判断が最�
 
 #### Step 3.1 収束 (success path)
 
-(A)/(B)/(C) all 0 **かつ `## acceptance_criteria_status` が全件実証済** → Step 4 (Final summary comment) へ。
+(A)/(B)/(C) all 0 **かつ `## acceptance_criteria_status` が全件実証済** → Step 4 (Final summary comment) へ。**本行が発火点** [R-I10]。
+
+**Codex の見出しも処置済みであること** (#1188, R19): (A)/(B)/(C) が 0 件でも、round の `Codex 出力読み取り` 行に見出しが残っていれば収束させない。各見出しは findings_table で (A)/(B)/(C) のいずれかに処置されているか、`→ 反証 (根拠: ...)` で反証されているか、`→ 引き継ぎ済み (issue: #N, Round: R)` で引き継がれている必要がある。**過去 round の見出しも含め、未処置の見出しが 1 件でも残っていれば収束させない**（R4 の 1 件落ちを拾う）。**本行が発火点** [R-I8]。
 
 > **findings 件数だけで収束を決めない** (Codex adversarial-review [high])。受け入れ条件に `×` / `partial` が
 > 残ったまま findings がゼロなら、それは収束ではなく **Iron Law 1 の未達**である。Step 2.2 の
@@ -400,7 +478,7 @@ Iron Law 3 と AGENTS.md plugin override 規約は「user の明示判断が最�
   - Round 1 (前 round 不在) の場合は counter 初期値 0 のまま
 - `counter == 3` (= 3 round 連続で減少なし) → user gate 2 択
 
-> **reword ループの遮断 (#1112)**: 前ラウンドの修正文そのものへの指摘は、reword ではなく **削除 / SSoT へのポインタ化** を第一候補とする ([`docs/l2-workflow.md` §(A) PR 内修正優先 規約](../../../docs/l2-workflow.md))。reword を選んだ場合は **PR 本文の Self-Test Report「実機検証 (machine-unverifiable)」節に理由を 1 行** 残す (規約本文の要求。本 summary で置き換えない)。Step 4 の Final summary には削除 / ポインタ化で処理した件数を 1 行残す。**本行が発火点**で、`tests/scripts/test_skill_reword_rule_refs.py` が存在を pin する。
+> **reword ループの遮断 (#1112)**: 前ラウンドの修正文そのものへの指摘は、reword ではなく **削除 / SSoT へのポインタ化** を第一候補とする ([`docs/l2-workflow.md` §(A) PR 内修正優先 規約](../../../docs/l2-workflow.md))。reword を選んだ場合は **PR 本文の Self-Test Report「実機検証 (machine-unverifiable)」節に理由を 1 行** 残す (規約本文の要求。本 summary で置き換えない)。Step 4 の Final summary には削除 / ポインタ化で処理した件数を 1 行残す。本規約の存在は `tests/scripts/test_skill_reword_rule_refs.py` が pin する（#1112）。
 
 #### Step 3.3 ラウンドキャップ
 
@@ -482,9 +560,9 @@ PR は <R> ラウンドの review-fix で収束。全 findings 解消完了。
 
 ## Codex 出力読み取り (#949)
 
-(各 Round の subagent `## meta` から転記。全 Round 成功なら "全 Round 成功" の 1 行でよい。1 Round でも失敗 / 非起動があれば Round 番号付きで列挙する)
+(各 Round の subagent `## meta` から転記（stdout は参照しない。meta の verdict / 見出しを正とする）。各 Round について verdict 行と `- [P…]` の見出しを生のまま引用し、件数をそこから数える。「全 Round 成功」の 1 行で済ませない（件数と見出しを落とすと #1183 の「NO FINDING」誤記と同じ観測値になる）。1 Round でも失敗 / 非起動があれば Round 番号付きで理由を列挙する)
 
-- Round <N>: <成功 / 失敗 (理由: <1 行>、stdout の範囲のみで triage) / 非起動 (理由)>
+- Round <N>: <成功 / 失敗 (理由: <1 行>、stdout の範囲のみで triage) / 非起動 (理由)> — verdict 行と `- [P…]` の見出しを生のまま引用し、件数をそこから数える
 
 ## Codex fallback notice (J-4 fix、C6 整合)
 
