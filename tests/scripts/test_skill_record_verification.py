@@ -288,6 +288,7 @@ _EVAL_DIRS = {
 }
 SCENARIOS = (
     _EVAL_DIRS["close-issue"] / "scenario_d_record_verification.md",
+    _EVAL_DIRS["close-issue"] / "scenario_d2_claim_reliance.md",
     _EVAL_DIRS["close-issue"] / "scenario_e_non_firing.md",
     _EVAL_DIRS["close-issue"] / "scenario_f_stale_body.md",
     _EVAL_DIRS["close-issue"] / "scenario_g_no_approval.md",
