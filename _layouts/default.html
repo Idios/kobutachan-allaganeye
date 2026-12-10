@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="{{ site.lang | default: 'ja' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% seo %}
+  <meta name="theme-color" content="#0a0e14">
+  <link rel="icon" type="image/png" href="{{ '/docs/design/icon/icon-128.png' | relative_url }}">
+  <link rel="stylesheet" href="{{ '/assets/css/site.css' | relative_url }}">
+</head>
+{% assign is_docs = false %}
+{% if page.path contains 'docs/' %}
+  {% assign is_docs = true %}
+{% endif %}
+<body class="{% if is_docs %}page-doc{% else %}page-landing{% endif %}"
+      data-base-path="{{ site.baseurl }}"
+      data-github-base="https://github.com/{{ site.repository }}/blob/{{ site.data.site.sha | default: site.source_branch }}">
+  <a class="skip-link" href="#main">本文へ移動</a>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="{{ '/' | relative_url }}" aria-label="ALLAGAN EYE ホーム">
+        <img class="brand-sigil" src="{{ '/docs/design/icon/icon-128.png' | relative_url }}" alt="" width="38" height="38">
+        <span class="brand-text">
+          <span class="brand-name">ALLAGAN&nbsp;EYE</span>
+          <span class="brand-sub">観測器</span>
+        </span>
+      </a>
+
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="メニューを開く">
+        <span></span><span></span><span></span>
+      </button>
+
+      <nav class="site-nav" id="site-nav" aria-label="サイト">
+        <a href="{{ '/' | relative_url }}"{% if page.url == '/' or page.url == '/index.html' %} class="active" aria-current="page"{% endif %}>ホーム</a>
+        <a href="{{ '/docs/quickstart.html' | relative_url }}"{% if page.url == '/docs/quickstart.html' %} class="active" aria-current="page"{% endif %}>はじめに</a>
+        <a href="{{ '/docs/cli-spec.html' | relative_url }}"{% if page.url == '/docs/cli-spec.html' %} class="active" aria-current="page"{% endif %}>CLI</a>
+        <a href="{{ '/docs/' | relative_url }}"{% if page.url == '/docs/' or page.url == '/docs/index.html' %} class="active" aria-current="page"{% endif %}>ドキュメント</a>
+        <a class="external" href="https://github.com/{{ site.repository }}" rel="noopener">GitHub</a>
+        <a class="external" href="https://github.com/{{ site.repository }}/releases/latest" rel="noopener">Releases</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="page-shell{% if is_docs %} page-shell--docs{% endif %}">
+    {% if is_docs %}
+      {% include docs-nav.html %}
+    {% endif %}
+
+    <main id="main" class="prose{% if is_docs %} prose--doc{% else %} prose--landing{% endif %}">
+      {{ content }}
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <p class="footer-brand"><span>ALLAGAN&nbsp;EYE</span> · 観測器 — <a href="{{ '/LICENSE' | relative_url }}">MIT License</a></p>
+    <p>FINAL FANTASY XIV は株式会社スクウェア・エニックスの登録商標です。本ツールは非公式の有志ツールです。</p>
+    <p class="footer-links">
+      <a href="https://github.com/{{ site.repository }}" rel="noopener">GitHub</a>
+      <a href="https://github.com/{{ site.repository }}/releases/latest" rel="noopener">Releases</a>
+      <a href="https://github.com/{{ site.repository }}/issues" rel="noopener">Issues</a>
+    </p>
+  </footer>
+
+  <script type="module" src="{{ '/assets/js/site.js' | relative_url }}"></script>
+</body>
+</html>

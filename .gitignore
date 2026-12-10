@@ -65,6 +65,13 @@ gui/.vite/
 gui/src-tauri/target/
 gui/src-tauri/gen/schemas/
 
+# GitHub Pages / Jekyll (_config.yml + .github/workflows/pages.yml)
+_site/
+.jekyll-cache/
+.sass-cache/
+.jekyll-metadata
+_data/site.json
+
 # superpowers brainstorming session artifacts (visual companion mockups)
 .superpowers/
 .tmp-minimap/

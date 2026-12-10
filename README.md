@@ -376,6 +376,7 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 | 📖 | [**Quick Start Guide**](docs/quickstart.md)<br/><sub>Portable ZIP の使い方・SmartScreen 警告・トラブルシュート</sub> |
 | 🎚️ | [**パラメータ調整ガイド**](docs/tuning-guide.md)<br/><sub>分割結果が期待と異なるときのチューニング</sub> |
 | 🐛 | [**バグ報告ガイド**](docs/bug-report-guide.md)<br/><sub>Issue の書き方とログ添付</sub> |
+| 🌐 | [**公開ドキュメントサイト**](https://idios.github.io/kobutachan-allaganeye/)<br/><sub>ブラウザで読めるドキュメント索引</sub> |
 
 </td>
 <td width="50%" valign="top">

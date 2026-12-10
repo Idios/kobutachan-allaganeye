@@ -1,0 +1,2 @@
+{% assign target = include.href | relative_url -%}
+<a href="{{ target }}"{% if page.url == include.href %} class="active" aria-current="page"{% endif %}>{{ include.label }}</a>
