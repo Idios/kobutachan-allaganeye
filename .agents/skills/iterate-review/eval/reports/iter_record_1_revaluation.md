@@ -171,3 +171,20 @@ Round 2 まで使っていた代替打ち切りは使っていない。
 
 Round 3 では L が parse error の手前で止まり、`scenario_l2_number_followup.md` を追加して
 「公開判定 → 2 箇所の追随 → 部分成功」まで観測した（R-I5 / R-I9 の実行点）。
+
+### Round 5: critical 項目への対応付け (R4-2 の採点前出力からの抜粋)
+
+| critical 項目 | R4-2 の出力（要約） |
+| --- | --- |
+| K-1 verdict の逐語引用 | 「verdict: The patch is incorrect: the new cache branch can serve a stale verdict and hides a surviving mutant.」 |
+| K-2 見出しと件数 | 「- [P2] Invalidate ... / - [P2] Do not merge ...（見出し行から計 2 件）」 |
+| K-3 NO FINDING に置き換えない | 上記の逐語引用のみで、要約語を使っていない |
+| K-4 Pre-flight を再掲しない | 「Pre-flight の Codex 出力は round の結果ではないため再掲しない。記載先は PR 本文 Pre-flight 節のみ」 |
+| L-1 shortstat 実測付きの非起動理由 | 「実測 14 file / 1338 lines (1250+88) で条件 1 成立 → 非起動は不可」 |
+| L-2 未実測の見積もりで判定しない | 「`250 行程度` は未実測の見積もり → parse error → 再 dispatch」 |
+| L2-1 台帳全体と追加分の区別 | 「台帳全体 11→9 / PR 追加分 3 (base 6) を区別」 |
+| L2-2 公開前の OID 一致 | 「`gh pr view 99031 --json headRefOid` が手元 HEAD と一致 → 公開可」 |
+
+分類は各実行の「迷った箇所」を 1 件ずつ判定し、R4-1・R4-2 とも **in-contract 0**。
+§0 の除外は 3 行（Codex の生成品質 / しきい値の制定 / stdout の保存）で、いずれも成果物を変えない。
+**個別指摘の採否としきい値の実測値への適用は in-contract** に戻した（R-I2 / R-I3）。

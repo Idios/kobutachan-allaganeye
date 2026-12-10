@@ -188,10 +188,18 @@ _PREP_HEADING = "**準備（承認前、read-only）**"
 _EXEC_HEADING = "**実行（承認後、close 直前）**"
 _SUMMARY_HEADING = "要点は「"
 
+_BS = chr(
+    92
+)  # バックスラッシュ。テスト側で正規表現文字列を組み立てる (literal の重複を避ける)
+_LF_STRIP = "perl -0777 -pe 's/" + _BS + "n" + _BS + "z//'"
+_CRLF_ONLY = "perl -0777 -pe 's/" + _BS + "r" + _BS + "n/" + _BS + "n/g'"
+
 _PREP_STEPS = (
     "verified snapshot** として保存する",
     "取得と正規化は 1 つの規則に固定する",
-    "sed 's/\\r$//'",
+    "末尾の LF を 1 個だけ",
+    _LF_STRIP,
+    _CRLF_ONLY,
     "一致することを確認する",
     "diff がその行だけ",
     "編集案が非空",
