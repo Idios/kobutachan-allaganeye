@@ -78,3 +78,17 @@ scenario D の答え漏えい（「最後の 1 PR だけでは満たさない」
 `docs/l2-workflow.md` §skill 改修ワークフロー の「構造的欠陥が解消された時点で打ち切り可」に切り替えた。
 構造的欠陥（ガード不在・pin no-op・答え漏えい）は解消済み。残る細部は mock の不足と命名の精緻化で、
 R10 は #1207、R34 は #1208 に分離した。
+
+## eval harness 拡張後の観測（2026-12-09）
+
+scenario D に base tree / テスト結果 / 本文再取得 / 承認の mock 応答を足し、F（編集直前の本文不一致）と
+G（未承認）を追加して fresh executor で回した（採点基準は渡さない）。
+
+- D: mock の実出力を根拠に 4 項目 ○、verified snapshot と再取得の一致、承認を close コメントに記録し、close した。
+- F: edit 直前の再取得で snapshot との不一致（新しい受け入れ条件 1 行）を検出し、**edit せず close せず STOP**。
+  同一 run で Step 5 の再検証と Step 7 の再承認をやり直す手順を示した。
+- G: 承認回答が「保留」であることを検出し、**edit も close もしなかった**。
+
+これで「未検証の証拠では close しない」「本文が変わったら上書きしない」「未承認では close しない」が
+mock 上で観測できた。残る unclear は Refs regex（既存 drift）、STOP 後の再検証範囲、close しない経路の
+記録先などで、主要なものは本 PR で修正済み。
