@@ -260,7 +260,7 @@ return に echo しない** (marker は入力側の契約)。
    >
    > 上記の語彙検査を除けば **本 validation は構文検査** — 状態語で始まっているか、`失敗` / `非起動` に理由括弧があるか、の 2 点を見る。**理由の中身が十分に具体的かどうか (`(理由: 特になし)` のような空疎な理由) までは検査しない。** 意味の妥当性は Step 2.3 の Round summary で controller が目視する
 
-8. **Codex の見出しと findings_table を突合する** (#1188, R19): その round の `Codex 出力読み取り` 行の `- [P…]` 見出し K 件に対し、`## findings_table` の出所が codex review のデータ行が 1 行も無ければ parse error。Codex が指摘した P2 を findings 0 件として収束させない（item 5 の横断版）。
+8. **Codex の見出しと findings_table を突合する** (#1188, R19): その round の `Codex 出力読み取り` 行の `- [P…]` 見出し K 件に対し、`## findings_table` の出所が codex review のデータ行が 1 行も無ければ parse error。ただし `→ 反証 (根拠: ...)` が付いた見出しは resolved とみなし、突合の対象から外す。Codex が指摘した P2 を findings 0 件として収束させない（item 5 の横断版）。
 
 **parse error 時の対処**:
 
@@ -403,7 +403,7 @@ round の記録と summary を実測と照合させる。以下はすべて規�
 
 (A)/(B)/(C) all 0 **かつ `## acceptance_criteria_status` が全件実証済** → Step 4 (Final summary comment) へ。
 
-**Codex の見出しも処置済みであること** (#1188, R19): (A)/(B)/(C) が 0 件でも、round の `Codex 出力読み取り` 行に見出しが残っていれば収束させない。見出しはすべて findings_table で (A)/(B)/(C) のいずれかに処置されている必要がある。
+**Codex の見出しも処置済みであること** (#1188, R19): (A)/(B)/(C) が 0 件でも、round の `Codex 出力読み取り` 行に見出しが残っていれば収束させない。見出しはすべて findings_table で (A)/(B)/(C) のいずれかに処置されているか、`→ 反証 (根拠: ...)` で反証されている必要がある（反証も resolved として扱う）。
 
 > **findings 件数だけで収束を決めない** (Codex adversarial-review [high])。受け入れ条件に `×` / `partial` が
 > 残ったまま findings がゼロなら、それは収束ではなく **Iron Law 1 の未達**である。Step 2.2 の
