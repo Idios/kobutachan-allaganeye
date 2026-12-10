@@ -1,0 +1,55 @@
+<aside class="docs-sidebar">
+  <nav class="docs-nav" aria-label="ドキュメント目次">
+    <section class="nav-group">
+      <h2>はじめに</h2>
+      {% include nav-link.html href="/docs/quickstart.html" label="Quick Start" %}
+      {% include nav-link.html href="/docs/tuning-guide.html" label="パラメータ調整" %}
+      {% include nav-link.html href="/docs/bug-report-guide.html" label="バグ報告" %}
+    </section>
+
+    <section class="nav-group">
+      <h2>CLI / 仕様</h2>
+      {% include nav-link.html href="/docs/cli-spec.html" label="CLI コマンド仕様" %}
+      {% include nav-link.html href="/docs/output-spec.html" label="出力仕様マトリクス" %}
+      {% include nav-link.html href="/docs/metadata-spec.html" label="metadata.json 仕様" %}
+      {% include nav-link.html href="/docs/system-architecture.html" label="システムアーキテクチャ" %}
+    </section>
+
+    <section class="nav-group">
+      <h2>設計</h2>
+      {% include nav-link.html href="/docs/design-overview.html" label="設計概要" %}
+      {% include nav-link.html href="/docs/video-processing.html" label="動画処理" %}
+      {% include nav-link.html href="/docs/scorebar-detection-design.html" label="スコアバー検出" %}
+      {% include nav-link.html href="/docs/detection-map.html" label="検出マップ" %}
+      {% include nav-link.html href="/docs/design/README.html" label="GUI デザイン仕様" %}
+    </section>
+
+    <section class="nav-group">
+      <h2>GUI / 開発</h2>
+      {% include nav-link.html href="/docs/developer-setup.html" label="Developer Setup" %}
+      {% include nav-link.html href="/docs/gui-development.html" label="GUI 開発" %}
+      {% include nav-link.html href="/docs/ui-architecture.html" label="UI アーキテクチャ" %}
+      {% include nav-link.html href="/docs/ui-interaction-spec.html" label="UI 操作仕様" %}
+      {% include nav-link.html href="/docs/testing-guide.html" label="テストガイド" %}
+      {% include nav-link.html href="/docs/coding-conventions.html" label="コーディング規約" %}
+    </section>
+
+    <section class="nav-group">
+      <h2>プロセス</h2>
+      {% include nav-link.html href="/docs/release-process.html" label="リリース手順" %}
+      {% include nav-link.html href="/docs/issue-policy.html" label="Issue ポリシー" %}
+      {% include nav-link.html href="/docs/l2-workflow.html" label="L2 ワークフロー" %}
+    </section>
+
+    <section class="nav-group">
+      <h2>このサイト</h2>
+      {% include nav-link.html href="/docs/github-pages.html" label="GitHub Pages の運用" %}
+      {% include nav-link.html href="/docs/" label="ドキュメント索引" %}
+    </section>
+  </nav>
+
+  <div class="page-toc" id="page-toc" hidden>
+    <h2>このページ</h2>
+    <ul id="page-toc-list"></ul>
+  </div>
+</aside>

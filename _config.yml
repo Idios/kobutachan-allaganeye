@@ -1,0 +1,129 @@
+# GitHub Pages site configuration.
+#
+# The site is built by `.github/workflows/pages.yml` with
+# `actions/jekyll-build-pages` (the same `github-pages` gem used by GitHub's
+# native Pages build).  See `docs/github-pages.md` for the operating guide.
+#
+# The source is the repository root so that the README, `docs/` and `image/`
+# keep their repository-relative links.  Code directories are not excluded:
+# accepting a few extra static files keeps the many `../allaganeye/...` /
+# `../gui/...` links inside the developer docs working.
+
+title: "ALLAGAN EYE — 観測器"
+description: "FF14 フロントラインの長時間録画を、試合ごとの戦果へ。試合分割・書き出し・イベント抽出をローカルで行う Windows 向けツール。"
+lang: ja
+
+# Project Pages URL.  Update both values together when the repository is
+# renamed or a custom domain is configured.
+url: "https://idios.github.io"
+baseurl: "/kobutachan-allaganeye"
+
+repository: "Idios/kobutachan-allaganeye"
+
+# Fallback branch for GitHub links when the CI build does not inject a commit
+# SHA (for example, a local `jekyll serve`).  The Pages workflow writes the
+# actual deployed SHA to `_data/site.json`.
+source_branch: "develop-0.4.0"
+
+# ---------------------------------------------------------------------------
+# Markdown
+# ---------------------------------------------------------------------------
+markdown: kramdown
+kramdown:
+  input: GFM
+  hard_wrap: false
+  auto_ids: true
+  entity_output: as_char
+  toc_levels: 1..3
+  syntax_highlighter: rouge
+
+# ---------------------------------------------------------------------------
+# Plugins (all available in the `github-pages` gem)
+# ---------------------------------------------------------------------------
+plugins:
+  - jekyll-optional-front-matter
+  - jekyll-readme-index
+  - jekyll-relative-links
+  - jekyll-titles-from-headings
+  - jekyll-seo-tag
+  - jekyll-sitemap
+
+# Render the README as `/` and keep `/README.md` available as well.
+readme_index:
+  enabled: true
+  remove_originals: false
+
+# Docs do not carry YAML front matter.  This plugin renders every Markdown
+# file that is not one of its reserved meta files.
+optional_front_matter:
+  remove_originals: false
+
+# Rewrite relative `*.md` links to `*.html` in rendered pages.
+relative_links:
+  enabled: true
+  collections: false
+
+# Use the first heading as the page title.
+titles_from_headings:
+  enabled: true
+  strip_title: false
+  collections: false
+
+# `jekyll-optional-front-matter` skips README files by default.  The nested
+# READMEs are part of the design docs, so opt them in explicitly.
+include:
+  - docs/design/README.md
+  - docs/design/bundle/README.md
+  - docs/design/screens/README.md
+  - docs/knowledge/README.md
+  - gui/README.md
+  - scripts/codegen/README.md
+  - tests/baselines/v0.3.0/README.md
+
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
+
+# ---------------------------------------------------------------------------
+# Exclusions
+# ---------------------------------------------------------------------------
+# Build artefacts, generated output and local caches must never be published.
+# Dot-directories (`.git`, `.github`, `.agents`, `.claude`, ...) are ignored by
+# Jekyll automatically.
+exclude:
+  - .venv
+  - .pytest_cache
+  - .ruff_cache
+  - .superpowers
+  - node_modules
+  - gui/node_modules
+  - gui/dist
+  - gui/.vite
+  - gui/.mutator
+  - gui/src-tauri/target
+  - gui/src-tauri/gen
+  - build
+  - build-cache
+  - output
+  - tmp
+  - vendor
+
+  # Dot-directories and dotfiles are ignored by Jekyll automatically.  They are
+  # listed here so the GitHub link redirect list in `assets/js/site.js` stays in
+  # sync with the site's published surface.
+  - .github
+  - .agents
+  - .claude
+  - .markdownlint-cli2.yaml
+
+  # Contain Liquid-looking template sequences inside code examples.  They are
+  # not pages, and rendering them would mangle the text.
+  - CHANGELOG.md
+  - docs/ci-security-audit.md
+
+  # Internal planning / design-session artefacts (dated plans and specs).
+  # They are kept in the repository and linked from GitHub instead of being
+  # duplicated as site pages.
+  - docs/superpowers

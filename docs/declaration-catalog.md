@@ -39,6 +39,7 @@
 | prose-not-restatement | 規約 doc / 台帳の備考で実装の内訳を prose 複製しない | docs/declaration-catalog.md | docs/l2-workflow.md | prose-only | none | active |
 | layer-model | レイヤー構成（L1〜L8 の名称・目的） | AGENTS.md | docs/release-process.md, docs/design-overview.md, docs/issue-policy.md, docs/superpowers/plans/2026-09-04-v040-roadmap.md | prose-only | none | active |
 | mutation-gate-scope | mutation wrapper で差分 / full モードの判定と、変更ソースのゲートが掛かる run / 掛からない run の条件（squash 後の内容一致祖先を含む） | gui/scripts/mutation.mjs | AGENTS.md, docs/testing-guide.md | prose-only | none | active |
+| pages-site | GitHub Pages の公開 URL / デプロイ元 branch / 公開対象 | docs/github-pages.md | .github/workflows/pages.yml, _config.yml, README.md, assets/js/site.js | prose-only | none | active |
 
 ## 備考
 
@@ -53,6 +54,7 @@
 
 ### prose-only の理由
 
+- `pages-site`: SSoT は `docs/github-pages.md`。公開 URL / デプロイ元 branch / 公開対象の一覧と初回セットアップ手順を同 doc に集約し、workflow / `_config.yml` / README は設定値またはポインタのみを持つ。`assets/js/site.js` の除外 path リダイレクト対象は `_config.yml` の `exclude` と同期する。**gate を持たない理由**: GitHub Pages 側の設定と自然言語の説明が対象で、repo 内に機械可読な正が無い。**再確認トリガー**: repository rename / custom domain 設定 / deploy branch の変更 / 公開対象の追加・除外。
 - `mutation-gate-scope`: ゲートが掛かるかは wrapper (`gui/scripts/mutation.mjs`) の実行時の分岐で決まり、`--plan` / stderr に出る。gate pass の argv 生成 と CI job `mutation-baseline` が発火点。**再確認トリガー**: `runs` の組み立て / モード判定（差分 vs full）/ 基準解決（履歴の head・内容一致祖先）を変えたとき。`tests/scripts/test_mutation_wrapper_base_fallback.py` の `--plan` ベースの pin test が挙動を固定する
 
 - `model-routing`: モデル名は外部サービス側の名称で、repo 内に機械可読な正が無い。**再確認トリガー**: モデルの追加・廃止 / ルーティング表の行追加・削除 / Zed の `spawn_agent` 仕様変更。変更時は `AGENTS.md` §モデルルーティング を起点に手動照合する
