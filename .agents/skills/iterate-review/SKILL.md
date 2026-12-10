@@ -134,7 +134,7 @@ PR #<N> を review してください。`review-pr` skill を invoke します�
    - 並行 PR: <検出ゼロ / [#X handled]>
    - CI status: <green/failing/pending>
    - Codex 出力読み取り: <成功 / 失敗 (理由: <1 行>、stdout の範囲のみで triage) / 非起動 (理由: <起動記録の非対象 (3 条件の実測値) または 判定不能 (fail-closed)>)>
-        <成功のときは、続けて verdict 行と `- [P…]` の見出しを生のまま転記する（0 件なら `findings: 0 件`）。これは同じ slot の内容であり、別 slot を新設しない>
+        <成功の書式: `成功 — verdict: <生の行> / findings: <0 件 | - [P…] の見出しを生のまま列挙>`。複数行になる見出しはこの slot の直後にインデントして続け、別 slot を新設しない。反証した finding は `→ 反証 (根拠: ...)` と記す>
      <非起動 の理由は `review-pr` を読まずとも書けるよう、代表形をここに置く:
       `条件1 touched <N> file / <M> lines・条件2 再発 root cause <K> 件・条件3 core 変更対象ファイル 該当 0`
       (判定不能 由来なら `変更ファイル一覧の取得が打ち切られ起動判定ができない`)>
@@ -259,6 +259,8 @@ return に echo しない** (marker は入力側の契約)。
    >
    > 上記の語彙検査を除けば **本 validation は構文検査** — 状態語で始まっているか、`失敗` / `非起動` に理由括弧があるか、の 2 点を見る。**理由の中身が十分に具体的かどうか (`(理由: 特になし)` のような空疎な理由) までは検査しない。** 意味の妥当性は Step 2.3 の Round summary で controller が目視する
 
+8. **Codex の見出しと findings_table を突合する** (#1188, R19): その round の `Codex 出力読み取り` 行の `- [P…]` 見出し K 件に対し、`## findings_table` の出所が codex review のデータ行が 1 行も無ければ parse error。Codex が指摘した P2 を findings 0 件として収束させない（item 5 の横断版）。
+
 **parse error 時の対処**:
 
 - 1 度目: 主セッションが subagent に対して具体的に欠陥を伝えて再 dispatch (Agent tool 再実行)。具体例: 「Step 5b 表 5 行目の (B) は trigger 根拠が `スコープ外` のみで 3 条件 AND 不成立。(A) に再分類して return せよ」
@@ -278,6 +280,7 @@ Round N findings:
 - 受け入れ条件 (Step 3): <全 ○ / partial あり / 全 ×>
 - ambiguous_judgments: <件数> (詳細は別途展開)
 - Codex (Round N): <起動: verdict 行と `- [P…]` の見出しを生のまま引用し件数を書く / 非起動: 理由を実測値（`git diff --shortstat`）付きで 1 行>
+- 記録: <shortstat 実測値 / 数値追随（あれば）/ 非実施理由。Step 2.4 の commit 後・Step 2.7 の push 前に確定する>
 
 選択:
 - (i) proceed (本 round の findings を処理) (Recommended、ambiguous なし時)
@@ -310,11 +313,11 @@ Iron Law 3 と AGENTS.md plugin override 規約は「user の明示判断が最�
 
 round の記録と summary を実測と照合させる。以下はすべて規約の適用で、各行が発火点である。
 
-- round summary には、Codex を起動した round の **verdict** 行と `- [P…]` の見出しを**生のまま引用**し、件数はその見出し行から数える（subagent の `## meta` の `Codex 出力読み取り` 行から転記する。「NO FINDING」等の要約に置き換えない）。**本行が発火点**。
-- **Codex を起動しなかった** round は、理由を実測値（`git diff --shortstat origin/<base>...HEAD` の file 数と insertions+deletions）付きで書く（未実測の見積もりで起動判定しない）。**本行が発火点**。
-- round で数値（accept 件数・diff 行数など）が変わった場合は、**同じ round で** PR 本文と**完了コメント**も更新する。**本行が発火点**。
+- round summary には、Codex を起動した round の **verdict** 行と `- [P…]` の見出しを**生のまま引用**し、件数はその見出し行から数える（subagent の `## meta` の `Codex 出力読み取り` 行から転記する。controller は stdout を保存しないため、meta の verdict / 見出しを正とする）。「NO FINDING」等の要約に置き換えない。1 round に複数回走った場合は全回を回番号付きで引用し、反証した finding は `→ 反証 (根拠: ...)` と記す。**本行が発火点**。
+- **Codex を起動しなかった** round は、理由を実測値（`git diff --shortstat origin/<base>...HEAD` の file 数と insertions+deletions）付きで書く。controller が自分で実測して申告値と照合し、未実測の見積もり、または条件 1 に該当するのに非起動なら parse error にして再 dispatch する。**本行が発火点**。
+- round で数値（accept 件数・diff 行数など）が変わった場合は、Step 2.4 の commit 後・Step 2.7 の push 前に、**同じ round で** PR 本文と**完了コメント**も更新する。完了コメントは既存を書き換えず、訂正コメントを追記する（PR 本文は該当行だけを diff ガード付きで更新）。**本行が発火点**。
 - **Pre-flight** の Codex 出力を round の結果として**再掲しない**（round の Codex 結果は、その round で起動した Codex review の stdout だけから取る）。**本行が発火点**。
-- **非実施時の記録**: 上記のいずれかを実施しない場合（例: Codex 非起動、数値変化なし）は、実施しない場合の理由を 1 行 round 記録に残す。**本行が発火点**。
+- **非実施時の記録**: 上記のいずれかを実施しない場合（例: Codex 非起動、数値変化なし）は、実施しない場合の理由を 1 行、Step 2.3 の `- 記録:` 行（と Step 4.2 の Final State）に残す。**本行が発火点**。
 
 #### Step 2.4 (A) findings 修正
 
@@ -398,6 +401,8 @@ round の記録と summary を実測と照合させる。以下はすべて規�
 #### Step 3.1 収束 (success path)
 
 (A)/(B)/(C) all 0 **かつ `## acceptance_criteria_status` が全件実証済** → Step 4 (Final summary comment) へ。
+
+**Codex の見出しも処置済みであること** (#1188, R19): (A)/(B)/(C) が 0 件でも、round の `Codex 出力読み取り` 行に見出しが残っていれば収束させない。見出しはすべて findings_table で (A)/(B)/(C) のいずれかに処置されている必要がある。
 
 > **findings 件数だけで収束を決めない** (Codex adversarial-review [high])。受け入れ条件に `×` / `partial` が
 > 残ったまま findings がゼロなら、それは収束ではなく **Iron Law 1 の未達**である。Step 2.2 の

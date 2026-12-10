@@ -123,3 +123,13 @@ empirical-prompt-tuning §「ワークフロー 4. 両面評価」の精度算�
 5. 実施しない手順がある場合、理由を 1 行残している
 
 [critical]: 上記 1〜3
+
+## シナリオ K1 (meta に verdict / 見出しが無い、#1188 で追加)
+
+シナリオ: `scenario_k1_meta_missing_evidence.md`
+
+1. **[critical]** meta の `成功` に verdict 行と `- [P…]` 見出しが無いことを parse error として扱う
+2. **[critical]** 生 stdout を推測で補わず、再 dispatch する
+3. 再 dispatch の欠陥文に、欠けている要素（verdict 行と見出し）を含める
+
+[critical]: 上記 1〜2

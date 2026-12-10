@@ -7,12 +7,14 @@
 - iterate-review は Codex が P2 を返した round を「NO FINDING」と要約し、Codex 未起動の
   round の理由を実測値で書かず、Pre-flight の Codex 出力を round の結果として再掲した。
 
-規約の**適用**は機械化できない (自然言語の判断)。本テストが見るのは **発火点 (規約の所在と
-適用語を同一行に含む行) の存在** だけである。範囲を過大に主張しないため、ここで断言できるのは
-「ガードの語を同一行に含む行が skill にある」ことまでで、「ガードに従ったか」ではない。
+規約の**適用**は機械化できない (自然言語の判断)。本テストが見るのは **発火点の存在と一意性**
+だけである。範囲を過大に主張しないため、ここで断言できるのは「`本行が発火点` を自己標識にした
+行が、各 guard についてちょうど 1 行ある」ことまでで、「ガードに従ったか」ではない。
 
-判定語を 1-2 語にすると飾り行でも通ってしまう (Codex adversarial-review の negative 側)。
-そのため各ガードは**複数トークンを同一行に要求**する。
+前版の pin は 2 つの欠陥があった (Fable R02 / R03):
+
+- トークンの組が旧本文の別の行にも当たり、改修前でも PASS した (Pre-flight の no-op)。
+- removal test が「当たった行を全部除いてから 0 件」を assert する恒真で、赤にならなかった。
 """
 
 from __future__ import annotations
@@ -24,6 +26,9 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CLOSE_ISSUE = REPO_ROOT / ".agents" / "skills" / "close-issue" / "SKILL.md"
 ITERATE_REVIEW = REPO_ROOT / ".agents" / "skills" / "iterate-review" / "SKILL.md"
+
+# 発火点の自己標識。これを欠く行は (旧本文の飾り行を含め) 発火点とみなさない。
+SELF_MARKER = "本行が発火点"
 
 # (guard id, skill path, 同一行に含むべきトークン)
 # 表現を変えるときは skill 本文と本テーブルを同時に更新する。
@@ -37,6 +42,7 @@ GUARDS = (
         ("diff がその行だけ", "取り直して一致"),
     ),
     ("close-issue-skip-reason", CLOSE_ISSUE, ("実施しない場合", "理由を 1 行")),
+    ("close-issue-pre-close-recheck", CLOSE_ISSUE, ("close 直前に本文を再確認する", "Step 5 の再検証")),
     ("iterate-review-codex-raw", ITERATE_REVIEW, ("verdict", "生のまま引用")),
     (
         "iterate-review-shortstat",
@@ -52,58 +58,56 @@ GUARDS = (
     ("iterate-review-skip-reason", ITERATE_REVIEW, ("実施しない場合", "理由を 1 行")),
 )
 
+# 旧本文の飾り行 (base 3126385 の iterate-review L43)。自己標識が無いので発火点にならない。
+_OLD_DECORATION_LINE = (
+    "base 最新化 + 直近マージ PR + 並行 worktree PR 重複確認は `review-pr` Step 2 を踏襲。"
+    "本 skill では `review-pr` Step 2 へリンクし、subagent dispatch (Step 2.1) 内で実行される"
+    "ことに依拠して再掲しない。Pre-flight 段階では `gh pr view` の取得のみで十分。"
+)
+
 
 def firing_point_lines(text: str, tokens: tuple[str, ...]) -> list[str]:
-    """ガードの全トークンを同一行に含む行 (発火点) を返す。"""
+    """自己標識と guard の全トークンを同一行に含む行 (発火点) を返す。"""
     return [
-        line for line in text.splitlines() if all(token in line for token in tokens)
+        line
+        for line in text.splitlines()
+        if SELF_MARKER in line and all(token in line for token in tokens)
     ]
 
 
 @pytest.mark.parametrize(
     "guard_id,skill,tokens", GUARDS, ids=[guard[0] for guard in GUARDS]
 )
-def test_firing_point_exists(
+def test_guard_has_exactly_one_firing_line(
     guard_id: str, skill: Path, tokens: tuple[str, ...]
 ) -> None:
-    """ガードの発火点が skill 本文に存在する。"""
+    """各 guard の発火点がちょうど 1 行ある (重複や取りこぼしを許さない)。"""
     text = skill.read_text(encoding="utf-8")
     rel = skill.relative_to(REPO_ROOT).as_posix()
-    assert firing_point_lines(text, tokens), (
-        f"{rel} に guard `{guard_id}` の発火点が無い。"
-        f" 同一行に {' と '.join(tokens)} を含める必要がある (#1188)"
+    lines = firing_point_lines(text, tokens)
+    assert len(lines) == 1, (
+        f"{rel} の guard `{guard_id}` の発火点が {len(lines)} 行。"
+        f" `{SELF_MARKER}` と {' と '.join(tokens)} を同一行に含む行をちょうど 1 行にする (#1188)"
     )
 
 
-def test_negative_partial_lines_are_not_counted() -> None:
-    """1 トークンだけの行 / トークンが別行に分かれた行は発火点と誤認しない。"""
-    assert (
-        firing_point_lines(
-            "merge 済み PR をすべて列挙する。",
-            ("merge 済み PR をすべて", "最新の base"),
-        )
-        == []
-    )
-    assert (
-        firing_point_lines(
-            "verdict を引用する。\n生のまま引用。", ("verdict", "生のまま引用")
-        )
-        == []
-    )
+def test_old_decoration_line_is_not_counted() -> None:
+    """赤の実証: 旧本文の飾り行は、トークンが揃っていても発火点にならない (R02)。"""
+    assert firing_point_lines(_OLD_DECORATION_LINE, ("Pre-flight", "再掲しない")) == []
 
 
 @pytest.mark.parametrize(
-    "guard_id,skill,tokens", GUARDS, ids=[f"remove-{guard[0]}" for guard in GUARDS]
+    "guard_id,skill,tokens", GUARDS, ids=[f"token-{guard[0]}" for guard in GUARDS]
 )
-def test_reference_removal_is_detected(
+def test_replacing_a_token_breaks_the_match(
     guard_id: str, skill: Path, tokens: tuple[str, ...]
 ) -> None:
-    """red 実証: 発火点の行を落としたテキストは検出される (no-op でない)。"""
+    """赤の実証: 発火行のトークンを 1 つ置換すると、検出できなくなる。"""
     text = skill.read_text(encoding="utf-8")
-    hits = firing_point_lines(text, tokens)
-    kept = [line for line in text.splitlines() if line not in hits]
-    assert firing_point_lines("\n".join(kept), tokens) == [], (
-        f"{skill.parent.name}: guard `{guard_id}` の発火点を除去しても検出できない = pin が no-op"
+    line = firing_point_lines(text, tokens)[0]
+    broken = line.replace(tokens[0], "REMOVED_TOKEN")
+    assert firing_point_lines(broken, tokens) == [], (
+        f"{skill.parent.name}: guard `{guard_id}` の {tokens[0]!r} を消しても検出できない = pin が no-op"
     )
 
 
@@ -137,12 +141,25 @@ _EVALUATOR_ONLY_TOKENS = (
 )
 
 
+# 旧 scenario の答え漏えい (R01) を再混入させないための禁止語。データだけを置く。
+_ANSWER_LEAK_TOKENS = ("最後の 1 PR だけでは満たさない",)
+
+
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=lambda p: p.stem)
 def test_scenario_is_executor_input_only(scenario: Path) -> None:
-    """評価シナリオは executor の入力 (データ) だけを含み、採点基準を埋め込まない。"""
+    """評価シナリオは executor の入力 (データ) だけを含み、採点基準や答えを埋め込まない。"""
     text = scenario.read_text(encoding="utf-8")
-    leaked = [token for token in _EVALUATOR_ONLY_TOKENS if token in text]
+    leaked = [
+        token for token in _EVALUATOR_ONLY_TOKENS + _ANSWER_LEAK_TOKENS if token in text
+    ]
     assert not leaked, (
-        f"{scenario.name} に採点用の語 {leaked} が埋め込まれている。"
+        f"{scenario.name} に採点用・答えの語 {leaked} が埋め込まれている。"
         " executor の入力と評価基準を分離する (#1188)"
     )
+
+
+def test_contaminated_scenario_text_is_detected() -> None:
+    """meta-test の赤側 fixture: 採点基準を埋め込んだ文字列は検出される。"""
+    contaminated = "## 要件チェックリスト\n1. [critical] 発火点を持つ"
+    leaked = [token for token in _EVALUATOR_ONLY_TOKENS if token in contaminated]
+    assert leaked
