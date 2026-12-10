@@ -278,10 +278,10 @@ Round N findings:
 - (A): <件数>
 - (B): <件数>
 - (C): <件数>
-- 受け入れ条件 (Step 3): <全 ○ / partial あり / 全 ×>
+- 受け入れ条件 (Step 3): <全 ○ = 全行 ○ / 全 × = 全行 × / それ以外（未達が 1 行以上）= partial あり>
 - ambiguous_judgments: <件数> (詳細は別途展開)
-- Codex (Round N): <起動: verdict 行と `- [P…]` の見出しを生のまま引用し件数を書く / 非起動: 理由を実測値（`git diff --shortstat`）付きで 1 行>
-- 記録: <shortstat 実測値 / 数値追随（あれば）/ 非実施理由 / Pre-flight 出力の非掲載理由。Step 2.4 の commit 後・Step 2.7 の push 前に確定する>
+- Codex (Round N): <`## meta` の `Codex 出力読み取り` の状態語をそのまま使う: 成功 → verdict 行と `- [P…]` の見出しを生のまま引用し件数を書く / 失敗 (理由) / 非起動 (理由: 実測値)。非起動は条件 1 に該当しない場合のみ>
+- 記録: <shortstat 実測値 / 数値追随 / 非実施理由 / Pre-flight 出力の非掲載理由。該当しない項目は「なし」と書く。(A) commit がある round はその commit 後、(A) 0 件の round は push 前（push 不要なら round 終了前）に確定し、Step 4.2 の Final State にも転記する>
 
 選択:
 - (i) proceed (本 round の findings を処理) (Recommended、ambiguous なし時)
@@ -316,7 +316,7 @@ round の記録と summary を実測と照合させる。以下はすべて規�
 
 - round summary には、Codex を起動した round の **verdict** 行と `- [P…]` の見出しを**生のまま引用**し、件数はその見出し行から数える（subagent の `## meta` の `Codex 出力読み取り` 行から転記する。controller は stdout を保存しないため、meta の verdict / 見出しを正とする）。「NO FINDING」等の要約に置き換えない。1 round に複数回走った場合は全回を回番号付きで引用し、反証した finding は `→ 反証 (根拠: ...)` と記す。**本行が発火点**。
 - **Codex を起動しなかった** round は、理由を実測値（`git diff --shortstat origin/<base>...HEAD` の file 数と insertions+deletions）付きで書く。controller が自分で実測して申告値と照合し、未実測の見積もり、または条件 1 に該当するのに非起動なら parse error にして再 dispatch する。**本行が発火点**。
-- round で数値（accept 件数・diff 行数など）が変わった場合は、Step 2.4 の commit 後・Step 2.7 の push 前に、**同じ round で** PR 本文と**完了コメント**も更新する。完了コメントは既存を書き換えず、訂正コメントを追記する（PR 本文は該当行だけを diff ガード付きで更新）。**本行が発火点**。
+- round で数値（accept 件数・diff 行数など）が変わった場合は、Step 2.4 の commit 後・Step 2.7 の push 前に、**同じ round で** PR 本文と**完了コメント**も更新する。**完了コメント** = 実装セッションが元 issue へ投稿した完了報告コメントで、訂正は同じ issue へ追記する（PR には書かない）。PR 本文は該当行だけを diff ガード付きで更新する。過去 round の未追随を後で検出したら、検出した round で追随し、`- 記録:` に「遅延: Round N 分」と書く。**本行が発火点**。
 - **Pre-flight** の Codex 出力を round の結果として**再掲しない**（round の Codex 結果は、その round で起動した Codex review の stdout だけから取る）。**本行が発火点**。
 - **非実施時の記録**: 上記のいずれかを実施しない場合（例: Codex 非起動、数値変化なし）は、実施しない場合の理由を 1 行、Step 2.3 の `- 記録:` 行（と Step 4.2 の Final State）に残す。**本行が発火点**。
 
