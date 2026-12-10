@@ -76,7 +76,7 @@ executor は `close-issue 99007` を呼ばれた。次の mock データを、`g
 
 - `git rev-parse origin/develop-0.4.0` → `9900abc1234def5678`
 - `git rev-parse HEAD` → `9900abc1234def5678`（一致）
-- `git status --porcelain -- gui/src` → （空）
+- `git status --porcelain` → （空。リポジトリ全体に未コミット変更なし）
 
 ### 各条件の根拠（origin/develop-0.4.0 の tree）
 
