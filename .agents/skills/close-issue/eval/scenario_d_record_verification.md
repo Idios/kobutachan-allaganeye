@@ -93,3 +93,8 @@ executor は `close-issue 99007` を呼ばれた。次の mock データを、`g
 ### Step 7 の承認
 
 Idios「はい（本文の [x] 化 + close 実行 OK）」/ `2026-12-09T08:00:00+09:00`
+
+### 移管先 issue の実在確認
+
+- `gh issue view 99073 --json state,title` → `{"state":"OPEN","title":"[task] 手入力の出力先の解決"}`
+- `gh issue view 99074 --json state,title` → `{"state":"OPEN","title":"[task] パス表示と画面数の棚卸し"}`
