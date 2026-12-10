@@ -278,18 +278,23 @@ export function MinimapScreen() {
       setDragRect(null);
       return;
     }
-    const rect = v.getBoundingClientRect();
-    const sel = {
-      x: Math.min(dragStart.x, dragCur.x) - rect.left,
-      y: Math.min(dragStart.y, dragCur.y) - rect.top,
-      w: Math.abs(dragCur.x - dragStart.x),
-      h: Math.abs(dragCur.y - dragStart.y),
-    };
-    const px = elementRectToSourcePx(sel, { width: rect.width, height: rect.height }, v.videoWidth, v.videoHeight);
     const { frameW, frameH } = getFrameDims();
-    setRegion(px);
     if (frameW > 0 && frameH > 0) {
+      const rect = v.getBoundingClientRect();
+      const sel = {
+        x: Math.min(dragStart.x, dragCur.x) - rect.left,
+        y: Math.min(dragStart.y, dragCur.y) - rect.top,
+        w: Math.abs(dragCur.x - dragStart.x),
+        h: Math.abs(dragCur.y - dragStart.y),
+      };
+      const px = elementRectToSourcePx(sel, { width: rect.width, height: rect.height }, v.videoWidth, v.videoHeight);
+      setRegion(px);
       setRegionError(validateRegionPx(px, frameW, frameH));
+      setDetectNotice(null);
+    } else {
+      // #1173: メタデータ未ロード (videoWidth/Height が 0) の間は変換が NaN になるため、
+      // region を更新せずに読み込み後の指定を案内する。
+      setDetectNotice('動画の読み込みが終わってから範囲を指定してください');
     }
     setDragStart(null);
     setDragCur(null);
