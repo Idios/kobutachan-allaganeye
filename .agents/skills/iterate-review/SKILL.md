@@ -359,13 +359,14 @@ Iron Law 3 と AGENTS.md plugin override 規約は「user の明示判断が最�
 
 #### Step 2.3b 記録の実測照合 (#1188)
 
-round の記録と summary を実測と照合させる。以下はすべて規約の適用で、各行が発火点である。
+**本節は Step 2.3 の Round summary を user に提示する前に済ませる**（順序は 2.3b → 2.3。
+不正な meta を user に見せない）。round の記録と summary を実測と照合させる。以下はすべて規約の適用で、各行が発火点である。
 
 - round summary には、Codex を起動した round の **verdict** 行と `- [P…]` の見出しを**生のまま引用**し、件数はその見出し行から数える（subagent の `## meta` の `Codex 出力読み取り` 行から転記する。controller は stdout を保存しないため、meta の verdict / 見出しを正とする。verdict 行の特定は §0 用語の定義に従う）。「NO FINDING」等の要約に置き換えない。1 round に複数回走った場合は全回を回番号付きで引用し、反証した finding は `→ 反証 (根拠: ...)` と記す。**本行が発火点** [R-I1]。
 - **Codex を起動しなかった** round は、理由を実測値（`git diff --shortstat origin/<base>...HEAD` の file 数と insertions+deletions）付きで書く。controller が自分で実測して申告値と照合し、未実測の見積もり、または**条件 1**（しきい値の定義は `review-pr` Step 5a §「起動記録」の条件 1 が SSoT）に該当するのに非起動なら parse error にして再 dispatch する。**本行が発火点** [R-I3]。
-- round で数値（accept 件数・diff 行数など）が変わった場合は、Step 2.4 の commit 後、Step 2.7 の **push 成功後・CI wait 前**に、**同じ round で** PR 本文と**完了コメント**も更新する。公開の前提は「**GitHub が返す PR head OID が手元 HEAD と一致**」とし、`gh pr view <PR#> --json headRefOid` で確認する（ローカルの追跡 ref `origin/<head-branch>` だけの一致では足りない。他セッションが push した場合に古い値を公開する）。取得不能・不一致なら**両方の公開を止める**。push が失敗したら数値を公開しない。公開後に push が失敗したら、同じ値で更新し直すまで round を閉じない。(A) 0 件で push しない round でも同じ確認をする。**完了コメント** = 実装セッションが元 issue へ投稿した完了報告コメントで、訂正は同じ issue へ追記する（PR には書かない）。PR 本文は操作前に取り直し、diff がその行だけであることを確認する（**同じ数値が複数行に出る場合は対象行をすべて列挙し、対象行以外に差分が無いことを確認して置換する**）。数値は「対象 PR の追加分」と「台帳全体」を区別し、比較 ref と集計単位（例: `jq 'length'` は台帳全体、PR 追加分は base..head の差分）と元コメントを特定してから置換する。**対象文がどちらの単位か決められない場合は独断で置換せず、`AskUserQuestion` で確認する**。過去 round の未追随を後で検出したら、検出した round で追随し、`- 記録:` に「遅延: Round N 分」と書く。PR 本文の編集は close-issue §5c と同じ規則で行う。**部分成功**（PR 本文だけ成功・完了コメント失敗など）は round を閉じず、失敗側だけを再試行する（再試行前に既存コメントを確認して重複を防ぐ）。**本行が発火点** [R-I4] [R-I5]。
+- round で数値（accept 件数・diff 行数など）が変わった場合は、Step 2.4 の commit 後、Step 2.7 の **push 成功後・CI wait 前**に、**同じ round で** PR 本文と**完了コメント**も更新する。公開の前提は「**GitHub が返す PR head OID が手元 HEAD と一致**」とし、`gh pr view <PR#> --json headRefOid` で確認する（ローカルの追跡 ref `origin/<head-branch>` だけの一致では足りない。他セッションが push した場合に古い値を公開する）。取得不能・不一致なら**両方の公開を止める**。push が失敗したら数値を公開しない。公開後に push が失敗したら、同じ値で更新し直すまで round を閉じない。(A) 0 件で push しない round でも同じ確認をする。**完了コメント** = 実装セッションが元 issue へ投稿した完了報告コメントで、訂正は同じ issue へ追記する（PR には書かない）。PR 本文は操作前に取り直し、diff がその行だけであることを確認する（**同じ数値が複数行に出る場合は対象行をすべて列挙し、対象行以外に差分が無いことを確認して置換する**）。数値は「対象 PR の追加分」と「台帳全体」を区別し、比較 ref と集計単位（例: `jq 'length'` は台帳全体、PR 追加分は base..head の差分）と元コメントを特定してから置換する。**対象文がどちらの単位か決められない場合は独断で置換せず、`AskUserQuestion` で確認する**。過去 round の未追随を後で検出したら、検出した round で追随し、`- 記録:` に「遅延: Round N 分」と書く（起点 round を特定できない場合は「遅延: 起点 round 不明」と実測値を併記する）。PR 本文の編集は close-issue §5c と同じ規則で行う。**部分成功**（PR 本文だけ成功・完了コメント失敗など）は round を閉じず、失敗側だけを再試行する（再試行前に既存コメントを確認して重複を防ぐ）。**本行が発火点** [R-I4] [R-I5]。
 - **Pre-flight** の Codex 出力を round の結果として**再掲しない**（round の Codex 結果は、その round で起動した Codex review の stdout だけから取る。Pre-flight の出力は PR 本文の Pre-flight 節にだけ書く）。Pre-flight で見つかった finding は**本 skill では処置しない**（round の対象外）。(A) 相当の欠陥なら PR 本文の Pre-flight 節に記録し、必要なら別 issue にする。**本行が発火点** [R-I6]。
-- **非実施時の記録**: 上記のいずれかを実施しない場合（例: Codex 非起動、数値変化なし）は、実施しない場合の理由を 1 行、Step 2.3 の `- 記録:` 行（と Step 4.2 の Final State）に残す。**該当しない項目は「なし」と書く**（理由を創作しない）。**本行が発火点** [R-I7]。
+- **非実施時の記録**: 上記のいずれかを実施しない場合（例: Codex 非起動、数値変化なし）は、実施しない場合の理由を 1 行、Step 2.3 の `- 記録:` 行（と Step 4.2 の Final State）に残す。**該当しない項目は「なし」と書く**（理由を創作しない）。Codex 起動 round の shortstat「対象外」は非実施理由に数えない（別スロットの記述）。**本行が発火点** [R-I7]。
 
 #### Step 2.4 (A) findings 修正
 
