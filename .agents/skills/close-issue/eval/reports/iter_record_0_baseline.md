@@ -40,7 +40,7 @@ FAILED test_firing_point_exists[close-issue-body-edit-guard]
 FAILED test_firing_point_exists[close-issue-skip-reason]
 ```
 
-改修後は 27 passed（HEAD 46a95b4 で再計測）
+改修後は 27 passed（HEAD 46a95b4 で再計測）。上記 FAILED は当時の test 名 `test_firing_point_exists` で、HEAD では `test_guard_has_exactly_one_firing_line` が 15 guard を検査する。
 
 ## 追試: data-only scenario での red（2026-12-09）
 

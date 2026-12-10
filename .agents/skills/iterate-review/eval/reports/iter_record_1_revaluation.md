@@ -69,7 +69,7 @@
 
 Fable (Opus 5.5 統合) の 35 件をトリアージした。P1 R02（Pre-flight pin の no-op）と
 R03（removal test の恒真）を本 PR で修正: pin は自己標識 `本行が発火点` 必須にし、
-旧本文で 11 guard すべて 0 行、HEAD で各 1 行を実測。removal test は「token 置換で 0 件」に置換した。
+旧本文で 15 guard すべて 0 行、HEAD で各 1 行（R1 で 4 guard 追加後）を実測。removal test は「token 置換で 0 件」に置換した。
 
 ### 追加ラウンド（data-only、Fable 修正後）
 

@@ -128,7 +128,8 @@ def test_replacing_a_token_breaks_the_match(
 
 
 # #1112 の reword guard は別 test が pin するため、逆向き検査の除外とする。
-_REWORD_ALLOWLIST = ("test_skill_reword_rule_refs.py",)
+# 例外は filename の部分一致ではなく、その見出しの literal 一致に限定する。
+_REWORD_ALLOWLIST = ("reword ループの遮断 (#1112)",)
 
 
 def test_every_marker_line_is_registered() -> None:
@@ -142,6 +143,19 @@ def test_every_marker_line_is_registered() -> None:
                 f"{skill.parent.name}: 未登録の発火点 {line[:50]!r} がある"
                 " (GUARDS に足すか自己標識を外す)"
             )
+
+
+def test_body_edit_operational_steps_present() -> None:
+    """要約行だけでなく、本文編集の運用ステップが 5c に残っていることを pin する。"""
+    text = CLOSE_ISSUE.read_text(encoding="utf-8")
+    required = (
+        "edit の直前に同じ規則で本文を取り直し",
+        "同じ規則で **取り直して一致**",
+        "diff がその行だけ",
+        "非空",
+    )
+    for step in required:
+        assert step in text, f"body-edit の運用ステップ {step!r} が無い (#1188)"
 
 
 _EVAL_DIRS = {

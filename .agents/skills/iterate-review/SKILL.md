@@ -260,7 +260,7 @@ return に echo しない** (marker は入力側の契約)。
    >
    > 上記の語彙検査を除けば **本 validation は構文検査** — 状態語で始まっているか、`失敗` / `非起動` に理由括弧があるか、の 2 点を見る。**理由の中身が十分に具体的かどうか (`(理由: 特になし)` のような空疎な理由) までは検査しない。** 意味の妥当性は Step 2.3 の Round summary で controller が目視する
 
-8. **Codex の見出しと findings_table を突合する** (#1188, R19): その round の `Codex 出力読み取り` 行の `- [P…]` 見出しの**各々**が、対応する codex review 由来のデータ行（同じ行を複数の見出しが参照してよい）か `→ 反証 (根拠: ...)` に結び付いていることを確認する。結び付いていない見出しが 1 件でもあれば parse error（一部の見出しだけを表に載せて通過させない）。行数と見出し数の一致は要求しない（重複した同一欠陥は 1 行に集約してよい）。
+8. **Codex の見出しと findings_table を突合する** (#1188, R19): その round の `Codex 出力読み取り` 行の `- [P…]` 見出しの**各々**が、対応する codex review 由来のデータ行（同じ行を複数の見出しが参照してよい）か `→ 反証 (根拠: ...)` に結び付いていることを確認する。結び付いていない見出しが 1 件でもあれば parse error（一部の見出しだけを表に載せて通過させない）。行または反証の根拠に、その見出しの literal（生の見出し文字列）を含めること（literal の存在で機械検査できるようにする）。
 
 **parse error 時の対処**:
 
@@ -316,7 +316,7 @@ round の記録と summary を実測と照合させる。以下はすべて規�
 
 - round summary には、Codex を起動した round の **verdict** 行と `- [P…]` の見出しを**生のまま引用**し、件数はその見出し行から数える（subagent の `## meta` の `Codex 出力読み取り` 行から転記する。controller は stdout を保存しないため、meta の verdict / 見出しを正とする）。「NO FINDING」等の要約に置き換えない。1 round に複数回走った場合は全回を回番号付きで引用し、反証した finding は `→ 反証 (根拠: ...)` と記す。**本行が発火点**。
 - **Codex を起動しなかった** round は、理由を実測値（`git diff --shortstat origin/<base>...HEAD` の file 数と insertions+deletions）付きで書く。controller が自分で実測して申告値と照合し、未実測の見積もり、または条件 1 に該当するのに非起動なら parse error にして再 dispatch する。**本行が発火点**。
-- round で数値（accept 件数・diff 行数など）が変わった場合は、Step 2.4 の commit 後・Step 2.7 の push 前に、**同じ round で** PR 本文と**完了コメント**も更新する。**完了コメント** = 実装セッションが元 issue へ投稿した完了報告コメントで、訂正は同じ issue へ追記する（PR には書かない）。PR 本文は操作前に取り直し、diff がその行だけであることを確認する。数値は「対象 PR の追加分」と「台帳全体」を区別し、比較 ref と集計単位（例: `jq 'length'` は台帳全体、PR 追加分は base..head の差分）と元コメントを特定してから置換する。過去 round の未追随を後で検出したら、検出した round で追随し、`- 記録:` に「遅延: Round N 分」と書く。**本行が発火点**。
+- round で数値（accept 件数・diff 行数など）が変わった場合は、Step 2.4 の commit 後・Step 2.7 の push 前に、**同じ round で** PR 本文と**完了コメント**も更新する。**完了コメント** = 実装セッションが元 issue へ投稿した完了報告コメントで、訂正は同じ issue へ追記する（PR には書かない）。PR 本文は操作前に取り直し、diff がその行だけであることを確認する。数値は「対象 PR の追加分」と「台帳全体」を区別し、比較 ref と集計単位（例: `jq 'length'` は台帳全体、PR 追加分は base..head の差分）と元コメントを特定してから置換する。過去 round の未追随を後で検出したら、検出した round で追随し、`- 記録:` に「遅延: Round N 分」と書く。PR 本文の編集は close-issue §5c と同じ規則（取得 + CR を落とす正規化、diff がその行だけ、非空、再取得一致）で行う。**本行が発火点**。
 - **Pre-flight** の Codex 出力を round の結果として**再掲しない**（round の Codex 結果は、その round で起動した Codex review の stdout だけから取る）。**本行が発火点**。
 - **非実施時の記録**: 上記のいずれかを実施しない場合（例: Codex 非起動、数値変化なし）は、実施しない場合の理由を 1 行、Step 2.3 の `- 記録:` 行（と Step 4.2 の Final State）に残す。**本行が発火点**。
 
@@ -349,9 +349,15 @@ round の記録と summary を実測と照合させる。以下はすべて規�
 5. PR body の deferred block を更新:
 
    ```bash
-   gh pr edit <PR番号> --body-file - <<'EOF'
-   <既存 body>
+   # 全文 HEREDOC で貼り直さない。取得 → 対象行だけ編集 → diff 確認 → --body-file で更新する。
+   gh pr view <PR番号> --repo <repo> --json body --jq .body > <body-file>
+   # <body-file> の deferred ブロックだけを編集し、diff がその行だけ・非空を確認する
+   gh pr edit <PR番号> --repo <repo> --body-file <body-file>
+   ```
 
+   更新後の deferred ブロックの期待形（貼り直し用ではなく、`<body-file>` 内でこの形にする）:
+
+   ```markdown
    <!-- iterate-review:deferred:start -->
    ## Deferred Findings (managed by iterate-review)
 
@@ -359,7 +365,6 @@ round の記録と summary を実測と照合させる。以下はすべて規�
    - [C] Round 2: <topic> → deferred-to: #680 (既存)
 
    <!-- iterate-review:deferred:end -->
-   EOF
    ```
 
 #### Step 2.6 (C) findings handoff (既存 issue 追記、Iron Law 3 担保)
