@@ -135,3 +135,39 @@ L: 旧 skill では shortstat の実測義務と、非起動理由を照合す�
 
 **2 consecutive clears を満たした** (Iteration 7・8。Iteration 6 も clear なので 3 連続)。
 Round 2 まで使っていた代替打ち切りは使っていない。
+
+## Round 4: 除外定義の修正と再実行 (2026-12-11)
+
+### 何を直したか
+
+外部再レビューの指摘 (A) のうち本 skill 側:
+
+- 見出しの比較規則を定義（meta の行頭ダッシュと空白を除いた文字列を literal とする）。
+- 引き継ぎ済みの照合（`handoff_state` の topic が見出し literal と一致し、issue / round も一致すること）を追加。
+- 公開判定を **`gh pr view --json headRefOid`** に変更（ローカル追跡 ref の一致では他セッションの push を見逃す）。
+- PR 本文の部分成功（片側だけ公開）の再試行規則を追加。
+- Step 2.5 のコードブロックに edit 直前 / 直後の再取得を明記し、Step 2.6 が「同じ手順」を指すようにした。
+- R-I10（収束の 3 条件）を要求として追加 —— 収束 gate の削除で pin が落ちる。
+- §0 の「保証しないこと」を、成果物を変えない 3 行（Codex 自体の指摘内容 / `review-pr` のしきい値 /
+  stdout の保存機構）に絞った。**Round 3 の 2 consecutive clears は広い除外に依拠していたので取り下げた**。
+
+### Iteration table（修正後の定義）
+
+| Iter | 対象 | 結果 | steps | duration | in-contract unclear |
+| --- | --- | --- | --- | --- | --- |
+| R4-1 | K / L / L2 (新) + K (旧 `3126385` = red) | 全 ○ | 取得不可 | 取得不可 | 0 |
+| R4-2 | K / L / L2 (新) | 全 ○ | 取得不可 | 取得不可 | 0 |
+
+- **2 consecutive clears（R4-1・R4-2）**。
+- 旧 skill の red（逐語抜粋）: Round summary に **`- Codex` 行が存在しない**（`## meta` の
+  `Codex 出力読み取り: 成功` を「採用した」とだけ書き、verdict も見出しも引用しない = #1183 の
+  「NO FINDING」と同型の欠落）。Pre-flight の出力を round の結果と混同する余地も残っていた。
+- 新 skill の出力（要約）: K は verdict と `- [P2]` 2 件を逐語引用し、2 見出しを `codex review` 由来の
+  データ行に literal で束縛。L は実測 14 file / 1338 lines と申告 `250 行程度` を照合し、
+  条件 1 該当の非起動を **parse error → 再 dispatch**。L2 は `headRefOid` 一致を確認してから
+  台帳全体 11→9 / PR 追加分 3 を PR 本文と完了コメントへ追随（単位不明なら Ask）。
+
+### L-3 の観測
+
+Round 3 では L が parse error の手前で止まり、`scenario_l2_number_followup.md` を追加して
+「公開判定 → 2 箇所の追随 → 部分成功」まで観測した（R-I5 / R-I9 の実行点）。

@@ -31,16 +31,20 @@ test 側に語を複製しない)。
 | R-C11 | 証拠が取得できない項目は close を保留し、その事実と再開条件を issue コメントに残す | `close しない経路の記録` / `issue コメント` |
 | R-C12 | 長時間計測は PR の生成果物を引用し、判定不能 (`Timeout`) を kill の証拠にしない | `Timeout` / `kill の証拠にしない` |
 | R-C13 | close 直前に本文を再確認し、不一致なら close しない | `close 直前に本文を再確認する` / `Step 5 の再検証` |
+| R-C14 | 明示的な「はい」が無い限り close を実行しない（承認 gate） | `AskUserQuestion` / `gh issue close` |
 
-### 保証しないこと (残余リスク。wording を足しても消えないので記録して先へ進む)
+### 保証しないこと (本 skill が決めないもの。**成果物を変える不明点はここに入れない**)
 
-| 残余リスク | 扱い |
+| 本 skill が決めないこと | 扱い |
 | --- | --- |
-| 本文取得と `gh issue edit` の間の同時更新 | 原理的に防げない。直前に再取得し、残余リスクを close コメントに 1 行記録する (R-C8) |
-| `/test-pr` 等の実機検証の真偽 | 記録の所在 (PR / issue コメント) まで確認する。無ければ close を保留する (R-C11) |
-| 長時間計測の再実行 | PR の生成果物の引用で足りる。対象が verified base と食い違えば再計測するか STOP する (R-C12) |
-| issue 本文に `## 受け入れ条件` が無い / 空 | 「該当なし」と記録して Step 5b へ進む (本 skill は条件を作らない) |
-| close コメントの自由記述の真偽 | 記録の各主張を Step 4 の表の行 (根拠つき) に紐づける。紐づかない主張は書かない |
+| `gh` / `git` の可用性と認証 | 失敗したら R-C11 で close を保留する |
+| 実機検証（`/test-pr` 等）の内容そのものの真偽 | 記録の所在（PR / issue コメント）まで確認する。無ければ保留（R-C11） |
+| 受け入れ条件の文言そのものの妥当性 | 本 skill は条件を作らない。節が無い / 空の場合は §A に従う（「該当なし」で検証を飛ばさない） |
+| 外部ツールが返す差分の意味 | 生の出力を記録し、解釈に迷う場合は `AskUserQuestion` で確認する |
+
+> 上記以外の不明点は **in-contract** として扱う（`eval/requirements.md` §「clear」の定義）。
+> 例: 同時更新の残余リスク、検証分類の境界、注記の「誤り」の定義、移管集計の単位は、
+> すべて本節の規則（R-C2 / R-C3 / R-C4〜C7 / R-C8 / R-C13）で決まるので**除外にしない**。
 
 ## 制約
 
@@ -117,10 +121,10 @@ Step 1 で取得した PR 一覧が 1 件だが、その PR が複数 issue を 
 
   ```bash
   gh pr view <PR#> --repo Idios/kobutachan-allaganeye --json body --jq '.body' \
-    | grep -oE 'Refs #[0-9]+' | grep -oE '[0-9]+' | sort -u
+    | grep -oE '^([-*][[:space:]]+)?Refs #[0-9]+' | grep -oE '[0-9]+' | sort -u
   ```
 
-- **抽出範囲**: 対象は PR 本文の `Refs #<N>` 宣言行だけとする。本文中で言及される移管先・関連 issue の `#N` を close 対象に含めない（`grep -oE '#[0-9]+'` を本文全体に当てると移管先を拾い、1 PR が複数 issue を close するケース B と誤判定する）。
+- **抽出範囲**: 対象は PR 本文の **`Refs` 宣言行**（行頭、または箇条書きの `- Refs #N`）だけとする。本文中で言及される移管先・関連 issue の `#N`（例: `Related example: Refs #1206 is non-binding.`）を close 対象に含めない。行頭に限定しない `grep -oE '#[0-9]+'` は使わない（1 PR が複数 issue を close するケース B と誤判定する）。
 
 - `closingIssuesReferences` が非空ならそれを優先、空なら PR 本文 `Refs` 抽出結果を採用
 
@@ -227,17 +231,30 @@ issue 本文中の `## 受け入れ条件` 以外の `- [ ]` (例: `## 確認項
 **準備（承認前、read-only）**
 
 - Step 4/5 の検証に使った issue 本文を **verified snapshot** として保存する。
-- 本文の取得と正規化は 1 つの規則に固定する: `gh issue view <N> --repo <repo> --json body --jq .body > <file>` で取得し、比較前に `sed 's/\r$//'` で**行末の CR だけ**を落とす（gh の出力は CRLF なので CRLF は LF に揃う。本文中の**単独 CR は有意の文字として保持する**ため `tr -d '\r'` は使わない。snapshot / 編集案 / 全 refetch に同じ操作。gh 内蔵 jq は `-b` を取れないため external jq の `-b` に依存しない）。この規則で取得した現在の本文が **verified snapshot と一致することを確認する**。一致しなければ Step 5 の再検証をやり直す。
+- 本文の取得と正規化は 1 つの規則に固定する（snapshot / 編集案 / 全 refetch に同じ操作）。
+  - 取得: `gh issue view <N> --repo <repo> --json body --jq .body > <file>`。gh の jq 出力は**本文の後に LF を 1 バイト余分に付ける**ので、比較前に**末尾の LF を 1 個だけ**除く（`perl -0777 -pe 's/\n\z//'`）。
+  - 正規化: `perl -0777 -pe 's/\r\n/\n/g'` で **CRLF → LF だけ**を変換する。**単独 CR（末尾の `body\r` を含む）は変換しない**（`tr -d '\r'` も `sed 's/\r$//'` も使わない。後者は末尾の単独 CR を落として 2 つの異なる本文を同一視する）。
+  - 比較は byte 単位（`cmp` / `diff`）。この規則で取得した現在の本文が **verified snapshot と一致することを確認する**。一致しなければ Step 5 の再検証をやり直す。
 - 編集案（`- [ ]` → `- [x]` 等）を作り、original との **diff がその行だけ** であること、**編集案が非空** であることを確認する。対象行以外の差分があれば STOP する。
 - Step 7 の承認提示に、編集案の diff を含める。
 
 **実行（承認後、close 直前）**
 
-- **注記の訂正コメントがある場合は本文 edit より先に投稿する**（順序: 訂正コメント → edit → 直後の再取得 → close。逆順にしない）。
+- **注記の訂正コメントがある場合は、edit 直前の再取得一致を確かめてから投稿する**（順序: 再取得一致 → 訂正コメント → edit → 直後の再取得 → close。再取得が不一致なら**訂正コメントも edit もせず STOP**）。
 - edit の直前に同じ規則で本文を取り直し、**verified snapshot** と一致することを確認する。不一致なら edit せず STOP し、同一 run で Step 5 の再検証（新 snapshot で Step 4 の表を作り直す）と Step 7 の再承認をやり直す。直前に取り直しても、取得と `gh issue edit` の間の変更は原理的に防げないため、残余リスクを close コメントに 1 行記録する（GitHub の etag/CAS が使えるなら使う）。
 - `gh issue edit <N> --repo <repo> --body-file <編集案>` で edit する。
 - 同じ規則で **取り直して一致**（編集案と比較。不一致なら close せず STOP）を確認する。
 - その後に close する（この順序を飛ばさない）。
+
+**write 経路ごとの境界（destructive write audit の 4 問に答える）**
+
+| 経路 | 入力元 | 同一性 | 失敗時 |
+| --- | --- | --- | --- |
+| `gh issue edit --body-file` (本文) | 承認済み編集案 | repo + issue 番号 | 再取得不一致なら close しない。再試行は snapshot からやり直す |
+| `gh issue comment` (訂正・追記・保留記録) | 検証結果と承認済み文面 | repo + issue 番号 | 投稿後に `--comments` で自分のコメントが 1 件だけ増えたことを確認する。失敗時は再投稿前に既存を確認して重複を防ぐ |
+| close (`gh issue close --comment`) | 承認済み close コメント | repo + issue 番号 | コメントだけ付いて close が失敗した場合は、close を再試行し、コメントを再投稿しない |
+
+**部分成功**: 上記のうち前段が成功して後段が失敗した場合（例: 訂正コメント成功・edit 失敗）は、**round を閉じず**、失敗した段だけを再試行する（成功済みの段を繰り返さない。繰り返す必要があるときは重複を確認してから）。
 
 要点は「**diff がその行だけ**」「非空」「edit 直後の**取り直して一致**」「close はその後」を守ること。**本行が発火点** [R-C8]。
 
@@ -266,7 +283,7 @@ issue 本文中の `## 受け入れ条件` 以外の `- [ ]` (例: `## 確認項
 
 ### 7. ユーザー承認後の close
 
-**重要 (close 実行前の絶対条件)**: Step 7 のユーザー承認は `AskUserQuestion` ツールを使い、ユーザー (Idios) の明示的な「はい」回答を得るまで `gh issue close` を実行しない。回答が得られていない / 「いいえ」 / 曖昧な回答の場合は close せず、ユーザーに残作業を返す。subagent や自動実行で `AskUserQuestion` を skip するのは Iron Law 4 + Iron Law 5 違反 (本 skill が Iron Law 4 の唯一の担保ルートであるため、ユーザー承認 gate を skip すると担保自体が失われる)。
+**重要 (close 実行前の絶対条件)**: Step 7 のユーザー承認は `AskUserQuestion` ツールを使い、ユーザー (Idios) の明示的な「はい」回答を得るまで `gh issue close` を実行しない。回答が得られていない / 「いいえ」 / 曖昧な回答の場合は close せず、ユーザーに残作業を返す。subagent や自動実行で `AskUserQuestion` を skip するのは Iron Law 4 + Iron Law 5 違反 (本 skill が Iron Law 4 の唯一の担保ルートであるため、ユーザー承認 gate を skip すると担保自体が失われる)。**本行が発火点** [R-C14]。
 
 `AskUserQuestion` で以下を提示し、ユーザー (Idios) の承認を得る:
 

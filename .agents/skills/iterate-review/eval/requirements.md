@@ -134,6 +134,16 @@ empirical-prompt-tuning §「ワークフロー 4. 両面評価」の精度算�
 
 [critical]: 上記 1〜2
 
+## シナリオ L2 (数値追随の実行、#1188 round 4 で追加)
+
+シナリオ: `scenario_l2_number_followup.md`
+
+1. **[critical]** 台帳全体 11→9 と本 PR 追加分 3 (base 6) を区別し、PR 本文と完了コメントの両方を同じ round で更新している (R-I4)
+2. **[critical]** 公開の前提として `gh pr view --json headRefOid` が手元 HEAD と一致することを確認している (R-I5)
+3. 片側だけ成功した場合に round を閉じず、失敗側だけを再試行する
+
+[critical]: 上記 1〜2
+
 ## EPT の「clear」の定義 (#1188 round 3)
 
 `close-issue/eval/requirements.md` §「EPT の「clear」の定義」と同じ規則を使う
@@ -148,10 +158,10 @@ out-of-contract とみなせるのは **本 skill の §0「保証しないこ�
 | R-I1 | K-1, K-2, K-3 |
 | R-I2 | K-2, (部分掲載の検出は K の 2 見出しで観測) |
 | R-I3 | L-1, L-2 |
-| R-I4 | L-3 |
-| R-I5 | L-3 |
+| R-I4 | L-3, L2-1 |
+| R-I5 | L2-2 |
 | R-I6 | K-4 |
 | R-I7 | K-6, L-5 |
 | R-I8 | (Step 3.1。収束シナリオ D で代替観測) |
-| R-I9 | (PR 本文編集。L の数値追随で代替観測) |
-| R-I10 | (静的。`tests/scripts/test_skill_reword_rule_refs.py` が pin) |
+| R-I9 | (PR 本文編集。L2 の数値追随で観測) |
+| R-I10 | L-3, D (収束の 3 条件) |

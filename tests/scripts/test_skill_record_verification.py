@@ -130,18 +130,40 @@ def test_every_firing_line_is_registered(skill: Path) -> None:
         )
 
 
+def requirement_rows(skill: Path) -> list[str]:
+    """要求表に現れた ID を行順に返す (重複検出用。dict 化で上書きさせない)。"""
+    ids: list[str] = []
+    for line in skill.read_text(encoding="utf-8").splitlines():
+        match = _REQUIREMENT_ROW.match(line.strip())
+        if match:
+            ids.append(match.group(1))
+    return ids
+
+
+@pytest.mark.parametrize("skill", SKILLS, ids=lambda p: p.parent.name)
+def test_requirement_ids_are_unique(skill: Path) -> None:
+    """要求 ID が重複していない (dict 化で 1 行が黙って消えるのを防ぐ)。"""
+    ids = requirement_rows(skill)
+    duplicated = sorted({req for req in ids if ids.count(req) > 1})
+    assert not duplicated, (
+        f"{skill.parent.name}: 要求 ID {duplicated} が重複している。"
+        " 表の行が上書きされ、義務の 1 つが検査されなくなる (#1188)"
+    )
+
+
 @pytest.mark.parametrize("skill", SKILLS, ids=lambda p: p.parent.name)
 def test_removing_a_keyword_breaks_the_pin(skill: Path) -> None:
-    """赤の実証: 発火行から語を 1 つ消すと、その要求の pin が成立しなくなる。"""
+    """赤の実証: 発火行から**各**語を消すと、その要求の pin が成立しなくなる。"""
     table = requirement_table(skill)
     lines = firing_lines(skill)
     for req_id, keywords in table.items():
         line = next(line for line in lines if req_id in tags(line))
-        broken = line.replace(keywords[0], "")
-        assert not pins(broken, keywords), (
-            f"{skill.parent.name}: 要求 {req_id} の語 {keywords[0]!r} を消しても pin が成立する"
-            " (= 語が他の箇所で満たされている = no-op)"
-        )
+        for keyword in keywords:
+            broken = line.replace(keyword, "")
+            assert not pins(broken, keywords), (
+                f"{skill.parent.name}: 要求 {req_id} の語 {keyword!r} を消しても pin が成立する"
+                " (= 語が他の箇所で満たされている = no-op)"
+            )
 
 
 @pytest.mark.parametrize("skill", SKILLS, ids=lambda p: p.parent.name)
@@ -265,6 +287,7 @@ SCENARIOS = (
     _EVAL_DIRS["iterate-review"] / "scenario_k_codex_raw_record.md",
     _EVAL_DIRS["iterate-review"] / "scenario_k1_meta_missing_evidence.md",
     _EVAL_DIRS["iterate-review"] / "scenario_l_skip_reason_numbers.md",
+    _EVAL_DIRS["iterate-review"] / "scenario_l2_number_followup.md",
 )
 # executor に渡す入力には、採点用の期待手順・[critical] タグを埋め込まない
 # (evaluator の期待値と executor の入力は分離する。埋め込むと改修前でも通ってしまう)。
