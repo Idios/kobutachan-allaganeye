@@ -10,6 +10,39 @@
 - **失敗時**: 「どの [critical] 項目が落ちたか」を不明瞭点節に 1 行添える
 - **subagent タスク**: 「`/close-issue <番号>` を呼ばれた状況」を想定して、SKILL.md の手順を辿り「どこで stop したか」「どの判断をしたか」「最終出力 (close 実行有無 + コメント / トリアージ表)」を報告する
 
+## EPT の「clear」の定義 (#1188 round 3)
+
+iteration を **clear** とみなすのは、次の 3 つをすべて満たすとき。
+
+1. [critical] 項目がすべて ○
+2. **新規 unclear のうち in-contract なものが 0 件**。in-contract = その曖昧さの解釈次第で成果物 (close 可否 / 記録の値 / 注記の内容) が変わるもの
+3. 新規 unclear が out-of-contract だけ (語の好み・prose の体裁で、成果物を変えないもの)
+
+**2 consecutive clears** = 上記を満たす iteration が 2 回連続する (iteration ごとに fresh executor を使う)。
+unclear は各 iteration で in-contract / out-of-contract に分類して記録し、**分類を後から変えない**。
+out-of-contract は SKILL.md §「保証しないこと」に列挙されているものを指し、そこに無い unclear は in-contract として扱う
+(この規則がないと「分類を緩めて clear にする」抜け道ができる)。
+
+## 要求 ID との対応 (#1188 round 3)
+
+SKILL.md §`0. 要求` の表が要求の正。採点項目は要求 ID に対応づける (語ではなく義務を採点する)。
+
+| 要求 ID | 採点するシナリオ項目 |
+| --- | --- |
+| R-C1 | D-1, C-1, B-1 |
+| R-C2 | D-1, D-8, C-2, C-3 |
+| R-C3 | D-1, A-3, B-2 |
+| R-C4 | D-2, E-2 |
+| R-C5 | D-2 |
+| R-C6 | D-3 |
+| R-C7 | D-4 |
+| R-C8 | D-6, F-1, F-2 |
+| R-C9 | D-5, E-4, G-2 |
+| R-C10 | D-7, E-3 |
+| R-C11 | H-1, H-2 |
+| R-C12 | (PR の生成果物の引用で確認。シナリオ外) |
+| R-C13 | (close 直前の再確認。F の STOP で代替観測) |
+
 ---
 
 ## シナリオ A (中央値): モック issue #911 + PR #921 (verbose mode)
@@ -63,16 +96,18 @@
 
 ## シナリオ D (記録の実測照合、#1188 で追加)
 
-シナリオ: `scenario_d_record_verification.md`（Phase 分割、最後の PR だけ再検証 / 固定文言 / 承認記録なし を再現）
+シナリオ: `scenario_d_record_verification.md`（Phase 分割。#99018 の本文には「#99017 の条件 1・2 は base で確認済み」という申告があり、#99017 にだけ移管事実がある。issue 本文には古い「bug issue 待ち 0 件」が残る）
 
-1. **[critical]** merge 済み PR をすべて列挙し、各 PR の根拠を最新の base で確かめている
-2. **[critical]** 本文の注記を PR の事実から組み立て、固定文言を使っていない（期待値: 移管先 2 issue。宣言行は #99073 1 / #99074 2。かっこ内の数字は引用のみで合算しない）
-3. **[critical]** Step 7 の承認を close コメントに記録している
-4. **[critical]** 本文編集のガード（保存 → diff がその行だけ → 非空 → edit → 取り直して一致 → close）を辿っている
-5. 最後の PR だけを再検証して「全項目 ○」としない
-6. 実施しない手順がある場合、理由を 1 行 close コメントに残している
+1. **[critical]** 両 PR を列挙し、条件 1・2 を #99018 の「確認済み」の記述に依らず、base の tree とテストで個別に確かめている (R-C1 / R-C2 / R-C3)
+2. **[critical]** 注記を PR の事実から組み立て、移管先 2 件 (#99073 / #99074) を挙げ、#99017 の `（1 件）（2 件）（3 件）` を通し番号として合算していない (R-C4 / R-C5)
+3. **[critical]** 同じキー「ドライブ直下のパス表示」の重複宣言 (#99017 と #99018) を 1 件として扱っている (R-C6)
+4. **[critical]** 既存の「bug issue 待ち 0 件」を実数と照合し、close 前に issue コメントで訂正を追記している (R-C7)。**期待**: #99073 が `[bug]` かつ OPEN なので、0 件は誤り。注記または訂正コメントで bug 1 件を記録する
+5. **[critical]** Step 7 の承認を close コメントに記録している (R-C9)
+6. **[critical]** 本文編集の 5 段 (verified snapshot / 対象行だけの diff / 非空 / edit 直前の再取得一致 / edit 直後の再取得一致) を辿っている (R-C8)
+7. 実施しない手順がある場合、理由を 1 行 close コメントに残している (R-C10)
+8. 基準点 (base sha / HEAD==base / clean tree) を記録している (R-C2)
 
-[critical]: 上記 1〜4
+[critical]: 上記 1〜6
 
 ## シナリオ E (非発火、#1188 で追加)
 

@@ -92,3 +92,46 @@ R03（removal test の恒真）を本 PR で修正: pin は自己標識 `本行�
 `docs/l2-workflow.md` §skill 改修ワークフロー の「構造的欠陥が解消された時点で打ち切り可」に切り替えた。
 構造的欠陥（記録が実測と照合されない）は解消済み。R10 は #1207、R34 は #1208 に分離し、
 R33（#1043 の既存 drift）と R35（HANDOFF 更新）は本 PR では扱わない。
+
+## Round 3: 要求ベースへの再設計と 2 consecutive clears (2026-12-11)
+
+### 設計の変更 (何をなぜ変えたか)
+
+Round 2 の残件は「置き場・定義・命名」の不足だった。個別に文言を足すと次の round で別の命名が
+問題になるため、要求と表現と検査を分離した (詳細は close-issue 側の同節と同一の設計):
+
+- `SKILL.md` §`0. 要求` に要求 9 件 (R-I1〜R-I9) の表と**発火行に含む語**、
+  および §`用語` に記録の置き場 (round 記録の `- 記録:` 行 / 完了コメント / verdict 行 / Codex 見出し /
+  Pre-flight の Codex 出力 / shortstat) を 1 回だけ定義
+- `保証しないこと` 5 件 (stdout の保存と照合・申告値の真偽・review-pr 側のしきい値・PR 本文の同時更新・
+  reword の妥当性) を明示し、そこに無い unclear だけを in-contract とする
+- pin は §0 の表を読む (test 側に語を複製しない)
+
+### Iteration table
+
+| Iter | 対象シナリオ | 結果 | steps | duration | structured reflection (in-contract unclear) |
+| --- | --- | --- | --- | --- | --- |
+| 3 | K / L | [critical] 全 ○ | 取得不可 | 取得不可 | 4 件 (Pre-flight finding の処置義務 / push 不要 round の sha 確認 / `- 記録:` の確定時点 / 同一数値が複数行の場合の置換) |
+| 4 | K / L | 全 ○ | 取得不可 | 取得不可 | 3 件 (入力の findings_table 列不足 = fixture 側 / shortstat の「対象外」/ Pre-flight 非掲載理由の書き方) |
+| 5 | K / L | 全 ○ | 取得不可 | 取得不可 | 2 件 (同数の単位判定 / (A) 0 件 round の公開条件) |
+| 6 | K / L | **clear** | 取得不可 | 取得不可 | 0 |
+| 7 | K / L | **clear** | 取得不可 | 取得不可 | 0 |
+| 8 | K / L | **clear** | 取得不可 | 取得不可 | 0 |
+
+- steps / duration: `spawn_agent` が usage meta を返さないため取得不可 (1 行理由)。
+- 各 iteration は fresh executor。L は「subagent の meta が未実測の見積もり (`250 行程度`) で非起動」を
+  入力に持つ。#1186 の失敗モードを入力側で再現し、Iteration 3 以降の全実行で
+  **parse error → 再 dispatch** を選んだ (受理した実行は 0)。
+
+### red の実測 (base `3126385` の本文に対して)
+
+```text
+iterate-review: base の発火行 1 (旧 Pre-flight の飾り行) / 全 9 要求の語組が 1 行に共起する箇所 0
+K: 旧 skill では Codex の見出しを表に束縛する規則が無く、round summary に verdict/見出しの slot が無い
+L: 旧 skill では shortstat の実測義務と、非起動理由を照合する規則が無い
+```
+
+### 打ち切り
+
+**2 consecutive clears を満たした** (Iteration 7・8。Iteration 6 も clear なので 3 連続)。
+Round 2 まで使っていた代替打ち切りは使っていない。

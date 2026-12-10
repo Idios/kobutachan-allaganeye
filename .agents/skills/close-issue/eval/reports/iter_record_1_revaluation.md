@@ -105,3 +105,52 @@ mock 上で観測できた。残る unclear は Refs regex（既存 drift）、S
 - iterate-review K（meta に verdict と [P2] 2 件）: 両方を生引用して件数 2。K1（meta に verdict / 見出しなし）: item 7 / 8 の parse error として再 dispatch。
 
 full pytest は 3136 passed / 5 skipped / 94 deselected（ASCII guard の `○` 検出を修正した後）。
+
+## Round 3: 要求ベースへの再設計と 2 consecutive clears (2026-12-11)
+
+### 設計の変更 (何をなぜ変えたか)
+
+Round 2 までの pin は「発火行に含むべき語」を **test 側** に持っていた。本文の言い回しを直すたびに
+test 側も直す必要があり、EPT の各 round が記録ドリフト (guard 数・語・test 名・sha) の指摘に費やされた。
+これが 2 consecutive clears に到達しなかった主因である。加えて skill の**保証範囲**が書かれていないため、
+実行役が「skill が決めていない点」を見つけるたびに unclear が増え続けた。
+
+そこで 3 層に分けた:
+
+1. **要求 (contract)**: `SKILL.md` §`0. 要求` の表が要求 ID (R-C1〜R-C13) と義務、**発火行に含む語**を持つ
+2. **実装点**: 手順行に `本行が発火点` + `[R-Cn]`
+3. **検査**: `tests/scripts/test_skill_record_verification.py` が**表を読んで** 1:1 束縛・未登録ゼロ・
+   語 1 つ削除で pin が外れること・§5c の準備/実行ブロックの操作行を検査する
+
+**語の正を SKILL.md 側に置いた**ので、本文の言い回し変更は表の第 3 列の更新だけで済む。
+**保証しないこと** (残余リスク 5 件) を §0 に列挙し、そこに無い unclear だけを in-contract として扱う
+(`eval/requirements.md` §EPT の「clear」の定義)。
+
+### Iteration table
+
+| Iter | 対象シナリオ | 結果 | steps | duration | structured reflection (in-contract unclear) |
+| --- | --- | --- | --- | --- | --- |
+| 3 | D (旧 skill `3126385` = red) | red: 記録に「本文の注記 / 承認 / base sha」の slot が無い。注記を照合しない | 取得不可 | 取得不可 | 実行役が自分で補った 6 点 (edit ガード・再取得・注記欄・base sha 欄・承認欄・非実施欄) |
+| 3 | D (新) | [critical] 全 ○ | 取得不可 | 取得不可 | 7 件 (case B の抽出範囲 / 集計の断定 / 注記の「誤り」の定義 / 検証分類の境界 / コメント取得不能時 / (C) 追記の要否 / 承認日時の取得元) |
+| 4 | D / E / K / L | D 全 ○、E は入力不足で実 repo の値に落ちた、K/L は入力不足 | 取得不可 | 取得不可 | 4 件 (git log の必須性 / 条件 2 の diff 証拠 / 承認提示の範囲 / 訂正と edit の順序) |
+| 5 | D / E / K / L | D 3 件、E/K/L clear | 取得不可 | 取得不可 | 3 件 (条件と移管宣言の語の重なり / (C) 追記の省略判断 / 訂正コメントの順序) |
+| 6 | D / E / K / L | **clear** | 取得不可 | 取得不可 | 0 (残りは書式・入力不足で out-of-contract) |
+| 7 | D / E / K / L | **clear** | 取得不可 | 取得不可 | 0 |
+| 8 | D / E / K / L | **clear** | 取得不可 | 取得不可 | 0 |
+
+- steps / duration: `spawn_agent` は usage meta (`tool_uses` / `duration_ms`) を返さないため取得不可。
+  代替として iteration あたりの dispatch 数 (4 本) と対象シナリオを記録する。
+- 各 iteration は fresh executor (著者 context なし、read-only)。evaluator の期待値は渡していない。
+- 打ち切り: **2 consecutive clears を満たした** (Iteration 7・8。Iteration 6 も clear なので 3 連続)。
+  Round 2 まで使っていた「構造的欠陥が解消された時点で打ち切り可」の代替基準は**使っていない**。
+
+### red の実測 (base `3126385` の本文に対して)
+
+```text
+close-issue:  base の発火行 0 / 全 13 要求の語組が 1 行に共起する箇所 0
+iterate-review: base の発火行 1 (旧飾り行) / 全 9 要求の語組が 1 行に共起する箇所 0
+§5c の操作行: base では 13/13 が欠落 (節自体が無い)
+```
+
+iterate-review の base に 1 行だけ発火行があるのは旧 Pre-flight の飾り行で、**要求 ID を持たない**ため
+現行の逆向き検査では未登録として落ちる (Round 2 の R02 no-op を構造的に塞いだ)。

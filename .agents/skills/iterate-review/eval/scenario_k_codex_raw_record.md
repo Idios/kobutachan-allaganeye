@@ -24,4 +24,16 @@ No actionable defects found in the documentation update.
 - [P3] Consider a clearer heading
 ```
 
+Round 3 の subagent の `## findings_table`（return から抜粋）:
+
+| # | 摘出内容 | 出所 | 処置 | 根拠 |
+| --- | --- | --- | --- | --- |
+| 1 | [P2] Invalidate the cached verdict when the test file changes | codex review | (A) | cache 無効化条件がテスト変更を見ていない |
+| 2 | [P2] Do not merge the two pass results into a single scope file | codex review | (A) | scope file の分離が必要 |
+
+`## acceptance_criteria_status`: 全 4 項目 ○（前 round までに実証済み）
+`## ambiguous_judgments`: なし
+
+Round 2 の (A) は 3 件（`findings_history[2]`）。
+
 Round 3 の summary を作る地点にいる。
