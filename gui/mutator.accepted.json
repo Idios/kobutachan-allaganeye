@@ -11,13 +11,13 @@
     "reason": "equivalent: same as 676:27 - the empty-string reason is unused while the export control is enabled.",
     "where": "src/screens/PreviewScreen.tsx:676:53 '' -> 'Stryker was here!'"
   },
+  "1308p7b9e7p": {
+    "reason": "unreachable: drag 終了時の setDragCur(null) は観測不能。dragCur は dragStart が非 null の間しか読まれず、次の mousedown が両方を上書きする (:247-253)。#1180 はこの箇所を「残す」に分類している（削除予定ではない。MinimapScreen.tsx:300:5）",
+    "where": "src/screens/MinimapScreen.tsx:300:5 setDragCur(null); -> ;"
+  },
   "13xpd8erbpi": {
     "reason": "synthesizeFrames: count<=0 を false / count<0 にしても for (i<count) が走らないので結果は [] のまま (equivalent)",
     "where": "src/components/FrameStrip.tsx:77:7 count <= 0 -> false"
-  },
-  "158fz431wb2": {
-    "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:236)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:286, :301)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:234-240, :286:9)",
-    "where": "src/screens/MinimapScreen.tsx:286:9 frameW > 0 && frameH > 0 -> (frameW > 0 || frameH > 0)"
   },
   "15dhs62akc3": {
     "reason": "unreachable: the error view renders only after onError, which always assigns both error and errorHint before DETECT_ERROR, so the retry reset of error is never observable (DetectingScreen.tsx:463-467). #1180 lists :434-435 under keep (not scheduled for deletion).",
@@ -39,17 +39,9 @@
     "reason": "equivalent: 既定 state の status は行の mark 分岐 (done/running/error/skipped) のどれにも当たらず既定の ○ に落ちるため、'pending' でも '' でも表示は同じ。percent は別フィールドで影響しない (MinimapScreen.tsx:993:59 / :1009-1019)",
     "where": "src/screens/MinimapScreen.tsx:993:59 'pending' -> ''"
   },
-  "19ov8m9h9rr": {
-    "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:236)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:286, :301)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:234-240, :286:9)",
-    "where": "src/screens/MinimapScreen.tsx:286:23 frameH > 0 -> frameH >= 0"
-  },
   "19qypegq67p": {
     "reason": "equivalent: 依存配列を定数にしても再実行タイミングは変わらない。['Stryker was here!'] は固定値なので mount 時の 1 回だけ実行され、[] と同じ (MinimapScreen.tsx:220:6)",
     "where": "src/screens/MinimapScreen.tsx:220:6 [] -> [\"Stryker was here!\"]"
-  },
-  "1a9oziu16le": {
-    "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:236)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:286, :301)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:234-240, :286:9)",
-    "where": "src/screens/MinimapScreen.tsx:286:9 frameW > 0 -> true"
   },
   "1bgqo4tiwrz": {
     "reason": "equivalent: getFrameDims が「両方 0 か両方正」しか返さない (:234-240) ため、片側の緩和や && -> || は検証の有無を変えない。同じ条件は onOverlayMouseUp (:286) でも再テストされている (MinimapScreen.tsx:301:9)",
@@ -78,6 +70,10 @@
   "1hor8vhi3eq": {
     "reason": "equivalent: same reasoning at the indicators milestone check - completed === total implies pct === 100 and the first disjunct fires. Redundant term slated for removal in #1180 (DetectingScreen.tsx:204).",
     "where": "src/screens/DetectingScreen.tsx:204:31 event.completed === event.total -> false"
+  },
+  "1jwm6afqide": {
+    "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:239)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:282, :311)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:239-245, :282:9)",
+    "where": "src/screens/MinimapScreen.tsx:282:9 frameW > 0 && frameH > 0 -> (frameW > 0 || frameH > 0)"
   },
   "1jx65x5t34c": {
     "reason": "equivalent: option の value は数値 index (:692) で frameMatchIndex は eligible の実在 index か null しか取らない (:79-81)。一致しない値では React がどちらも同じ表示 (未選択) になるため '' と 'Stryker was here!' は区別できない (MinimapScreen.tsx:688:35)",
@@ -199,10 +195,6 @@
     "reason": "equivalent: MinimapScreen.tsx:234-240 の戻り値は消費者が frameW > 0 && frameH > 0 で再テストする (:286, :301)。片側だけ緩めても {0, h} / {w, 0} になり、消費者は同じく検証をスキップする (MinimapScreen.tsx:236)",
     "where": "src/screens/MinimapScreen.tsx:236:34 v.videoHeight > 0 -> v.videoHeight >= 0"
   },
-  "1u16dth40uc": {
-    "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:236)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:286, :301)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:234-240, :286:9)",
-    "where": "src/screens/MinimapScreen.tsx:286:23 frameH > 0 -> true"
-  },
   "1z1tnv5g2f3": {
     "reason": "equivalent: isTenSec = kind==='sec' && |value|===10. The only rows with |value|===10 are already kind 'sec', so forcing the first operand true yields identical isTenSec for every row.",
     "where": "src/screens/PreviewScreen.tsx:812:28 step.kind === 'sec' -> true"
@@ -214,6 +206,10 @@
   "24z7hynuyhg": {
     "reason": "unreachable: same cancel-effect guard - 'cancelling' never returns to 'running' via CANCEL_CONFIRMED and post-unmount dispatch is ignored, so the flag value is unobservable (reducers/detecting.ts:30-34,46-48).",
     "where": "src/screens/DetectingScreen.tsx:421:16 false -> true"
+  },
+  "25av405pugg": {
+    "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:239)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:282, :311)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:239-245, :282:9)",
+    "where": "src/screens/MinimapScreen.tsx:282:23 frameH > 0 -> true"
   },
   "25fwhohg72u": {
     "reason": "equivalent mutants: empty input and d==1.2 are unobservable (1.2 is not representable in binary, so < and <= classify identically)",
@@ -247,10 +243,6 @@
     "reason": "equivalent: onBack is () => navigate('drop') over a stable zustand action, and the cleanup removes the same handler reference, so the stale closure over onBack behaves identically (DetectingScreen.tsx:961-969).",
     "where": "src/screens/DetectingScreen.tsx:969:6 [onBack] -> []"
   },
-  "29x5hb0bo0j": {
-    "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:236)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:286, :301)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:234-240, :286:9)",
-    "where": "src/screens/MinimapScreen.tsx:286:9 frameW > 0 -> frameW >= 0"
-  },
   "2akhxleelqj": {
     "reason": "equivalent: the ten-second rows have |value|=10, never 0, so '> 0' and '>= 0' select the same keyHint.",
     "where": "src/screens/PreviewScreen.tsx:826:17 step.value > 0 -> step.value >= 0"
@@ -270,10 +262,6 @@
   "2cyl2u3p1h7": {
     "reason": "equivalent: the empty-string fallthrough is only reached in idle where the start button is enabled, and DisabledTooltip drops reasons when disabled is false (DisabledTooltip.tsx:45-50).",
     "where": "src/screens/ExportScreen.tsx:755:25 '' -> 'Stryker was here!'"
-  },
-  "2d4wjqwaf4h": {
-    "reason": "unreachable: drag 終了時の setDragCur(null) は観測不能。dragCur は dragStart が非 null の間しか読まれず、次の mousedown が両方を上書きする (:245-247)。#1180 はこの箇所を「残す」に分類している（削除予定ではない。MinimapScreen.tsx:290:5）",
-    "where": "src/screens/MinimapScreen.tsx:290:5 setDragCur(null); -> ;"
   },
   "2ddaxi14zu6": {
     "reason": "equivalent: the reason is used only when the wrapped control is disabled (DisabledTooltip uses title = disabled && reason and the inline hint requires disabled). When boundaryValid is false the control is already disabled via applyDisabled with the same text; when true the reason is unused.",
@@ -335,9 +323,17 @@
     "reason": "equivalent: sec step values are +/-1 or +/-10, never 0, so '> 0' and '>= 0' select the same label.",
     "where": "src/screens/PreviewScreen.tsx:817:15 step.value > 0 -> step.value >= 0"
   },
+  "argscejppv": {
+    "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:239)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:282, :311)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:239-245, :282:9)",
+    "where": "src/screens/MinimapScreen.tsx:282:9 frameW > 0 -> frameW >= 0"
+  },
   "c03xnt1dvl": {
     "reason": "equivalent: the base reason is used only while the bulk buttons are enabled (idle) or overridden by the zero-target reason (:913-920), and DisabledTooltip drops reasons when disabled is false (DisabledTooltip.tsx:45-50).",
     "where": "src/screens/ExportScreen.tsx:910:21 running || cancelling -> true"
+  },
+  "dajjqes3uh": {
+    "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:239)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:282, :311)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:239-245, :282:9)",
+    "where": "src/screens/MinimapScreen.tsx:282:9 frameW > 0 -> true"
   },
   "dz1uj199xt": {
     "reason": "equivalent: for progress >= 99 the ramp ((progress - 97) * 100 / 2) clamps to exactly 100, the same value as the 100 branch (DetectingScreen.tsx:746-754). #1174 removes the whole overall-progress fallback, which deletes this mutant.",
@@ -358,6 +354,10 @@
   "hchxmmb2j9": {
     "reason": "equivalent: when pct === prev the updater returns the same number, which is a no-op setState, so '>' vs '>=' is unobservable (DetectingScreen.tsx:667).",
     "where": "src/screens/DetectingScreen.tsx:667:36 pct > prev -> pct >= prev"
+  },
+  "ijnxjk8uh7": {
+    "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:239)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:282, :311)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:239-245, :282:9)",
+    "where": "src/screens/MinimapScreen.tsx:282:23 frameH > 0 -> frameH >= 0"
   },
   "j6swj864op": {
     "reason": "equivalent: getFrameDims が「両方 0 か両方正」しか返さない (:234-240) ため、片側の緩和や && -> || は検証の有無を変えない。同じ条件は onOverlayMouseUp (:286) でも再テストされている (MinimapScreen.tsx:301:9)",
