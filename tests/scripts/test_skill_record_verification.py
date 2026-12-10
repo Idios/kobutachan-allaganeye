@@ -47,6 +47,18 @@ GUARDS = (
         CLOSE_ISSUE,
         ("close 直前に本文を再確認する", "Step 5 の再検証"),
     ),
+    ("close-issue-aggregation-unit", CLOSE_ISSUE, ("集計の単位", "移管先 issue ごと")),
+    (
+        "close-issue-note-reconciliation",
+        CLOSE_ISSUE,
+        ("元の注記との照合", "誤った注記"),
+    ),
+    ("close-issue-move-dedupe", CLOSE_ISSUE, ("移管の重複排除", "同じキー")),
+    (
+        "close-issue-no-close-record",
+        CLOSE_ISSUE,
+        ("close しない経路の記録", "issue コメント"),
+    ),
     ("iterate-review-codex-raw", ITERATE_REVIEW, ("verdict", "生のまま引用")),
     (
         "iterate-review-shortstat",
@@ -115,25 +127,36 @@ def test_replacing_a_token_breaks_the_match(
     )
 
 
+# #1112 の reword guard は別 test が pin するため、逆向き検査の除外とする。
+_REWORD_ALLOWLIST = ("test_skill_reword_rule_refs.py",)
+
+
+def test_every_marker_line_is_registered() -> None:
+    """逆向き: `本行が発火点` を持つ行は、必ず GUARDS のいずれかに属する。"""
+    for skill in (CLOSE_ISSUE, ITERATE_REVIEW):
+        tokens_by_skill = [tokens for _, path, tokens in GUARDS if path == skill]
+        for line in skill.read_text(encoding="utf-8").splitlines():
+            if SELF_MARKER not in line or any(a in line for a in _REWORD_ALLOWLIST):
+                continue
+            assert any(all(t in line for t in tokens) for tokens in tokens_by_skill), (
+                f"{skill.parent.name}: 未登録の発火点 {line[:50]!r} がある"
+                " (GUARDS に足すか自己標識を外す)"
+            )
+
+
+_EVAL_DIRS = {
+    "close-issue": REPO_ROOT / ".agents" / "skills" / "close-issue" / "eval",
+    "iterate-review": REPO_ROOT / ".agents" / "skills" / "iterate-review" / "eval",
+}
 SCENARIOS = (
-    REPO_ROOT
-    / ".agents"
-    / "skills"
-    / "close-issue"
-    / "eval"
-    / "scenario_d_record_verification.md",
-    REPO_ROOT
-    / ".agents"
-    / "skills"
-    / "iterate-review"
-    / "eval"
-    / "scenario_k_codex_raw_record.md",
-    REPO_ROOT
-    / ".agents"
-    / "skills"
-    / "iterate-review"
-    / "eval"
-    / "scenario_l_skip_reason_numbers.md",
+    _EVAL_DIRS["close-issue"] / "scenario_d_record_verification.md",
+    _EVAL_DIRS["close-issue"] / "scenario_e_non_firing.md",
+    _EVAL_DIRS["close-issue"] / "scenario_f_stale_body.md",
+    _EVAL_DIRS["close-issue"] / "scenario_g_no_approval.md",
+    _EVAL_DIRS["close-issue"] / "scenario_h_missing_evidence.md",
+    _EVAL_DIRS["iterate-review"] / "scenario_k_codex_raw_record.md",
+    _EVAL_DIRS["iterate-review"] / "scenario_k1_meta_missing_evidence.md",
+    _EVAL_DIRS["iterate-review"] / "scenario_l_skip_reason_numbers.md",
 )
 # executor に渡す入力には、採点用の期待手順・[critical] タグを埋め込まない
 # (evaluator の期待値と executor の入力は分離する。埋め込むと改修前でも通ってしまう)。

@@ -185,15 +185,15 @@ issue 本文中の `## 受け入れ条件` 以外の `- [ ]` (例: `## 確認項
 **準備（承認前、read-only）**
 
 - Step 4/5 の検証に使った issue 本文を **verified snapshot** として保存する。
-- 現在の本文を取り出し（`gh issue view <N> --repo <repo> --json body --jq .body`。LF で比較するため `jq -rb` を使い、CRLF のまま比較しない）、**verified snapshot と一致することを確認する**。一致しなければ Step 5 の再検証をやり直す。
+- 本文の取得と正規化は 1 つの規則に固定する: `gh issue view <N> --repo <repo> --json body --jq .body > <file>` で取得し、比較前に `tr -d '\r'` で CRLF を落とす（snapshot / 編集案 / 全 refetch に同じ操作。gh 内蔵 jq は `-b` を取れないため external jq の `-b` に依存しない）。この規則で取得した現在の本文が **verified snapshot と一致することを確認する**。一致しなければ Step 5 の再検証をやり直す。
 - 編集案（`- [ ]` → `- [x]` 等）を作り、original との **diff がその行だけ** であること、**編集案が非空** であることを確認する。対象行以外の差分があれば STOP する。
 - Step 7 の承認提示に、編集案の diff を含める。
 
 **実行（承認後、close 直前）**
 
-- edit の直前に `gh issue view <N> --repo <repo> --json body --jq .body` で本文を取り直し、**verified snapshot** と一致することを確認する。不一致なら edit せず STOP し、同一 run で Step 5 の再検証（新 snapshot で Step 4 の表を作り直す）と Step 7 の再承認をやり直す。直前に取り直しても、取得と `gh issue edit` の間の変更は原理的に防げないため、残余リスクを close コメントに 1 行記録する（GitHub の etag/CAS が使えるなら使う）。
+- edit の直前に同じ規則で本文を取り直し、**verified snapshot** と一致することを確認する。不一致なら edit せず STOP し、同一 run で Step 5 の再検証（新 snapshot で Step 4 の表を作り直す）と Step 7 の再承認をやり直す。直前に取り直しても、取得と `gh issue edit` の間の変更は原理的に防げないため、残余リスクを close コメントに 1 行記録する（GitHub の etag/CAS が使えるなら使う）。
 - `gh issue edit <N> --repo <repo> --body-file <編集案>` で edit する。
-- `gh issue view <N> --repo <repo> --json body --jq .body` で **取り直して一致**（編集案と比較。不一致なら close せず STOP）を確認する。
+- 同じ規則で **取り直して一致**（編集案と比較。不一致なら close せず STOP）を確認する。
 - その後に close する（この順序を飛ばさない）。
 
 要点は「**diff がその行だけ**」「非空」「edit 直後の**取り直して一致**」「close はその後」を守ること。**本行が発火点**。

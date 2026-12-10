@@ -49,7 +49,7 @@ FAILED test_firing_point_exists[iterate-review-no-preflight-reuse]
 FAILED test_firing_point_exists[iterate-review-skip-reason]
 ```
 
-改修後は 21 passed。
+改修後は 27 passed（HEAD 46a95b4 で再計測）。
 
 ## 追試: data-only scenario での red（2026-12-09）
 
