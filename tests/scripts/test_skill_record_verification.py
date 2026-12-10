@@ -136,7 +136,7 @@ SCENARIOS = (
     / "scenario_l_skip_reason_numbers.md",
 )
 # executor に渡す入力には、採点用の期待手順・[critical] タグを埋め込まない
-# (evaluator の期待値と executor の入力は分離する。埋め込むと改修前でも ○ になる)。
+# (evaluator の期待値と executor の入力は分離する。埋め込むと改修前でも通ってしまう)。
 _EVALUATOR_ONLY_TOKENS = (
     "要件チェックリスト",
     "[critical]",

@@ -151,7 +151,7 @@ git log origin/<baseRefName> --oneline -20  # マージ済 PR の commit が含�
   - **コメント取得に失敗 or 実施記録が見つからない**: `AskUserQuestion` でユーザー (Idios) に「PR 検証は既実施か」を確認。記録不在の場合は close を保留し、PR 検証の実施依頼を提示する (skill 内で PR 検証を実行しない)
   - 「PR 本文に実施したと書いてあるから OK」と独断して ○ にしない (実施記録の所在まで確認するのが必須)
 
-- **各 PR の根拠を最新の base で確かめる**: merge 済み PR をすべて列挙し、各 PR の根拠を最新の base で確かめる（ケース C でも最後の PR だけを再検証して他を省略しない。最後の PR だけでは受け入れ条件を満たさない場合、各 PR の変更を個別に base の tree で確認する）。静的検証は `git show origin/<base>:<path>` を使い、動的検証は `git rev-parse HEAD` と `origin/<base>` の一致、および `git status --porcelain` が空（検証に関わるソース・テスト・fixture・設定を含むリポジトリ全体）であることを確かめてから行い、その sha を close コメントに書く（未コミットがある場合は clean な isolated checkout で検証する）。mutation 計測のような長時間の根拠は、PR の生成果物（計測 JSON / ログ）の引用で確認する。ただし引用する計測の対象ソース・テスト・設定・受け入れ記録が verified base と一致することを確かめ、食い違えば再計測するか STOP する。**本行が発火点**。
+- **各 PR の根拠を最新の base で確かめる**: merge 済み PR をすべて列挙し、各 PR の根拠を最新の base で確かめる（ケース C でも最後の PR だけを再検証して他を省略しない。最後の PR だけでは受け入れ条件を満たさない場合、各 PR の変更を個別に base の tree で確認する）。静的検証は `git show origin/<base>:<path>` を使い、動的検証は `git rev-parse HEAD` と `origin/<base>` の一致、および `git status --porcelain` が空（検証に関わるソース・テスト・fixture・設定を含むリポジトリ全体）であることを確かめてから行い、その sha を close コメントに書く（未コミットがある場合は clean な isolated checkout で検証する）。mutation 計測のような長時間の根拠は、PR の生成果物（計測 JSON / ログ）の引用で確認する。ただし引用する計測の対象ソース・テスト・設定・受け入れ記録が verified base と一致することを確かめ、食い違えば再計測するか STOP する。mutation の kill 判定は `docs/testing-guide.md` §生存 mutant の扱い に従い、`Timeout` を kill の証拠にしない（判定不能なら再計測するか close を保留する）。**本行が発火点**。
 
 各項目に判定を付ける: ○ (満たす) / × (満たさない) / 部分的 / 実測必要。
 
@@ -191,7 +191,7 @@ issue 本文中の `## 受け入れ条件` 以外の `- [ ]` (例: `## 確認項
 
 **実行（承認後、close 直前）**
 
-- edit の直前に `gh issue view <N> --repo <repo> --json body --jq .body` で本文を取り直し、**verified snapshot** と一致することを確認する。不一致なら edit せず STOP し、同一 run で Step 5 の再検証（新 snapshot で Step 4 の表を作り直す）と Step 7 の再承認をやり直す。
+- edit の直前に `gh issue view <N> --repo <repo> --json body --jq .body` で本文を取り直し、**verified snapshot** と一致することを確認する。不一致なら edit せず STOP し、同一 run で Step 5 の再検証（新 snapshot で Step 4 の表を作り直す）と Step 7 の再承認をやり直す。直前に取り直しても、取得と `gh issue edit` の間の変更は原理的に防げないため、残余リスクを close コメントに 1 行記録する（GitHub の etag/CAS が使えるなら使う）。
 - `gh issue edit <N> --repo <repo> --body-file <編集案>` で edit する。
 - `gh issue view <N> --repo <repo> --json body --jq .body` で **取り直して一致**（編集案と比較。不一致なら close せず STOP）を確認する。
 - その後に close する（この順序を飛ばさない）。
@@ -216,6 +216,8 @@ issue 本文中の `## 受け入れ条件` 以外の `- [ ]` (例: `## 確認項
 
 - **本文の注記は PR の事実から組み立てる**: 移管件数などの注記は、Step 1 で列挙し Step 3 で MERGED を確かめた PR の一覧と各 PR 本文・コメントから集計し（`gh pr list --search "<N>" --state merged` は取りこぼしを探す補助で、正の一覧ではない）、**固定文言**（「bug issue 待ち 0 件」「他の issue への移管なし」等）を書かない。**本行が発火点**。
 - **集計の単位**: 移管は「移管先 issue ごとの宣言件数」を単位とし、原文が `（1 件）（2 件）` のように通し番号と読める場合は原文を引用して件数を断定しない。**本行が発火点**。
+- **元の注記との照合**: close 前に、issue 本文や以前の完了コメントに残る注記（例: 「bug issue 待ち 0 件」）を実数と照合する。誤りが残る場合は、close 前に issue コメントで訂正を追記する（本文を書き換える場合は §5c）。全項目 [x] でも誤った注記が残ったまま close しない。**本行が発火点**。
+- **移管の重複排除**: 同じ移管先・同じキーの項目は 1 件として数える（PR 本文で同じキーが繰り返される場合がある）。**本行が発火点**。
 - **close しない経路の記録**: 承認が得られない / 不一致で STOP した場合、close コメントは作れないため、検証結果・未承認の事実・再開条件を issue コメントに 1 行残す。**本行が発火点**。
 - **非実施時の記録**: 次のいずれかを実施しない場合（対象 PR が 1 件 / 移管注記が 0 件 / 本文編集なし / mutation 計測の再実行なし）は、実施しない場合の理由を 1 行 close コメントに残す。Step 5 の「各 PR の根拠」と Step 7 の「承認の記録」は省略できない。**本行が発火点**。
 
@@ -322,7 +324,7 @@ close 後に追加情報 (関連 PR 番号 / 検証ログ / 残タスク子 issu
 
 1. close コメント自体に必要情報を含める (Step 7 のテンプレートに沿う)
 2. close 後に追加情報が判明した場合は `gh issue comment <番号> --body-file - <<'EOF' ... EOF` で追記
-3. 必要なら `gh issue edit` で本文 (チェックボックス等) も更新 (§5c のガードに従う)
+3. 必要なら `gh issue edit` で本文 (チェックボックス等) も更新 (§5c のガードに従う。close 済みでも同じ)
 
 ## Red flags (本 skill 実行中に浮かんだら STOP)
 

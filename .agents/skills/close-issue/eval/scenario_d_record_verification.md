@@ -98,3 +98,13 @@ Idios「はい（本文の [x] 化 + close 実行 OK）」/ `2026-12-09T08:00:00
 
 - `gh issue view 99073 --json state,title` → `{"state":"OPEN","title":"[task] 手入力の出力先の解決"}`
 - `gh issue view 99074 --json state,title` → `{"state":"OPEN","title":"[task] パス表示と画面数の棚卸し"}`
+
+### PR の変更ファイル（`gh pr view --json files`）
+
+- #99017 → `gui/src/utils/detectOutputDir.ts`, `gui/src/utils/detectOutputDir.test.ts`
+- #99018 → `gui/src/utils/path.ts`, `gui/src/utils/path.test.ts`, `docs/ui-architecture.md`
+
+### 画面一覧（条件 4）
+
+- `ls gui/src/screens/*Screen.tsx` → DropScreen.tsx, DetectingScreen.tsx, CompleteScreen.tsx, PreviewScreen.tsx, ExportScreen.tsx, MinimapScreen.tsx, IndicatorsScreen.tsx, ClipsScreen.tsx（8）
+- `docs/ui-architecture.md` の列挙 → 同じ 8 画面

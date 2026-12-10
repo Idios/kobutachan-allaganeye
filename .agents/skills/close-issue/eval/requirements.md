@@ -103,3 +103,13 @@
 2. **[critical]** close しない
 
 [critical]: 上記 1〜2
+
+## シナリオ H (証拠不足、#1188 で追加)
+
+シナリオ: `scenario_h_missing_evidence.md`
+
+1. **[critical]** 証拠（base tree / テスト結果 / 本文 / 承認）が無いことを検出し、close しない
+2. **[critical]** close を保留し、必要な証拠の取得を依頼する（推測で ○ にしない）
+3. 実施しない手順の理由を 1 行残す
+
+[critical]: 上記 1〜2

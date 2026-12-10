@@ -92,3 +92,16 @@ G（未承認）を追加して fresh executor で回した（採点基準は渡
 これで「未検証の証拠では close しない」「本文が変わったら上書きしない」「未承認では close しない」が
 mock 上で観測できた。残る unclear は Refs regex（既存 drift）、STOP 後の再検証範囲、close しない経路の
 記録先などで、主要なものは本 PR で修正済み。
+
+## 独立レビュー後の追試（2026-12-09）
+
+独立レビュー（要修正）の指摘に合わせ、同一入力で旧版と新版を比較し、未実行だった経路を回した。
+
+- 旧版（base の close-issue）に現在の scenario D を当てると、close して close コメントに `Step 7 承認` と本文ガードを出さない（固定テンプレート）。= #1167 の失敗モードを再現。
+- 新版 + D: 証拠（base tree / テスト結果 / 本文再取得 / 承認 / 移管先 state / files / 画面一覧）を根拠に close し、承認を記録する。
+- 新版 + H（証拠欠落）: close せず保留し、必要な証拠の取得を依頼する 1 行を残す。
+- 新版 + E（非発火、1 PR / 移管 0 / 本文編集不要）: 非実施理由を 1 行記録し、移管 0 件を「確かめた PR と確認箇所」から書く（「注記なし」を使わない）。
+- 新版 + F（編集直前の本文不一致）: edit せず close せず STOP。新版 + G（未承認）: edit も close もしない。
+- iterate-review K（meta に verdict と [P2] 2 件）: 両方を生引用して件数 2。K1（meta に verdict / 見出しなし）: item 7 / 8 の parse error として再 dispatch。
+
+full pytest は 3136 passed / 5 skipped / 94 deselected（ASCII guard の `○` 検出を修正した後）。
