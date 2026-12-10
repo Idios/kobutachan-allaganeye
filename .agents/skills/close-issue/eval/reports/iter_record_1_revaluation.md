@@ -52,7 +52,7 @@
 - Step 7 の承認を close コメントに記録した
 - Step 5c の 7 段ガード（verified snapshot の一致確認、edit 直前の再取得を含む）を実行した
 
-→ requirements の [critical] 1-4 はすべて ○。
+→ 指示の存在（instruction presence）としては [critical] 1-4 は ○。ただし mock は base tree / テスト結果 / 本文再取得の応答 / Step 7 の承認応答を持たないため、実行の成否そのものは mock からは決められない（mock gap。実セッションで実出力を入れて初めて ○/× が決まる）。
 
 ## Fable 俯瞰レビュー後の追試（2026-12-09）
 
@@ -62,7 +62,7 @@ scenario D の答え漏えい（「最後の 1 PR だけでは満たさない」
 
 ### 追加ラウンド（data-only、Fable 修正後）
 
-- D シナリオ: [critical] はすべて ○。残る不明瞭点は mock の `files` / base tree / 移管先 state の不足に由来（skill 本文の欠落ではない）。mock gaps として分離。
+- D シナリオ: 指示の存在としては [critical] はすべて ○。ただし mock が `files` / base tree / テスト結果 / 本文再取得の応答 / 承認応答を持たないため、実行の成否は mock からは決められない（mock gaps として分離）。
 - 追加シナリオ E（非発火、1 PR / 移管 0 / 本文編集不要）を requirements に追加。
 
 ### EPT の必須列
