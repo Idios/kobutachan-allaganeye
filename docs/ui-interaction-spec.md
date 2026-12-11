@@ -1184,7 +1184,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | 状態 | 常時操作可能 (`running` / `cancelling` 中も pointer-events は生きている。§2.6 ヘッダ「他画面との非対称」参照) |
 | 遷移トリガー | `onMouseDown` (`onOverlayMouseDown`) → `onMouseMove` (`onOverlayMouseMove`) → `onMouseUp` / `onMouseLeave` (`onOverlayMouseUp`) でリージョン確定。確定時に [region.ts](../gui/src/utils/region.ts) の `elementRectToSourcePx` が `object-fit: contain` の letterbox を補正して source pixel に変換し、`setRegion` + `validateRegionPx` を実行する。確定値は §2.6.2 数値入力欄に反映される |
 | store mutation | なし (local state `region` / `regionError` / `dragStart` / `dragCur` / `dragRect` のみ) |
-| 例外 / edge case | **キーボード代替**: overlay 自身は `aria-hidden="true"` で AT から隠し、数値 X/Y/W/H 入力欄 (§2.6.2) を keyboard 操作の等価手段とする ([#587](https://github.com/Idios/kobutachan-allaganeye/issues/587) keyboard-全機能: drag の代替 = 数値入力で全機能到達可能)。`videoUrl === null` (`register_video` 未解決 / 失敗) のときは overlay ごと render されず `styles.loading` の `loading video…` を表示する。`videoWidth === 0` (メタデータ未ロード) の間は frame 寸法が取れないため境界 validation を保留する |
+| 例外 / edge case | **キーボード代替**: overlay 自身は `aria-hidden="true"` で AT から隠し、数値 X/Y/W/H 入力欄 (§2.6.2) を keyboard 操作の等価手段とする ([#587](https://github.com/Idios/kobutachan-allaganeye/issues/587) keyboard-全機能: drag の代替 = 数値入力で全機能到達可能)。`videoUrl === null` (`register_video` 未解決 / 失敗) のときは overlay ごと render されず `styles.loading` の `loading video…` を表示する。`videoWidth === 0` (メタデータ未ロード) の間のドラッグは、座標変換が非有限値になるため region を更新せず、`styles.detectNotice` (§2.6.3) に `動画の読み込みが終わってから範囲を指定してください` を表示する。寸法が取得できた後のドラッグで確定すると案内は消える |
 
 #### §2.6.2 数値入力 (X / Y / W / H)
 

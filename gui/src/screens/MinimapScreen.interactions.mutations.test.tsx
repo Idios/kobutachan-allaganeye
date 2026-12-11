@@ -257,6 +257,66 @@ describe('MinimapScreen drag-select and frame size (mutation coverage, #1167 2/2
     expect(overlay.childElementCount).toBe(0);
   });
 
+  it('ignores a drag before the metadata is loaded and explains why', async () => {
+    installInvoke();
+    renderScreen();
+    const { overlay } = await mountVideo({ width: 0, height: 0 });
+
+    fireEvent.mouseDown(overlay, { clientX: 110, clientY: 70 });
+    fireEvent.mouseMove(overlay, { clientX: 310, clientY: 270 });
+    fireEvent.mouseUp(overlay, { clientX: 310, clientY: 270 });
+
+    // 寸法未取得なので region は更新されず、X / Y / W / H は初期値 0 のまま
+    expect(input('region x')).toHaveValue(0);
+    expect(input('region y')).toHaveValue(0);
+    expect(input('region width')).toHaveValue(0);
+    expect(input('region height')).toHaveValue(0);
+    // 非有限値の検証エラーではなく、読み込み待ちの案内として出す
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '動画の読み込みが終わってから範囲を指定してください',
+    );
+    // 確定後は rubber band を消す
+    expect(overlay.childElementCount).toBe(0);
+    expect(startButton()).toBeDisabled();
+    // 非有限値を含む region で start_minimap が呼ばれない (invoke の引数を検証)
+    fireEvent.click(startButton());
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === 'start_minimap')).toBe(false);
+  });
+
+  it('applies the next drag once the frame size is known and clears the notice', async () => {
+    // start_minimap は never-resolve にして、渡された引数だけを見る
+    installInvoke({ start_minimap: () => new Promise(() => undefined) });
+    renderScreen();
+    const { video, overlay } = await mountVideo({ width: 0, height: 0 });
+
+    fireEvent.mouseDown(overlay, { clientX: 110, clientY: 70 });
+    fireEvent.mouseUp(overlay, { clientX: 310, clientY: 270 });
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '動画の読み込みが終わってから範囲を指定してください',
+    );
+
+    Object.defineProperty(video, 'videoWidth', { value: 1920, configurable: true });
+    Object.defineProperty(video, 'videoHeight', { value: 1080, configurable: true });
+    fireEvent.mouseDown(overlay, { clientX: 110, clientY: 70 });
+    fireEvent.mouseMove(overlay, { clientX: 310, clientY: 270 });
+    fireEvent.mouseUp(overlay, { clientX: 310, clientY: 270 });
+
+    expect(input('region x')).toHaveValue(200);
+    expect(input('region y')).toHaveValue(100);
+    expect(input('region width')).toHaveValue(400);
+    expect(input('region height')).toHaveValue(400);
+    expect(screen.queryByRole('status')).toBeNull();
+
+    // 寸法取得後のドラッグは有限の region として start_minimap に渡る
+    fireEvent.click(startButton());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const startCall = mockInvoke.mock.calls.find(([cmd]) => cmd === 'start_minimap');
+    expect(startCall?.[1]).toMatchObject({ req: { region: '200,100,400,400' } });
+  });
+
   it('commits the same region for a reverse-direction drag', async () => {
     installInvoke();
     renderScreen();
