@@ -20,8 +20,8 @@
     "where": "src/screens/DetectingScreen.tsx:434:5 setError(null); -> ;"
   },
   "17jgo2d32h1": {
-    "reason": "unreachable: the apply button is disabled whenever filePath is null (applyDisabled includes !filePath), so handleApply's 'if (filePath)' false branch cannot be entered from the UI.",
-    "where": "src/screens/PreviewScreen.tsx:618:9 filePath -> true"
+    "reason": "unreachable: the apply button is disabled whenever filePath is null - isSample (filePath === null and metadata !== null) is part of applyDisabled, and a null metadata returns early - so handleApply's if (filePath) false branch cannot be entered from the UI.",
+    "where": "src/screens/PreviewScreen.tsx:615:9 filePath -> true"
   },
   "18x1zds9ivh": {
     "reason": "equivalent: 既定 state の status は行の mark 分岐 (done/running/error/skipped) のどれにも当たらず既定の ○ に落ちるため、'pending' でも '' でも表示は同じ。percent は別フィールドで影響しない (MinimapScreen.tsx:993:59 / :1009-1019)",
