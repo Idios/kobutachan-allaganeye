@@ -637,7 +637,7 @@ mutator の既定 concurrency は `max(1, floor(availableParallelism() / 2))` �
 | mutant 総数 | **8,601** |
 | 内訳 | Killed 2,954 / Survived 1,813 / NoCoverage 462 / CompileError 3,170 / Timeout 189 / RuntimeError 5 / Ignored 8 |
 | mutation score | **58.0%** |
-| 所要 | 47 分 33 秒（typecheck 約 10 分を**含む**。typecheck はキャッシュされない） |
+| 所要 | 47 分 33 秒（typecheck 約 10 分を**含む**。mutant ごとの型判定は cache され、compiler 入力が変わるまで再利用される。この計測は cache が無い状態） |
 
 **改善前後の比較（`src/utils/brightness.ts`、帯ごとの境界値を pin するテストを追加）**:
 
@@ -675,7 +675,7 @@ MinimapScreen は 2 PR に分け、範囲は before 計測の key を機械分�
 | `src/screens/PreviewScreen.tsx` | 191（S 154 / NC 37。単独計測） | **0**（33 件は accept。accept 前の after は S 28 / NC 5） | 33 | 0 |
 
 2/2 の before 159 のうち 38 は、再実行時の型検査で「型が通らない mutant」（未使用引数・null 検査）と
-判明した。それらはキャッシュされた runtime 判定では survived と数えられていた（#1181 と同根のずれ）。
+判明した。それらはキャッシュされた runtime 判定では survived と数えられていた（#1181 の上書き漏れとは別のずれ。原因は未特定）。
 DetectingScreen の 5 件は #1174（KO / ASSIST 行が検出失敗時も 100% になる）の bug 待ちで、
 fallback を通してしか観測できないため kill も accept もしない。
 ExportScreen の `1othlav3gnv` は、台帳計測が Timeout を「検出」と数えた報告（`accepted, but detected now`）を
@@ -714,6 +714,66 @@ status、index 5 が killer テスト id の配列（`jq -c --arg k <key> '.rows
 `Survived` なら外さない。`--reporter agent` の `acceptance.killed` は Timeout / RuntimeError も含むので
 kill の判定には使わない）。cache の Timeout は `--include` でも `--only` でも再利用されるので、fresh な
 判定が要るときは該当 scope file を消してから測り直す。
+
+### 型検査の上書き漏れによる CompileError の揺れ（既知の制約、#1181）
+
+型検査は `@mizchi/mutator-typecheck` (0.4.2) の `checkEach` が担う。この関数は mutant を当てた
+ファイルをメモリ上で差し替え（ディスクには書かない）、全ファイルを戻すのは 1 回の `check()` の
+終わりだけである。baseline（mutant を当てる前の診断）はファイルごとに最初の 1 回だけ取る。そのため、
+**あるファイルの baseline を取った後で別ファイルの mutant が当てられ、その後で同じファイルの mutant
+を検査する**と、後者が別ファイル由来の型エラーを「新しいエラー」として受け取り、本来コンパイルできる
+のに `CompileError` と判定されうる。同じファイルの mutant が連続していれば、baseline との差を取るときに
+別ファイルの上書きが打ち消される（多くは打ち消されるが、mutant が別ファイル由来のエラーを含む式
+そのものを変えるとメッセージが変わり、打ち消されないことがある）。以下「batch」は 1 回の `check()`
+に渡す mutant の列を指す。
+
+`@mizchi/mutator` 0.4.2 は型検査に `[...jobs, ...notInfected]` を渡す（jobs = dry run で感染が
+観測された mutant、notInfected = 感染が観測されなかった weak な mutant）。notInfected ができるのは
+dry run が infection data を返したときだけなので、full run などで同じファイルの mutant が batch の
+中で連続せず、上記の条件が成立する。upstream には
+[mizchi/mutator#109](https://github.com/mizchi/mutator/issues/109) として報告した。
+
+**影響する範囲**（full run は probe で実測、ほかはソースからの推定）:
+
+- full run（画面ファイルの jobs と、それが使うコンポーネントの mutant が同じ batch に並びうる）
+- 複数ファイルの `--include` / `--only`
+- 差分 pass ②（テスト変更から選ばれた mutant）
+- **型検査の cache**: 漏れた判定は scope の snapshot と型検査 cache に残り、compiler 入力（テストを
+  含む）が変わるまで再利用される。既定 scope の `--only` は 1 ファイル分の key だけでも、full run で
+  漏れた CompileError をそのまま返しうる
+
+**影響しない範囲**:
+
+- 1 ファイルだけの `--include` は、この上書き漏れの影響を受けない（別 scope で、上書きは常に同じ
+  ファイルの中で置き換わる。probe で実測）
+- 差分 pass ①（early typecheck）は diff 内の mutant をファイルごとに連続して検査するので、通常は
+  漏れない見込み（ソースからの推定、未実測）。ただし抜け道がある: ゲートは diff の外の recheck
+  （kill していたテストが消えた mutant）も数え、recheck は early typecheck の対象外なので後段の
+  batch に回る（テストを削除・改名した run では漏れうる）。early typecheck の worker が失敗すると
+  diff 内も後段に回る。cache に入った判定は検査し直されない。full モードで最初に回るゲート pass
+  (#1179) も差分 pass ① と同じ形である
+
+**実測**（2026-12-11、base `3b91969`。2026-12-01 の full run snapshot（CompileError の行が 3,176 件）
+を、現在のソースで 1 ファイルずつ `check()` して再検査した）:
+
+| 対象 | 現在のソースで見つかった key | 内訳 |
+| --- | --- | --- |
+| snapshot の CompileError 3,176 行を現在のソースで再検査 | 2,969（207 行は key が現在のソースに無い。key に関数内の文の位置が入るため、文の挿入・削除でもずれる） | 漏れ（単独でコンパイルできる）= 24（すべて TS2786。ClipRangeView 8 / DropScreen 7 / PreviewScreen 9）。TS6133 / TS18047 = 7（ExportScreen 5 / MinimapScreen 2）は自分のファイル内のエラーで、cross-file の上書き由来の TS2786 ではない（漏れではない） |
+
+- 2026-12-02 に当時のソースで測った参照値は、3,176 行のうち 27 行が単独でコンパイルできた（すべて
+  TS2786: ClipRangeView 8 / DropScreen 7 / PreviewScreen 12）
+- 2026-12-01 以降にソースが変わっていないファイル（ClipRangeView / DropScreen）は key まで一致して再現した
+- 件数と error code が変わったのは、PreviewScreen / ExportScreen / MinimapScreen / DetectingScreen の
+  ソースが 2026-12-01 以降に変わったためである（key は関数内の文の位置を含むので、文の追加・削除で
+  ずれる）。どのコミットが原因かは特定していない
+
+**方針**: upstream の修正を待ち、ローカルでは回避策を入れない（案 A。#1181 の決定）。wrapper で
+full run の後に再検査する案 B は full run ごとに約 7 分の再検査が増える。node_modules を patch する
+案 C は `AGENTS.md` §外部依存の版固定規約 との整合に追加作業が要る。0.5.x に上げる案 D は
+batch 化で漏れの範囲は狭まるが無くならず、mutator の挙動変化が大きいため別 issue とすべきである。いずれも本件
+（製品影響なし）のコストに見合わない。ファイル内の before / after を比べるときは 1 ファイルの
+`--include` で測り（漏れない）、full run や複数ファイルの計測では、同じソースでも run の構成で
+`CompileError` と `Survived` の内訳が変わりうることを前提に読む。
 
 ### 変更したときのチェックリスト（テスト状況を完了させる）
 
