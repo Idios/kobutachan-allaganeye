@@ -435,6 +435,21 @@ a:hover {
   filter: invert(1);
 }
 
+.prose .observation-target-link {
+  display: block;
+}
+
+.prose .observation-target {
+  display: block;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.prose .related-card-desc {
+  min-height: 3.2em;
+  margin-bottom: 0.6rem;
+}
+
 .prose sub {
   color: var(--text-dim);
 }
