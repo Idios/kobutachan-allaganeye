@@ -28,13 +28,6 @@ interface MatchState {
   percent: number;
   error?: string;
   /**
-   * #663 — corrective hint rendered as a 2nd line below `error` in the
-   * per-match list. Sourced from AppError throw sites; absent for
-   * progress-event errors and bare `Error` instances.
-   */
-  errorHint?: string;
-  outputPath?: string;
-  /**
    * #591 -- non-null when the GPU encoder failed and the export was
    * retried with libx264. Surfaced inline so the user understands why
    * the run is slower than expected for this match.
@@ -331,14 +324,6 @@ export function ExportScreen() {
               status,
               percent: p.percent,
               error: p.stage === 'error' ? p.message : prior.error,
-              // #663 — `export-progress` event payload does not currently
-              // carry an AppError hint (Rust-side enhancement is future
-              // work). errorHint の最終 source of truth は catch handler
-              // (catch handler が MatchState を全置換するため、progress
-              // event 時点では prior.errorHint は基本 undefined のまま
-              // preserved。この event handler は errorHint を能動的に
-              // セットせず、catch handler の結果が後から確定する形)。
-              errorHint: prior.errorHint,
               fallbackNotice,
             },
           };
@@ -1076,11 +1061,6 @@ export function ExportScreen() {
                   {s.status === 'error' && s.error && (
                     <span className={styles.listError} role="alert">
                       {s.error.slice(0, 120)}
-                      {s.errorHint && (
-                        <span className={styles.listErrorHint}>
-                          <InlineErrorHint hint={s.errorHint} />
-                        </span>
-                      )}
                     </span>
                   )}
                   {/* #932: 旧実装は `--ae-accent` を参照していたが tokens.css に

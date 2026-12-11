@@ -409,17 +409,6 @@
   white-space: nowrap;
 }
 
-/* #693 — InlineErrorHint の wrapper として、parent .listError nowrap /
-   overflow:hidden を override し長い hint を折り返し可能にする。
-   font-* 系は InlineErrorHint 側に委譲。 */
-.listErrorHint {
-  display: block;
-  white-space: normal;
-  max-width: 100%;
-  overflow: visible;
-  margin-top: 2px;
-}
-
 .listName {
   flex: 1;
   overflow: hidden;

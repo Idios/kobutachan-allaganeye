@@ -552,9 +552,6 @@ describe('ExportScreen mutation gaps: per-row state', () => {
     ]);
     const alert = within(row(2)).getByRole('alert');
     expect(alert.textContent).toBe('E'.repeat(120));
-    expect(
-      row(2).querySelector(`.${styles.listErrorHint}`),
-    ).toBeNull();
     expect(screen.getByText('11%')).toBeInTheDocument();
     expect(screen.getByText('(1 失敗)').style.marginLeft).toBe('8px');
     expect(screen.getByText('(1 失敗)').style.color).toBe('var(--ae-danger)');

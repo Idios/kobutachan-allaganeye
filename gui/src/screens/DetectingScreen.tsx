@@ -89,7 +89,6 @@ function computeOverallPercent(event: DetectProgressEvent): number {
   const [start, end] = window;
   const range = end - start;
   if (
-    range <= 0 ||
     event.total === undefined ||
     event.completed === undefined ||
     event.total <= 0
@@ -167,7 +166,7 @@ function buildLogText(event: DetectProgressEvent): BuildLogResult | null {
         event.total > 0
       ) {
         const pct = (event.completed / event.total) * 100;
-        if (pct % 10 < 0.5 || event.completed === event.total) {
+        if (pct % 10 < 0.5) {
           return {
             text: `Pass 1 scan: ${event.completed}/${event.total} (${pct.toFixed(0)}%)`,
             kind: 'info',
@@ -201,7 +200,7 @@ function buildLogText(event: DetectProgressEvent): BuildLogResult | null {
         event.total > 0
       ) {
         const pct = (event.completed / event.total) * 100;
-        if (pct % 10 < 0.5 || event.completed === event.total) {
+        if (pct % 10 < 0.5) {
           const eta =
             event.eta_s !== undefined ? ` · 残り ~${fmtElapsed(event.eta_s)}` : '';
           return {
@@ -267,7 +266,7 @@ function fmtElapsed(seconds: number): string {
 }
 
 function computeEta(percent: number, elapsed: number): number | null {
-  if (percent <= 0 || percent >= 100) return null;
+  if (percent <= 0) return null;
   const total = elapsed * (100 / percent);
   const remaining = total - elapsed;
   return remaining > 0 ? remaining : null;

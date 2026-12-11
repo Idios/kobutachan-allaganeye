@@ -1,8 +1,4 @@
 {
-  "10sp6qa0p7r": {
-    "reason": "equivalent: brightnessWindow.t_end is never read. Only brightnessWindow.samples is passed to FrameStrip (line 879), so the synthetic t_end value does not affect the DOM.",
-    "where": "src/screens/PreviewScreen.tsx:462:16 currentT + 3 -> currentT - 3"
-  },
   "11f12872gb": {
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (open / draft / restore, metadataStore.ts:337/530/628/674) require the field via SystemInfoSchema (types/metadata.schema.ts:83-86), and the only unparsed ingress (loadSample, metadataStore.ts:599) loads sampleMetadata, which carries no system_info, so ExportScreen.tsx:194 returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:201:64 [] -> [\"Stryker was here!\"]"
@@ -24,12 +20,8 @@
     "where": "src/screens/DetectingScreen.tsx:434:5 setError(null); -> ;"
   },
   "17jgo2d32h1": {
-    "reason": "unreachable: the apply button is disabled whenever filePath is null (applyDisabled includes !filePath), so handleApply's 'if (filePath)' false branch cannot be entered from the UI.",
-    "where": "src/screens/PreviewScreen.tsx:618:9 filePath -> true"
-  },
-  "18eojyhjorn": {
-    "reason": "unreachable (#1180): the brightness effect cleanup (lines 505-510) always clears and nulls brightnessDebounceTimerRef before the next run, and the timer callback nulls it after firing, so this in-effect clear is dead.",
-    "where": "src/screens/PreviewScreen.tsx:472:54 { clearTimeout(brightnessDebounceTimerRef.current); } -> {}"
+    "reason": "unreachable: the apply button is disabled whenever filePath is null - isSample (filePath === null and metadata !== null) is part of applyDisabled, and a null metadata returns early - so handleApply's if (filePath) false branch cannot be entered from the UI.",
+    "where": "src/screens/PreviewScreen.tsx:615:9 filePath -> true"
   },
   "18x1zds9ivh": {
     "reason": "equivalent: 既定 state の status は行の mark 分岐 (done/running/error/skipped) のどれにも当たらず既定の ○ に落ちるため、'pending' でも '' でも表示は同じ。percent は別フィールドで影響しない (MinimapScreen.tsx:993:59 / :1009-1019)",
@@ -47,9 +39,9 @@
     "reason": "unreachable: 早期 return 節に入るのは !v || !dragStart || !dragCur のときだけだが、dragStart / dragCur / dragRect は同時に設定され (:246-253) 同時にクリアされる (:289-291) ため 3 つとも既に null。setX(null) は no-op で return だけが効く。#1180 はこの箇所を「残す」に分類している（削除予定ではない。MinimapScreen.tsx:270-274）",
     "where": "src/screens/MinimapScreen.tsx:273:7 setDragRect(null); -> ;"
   },
-  "1eyyfsbzzr0": {
-    "reason": "equivalent: percent > 100 also yields remaining < 0 and the trailing 'remaining > 0' returns null, so the >= vs > comparison is unobservable. Redundant guard slated for removal in #1180.",
-    "where": "src/screens/DetectingScreen.tsx:270:23 percent >= 100 -> percent > 100"
+  "1e2ftysc7k6": {
+    "reason": "equivalent: ErrorState.code is not rendered (only message and hint reach the diagnostic), and isAppError accepts an empty string code, so the UI output is unchanged.",
+    "where": "src/screens/PreviewScreen.tsx:498:25 'unknown.error' -> ''"
   },
   "1fe7xho5357": {
     "reason": "equivalent: tick effect の cropStartMs===null 早期 return は直後の phase!=='running' ガードと同値。cropStartMs と phase は同じバッチで更新されるため phase==='running' かつ cropStartMs===null の描画は存在しない (MinimapScreen.tsx:142:9 / :143:9)",
@@ -63,10 +55,6 @@
     "reason": "masked: removing the clip-mode guard in handleKey has no observable effect. commitStart and commitEnd return early on clipMode, PreviewScreen's panes are unmounted so Space finds null video refs, and ClipRangeView's own window keydown handler preventDefaults the same keys.",
     "where": "src/screens/PreviewScreen.tsx:569:11 clipMode -> false"
   },
-  "1hor8vhi3eq": {
-    "reason": "equivalent: same reasoning at the indicators milestone check - completed === total implies pct === 100 and the first disjunct fires. Redundant term slated for removal in #1180 (DetectingScreen.tsx:204).",
-    "where": "src/screens/DetectingScreen.tsx:204:31 event.completed === event.total -> false"
-  },
   "1jwm6afqide": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:239)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:282, :311)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:239-245, :282:9)",
     "where": "src/screens/MinimapScreen.tsx:282:9 frameW > 0 && frameH > 0 -> (frameW > 0 || frameH > 0)"
@@ -78,10 +66,6 @@
   "1k7q4f3yri0": {
     "reason": "equivalent: suppressScheduleRef initial value is irrelevant. The selection-reset effect (line 175) sets it to true before the schedule effect reads it at line 185, so the initial true/false never decides a branch.",
     "where": "src/screens/PreviewScreen.tsx:145:38 true -> false"
-  },
-  "1kdxyb0853c": {
-    "reason": "unreachable (#1180): same as 472:54 - the effect cleanup already clears and nulls brightnessDebounceTimerRef before the next run.",
-    "where": "src/screens/PreviewScreen.tsx:473:7 clearTimeout(brightnessDebounceTimerRef.current); -> ;"
   },
   "1kj8wbubi3e": {
     "reason": "equivalent: openFolderErrorHint renders only inside `completed && openFolderError` (ExportScreen.tsx:813-827) and every catch writes error and hint together (:471-473); the RESTART path re-enters a fresh screen state either way.",
@@ -111,10 +95,6 @@
     "reason": "equivalent: startReason の空文字は「開始可能」のときだけ選ばれ、DisabledTooltip は disabled かつ reason が非空のときしか title を出さない。disabled になる原因はすべて非空の reason を持つ (MinimapScreen.tsx:551-565 / components/DisabledTooltip.tsx:45)",
     "where": "src/screens/MinimapScreen.tsx:565:19 '' -> 'Stryker was here!'"
   },
-  "1oh1l91jhjr": {
-    "reason": "equivalent: brightnessWindow.t_start is never read. Only brightnessWindow.samples is passed to FrameStrip (line 879), so the synthetic t_start value does not affect the DOM.",
-    "where": "src/screens/PreviewScreen.tsx:461:18 currentT - 3 -> currentT + 3"
-  },
   "1oiv3o0xtnx": {
     "reason": "equivalent: markClass の else 側に足される 'Stryker was here!' は CSS 規則が存在しないため描画・操作に影響しない。状態に応じた class (listMarkDone / listMarkError) の付与と、それ以外で付かないことは別途 assert している (MinimapScreen.tsx:1020-1025)",
     "where": "src/screens/MinimapScreen.tsx:1025:23 '' -> 'Stryker was here!'"
@@ -130,6 +110,10 @@
   "1pk0ohvm18b": {
     "reason": "equivalent: runCount is used only as the key of DetectingRunningView (DetectingScreen.tsx:454). handleRetry (:433) is reachable only from DetectingErrorView's onRetry (:446), and while that view is shown the component returns it instead of DetectingRunningView (:440-450), so a retry always mounts a fresh run view whatever the key is; the direction of the increment is unobservable. The key bump is redundant with the error-view swap; not part of #1180 (noted there as a candidate).",
     "where": "src/screens/DetectingScreen.tsx:437:24 c + 1 -> c - 1"
+  },
+  "1pwk7yahpcv": {
+    "reason": "equivalent: every row gets an entry at START_CLICKED; the default is read only before a run or after RESTART, where missing, empty and pending all render a plain mark with no bar.",
+    "where": "src/screens/ExportScreen.tsx:960:49 { status: 'pending' as MatchStatus, percent: 0, } -> {}"
   },
   "1q12yzbmq7l": {
     "reason": "unreachable defensive: detection_params and blackout_threshold are required by the schema. The parsed ingresses (metadataStore.ts:337/530/628/674) enforce them, and the only unparsed one, loadSample (:599-603), stores sampleMetadata, which defines both (data/sampleMetadata.ts:32-34), so the second optional chain never short-circuits. #1180 lists :257 under keep (not scheduled for deletion).",
@@ -155,17 +139,9 @@
     "reason": "unreachable: the timer clear in the selection-reset effect is dead. flushUpdate depends on matchIndex, so on every selection change the cleanup of the unmount-flush effect (line 217) runs first (React passive destroys before creates) and has already cleared and nulled debounceTimerRef. #1180 lists :174-181 under keep (not scheduled for deletion).",
     "where": "src/screens/PreviewScreen.tsx:176:44 { clearTimeout(debounceTimerRef.current); debounceTimerRef.… -> {}"
   },
-  "1s4nw76ejoh": {
-    "reason": "equivalent: every row gets an entry at START_CLICKED (:384-400); the default is read only before a run or after RESTART, where missing, empty and pending all render a plain mark with no bar (:964-992, :1052).",
-    "where": "src/screens/ExportScreen.tsx:964:49 { status: 'pending' as MatchStatus, percent: 0, } -> {}"
-  },
   "1sfxx5npu3e": {
     "reason": "equivalent: this branch is only reached while the start button is enabled (idle) or not rendered (completed/error), and DisabledTooltip surfaces the reason only when disabled is true (DisabledTooltip.tsx:45-50).",
     "where": "src/screens/ExportScreen.tsx:753:23 cancelling -> true"
-  },
-  "1smrwgasv2c": {
-    "reason": "unreachable (#1180): when the main UI renders, match exists so metadata !== null and filePath === null implies isSample, whose earlier branch supplies the reason; the !filePath operand of applyReason is unreachable.",
-    "where": "src/screens/PreviewScreen.tsx:669:9 !filePath -> false"
   },
   "1szz6qxw6bz": {
     "reason": "unreachable: calling a missing crypto.randomUUID throws a TypeError inside the try and reaches the identical fallback (DetectingScreen.tsx:325-336).",
@@ -183,6 +159,10 @@
     "reason": "equivalent: when idx === 0, slice(0, 0) returns the same empty string as the early return, so `idx <= 0` and `idx < 0` produce identical output (ExportScreen.tsx:1117-1126).",
     "where": "src/screens/ExportScreen.tsx:1124:7 idx <= 0 -> idx < 0"
   },
+  "1tpkupwt8id": {
+    "reason": "equivalent: a missing entry and status pending render identically (mark fallback, bar condition, counters), so the default status string is unobservable.",
+    "where": "src/screens/ExportScreen.tsx:961:25 'pending' -> ''"
+  },
   "1tqq9fgdvhf": {
     "reason": "unreachable: onError always overwrites errorHint before the error view renders, so the retry reset of the hint cannot be observed (DetectingScreen.tsx:463-467). #1180 lists :434-435 under keep (not scheduled for deletion).",
     "where": "src/screens/DetectingScreen.tsx:435:5 setErrorHint(null); -> ;"
@@ -190,6 +170,10 @@
   "1tuqqna81pf": {
     "reason": "equivalent: MinimapScreen.tsx:234-240 の戻り値は消費者が frameW > 0 && frameH > 0 で再テストする (:286, :301)。片側だけ緩めても {0, h} / {w, 0} になり、消費者は同じく検証をスキップする (MinimapScreen.tsx:236)",
     "where": "src/screens/MinimapScreen.tsx:236:34 v.videoHeight > 0 -> v.videoHeight >= 0"
+  },
+  "1wz85gtwhab": {
+    "reason": "equivalent: with total = 0 the guard body computes completed / 0 (NaN or plus/minus Infinity) and the modulo comparison is false, so no log line is produced either way; negative totals are below both thresholds.",
+    "where": "src/screens/DetectingScreen.tsx:166:9 event.total > 0 -> event.total >= 0"
   },
   "1z1tnv5g2f3": {
     "reason": "equivalent: isTenSec = kind==='sec' && |value|===10. The only rows with |value|===10 are already kind 'sec', so forcing the first operand true yields identical isTenSec for every row.",
@@ -219,10 +203,6 @@
     "reason": "equivalent: openFolderErrorHint renders only inside `completed && openFolderError` (ExportScreen.tsx:813-827) and every catch writes error and hint together (:471-473), so clearing only the hint in handleOpenFolder is unobservable.",
     "where": "src/screens/ExportScreen.tsx:467:5 setOpenFolderErrorHint(null); -> ;"
   },
-  "26d2hkl4alh": {
-    "reason": "equivalent: for the finite JSON numbers the CLI sends with total > 0, completed === total implies pct === 100, and 100 % 10 === 0 < 0.5 makes the first disjunct already true. Infinity is not representable in JSON. Redundant term slated for removal in #1180 (DetectingScreen.tsx:170).",
-    "where": "src/screens/DetectingScreen.tsx:170:31 event.completed === event.total -> false"
-  },
   "2731zmdo5ws": {
     "reason": "equivalent: sec step values are +/-1 or +/-10, never 0, so '> 0' and '>= 0' select the same keyHint.",
     "where": "src/screens/PreviewScreen.tsx:829:17 step.value > 0 -> step.value >= 0"
@@ -230,6 +210,10 @@
   "27sg213xfdu": {
     "reason": "unreachable: 早期 return 節に入るのは !v || !dragStart || !dragCur のときだけだが、dragStart / dragCur / dragRect は同時に設定され (:246-253) 同時にクリアされる (:289-291) ため 3 つとも既に null。setX(null) は no-op で return だけが効く。#1180 はこの箇所を「残す」に分類している（削除予定ではない。MinimapScreen.tsx:270-274）",
     "where": "src/screens/MinimapScreen.tsx:272:7 setDragCur(null); -> ;"
+  },
+  "27tiyd5iqbw": {
+    "reason": "equivalent: brightnessWindow.t_end is never read. Only brightnessWindow.samples is passed to FrameStrip, so the synthetic t_end value does not affect the DOM.",
+    "where": "src/screens/PreviewScreen.tsx:462:16 currentT + 3 -> currentT - 3"
   },
   "28so66njkxi": {
     "reason": "equivalent: MinimapScreen.tsx:234-240 の戻り値は消費者が frameW > 0 && frameH > 0 で再テストする (:286, :301)。片側だけ緩めても {0, h} / {w, 0} になり、消費者は同じく検証をスキップする (MinimapScreen.tsx:236)",
@@ -251,17 +235,9 @@
     "reason": "equivalent mutants: empty input and d==1.2 are unobservable (1.2 is not representable in binary, so < and <= classify identically)",
     "where": "src/utils/brightness.ts:53:7 samples.length === 0 -> false"
   },
-  "2cp6v2ur516": {
-    "reason": "unreachable (#1180): same as 669:9 - the !filePath reason branch is never selected because filePath null implies isSample.",
-    "where": "src/screens/PreviewScreen.tsx:670:11 'ファイルが選択されていません' -> ''"
-  },
   "2cyl2u3p1h7": {
     "reason": "equivalent: the empty-string fallthrough is only reached in idle where the start button is enabled, and DisabledTooltip drops reasons when disabled is false (DisabledTooltip.tsx:45-50).",
     "where": "src/screens/ExportScreen.tsx:755:25 '' -> 'Stryker was here!'"
-  },
-  "2ddaxi14zu6": {
-    "reason": "equivalent: the reason is used only when the wrapped control is disabled (DisabledTooltip uses title = disabled && reason and the inline hint requires disabled). When boundaryValid is false the control is already disabled via applyDisabled with the same text; when true the reason is unused.",
-    "where": "src/screens/PreviewScreen.tsx:671:11 !boundaryValid -> true"
   },
   "2ddnnkeipp1": {
     "reason": "equivalent: MinimapScreen.tsx:234-240 の戻り値は消費者が frameW > 0 && frameH > 0 で再テストする (:286, :301)。片側だけ緩めても {0, h} / {w, 0} になり、消費者は同じく検証をスキップする (MinimapScreen.tsx:236)",
@@ -270,10 +246,6 @@
   "2dlakqx6ryi": {
     "reason": "equivalent: a row with no entry renders and counts exactly like pending (defaults at ExportScreen.tsx:975-978 and 535-542 with `if (!s) return acc`), so the pending init block is unobservable. (ExportScreen.tsx:401:14)",
     "where": "src/screens/ExportScreen.tsx:401:14 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
-  },
-  "2ebavwsqbzp": {
-    "reason": "equivalent: same zero-width window case as the =false mutant - start + 0 * inner = start, so range < 0 vs <= 0 is unobservable. Redundant guard slated for removal in #1180.",
-    "where": "src/screens/DetectingScreen.tsx:92:5 range <= 0 -> range < 0"
   },
   "2emt2i4x3a": {
     "reason": "equivalent: the empty-string base reason is only used while the bulk buttons are enabled, and DisabledTooltip drops reasons when disabled is false (DisabledTooltip.tsx:45-50).",
@@ -287,10 +259,6 @@
     "reason": "unreachable: commitEnd has no caller in clip mode - the panes are unmounted and the window keydown handler returns at line 569 using the same render's clipMode. Defensive guard; not part of #1180.",
     "where": "src/screens/PreviewScreen.tsx:534:11 clipMode -> false"
   },
-  "4hml4jo8d3": {
-    "reason": "unreachable (#1180): MatchState.errorHint is never assigned (the listener copies prior.errorHint at :338 and seeding writes only {status, percent}), so this conditional renders nothing; the dead branch is slated for removal in #1180.",
-    "where": "src/screens/ExportScreen.tsx:1068:24 s.errorHint && ( <span className={styles.listErrorHint}> <I… -> true"
-  },
   "6574ec15vm": {
     "reason": "overlayPath の空文字 fallback は brightnessSamples が falsy のときだけ選ばれ、その場合 SVG ブロック自体が描画されない (unreachable)",
     "where": "src/components/FrameStrip.tsx:155:11 '' -> 'Stryker was here!'"
@@ -298,10 +266,6 @@
   "67klesdh0y": {
     "reason": "unreachable: same as 176:44 - the unmount-flush cleanup at line 217 always clears debounceTimerRef before the selection-reset effect runs, so this clearTimeout never has an effect. #1180 lists :174-181 under keep (not scheduled for deletion).",
     "where": "src/screens/PreviewScreen.tsx:177:7 clearTimeout(debounceTimerRef.current); -> ;"
-  },
-  "6k2nd2h7t": {
-    "reason": "equivalent: ErrorState.code is not rendered (only message and hint reach the diagnostic), and isAppError accepts '' as a string code, so the UI output is unchanged.",
-    "where": "src/screens/PreviewScreen.tsx:500:25 'unknown.error' -> ''"
   },
   "6zipnh3arf": {
     "reason": "equivalent: 既定 prior の status を 'pending' から '' にしても表示は変わらない。未知 stage では status を代入する分岐が無く、mark は 'pending' でも '' でも done/running/error/skipped のどれにも当たらず既定の ○ に落ちる。既知の 4 段階 (encoding/done/error/fallback) では全分岐が status を代入するため既定値は残らない (MinimapScreen.tsx:173:58 / :190-201、mark 分岐は :1009-1019)",
@@ -338,10 +302,6 @@
   "g35zp94v0s": {
     "reason": "overlayWindowSeconds は findBlackoutRegions の duration と x 軸スケールの両方に同じ係数で効くため、帯の正規化位置は変わらない (equivalent)",
     "where": "src/components/FrameStrip.tsx:150:59 windowSec * 2 -> windowSec / 2"
-  },
-  "ge4pdz1ulz": {
-    "reason": "equivalent: a zero-width phase window (done [100,100], error [0,0]) returns start + 0 * inner = start either way, and inner is clamped to [0,1], so dropping the range <= 0 guard changes nothing. Redundant guard slated for removal in #1180 (DetectingScreen.tsx:90-100).",
-    "where": "src/screens/DetectingScreen.tsx:92:5 range <= 0 -> false"
   },
   "hchxmmb2j9": {
     "reason": "equivalent: when pct === prev the updater returns the same number, which is a no-op setState, so '>' vs '>=' is unobservable (DetectingScreen.tsx:667).",
@@ -383,13 +343,17 @@
     "reason": "equivalent: 既定 prior が {} になっても観測差がない。未知 stage では status を代入する分岐が無く、mark は done/running/error/skipped のどれにも当たらず既定の ○ に落ちる ({} では status=undefined、比較は結局どの分岐にも一致しない)。percent は直後の object literal が p.percent で必ず上書きする (MinimapScreen.tsx:173:48 / :190-201、mark 分岐は :1009-1019)",
     "where": "src/screens/MinimapScreen.tsx:173:48 { status: 'pending' as MatchStatus, percent: 0 } -> {}"
   },
+  "nubev0i47a": {
+    "reason": "equivalent: brightnessWindow.t_start is never read. Only brightnessWindow.samples is passed to FrameStrip, so the synthetic t_start value does not affect the DOM.",
+    "where": "src/screens/PreviewScreen.tsx:461:18 currentT - 3 -> currentT + 3"
+  },
   "ov1kpsk640": {
     "reason": "equivalent: every known stage overwrites status and percent (ExportScreen.tsx:306-310) and the other fields are undefined either way, so the prior default status is unobservable.",
     "where": "src/screens/ExportScreen.tsx:303:21 'pending' -> ''"
   },
-  "pmfe5mj1te": {
-    "reason": "unreachable (#1180): MatchState.errorHint is never assigned (the listener copies prior.errorHint at :338 and seeding writes only {status, percent}), so this conditional renders nothing; the dead branch is slated for removal in #1180.",
-    "where": "src/screens/ExportScreen.tsx:1068:24 s.errorHint && ( <span className={styles.listErrorHint}> <I… -> false"
+  "p3gt0zfm21": {
+    "reason": "equivalent: the reason is used only when the wrapped control is disabled. When boundaryValid is false the control is already disabled via applyDisabled with the same text; when true the reason is unused.",
+    "where": "src/screens/PreviewScreen.tsx:667:9 !boundaryValid -> true"
   },
   "pv98qg110v": {
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (open / draft / restore, metadataStore.ts:337/530/628/674) require the field via SystemInfoSchema (types/metadata.schema.ts:83-86), and the only unparsed ingress (loadSample, metadataStore.ts:599) loads sampleMetadata, which carries no system_info, so ExportScreen.tsx:194 returns before the field is read.",
@@ -403,17 +367,9 @@
     "reason": "equivalent: getFrameDims が「両方 0 か両方正」しか返さない (:234-240) ため、片側の緩和や && -> || は検証の有無を変えない。同じ条件は onOverlayMouseUp (:286) でも再テストされている (MinimapScreen.tsx:301:9)",
     "where": "src/screens/MinimapScreen.tsx:301:9 frameW > 0 -> frameW >= 0"
   },
-  "rs19k157z5": {
-    "reason": "equivalent: remaining = elapsed * (100 / percent) - elapsed is <= 0 whenever percent >= 100, so the trailing 'remaining > 0' already returns null. Redundant guard slated for removal in #1180 (DetectingScreen.tsx:269-274).",
-    "where": "src/screens/DetectingScreen.tsx:270:23 percent >= 100 -> false"
-  },
   "rwlqvkr1iv": {
     "reason": "equivalent: pending 行の代入を消しても行は matchStates[i] ?? {status:'pending',percent:0} で同じ表示になり、進捗合計も s が undefined なら acc を返すので同値 (MinimapScreen.tsx:429:16 / :516-522 / :1005)",
     "where": "src/screens/MinimapScreen.tsx:429:16 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
-  },
-  "s3hw7lkzr1": {
-    "reason": "equivalent: same as 671:11 - the empty-string reason is unused while the apply control is enabled.",
-    "where": "src/screens/PreviewScreen.tsx:673:13 '' -> 'Stryker was here!'"
   },
   "ssjrlmwgxc": {
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (open / draft / restore, metadataStore.ts:337/530/628/674) require the field via SystemInfoSchema (types/metadata.schema.ts:83-86), and the only unparsed ingress (loadSample, metadataStore.ts:599) loads sampleMetadata, which carries no system_info, so ExportScreen.tsx:194 returns before the field is read.",
@@ -451,10 +407,6 @@
     "reason": "equivalent: the condition can only branch differently when next.length === 80; the normal arm then returns the same 80-element array while the >= arm returns slice(0), an identical copy (DetectingScreen.tsx:650-652).",
     "where": "src/screens/DetectingScreen.tsx:650:24 next.length > MAX_LOG_LINES -> next.length >= MAX_LOG_LINES"
   },
-  "w0x6gsbivd": {
-    "reason": "equivalent: a missing entry and status pending render identically (mark fallback at :992, bar condition at :1052, counters at :526-533), so the default status string is unobservable.",
-    "where": "src/screens/ExportScreen.tsx:965:25 'pending' -> ''"
-  },
   "wnps1kgjz2": {
     "reason": "unreachable: the reducer only leaves 'cancelling' for terminal 'cancelled', which ignores CANCEL_CONFIRMED, and a dispatch after unmount is a no-op, so clearing 'active' in the cleanup cannot change the phase (reducers/detecting.ts:30-34,46-48).",
     "where": "src/screens/DetectingScreen.tsx:420:18 { active = false; } -> {}"
@@ -466,6 +418,10 @@
   "xxhq89j5s1": {
     "reason": "equivalent: constant dependency in the mount-once detect-progress effect - the effect still runs exactly once because a literal string never changes across renders (DetectingScreen.tsx:722-724).",
     "where": "src/screens/DetectingScreen.tsx:724:6 [] -> [\"Stryker was here!\"]"
+  },
+  "y4qbuiyw8e": {
+    "reason": "equivalent: with total = 0 the guard body computes completed / 0 (NaN or plus/minus Infinity) and the modulo comparison is false, so no log line is produced either way; negative totals are below both thresholds.",
+    "where": "src/screens/DetectingScreen.tsx:200:9 event.total > 0 -> event.total >= 0"
   },
   "z219yfjtmj": {
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (open / draft / restore, metadataStore.ts:337/530/628/674) require the field via SystemInfoSchema (types/metadata.schema.ts:83-86), and the only unparsed ingress (loadSample, metadataStore.ts:599) loads sampleMetadata, which carries no system_info, so ExportScreen.tsx:194 returns before the field is read.",
