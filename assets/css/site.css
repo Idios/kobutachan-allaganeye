@@ -426,6 +426,15 @@ a:hover {
   margin-left: auto;
 }
 
+/* Official X mark is a black SVG; invert it for the dark site theme. */
+.prose .x-logo {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+  filter: invert(1);
+}
+
 .prose sub {
   color: var(--text-dim);
 }
@@ -815,6 +824,10 @@ a:hover {
   .prose a {
     color: #111;
     border-bottom: 0;
+  }
+
+  .prose .x-logo {
+    filter: none;
   }
 
   .prose pre,

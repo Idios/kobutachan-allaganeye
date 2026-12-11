@@ -443,6 +443,11 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 </tr>
 </table>
 
+<p align="center">
+  <sub>◇&nbsp;&nbsp;連絡先&nbsp;&nbsp;·&nbsp;&nbsp;C O N T A C T</sub><br/>
+  <a href="https://x.com/idioskobutachan"><img src="image/x-logo.svg" alt="" width="16" height="16" class="x-logo"/>&nbsp;@idioskobutachan</a>
+</p>
+
 <br/>
 
 <div align="center">
