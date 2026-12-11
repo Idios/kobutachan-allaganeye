@@ -1881,7 +1881,7 @@ pub struct ExportProgress {
 ///
 /// 以前は `start_export` 内で `create_dir_all` を呼んでいたが、ユーザーが
 /// タイポしたパスに静かにディレクトリツリーが作られて混乱を招くため、
-/// 明示拒否に変更した。ディレクトリ作成はユーザーが事前に行う前提。
+/// 明示拒否に変更した。実行時は CLI (export / minimap) が mkdir(parents=True) で作成する。
 ///
 /// `output_path` がルート / 親なし (file_name only など) の場合は no-op で
 /// Ok を返す (現在のディレクトリを意味すると解釈)。
@@ -6426,8 +6426,8 @@ mod tests {
     }
 
     /// #466 review #4: 出力先親ディレクトリが存在しなければエラー。
-    /// 以前の `create_dir_all` (silent mkdir) は廃止されたので、存在しない
-    /// パスを渡すと「does not exist」エラーを返す。
+    /// 本 validator の契約: 存在しない親を持つパスを渡すと
+    /// 「does not exist」エラーを返す（実行時は CLI が mkdir する）。
     #[test]
     fn validate_output_parent_exists_rejects_missing_parent() {
         let tmp = TempDir::new().unwrap();

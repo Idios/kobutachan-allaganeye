@@ -91,8 +91,8 @@ interface ExportSummary {
  * - **#3**: 参照ボタンは `@tauri-apps/plugin-dialog` の `open({directory})`
  *   経由 (`dialog:allow-open` permission を `capabilities/default.json` に
  *   明示)。
- * - **#4**: 出力先親ディレクトリが存在しない場合は Rust 側で error。以前の
- *   `create_dir_all` (silent mkdir) は廃止 (タイポ事故防止)。
+ * - **#4**: 出力先（上位フォルダを含む）が無い場合は CLI が `mkdir(parents=True,`
+ *   `exist_ok=True)` で作成する。`validate_output_parent_exists` は test 専用 (#1195)。
  * - **#5**: 「フォルダを開く」は `shell.open` のみで完了画面に navigate
  *   しない。失敗時は `openFolderError` で UI に表示。
  * - **#6 (再書き出し)**: 「設定変更して再書き出し」は同じ metadata を別設定
