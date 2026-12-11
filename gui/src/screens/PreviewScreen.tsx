@@ -357,9 +357,9 @@ export function PreviewScreen() {
     setPendingSeekSeconds(null);
   }, [pendingSeekSeconds, videoUrl, videoError, setPendingSeekSeconds, clipMode]);
 
-  // #465: fetch candidate-frame thumbnails around the start boundary. Runs
-  // when the boundary moves by more than ~0.5s so ffmpeg calls aren't
-  // spammed on each single-frame nudge (cache hits handle the rest anyway).
+  // #465: fetch candidate-frame thumbnails around the start boundary. Refetch
+  // conditions (the contract and the current side effects) are specified in
+  // docs/ui-interaction-spec.md §2.4.9.
   useEffect(() => {
     if (!videoSource || !videoUrl || !match) return;
     let cancelled = false;
