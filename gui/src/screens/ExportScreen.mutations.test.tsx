@@ -231,6 +231,27 @@ describe('ExportScreen mutation gaps: phase UI', () => {
     expect(startButton()).toHaveTextContent('⬦ 書き出し開始');
   });
 
+  // #1175: [中断] を押さずに start_export が summary.cancelled=true で resolve
+  // した場合 (将来 kill_tracked_processes を外から呼ぶ経路が増えたとき) も
+  // running に留まらず idle に戻る。
+  it('returns to idle on a cancelled summary even without pressing [中断] (#1175)', async () => {
+    const start = deferred<ExportSummary>();
+    routeInvoke({
+      start_export: () => start.promise,
+    });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await clickStart(user);
+
+    expect(phase()).toBe('running');
+
+    await act(async () => {
+      start.resolve({ success: 0, failure: 0, skipped: 0, cancelled: true });
+    });
+    await waitFor(() => expect(phase()).toBe('idle'));
+    expect(startButton()).toBeEnabled();
+  });
+
   it('shows the completed chrome with the done progress fill', async () => {
     routeInvoke({
       start_export: () =>

@@ -350,6 +350,7 @@ stateDiagram-v2
     [*] --> export_idle
     export_idle --> export_running: [書き出し開始]
     export_running --> export_cancelling: [中断]
+    export_running --> export_idle: CANCEL_CONFIRMED (CANCEL_CLICKED を経ない中断の belt-and-suspenders、#1175)
     export_cancelling --> export_idle: ffmpeg 停止 (progress reset)
     export_cancelling --> export_completed: PROGRESS_COMPLETE (中断前に export 完了した race、#837)
     export_running --> export_completed: progress 100%
