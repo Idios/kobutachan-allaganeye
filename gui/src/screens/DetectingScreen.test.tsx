@@ -169,10 +169,40 @@ describe('DetectingScreen', () => {
       expect(mid).toBeLessThan(PHASE_WINDOWS.indicators[1]);
     });
 
-    it('keeps the third row on its own progress after a cache hit', async () => {
-      // cache_hit は全体 progress を 99% に貼り付ける (PHASE_WINDOWS)。
-      // 3 段目を全体 progress から導出すると即 100% になり「走査を飛ばした」
-      // ように見えるため、indicators イベントの ratio で描く (#1141)。
+    it('stays at 0% when calibration fails before any scan progress', async () => {
+      // #1174 -- キャリブレーション失敗の列は indicators {0/N} だけを出して
+      // writing_metadata に進む。3 段目は indicatorPct (0) のまま保ち、
+      // 完了スタイル (100%) にならないことを固定する。全体 progress への
+      // fallback が残っていると、writing_metadata の 99 で 100% になって落ちる。
+      invokeMock.mockImplementation((cmd) => {
+        if (cmd === 'start_detect') {
+          return new Promise(() => {
+            /* never resolves */
+          });
+        }
+        return Promise.resolve(null);
+      });
+      render(<DetectingScreen />);
+      await waitFor(() => {
+        expect(listenMock).toHaveBeenCalled();
+      });
+      act(() => {
+        emitDetectProgress({ phase: 'indicators', completed: 0, total: 1800 });
+      });
+      act(() => {
+        emitDetectProgress({ phase: 'writing_metadata' });
+      });
+      act(() => {
+        emitDetectProgress({ phase: 'done' });
+      });
+      const row = screen.getByTestId('phase-row-indicators');
+      expect(row.textContent).toContain('0%');
+      expect(row.textContent).not.toContain('100%');
+    });
+
+    it('reaches 100% when a cache hit reuses the full scan (completed == total)', async () => {
+      // #1174 -- 再利用 (completed == total) は indicatorPct が 100 になり、
+      // writing_metadata でも 100% を維持する (従来どおり)。
       invokeMock.mockImplementation((cmd) => {
         if (cmd === 'start_detect') {
           return new Promise(() => {
@@ -189,11 +219,14 @@ describe('DetectingScreen', () => {
         emitDetectProgress({ phase: 'cache_hit', boundaries: 1 });
       });
       act(() => {
-        emitDetectProgress({ phase: 'indicators', completed: 900, total: 1800 });
+        emitDetectProgress({ phase: 'indicators', completed: 1800, total: 1800 });
       });
-      const row = screen.getByTestId('phase-row-indicators');
-      expect(row.textContent).toContain('50%');
-      expect(row.textContent).not.toContain('100%');
+      act(() => {
+        emitDetectProgress({ phase: 'writing_metadata' });
+      });
+      expect(
+        screen.getByTestId('phase-row-indicators').textContent,
+      ).toContain('100%');
     });
 
     it('completes the third row when the metadata write starts', async () => {
