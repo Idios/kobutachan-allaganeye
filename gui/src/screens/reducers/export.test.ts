@@ -65,5 +65,8 @@ describe('exportReducer', () => {
     expect(exportReducer('completed', { type: 'CANCEL_CLICKED' })).toBe(
       'completed',
     );
+    // #1175: an unrelated event while running must not fall through to the
+    // CANCEL_CONFIRMED guard (keeps that guard from matching everything).
+    expect(exportReducer('running', { type: 'RESTART' })).toBe('running');
   });
 });
