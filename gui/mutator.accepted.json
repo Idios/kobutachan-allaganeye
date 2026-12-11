@@ -23,10 +23,6 @@
     "reason": "unreachable: the error view renders only after onError, which always assigns both error and errorHint before DETECT_ERROR, so the retry reset of error is never observable (DetectingScreen.tsx:463-467). #1180 lists :434-435 under keep (not scheduled for deletion).",
     "where": "src/screens/DetectingScreen.tsx:434:5 setError(null); -> ;"
   },
-  "15s2rxn836i": {
-    "reason": "equivalent: at progress >= 99 the ramp already equals 100, so the '>' vs '>=' boundary is unobservable (DetectingScreen.tsx:746-754). #1174 deletes this mutant together with the fallback.",
-    "where": "src/screens/DetectingScreen.tsx:746:9 progress >= indicatorEnd -> progress > indicatorEnd"
-  },
   "17jgo2d32h1": {
     "reason": "unreachable: the apply button is disabled whenever filePath is null (applyDisabled includes !filePath), so handleApply's 'if (filePath)' false branch cannot be entered from the UI.",
     "where": "src/screens/PreviewScreen.tsx:618:9 filePath -> true"
@@ -334,10 +330,6 @@
   "dajjqes3uh": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:239)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:282, :311)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:239-245, :282:9)",
     "where": "src/screens/MinimapScreen.tsx:282:9 frameW > 0 -> true"
-  },
-  "dz1uj199xt": {
-    "reason": "equivalent: for progress >= 99 the ramp ((progress - 97) * 100 / 2) clamps to exactly 100, the same value as the 100 branch (DetectingScreen.tsx:746-754). #1174 removes the whole overall-progress fallback, which deletes this mutant.",
-    "where": "src/screens/DetectingScreen.tsx:746:9 progress >= indicatorEnd -> false"
   },
   "eibs41tb14": {
     "reason": "brightness は 0.08 / 0.35 / 0.85 の 3 値しか取らず 0.15 と等しくならないため < と <= は同値 (equivalent)",
