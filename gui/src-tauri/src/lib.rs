@@ -3227,6 +3227,48 @@ fn minimap_write_guard(req: &StartMinimapRequest) -> Result<(), AppError> {
     Ok(())
 }
 
+/// #1193: true when `path` is an absolute Windows path — `<drive>:\...` or a
+/// UNC `\\server\share\...`. A bare drive (`E:`), a drive-relative root (`\x`)
+/// or a relative path (`x` / `.\x` / `..\x`) is rejected: the spawned CLI would
+/// otherwise resolve it against the GUI process CWD, and `ffmpeg -y` could
+/// overwrite silently. Mirrors `isAbsoluteWindowsPath` on the TS side.
+fn is_absolute_output_dir(path: &str) -> bool {
+    // Strip the extended-length prefix so `\\?\E:\x` is treated as `E:\x`.
+    let stripped = path
+        .strip_prefix("\\\\?\\UNC\\")
+        .map(|rest| format!("\\\\{}", rest))
+        .or_else(|| path.strip_prefix("\\\\?\\").map(str::to_string))
+        .unwrap_or_else(|| path.to_string());
+    let normalized = stripped.replace('/', "\\");
+    if normalized.is_empty() {
+        return false;
+    }
+    // UNC: `\\server\share\...`
+    if let Some(rest) = normalized.strip_prefix("\\\\") {
+        let mut parts = rest.splitn(2, '\\');
+        let server = parts.next().unwrap_or("");
+        let share = parts.next().unwrap_or("");
+        return !server.is_empty() && !share.is_empty();
+    }
+    // Drive-absolute: `<letter>:\...`
+    let bytes = normalized.as_bytes();
+    bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'\\'
+}
+
+/// #1193: reject a non-absolute output dir before the CLI spawns ffmpeg so the
+/// value can never resolve against the process CWD.
+fn require_absolute_output_dir(output_dir: &str) -> Result<(), AppError> {
+    if is_absolute_output_dir(output_dir) {
+        Ok(())
+    } else {
+        Err(AppError::new(
+            "validation.path_not_absolute",
+            "出力先は絶対パスで指定してください (E: や相対パスはアプリの作業フォルダ基準で解決されます)",
+        )
+        .with_default_hint())
+    }
+}
+
 /// #893 -- Build the positional + option argv for `allaganeye minimap`.
 /// Factored out for unit-testability (mirrors the export argv-builder pattern).
 fn build_minimap_argv(req: &StartMinimapRequest) -> Vec<String> {
@@ -3278,6 +3320,8 @@ async fn start_export(
     app: tauri::AppHandle,
     req: StartExportRequest,
 ) -> Result<ExportSummary, AppError> {
+    // #1193: 絶対パス以外の出力先は spawn 前に拒否する (IPC 境界の硬化)。
+    require_absolute_output_dir(&req.output_dir)?;
     let cmd_spec = resolve_allaganeye_command(&app);
     let mut cmd = tokio::process::Command::new(&cmd_spec.program);
     for arg in &cmd_spec.prefix_args {
@@ -3605,6 +3649,8 @@ async fn start_minimap(
     // #893 R2 (Codex HIGH): guard FIRST — no subprocess is ever spawned for an
     // unguarded write-back. Must be before resolve_allaganeye_command / any spawn.
     minimap_write_guard(&req)?;
+    // #1193: 絶対パス以外の出力先は spawn 前に拒否する (IPC 境界の硬化)。
+    require_absolute_output_dir(&req.output_dir)?;
     let cmd_spec = resolve_allaganeye_command(&app);
     let mut cmd = tokio::process::Command::new(&cmd_spec.program);
     for arg in &cmd_spec.prefix_args {
@@ -7771,6 +7817,37 @@ mod start_export_wire_tests {
             overwrite: true,
         };
         minimap_write_guard(&req_d).expect("overwrite=true + Some(mtime) must pass guard");
+    }
+
+    // -- #1193 absolute output dir guard -------------------------------------
+
+    #[test]
+    fn is_absolute_output_dir_accepts_drive_and_unc() {
+        assert!(is_absolute_output_dir("E:\\videos"));
+        assert!(is_absolute_output_dir("E:/videos"));
+        assert!(is_absolute_output_dir("C:\\"));
+        assert!(is_absolute_output_dir("\\\\server\\share\\x"));
+        assert!(is_absolute_output_dir("\\\\?\\E:\\x"));
+        assert!(is_absolute_output_dir("\\\\?\\UNC\\server\\share\\x"));
+    }
+
+    #[test]
+    fn is_absolute_output_dir_rejects_relative_and_drive_relative() {
+        assert!(!is_absolute_output_dir("E:"));
+        assert!(!is_absolute_output_dir("E:x"));
+        assert!(!is_absolute_output_dir("\\x"));
+        assert!(!is_absolute_output_dir("x"));
+        assert!(!is_absolute_output_dir(".\\x"));
+        assert!(!is_absolute_output_dir("..\\x"));
+        assert!(!is_absolute_output_dir(""));
+        assert!(!is_absolute_output_dir("\\\\server"));
+    }
+
+    #[test]
+    fn require_absolute_output_dir_rejects_non_absolute() {
+        require_absolute_output_dir("E:\\videos").expect("absolute must pass");
+        let err = require_absolute_output_dir("E:").expect_err("bare drive must reject");
+        assert_eq!(err.code, "validation.path_not_absolute");
     }
 
     // -- #893 parse_proposal_line tests ----------------------------------------

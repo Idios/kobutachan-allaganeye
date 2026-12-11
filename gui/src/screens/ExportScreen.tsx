@@ -12,7 +12,7 @@ import { useAppStateStore } from '../state/appStateStore';
 import { useMetadataStore } from '../state/metadataStore';
 import { formatMatchFilename } from '../utils/filename';
 import { computeNamePatternIssues } from '../utils/namePatternSandbox';
-import { splitPath, stripExtendedPathPrefix } from '../utils/path';
+import { isAbsoluteWindowsPath, splitPath, stripExtendedPathPrefix } from '../utils/path';
 import pathStyles from '../styles/path-display.module.css';
 import { fmtMatchDuration, fmtTime } from '../utils/time';
 import { exportReducer } from './reducers/export';
@@ -368,6 +368,19 @@ export function ExportScreen() {
 
     setStartError(null);
 
+    // #1193: 手入力の `E:` / 相対パスは開始時に拒否する。これらは spawn された
+    // CLI のプロセス cwd 基準で解決され、`ffmpeg -y` が意図しない場所を
+    // 上書きしうる。理由を idle のまま表示し、start_export は呼ばない。
+    if (!outDir || !isAbsoluteWindowsPath(outDir)) {
+      setStartError({
+        message: '出力先は絶対パスで指定してください。',
+        hint:
+          '「参照…」でフォルダを選ぶか、`E:\\videos` のようなドライブ文字から始まる絶対パスを入力してください（`E:` や相対パスは実行時にアプリの作業フォルダ基準で解決されます）。',
+        code: 'validation.path_not_absolute',
+      });
+      return;
+    }
+
     // Initialize per-match state. Skip = `type_override === 'skip'` (永続)
     // または excludedIndexes に含まれる (ad-hoc UI 選択、#466 review #1)。
     const nextStates: Record<number, MatchState> = {};
@@ -686,6 +699,12 @@ export function ExportScreen() {
           </div>
 
           <div className={styles.bottomActions}>
+            {startError && startError.code === 'validation.path_not_absolute' && (
+              <div className={styles.errorMessage} role="alert">
+                {startError.message}
+                <InlineErrorHint hint={startError.hint} />
+              </div>
+            )}
             {error && (
               <div className={styles.errorMessage} role="alert">
                 <div>すべての試合の書き出しが失敗しました</div>

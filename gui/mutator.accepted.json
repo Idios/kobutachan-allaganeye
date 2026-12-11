@@ -19,6 +19,10 @@
     "reason": "unreachable: the error view renders only after onError, which always assigns both error and errorHint before DETECT_ERROR, so the retry reset of error is never observable (DetectingScreen.tsx:463-467). #1180 lists :434-435 under keep (not scheduled for deletion).",
     "where": "src/screens/DetectingScreen.tsx:434:5 setError(null); -> ;"
   },
+  "1600z5h002b": {
+    "reason": "equivalent: an unset match state renders as pending (matchStates[i] ?? pending) and is ignored by progress (if !s return acc), so dropping the pending assignment is unobservable",
+    "where": "src/screens/MinimapScreen.tsx:448:16 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
+  },
   "17jgo2d32h1": {
     "reason": "unreachable: the apply button is disabled whenever filePath is null - isSample (filePath === null and metadata !== null) is part of applyDisabled, and a null metadata returns early - so handleApply's if (filePath) false branch cannot be entered from the UI.",
     "where": "src/screens/PreviewScreen.tsx:615:9 filePath -> true"
@@ -26,6 +30,10 @@
   "18x1zds9ivh": {
     "reason": "equivalent: 既定 state の status は行の mark 分岐 (done/running/error/skipped) のどれにも当たらず既定の ○ に落ちるため、'pending' でも '' でも表示は同じ。percent は別フィールドで影響しない (MinimapScreen.tsx:993:59 / :1009-1019)",
     "where": "src/screens/MinimapScreen.tsx:993:59 'pending' -> ''"
+  },
+  "18xxyf90471": {
+    "reason": "equivalent: server is only read via .length>0 and rest.slice(0,idx) is non-empty whenever idx>0 (the only reachable case), same as rest",
+    "where": "src/utils/path.ts:75:20 rest.slice(0, idx) -> rest"
   },
   "19qypegq67p": {
     "reason": "equivalent: 依存配列を定数にしても再実行タイミングは変わらない。['Stryker was here!'] は固定値なので mount 時の 1 回だけ実行され、[] と同じ (MinimapScreen.tsx:220:6)",
@@ -247,6 +255,10 @@
     "reason": "equivalent: a row with no entry renders and counts exactly like pending (defaults at ExportScreen.tsx:975-978 and 535-542 with `if (!s) return acc`), so the pending init block is unobservable. (ExportScreen.tsx:401:14)",
     "where": "src/screens/ExportScreen.tsx:401:14 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
   },
+  "2egawpzp2eg": {
+    "reason": "equivalent: an unset match state renders as pending (matchStates[i] ?? pending) and is ignored by progress (if !s return acc), so dropping the pending assignment is unobservable",
+    "where": "src/screens/ExportScreen.tsx:399:14 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
+  },
   "2emt2i4x3a": {
     "reason": "equivalent: the empty-string base reason is only used while the bulk buttons are enabled, and DisabledTooltip drops reasons when disabled is false (DisabledTooltip.tsx:45-50).",
     "where": "src/screens/ExportScreen.tsx:912:23 '' -> 'Stryker was here!'"
@@ -266,6 +278,10 @@
   "67klesdh0y": {
     "reason": "unreachable: same as 176:44 - the unmount-flush cleanup at line 217 always clears debounceTimerRef before the selection-reset effect runs, so this clearTimeout never has an effect. #1180 lists :174-181 under keep (not scheduled for deletion).",
     "where": "src/screens/PreviewScreen.tsx:177:7 clearTimeout(debounceTimerRef.current); -> ;"
+  },
+  "6lh9n4qq45": {
+    "reason": "equivalent: when idx==0 the server segment is empty so server.length>0 is false; original early-return and mutant both return false",
+    "where": "src/utils/path.ts:74:9 idx <= 0 -> idx < 0"
   },
   "6zipnh3arf": {
     "reason": "equivalent: 既定 prior の status を 'pending' から '' にしても表示は変わらない。未知 stage では status を代入する分岐が無く、mark は 'pending' でも '' でも done/running/error/skipped のどれにも当たらず既定の ○ に落ちる。既知の 4 段階 (encoding/done/error/fallback) では全分岐が status を代入するため既定値は残らない (MinimapScreen.tsx:173:58 / :190-201、mark 分岐は :1009-1019)",
@@ -306,6 +322,10 @@
   "hchxmmb2j9": {
     "reason": "equivalent: when pct === prev the updater returns the same number, which is a no-op setState, so '>' vs '>=' is unobservable (DetectingScreen.tsx:667).",
     "where": "src/screens/DetectingScreen.tsx:667:36 pct > prev -> pct >= prev"
+  },
+  "i1xrvwo4q4": {
+    "reason": "equivalent: server.length>=0 is always true and server is non-empty whenever reached, so the result is unchanged",
+    "where": "src/utils/path.ts:77:12 server.length > 0 -> server.length >= 0"
   },
   "ijnxjk8uh7": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:239)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:282, :311)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:239-245, :282:9)",
@@ -378,6 +398,10 @@
   "ssjx6rubg4": {
     "reason": "equivalent: for every reachable source_fps (positive number or undefined) '> 0' and '>= 0' select the same branch in resolveFps; 0 is excluded by the positive() schema constraint.",
     "where": "src/screens/PreviewScreen.tsx:58:20 sourceFps > 0 -> sourceFps >= 0"
+  },
+  "tft1rvxc49": {
+    "reason": "equivalent: empty/blank normalized input falls through to the drive-absolute regex, which also returns false",
+    "where": "src/utils/path.ts:70:7 !normalized -> false"
   },
   "tos6z6itzw": {
     "reason": "equivalent: React compares effect dependencies with Object.is; a constant string never changes, so the [] -> ['Stryker was here!'] mutant still runs the effect once on mount and cleans up on unmount (DetectingScreen.tsx:557-566).",

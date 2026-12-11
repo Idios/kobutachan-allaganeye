@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -238,6 +238,28 @@ describe('ExportScreen (Phase 4 #466)', () => {
     expect(exportCalls.length).toBe(1);
     expect(screen.getByRole('button', { name: /フォルダを開く/ }))
       .toBeInTheDocument();
+  });
+
+  // #1193: 手入力の `E:` や相対パスは開始時に拒否する (start_export を呼ばず、
+  // 理由を idle のまま表示する)。これが無いと CLI がプロセス cwd 基準で解決する。
+  it('[書き出し開始] rejects a non-absolute output dir without invoking start_export (#1193)', async () => {
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    fireEvent.change(screen.getByLabelText('output directory'), {
+      target: { value: 'E:' },
+    });
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    expect(
+      invokeMock.mock.calls.filter((c) => c[0] === 'start_export'),
+    ).toHaveLength(0);
+    const alerts = await screen.findAllByRole('alert');
+    expect(
+      alerts.some((el) => el.textContent?.includes('出力先は絶対パスで指定してください')),
+    ).toBe(true);
+    expect(alerts.some((el) => el.textContent?.includes('作業フォルダ基準'))).toBe(
+      true,
+    );
+    expect(screen.getByTestId('export-screen').dataset.phase).toBe('idle');
   });
 
   it('completes even when some matches fail (per-match error via progress events)', async () => {

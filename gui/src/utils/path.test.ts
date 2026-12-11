@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { splitPath, stripExtendedPathPrefix } from './path';
+import { isAbsoluteWindowsPath, splitPath, stripExtendedPathPrefix } from './path';
 
 describe('stripExtendedPathPrefix', () => {
   it('strips \\\\?\\ from drive-letter paths', () => {
@@ -51,5 +51,41 @@ describe('splitPath', () => {
   it('handles drive-root file', () => {
     expect(splitPath('C:\\foo.mkv'))
       .toEqual({ fileName: 'foo.mkv', parentDir: 'C:' });
+  });
+});
+
+describe('isAbsoluteWindowsPath (#1193)', () => {
+  it('accepts drive-absolute paths', () => {
+    expect(isAbsoluteWindowsPath('E:\\videos')).toBe(true);
+    expect(isAbsoluteWindowsPath('E:/videos')).toBe(true);
+    expect(isAbsoluteWindowsPath('C:\\')).toBe(true);
+    expect(isAbsoluteWindowsPath('e:\\x\\y.mp4')).toBe(true);
+  });
+
+  it('accepts UNC paths', () => {
+    expect(isAbsoluteWindowsPath('\\\\server\\share\\x')).toBe(true);
+    expect(isAbsoluteWindowsPath('//server/share/x')).toBe(true);
+  });
+
+  it('strips the extended-length prefix before deciding', () => {
+    expect(isAbsoluteWindowsPath('\\\\?\\E:\\x')).toBe(true);
+    expect(isAbsoluteWindowsPath('\\\\?\\UNC\\server\\share\\x')).toBe(true);
+  });
+
+  it('rejects bare drive, drive-relative and relative paths', () => {
+    expect(isAbsoluteWindowsPath('E:')).toBe(false);
+    expect(isAbsoluteWindowsPath('E:x')).toBe(false);
+    expect(isAbsoluteWindowsPath('\\x')).toBe(false);
+    expect(isAbsoluteWindowsPath('x')).toBe(false);
+    expect(isAbsoluteWindowsPath('.\\x')).toBe(false);
+    expect(isAbsoluteWindowsPath('..\\x')).toBe(false);
+    expect(isAbsoluteWindowsPath('')).toBe(false);
+    // UNC 配送先が空 / ドライブ文字以外の前置きは絶対パスではない
+    expect(isAbsoluteWindowsPath('\\\\server\\')).toBe(false);
+    expect(isAbsoluteWindowsPath('abc:\\def')).toBe(false);
+  });
+
+  it('rejects a UNC path without a share', () => {
+    expect(isAbsoluteWindowsPath('\\\\server')).toBe(false);
   });
 });

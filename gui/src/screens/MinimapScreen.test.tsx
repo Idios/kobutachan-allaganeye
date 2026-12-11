@@ -201,6 +201,31 @@ describe('MinimapScreen', () => {
     expect(screen.getByTestId('minimap-screen').dataset.phase).toBe('error');
   });
 
+  // #1193: 手入力の相対パス / ドライブ相対は開始時に拒否する。
+  it('[切抜き開始] rejects a non-absolute output dir without invoking start_minimap (#1193)', async () => {
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.change(screen.getByLabelText('output directory'), {
+      target: { value: 'out' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(
+      mockInvoke.mock.calls.filter((c) => c[0] === 'start_minimap'),
+    ).toHaveLength(0);
+    const alerts = await screen.findAllByRole('alert');
+    expect(
+      alerts.some((el) => el.textContent?.includes('出力先は絶対パスで指定してください')),
+    ).toBe(true);
+    expect(alerts.some((el) => el.textContent?.includes('作業フォルダ基準'))).toBe(
+      true,
+    );
+    expect(screen.getByTestId('minimap-screen').dataset.phase).toBe('idle');
+  });
+
   it.each([
     ['a String reject', 'boom: source video not found'],
     ['an Error reject', new Error('spawn failed')],
