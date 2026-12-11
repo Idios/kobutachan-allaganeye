@@ -469,12 +469,10 @@ export function PreviewScreen() {
     // metadata.source、= 実 video file の path) を渡す必要がある。既存
     // generate_match_thumbnails invoke (line ~342) と同 source-of-truth に揃える。
     if (!videoSource) return;
-    if (brightnessDebounceTimerRef.current !== null) {
-      clearTimeout(brightnessDebounceTimerRef.current);
-    }
     brightnessDebounceTimerRef.current = setTimeout(() => {
-      // The pre-fire cancel is handled by the outer-effect cleanup
-      // (clearTimeout above). For in-flight invokes that resolve after a
+      // The pre-fire cancel is handled by the cleanup returned below: it
+      // clears the timer on dep change / unmount. For in-flight invokes that
+      // resolve after a
       // dep-change/unmount we accept the rare race: React 18+ tolerates
       // setState-on-unmounted by warning rather than crashing, and the
       // worst-case effect is one stale waveform briefly painted before the
@@ -661,16 +659,14 @@ export function PreviewScreen() {
   const selectable: MatchType[] = ['fl_match', 'unknown'];
 
   const boundaryValid = isBoundaryValid(startT, endT);
-  const applyDisabled = applying || !filePath || isSample || !boundaryValid;
+  const applyDisabled = applying || isSample || !boundaryValid;
   const applyReason = applying
     ? '適用中…'
     : isSample
       ? sampleReason
-      : !filePath
-        ? 'ファイルが選択されていません'
-        : !boundaryValid
-          ? '終了 (OUT) は開始 (IN) より後にしてください'
-          : '';
+      : !boundaryValid
+        ? '終了 (OUT) は開始 (IN) より後にしてください'
+        : '';
 
   const exportNavDisabled = isSample;
   const exportNavReason = isSample ? sampleReason : '';

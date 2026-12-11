@@ -220,8 +220,6 @@ const errorState = useMetadataStore((s) => s.restoreErrorState);
 **Wrapper class での site-specific override**:
 
 - PreviewScreen `.applyErrorHint`: `display: block` で改行担保
-- ExportScreen `.listErrorHint`: parent `.listError` の `nowrap` / `overflow:hidden`
-  を override (`white-space: normal` + `max-width: 100%` + `overflow: visible`)
 - 他 3 site (RestoreButton / DropScreen / DetectingScreen) は wrapper class 不要
 
 ### §4.8 metadataStore \*ErrorState lifecycle 規約 (#691 / #694)
