@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-11T05:47:01.337Z",
-  "head": "920c89a086435f7af1cddc1304027e4fef414571",
+  "completedAt": "2026-12-11T13:15:35.821Z",
+  "head": "3ae2fe3e18046e69bb4ab55a93b253fe957f4b1d",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 142,
-    "hash": "32e5718efb86dcf8fee05599ee3ed4099877970c6c994efd7b8a8ccfabfaee92"
+    "hash": "f816f4a3506021f33ecf70843352055a9f30ec7c21f87325d03d4e6ca6a1039a"
   },
   "config": {
     "hash": "aaba22acb675b06f06710e4a13aad4d90ceeaf114119b6b450389e6ba44b33ef"
@@ -454,7 +454,7 @@
     },
     {
       "path": "src/screens/ExportScreen.tsx",
-      "sha256": "962598b20821cdb172419d7364aa8601178f1a68cb2af0ea62d5ea792f510878"
+      "sha256": "215b0bbc7ed68e43f9197c6287b038271bc7b6817cae714be91b7bc735ace1a0"
     },
     {
       "path": "src/screens/IndicatorsScreen.module.css",
@@ -758,5 +758,5 @@
     "Timeout": 7,
     "RuntimeError": 5
   },
-  "carriedFrom": "2026-12-11T05:32:10.125Z"
+  "carriedFrom": "2026-12-11T05:47:01.337Z"
 }
