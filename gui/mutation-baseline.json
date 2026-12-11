@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-11T04:13:02.592Z",
-  "head": "3441da6e3f20ecb11325e3c8cf31deac31fc34c0",
+  "completedAt": "2026-12-11T05:32:10.125Z",
+  "head": "854451ec2c5fe9e220239a13105f5477a6e4bafe",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 142,
-    "hash": "aa451fb8d9e38851ad4beaa130fb3ee9ae6861a8ecb81f04d69642e36b614cbe"
+    "hash": "32e5718efb86dcf8fee05599ee3ed4099877970c6c994efd7b8a8ccfabfaee92"
   },
   "config": {
     "hash": "aaba22acb675b06f06710e4a13aad4d90ceeaf114119b6b450389e6ba44b33ef"
@@ -502,7 +502,7 @@
     },
     {
       "path": "src/screens/PreviewScreen.tsx",
-      "sha256": "24587a49ca43be1fb0fc13e3d4327a938b0ff1610d8923fe72c4eafa44065ff9"
+      "sha256": "21f445e18f8c4c6f3a7313a8dd3c682c66769c55346f2d38ba47fe4907aff8e7"
     },
     {
       "path": "src/screens/reducers/detecting.test.ts",
@@ -758,5 +758,5 @@
     "Timeout": 7,
     "RuntimeError": 5
   },
-  "carriedFrom": "2026-12-11T04:11:48.247Z"
+  "carriedFrom": "2026-12-11T04:13:02.592Z"
 }
