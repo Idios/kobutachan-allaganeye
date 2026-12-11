@@ -465,6 +465,7 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
     <br/>
     <b>ALLAGAN&nbsp;EYE&nbsp;·&nbsp;観測器</b><br/>
     <sub>An observation system from the lost Allagan civilization.</sub><br/>
-    <sub>FINAL&nbsp;FANTASY&nbsp;XIV は株式会社スクウェア・エニックスの登録商標です。本ツールは非公式の有志ツールです。</sub>
+    <sub>FINAL&nbsp;FANTASY&nbsp;XIV は株式会社スクウェア・エニックスの登録商標です。本ツールは非公式の有志ツールです。</sub><br/>
+    <sub>© SQUARE ENIX CO., LTD. All Rights Reserved.</sub>
   </sub>
 </p>
