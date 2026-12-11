@@ -377,6 +377,13 @@ a:hover {
   font-size: 1rem;
 }
 
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4 {
+  scroll-margin-top: 86px;
+}
+
 .prose p {
   margin: 0.9rem 0;
 }
@@ -435,6 +442,21 @@ a:hover {
   filter: invert(1);
 }
 
+.prose .observation-target-link {
+  display: block;
+}
+
+.prose .observation-target {
+  display: block;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.prose .related-card-desc {
+  min-height: 3.2em;
+  margin-bottom: 0.6rem;
+}
+
 .prose sub {
   color: var(--text-dim);
 }
@@ -482,6 +504,32 @@ a:hover {
   margin: 0.2rem 0;
   color: var(--gold);
   font-size: 1.35rem;
+}
+
+/* Markdown lists inside the documentation cards should read as lists,
+   not as bordered data tables. */
+.prose table[align="center"] td > table {
+  margin: 0.25rem 0 0;
+  border: 0;
+}
+
+.prose table[align="center"] td > table thead {
+  display: none;
+}
+
+.prose table[align="center"] td > table th,
+.prose table[align="center"] td > table td {
+  padding: 0.25rem 0.35rem;
+  border: 0;
+  background: transparent;
+}
+
+.prose table[align="center"] td > table td {
+  vertical-align: top;
+}
+
+.prose table[align="center"] td > table tbody tr:nth-child(even) {
+  background: transparent;
 }
 
 /* Code ------------------------------------------------------------------ */

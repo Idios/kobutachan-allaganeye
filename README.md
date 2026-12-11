@@ -41,8 +41,8 @@
 
 <sub><b>◇&nbsp;&nbsp;観 測 対 象&nbsp;&nbsp;·&nbsp;&nbsp;O B S E R V A T I O N&nbsp;&nbsp;T A R G E T&nbsp;&nbsp;◇</b></sub>
 
-<a href="image/observation-target.gif">
-  <img src="image/observation-target.gif" alt="FF14 フロントライン戦闘シーン" width="640"/>
+<a href="image/observation-target.gif" class="observation-target-link">
+  <img src="image/observation-target.gif" alt="FF14 フロントライン戦闘シーン" width="640" class="observation-target"/>
 </a>
 
 <sub><i>──&nbsp;&nbsp;幾時間にも及ぶフロントラインの戦果を、観測眼は逃さず読み取る&nbsp;&nbsp;──</i></sub>
@@ -295,8 +295,7 @@ flowchart LR
 
 ## ◆&nbsp;&nbsp;対応プラットフォーム&nbsp;&nbsp;·&nbsp;&nbsp;P L A T F O R M
 
-> [!IMPORTANT]
-> **Windows 専用**です。Python や FFmpeg の事前インストールは必要ありません — Portable ZIP に同梱されています。
+<p align="center"><b>Windows 専用</b></p>
 
 <br/>
 
@@ -365,9 +364,9 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 
 <table align="center" width="100%">
 <tr>
-<td width="50%" valign="top">
+<td width="50%" valign="top" markdown="1">
 
-### ◇&nbsp;&nbsp;一般ユーザー向け
+<h3>◇&nbsp;&nbsp;一般ユーザー向け</h3>
 
 <sub>F O R &nbsp; U S E R S</sub>
 
@@ -379,9 +378,9 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 | 🌐 | [**公開ドキュメントサイト**](https://idios.github.io/kobutachan-allaganeye/)<br/><sub>ブラウザで読めるドキュメント索引</sub> |
 
 </td>
-<td width="50%" valign="top">
+<td width="50%" valign="top" markdown="1">
 
-### ◇&nbsp;&nbsp;開発者向け
+<h3>◇&nbsp;&nbsp;開発者向け</h3>
 
 <sub>F O R &nbsp; D E V E L O P E R S</sub>
 
@@ -395,7 +394,7 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 </tr>
 </table>
 
-<details>
+<details markdown="1">
 <summary><b>◇&nbsp;&nbsp;すべての設計ドキュメントを表示</b>&nbsp;&nbsp;<sub>(specs · design · release)</sub></summary>
 
 <br/>
@@ -427,8 +426,7 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 <b>FLルール早見表</b><br/>
 <sub>F R O N T L I N E&nbsp;&nbsp;R U L E S</sub>
 <br/><br/>
-<sub>フロントラインのルールを<br/>すぐに確認できる早見表</sub>
-<br/><br/>
+<div class="related-card-desc"><sub>フロントラインのルールを<br/>すぐに確認できる早見表</sub></div>
 <a href="https://idios.github.io/kobutachan-ffxiv-research/frontline"><b>サイトを開く&nbsp;↗</b></a>
 </td>
 <td width="50%" valign="top" align="center">
@@ -436,8 +434,7 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 <b>FL戦績統計</b><br/>
 <sub>S T A T I S T I C S</sub>
 <br/><br/>
-<sub>フロントラインの戦績統計</sub>
-<br/><br/>
+<div class="related-card-desc"><sub>フロントラインの戦績統計</sub></div>
 <a href="https://ff14-fl-stats-web.idios.workers.dev"><b>サイトを開く&nbsp;↗</b></a>
 </td>
 </tr>
@@ -470,7 +467,7 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
     <br/>
     <b>ALLAGAN&nbsp;EYE&nbsp;·&nbsp;観測器</b><br/>
     <sub>An observation system from the lost Allagan civilization.</sub><br/>
-    <sub>FINAL&nbsp;FANTASY&nbsp;XIV は株式会社スクウェア・エニックスの登録商標です。本ツールは非公式の有志ツールです。</sub><br/>
+    <sub>FINAL&nbsp;FANTASY&nbsp;XIV は株式会社スクウェア・エニックスの登録商標です。</sub><br/>
     <sub>© SQUARE ENIX CO., LTD. All Rights Reserved.</sub>
   </sub>
 </p>
