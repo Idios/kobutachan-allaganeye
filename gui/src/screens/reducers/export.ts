@@ -29,6 +29,12 @@ export function exportReducer(
       if (event.type === 'CANCEL_CLICKED') return 'cancelling';
       if (event.type === 'PROGRESS_COMPLETE') return 'completed';
       if (event.type === 'EXPORT_ERROR') return 'error';
+      // #1175 -- belt-and-suspenders, mirrors reducers/minimap.ts. If
+      // kill_tracked_processes is called without going through CANCEL_CLICKED
+      // (e.g. a future external kill path), start_export still returns
+      // summary.cancelled -> CANCEL_CONFIRMED arrives from running. Without
+      // this guard the phase would stay stuck at running forever.
+      if (event.type === 'CANCEL_CONFIRMED') return 'idle';
       return phase;
 
     case 'cancelling':

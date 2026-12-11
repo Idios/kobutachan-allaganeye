@@ -952,7 +952,7 @@ global toast への昇格は Phase 2.5 / [#569](https://github.com/Idios/kobutac
 **phase**: 専用 reducer ([reducers/export.ts](../gui/src/screens/reducers/export.ts) の `ExportPhase` / `exportReducer`)。`idle | running | cancelling | completed | error`
 
 - `idle` → `running` (`START_CLICKED`)
-- `running` → `cancelling` (`CANCEL_CLICKED`) / `completed` (`PROGRESS_COMPLETE`) / `error` (`EXPORT_ERROR`)
+- `running` → `cancelling` (`CANCEL_CLICKED`) / `completed` (`PROGRESS_COMPLETE`) / `error` (`EXPORT_ERROR`) / `idle` (`CANCEL_CONFIRMED`、`CANCEL_CLICKED` を経ない中断の belt-and-suspenders、[#1175](https://github.com/Idios/kobutachan-allaganeye/issues/1175))
 - `cancelling` → `completed` (`PROGRESS_COMPLETE`、中断要求後に export が中断前に完了した race、[#837](https://github.com/Idios/kobutachan-allaganeye/issues/837)) / `idle` (`CANCEL_CONFIRMED` または `EXPORT_ERROR`)
 - `completed` → `idle` (`RESTART`)
 - `error` → `idle` (`DISMISS_ERROR` / `RESTART`)
