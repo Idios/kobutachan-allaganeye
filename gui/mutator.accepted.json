@@ -247,10 +247,6 @@
     "reason": "equivalent: a row with no entry renders and counts exactly like pending (defaults at ExportScreen.tsx:975-978 and 535-542 with `if (!s) return acc`), so the pending init block is unobservable. (ExportScreen.tsx:401:14)",
     "where": "src/screens/ExportScreen.tsx:401:14 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
   },
-  "2elijp9y8yf": {
-    "reason": "equivalent: same as the !boundaryValid arm - the empty-string reason is unused while the apply control is enabled.",
-    "where": "src/screens/PreviewScreen.tsx:669:11 '' -> 'Stryker was here!'"
-  },
   "2emt2i4x3a": {
     "reason": "equivalent: the empty-string base reason is only used while the bulk buttons are enabled, and DisabledTooltip drops reasons when disabled is false (DisabledTooltip.tsx:45-50).",
     "where": "src/screens/ExportScreen.tsx:912:23 '' -> 'Stryker was here!'"
