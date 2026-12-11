@@ -427,7 +427,7 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 <b>FLルール早見表</b><br/>
 <sub>F R O N T L I N E&nbsp;&nbsp;R U L E S</sub>
 <br/><br/>
-<sub>フロントラインのルールを<br/>すぐに確認できる外部サイト</sub>
+<sub>フロントラインのルールを<br/>すぐに確認できる早見表</sub>
 <br/><br/>
 <a href="https://idios.github.io/kobutachan-ffxiv-research/frontline"><b>サイトを開く&nbsp;↗</b></a>
 </td>
@@ -436,7 +436,7 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 <b>FL戦績統計</b><br/>
 <sub>S T A T I S T I C S</sub>
 <br/><br/>
-<sub>フロントラインの戦績を<br/>集計・閲覧できる外部サイト</sub>
+<sub>フロントラインの戦績統計</sub>
 <br/><br/>
 <a href="https://ff14-fl-stats-web.idios.workers.dev"><b>サイトを開く&nbsp;↗</b></a>
 </td>
