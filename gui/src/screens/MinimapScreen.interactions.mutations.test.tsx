@@ -279,10 +279,14 @@ describe('MinimapScreen drag-select and frame size (mutation coverage, #1167 2/2
     // 確定後は rubber band を消す
     expect(overlay.childElementCount).toBe(0);
     expect(startButton()).toBeDisabled();
+    // 非有限値を含む region で start_minimap が呼ばれない (invoke の引数を検証)
+    fireEvent.click(startButton());
+    expect(mockInvoke.mock.calls.some(([cmd]) => cmd === 'start_minimap')).toBe(false);
   });
 
   it('applies the next drag once the frame size is known and clears the notice', async () => {
-    installInvoke();
+    // start_minimap は never-resolve にして、渡された引数だけを見る
+    installInvoke({ start_minimap: () => new Promise(() => undefined) });
     renderScreen();
     const { video, overlay } = await mountVideo({ width: 0, height: 0 });
 
@@ -303,6 +307,14 @@ describe('MinimapScreen drag-select and frame size (mutation coverage, #1167 2/2
     expect(input('region width')).toHaveValue(400);
     expect(input('region height')).toHaveValue(400);
     expect(screen.queryByRole('status')).toBeNull();
+
+    // 寸法取得後のドラッグは有限の region として start_minimap に渡る
+    fireEvent.click(startButton());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const startCall = mockInvoke.mock.calls.find(([cmd]) => cmd === 'start_minimap');
+    expect(startCall?.[1]).toMatchObject({ req: { region: '200,100,400,400' } });
   });
 
   it('commits the same region for a reverse-direction drag', async () => {
