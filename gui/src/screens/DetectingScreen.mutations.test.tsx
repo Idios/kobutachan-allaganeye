@@ -337,6 +337,15 @@ describe('DetectingScreen mutation gaps: buildLogText', () => {
     ).toBeNull();
   });
 
+  it('does not log a milestone for events whose total is not positive', () => {
+    // total <= 0 never comes from the CLI, but the guard must stay in place:
+    // a negative total would otherwise divide to 100% and log a bogus line.
+    expect(buildLogText({ phase: 'scan', completed: -1, total: -1 })).toBeNull();
+    expect(
+      buildLogText({ phase: 'indicators', completed: -1, total: -1 }),
+    ).toBeNull();
+  });
+
   it('renders the exact indicators line with and without a reported ETA', () => {
     expect(
       buildLogText({ phase: 'indicators', completed: 900, total: 1800 }),

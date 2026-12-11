@@ -171,6 +171,10 @@
     "reason": "equivalent: MinimapScreen.tsx:234-240 の戻り値は消費者が frameW > 0 && frameH > 0 で再テストする (:286, :301)。片側だけ緩めても {0, h} / {w, 0} になり、消費者は同じく検証をスキップする (MinimapScreen.tsx:236)",
     "where": "src/screens/MinimapScreen.tsx:236:34 v.videoHeight > 0 -> v.videoHeight >= 0"
   },
+  "1wz85gtwhab": {
+    "reason": "equivalent: with total = 0 the guard body computes completed / 0 (NaN or plus/minus Infinity) and the modulo comparison is false, so no log line is produced either way; negative totals are below both thresholds.",
+    "where": "src/screens/DetectingScreen.tsx:166:9 event.total > 0 -> event.total >= 0"
+  },
   "1z1tnv5g2f3": {
     "reason": "equivalent: isTenSec = kind==='sec' && |value|===10. The only rows with |value|===10 are already kind 'sec', so forcing the first operand true yields identical isTenSec for every row.",
     "where": "src/screens/PreviewScreen.tsx:812:28 step.kind === 'sec' -> true"
@@ -418,6 +422,10 @@
   "xxhq89j5s1": {
     "reason": "equivalent: constant dependency in the mount-once detect-progress effect - the effect still runs exactly once because a literal string never changes across renders (DetectingScreen.tsx:722-724).",
     "where": "src/screens/DetectingScreen.tsx:724:6 [] -> [\"Stryker was here!\"]"
+  },
+  "y4qbuiyw8e": {
+    "reason": "equivalent: with total = 0 the guard body computes completed / 0 (NaN or plus/minus Infinity) and the modulo comparison is false, so no log line is produced either way; negative totals are below both thresholds.",
+    "where": "src/screens/DetectingScreen.tsx:200:9 event.total > 0 -> event.total >= 0"
   },
   "z219yfjtmj": {
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (open / draft / restore, metadataStore.ts:337/530/628/674) require the field via SystemInfoSchema (types/metadata.schema.ts:83-86), and the only unparsed ingress (loadSample, metadataStore.ts:599) loads sampleMetadata, which carries no system_info, so ExportScreen.tsx:194 returns before the field is read.",
