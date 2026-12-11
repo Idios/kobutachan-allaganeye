@@ -499,6 +499,32 @@ a:hover {
   font-size: 1.35rem;
 }
 
+/* Markdown lists inside the documentation cards should read as lists,
+   not as bordered data tables. */
+.prose table[align="center"] td > table {
+  margin: 0.25rem 0 0;
+  border: 0;
+}
+
+.prose table[align="center"] td > table thead {
+  display: none;
+}
+
+.prose table[align="center"] td > table th,
+.prose table[align="center"] td > table td {
+  padding: 0.25rem 0.35rem;
+  border: 0;
+  background: transparent;
+}
+
+.prose table[align="center"] td > table td {
+  vertical-align: top;
+}
+
+.prose table[align="center"] td > table tbody tr:nth-child(even) {
+  background: transparent;
+}
+
 /* Code ------------------------------------------------------------------ */
 
 .prose code {

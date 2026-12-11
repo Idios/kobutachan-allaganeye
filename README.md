@@ -366,7 +366,7 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 <tr>
 <td width="50%" valign="top" markdown="1">
 
-### ◇&nbsp;&nbsp;一般ユーザー向け
+<h3>◇&nbsp;&nbsp;一般ユーザー向け</h3>
 
 <sub>F O R &nbsp; U S E R S</sub>
 
@@ -380,7 +380,7 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 </td>
 <td width="50%" valign="top" markdown="1">
 
-### ◇&nbsp;&nbsp;開発者向け
+<h3>◇&nbsp;&nbsp;開発者向け</h3>
 
 <sub>F O R &nbsp; D E V E L O P E R S</sub>
 
