@@ -472,10 +472,9 @@ export function PreviewScreen() {
     brightnessDebounceTimerRef.current = setTimeout(() => {
       // The pre-fire cancel is handled by the cleanup returned below: it
       // clears the timer on dep change / unmount. For in-flight invokes that
-      // resolve after a
-      // dep-change/unmount we accept the rare race: React 18+ tolerates
-      // setState-on-unmounted by warning rather than crashing, and the
-      // worst-case effect is one stale waveform briefly painted before the
+      // resolve after a dep-change/unmount we accept the rare race: React 18+
+      // tolerates setState-on-unmounted by warning rather than crashing, and
+      // the worst-case effect is one stale waveform briefly painted before the
       // next effect run replaces it. Adding a per-fetch token ref felt
       // disproportionate vs. the actual UX impact (overlay is decorative).
       invoke<{ samples: number[]; t_start: number; t_end: number; fps: number }>(
