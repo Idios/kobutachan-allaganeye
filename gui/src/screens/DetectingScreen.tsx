@@ -62,9 +62,9 @@ interface DetectResult {
  * a 2:50 hour 1080p recording: Pass 1 dominates, scorebar lasts a few
  * seconds, metadata write is essentially instant.
  *
- * Each entry is `[start_pct, end_pct]`. Phases that arrive out of
- * order (e.g. cache_hit replacing scan/refine) snap straight to their
- * window's end so the bar never reverses.
+ * Each entry is `[start_pct, end_pct]`. Events without counts (or an
+ * empty window) resolve to the window's start. The overall bar is kept
+ * monotonic separately, so an out-of-order phase cannot reverse it.
  */
 const PHASE_WINDOWS: Record<string, [number, number]> = {
   start: [0, 1],
@@ -506,9 +506,11 @@ function DetectingRunningView({
   // #569 review Round 1 課題 1: probing event payload を保持して
   // header meta 行を実 ffprobe 結果で render する。
   const [probeInfo, setProbeInfo] = useState<ProbeInfo | null>(null);
-  // #1141 -- KO / ASSIST 走査の進捗 (0-100)。全体 progress から導出しないのは、
-  // cache_hit が全体を 99% に貼り付けるため (`PHASE_WINDOWS.cache_hit: [0, 99]`)、
-  // 差分の 97-99 帯では 3 段目が即 100% になって「走査を飛ばした」ように見えるから。
+  // #1141 / #1174 -- KO / ASSIST 走査の進捗 (0-100)。全体 progress からは導出せず、
+  // indicators イベントの (completed / total) だけで更新する。全体 progress は
+  // indicators を 97-99% の狭い帯に圧縮するため段の進みが見えず、キャリブレーション
+  // 失敗 (indicators {0/N} だけで writing_metadata に進む) を成功と区別できない
+  // (`cache_hit` は件数を持たないので全体 progress は 0 のまま)。
   const [indicatorPct, setIndicatorPct] = useState(0);
   // #1141 -- CLI が進捗イベントに同梱する推定残り秒 (`eta_s`)。**どの phase の
   // 値かも一緒に持つ**（phase をまたいで古い値を出さない）。進捗を全体 %に
@@ -605,9 +607,10 @@ function DetectingRunningView({
             }
             setPhaseLabel(payload.phase);
 
-            // #1141 -- 3 段目のバーは indicators イベントの (completed / total)
+            // #1141 / #1174 -- 3 段目のバーは indicators イベントの (completed / total)
             // だけで動かす。total は走査対象の秒数。走査後の `writing_metadata`
-            // で 100% に揃える (失敗時は 0 のまま = 走っていないことが見える)。
+            // で 100% に揃える。走査が始まる前の失敗 (キャリブレーション失敗) は
+            // prev が 0 のままなので 0% を保ち、走査していないことが見える。
             if (payload.phase === 'indicators') {
               const total = payload.total ?? 0;
               if (total > 0) {
@@ -737,21 +740,11 @@ function DetectingRunningView({
     Math.min(100, ((progress - refineStart) * 100) / (refiningEnd - refineStart)),
   );
   const refiningSub = phaseLabel === 'scorebar' ? '分類' : 'refine';
-  // #1141 -- 3 段目は指標自身の進捗で描く (全体 progress と独立)。
-  const indicatorStart = PHASE_WINDOWS.indicators[0];
-  const indicatorEnd = PHASE_WINDOWS.indicators[1];
-  const pct3 =
-    phaseLabel === 'indicators' || indicatorPct > 0
-      ? indicatorPct
-      : progress >= indicatorEnd
-        ? 100
-        : Math.max(
-            0,
-            Math.min(
-              100,
-              ((progress - indicatorStart) * 100) / (indicatorEnd - indicatorStart),
-            ),
-          );
+  // #1141 / #1174 -- 3 段目は KO / ASSIST 走査自身の進捗 (indicatorPct) だけで描く。
+  // 全体 progress への fallback を持たない。持つと、走査が始まらない失敗
+  // (キャリブレーション失敗) でも writing_metadata の 99 に引きずられて 100% に
+  // なり、成功と区別できなくなる。
+  const pct3 = indicatorPct;
 
   // #1141 -- CLI が残り秒を報告した phase ではその値を、報告が無い他 phase は
   // 全体 progress からの外挿を使う。indicators のように window が小さい phase は

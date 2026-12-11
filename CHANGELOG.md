@@ -40,6 +40,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **KO / ASSIST の走査が始まらないまま検知が終わっても、3 段目の進捗が 100% にならないようにしました**
+  ([#1174](https://github.com/Idios/kobutachan-allaganeye/issues/1174)):
+  検知画面の 3 段目「Indicators（KO / ASSIST）」は、走査が始まる前に失敗した
+  とき（戦意値ゲージが映っていない録画など）でも、metadata の書き込みに入った
+  時点で 100%・完了表示になっていました。3 段目を走査自身の進捗だけで描くように
+  変更し、走査が走らなかった場合は 0% のまま「走っていない」ことが分かるように
+  しました。成功時・検出結果の再利用時は従来どおり 100% になります。
+
 - **動画の読み込みが終わる前にエリアマップの範囲をドラッグしても、壊れた領域が反映されないようにしました**
   ([#1173](https://github.com/Idios/kobutachan-allaganeye/issues/1173)):
   ミニマップ切り抜き画面で、動画がまだ表示されていない（読み込み中）間に映像上を
