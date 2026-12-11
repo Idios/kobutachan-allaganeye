@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-10T17:54:56.560Z",
-  "head": "4b21b66faa857708a8a28eeb35ec24d258b6d121",
+  "completedAt": "2026-12-11T00:28:43.672Z",
+  "head": "eeb117b1a0116d04132e631e3a193200446dcb1d",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 142,
-    "hash": "7c053312e5626ffdd2671b45033eb952cd17510a746a8f279e3351a4a66ee0e6"
+    "hash": "bf2c0103ac51cb5b1b8fb3a398211aa25cec4add5404db9b79627e7b377548f0"
   },
   "config": {
     "hash": "aaba22acb675b06f06710e4a13aad4d90ceeaf114119b6b450389e6ba44b33ef"
@@ -470,7 +470,7 @@
     },
     {
       "path": "src/screens/MinimapScreen.interactions.mutations.test.tsx",
-      "sha256": "c042fcb473ab586c9ae3ef954f27bcbab0bdcaedb9f4db6591ca399dc94b7911"
+      "sha256": "4a9390df5f73d48bf56cf0d55af4315ceac059df1e5f621d0f763a6233a84aab"
     },
     {
       "path": "src/screens/MinimapScreen.module.css",
@@ -758,5 +758,5 @@
     "Timeout": 7,
     "RuntimeError": 5
   },
-  "carriedFrom": "2026-12-10T17:40:02.994Z"
+  "carriedFrom": "2026-12-10T17:54:56.560Z"
 }
