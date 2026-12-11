@@ -418,6 +418,39 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 
 <br/>
 
+## ◆&nbsp;&nbsp;関連リンク&nbsp;&nbsp;·&nbsp;&nbsp;R E L A T E D
+
+<table align="center" width="100%">
+<tr>
+<td width="50%" valign="top" align="center">
+<h3>◇</h3>
+<b>FLルール早見表</b><br/>
+<sub>F R O N T L I N E&nbsp;&nbsp;R U L E S</sub>
+<br/><br/>
+<sub>フロントラインのルールを<br/>すぐに確認できる外部サイト</sub>
+<br/><br/>
+<a href="https://idios.github.io/kobutachan-ffxiv-research/frontline"><b>サイトを開く&nbsp;↗</b></a>
+</td>
+<td width="50%" valign="top" align="center">
+<h3>◇</h3>
+<b>FL戦績統計</b><br/>
+<sub>S T A T I S T I C S</sub>
+<br/><br/>
+<sub>フロントラインの戦績を<br/>集計・閲覧できる外部サイト</sub>
+<br/><br/>
+<a href="https://ff14-fl-stats-web.idios.workers.dev"><b>サイトを開く&nbsp;↗</b></a>
+</td>
+</tr>
+</table>
+
+<br/>
+
+<div align="center">
+  <img src="image/divider.svg" width="90%" alt=""/>
+</div>
+
+<br/>
+
 ## ◆&nbsp;&nbsp;ライセンス&nbsp;&nbsp;·&nbsp;&nbsp;L I C E N S E
 
 [**MIT License**](LICENSE) — 自由に使用・改変・再配布できます。
