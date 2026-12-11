@@ -251,10 +251,6 @@
     "reason": "equivalent: MinimapScreen.tsx:234-240 の戻り値は消費者が frameW > 0 && frameH > 0 で再テストする (:286, :301)。片側だけ緩めても {0, h} / {w, 0} になり、消費者は同じく検証をスキップする (MinimapScreen.tsx:236)",
     "where": "src/screens/MinimapScreen.tsx:236:14 v.videoWidth > 0 -> v.videoWidth >= 0"
   },
-  "2dlakqx6ryi": {
-    "reason": "equivalent: a row with no entry renders and counts exactly like pending (defaults at ExportScreen.tsx:975-978 and 535-542 with `if (!s) return acc`), so the pending init block is unobservable. (ExportScreen.tsx:401:14)",
-    "where": "src/screens/ExportScreen.tsx:401:14 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
-  },
   "2egawpzp2eg": {
     "reason": "equivalent: an unset match state renders as pending (matchStates[i] ?? pending) and is ignored by progress (if !s return acc), so dropping the pending assignment is unobservable",
     "where": "src/screens/ExportScreen.tsx:399:14 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
@@ -386,10 +382,6 @@
   "qm23r12gs4": {
     "reason": "equivalent: getFrameDims が「両方 0 か両方正」しか返さない (:234-240) ため、片側の緩和や && -> || は検証の有無を変えない。同じ条件は onOverlayMouseUp (:286) でも再テストされている (MinimapScreen.tsx:301:9)",
     "where": "src/screens/MinimapScreen.tsx:301:9 frameW > 0 -> frameW >= 0"
-  },
-  "rwlqvkr1iv": {
-    "reason": "equivalent: pending 行の代入を消しても行は matchStates[i] ?? {status:'pending',percent:0} で同じ表示になり、進捗合計も s が undefined なら acc を返すので同値 (MinimapScreen.tsx:429:16 / :516-522 / :1005)",
-    "where": "src/screens/MinimapScreen.tsx:429:16 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
   },
   "ssjrlmwgxc": {
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (open / draft / restore, metadataStore.ts:337/530/628/674) require the field via SystemInfoSchema (types/metadata.schema.ts:83-86), and the only unparsed ingress (loadSample, metadataStore.ts:599) loads sampleMetadata, which carries no system_info, so ExportScreen.tsx:194 returns before the field is read.",
