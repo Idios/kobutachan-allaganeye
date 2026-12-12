@@ -352,8 +352,15 @@ export function MinimapScreen() {
       } else {
         setDetectNotice('自動検出できませんでした。動画を見ながら手動で範囲を指定してください。');
       }
-    } catch {
-      setDetectNotice('自動検出に失敗しました。手動で範囲を指定してください。');
+    } catch (e) {
+      // #1200: 失敗理由と hint を捨てない。自動検出は補助操作なので
+      // role="status" の非 assertive 通知のまま（§2.6.3）。
+      const state = toErrorState(e);
+      setDetectNotice(
+        state.hint
+          ? `自動検出に失敗しました: ${state.message}（参考: ${state.hint}）`
+          : `自動検出に失敗しました: ${state.message}`,
+      );
     } finally {
       setDetecting(false);
     }
@@ -907,8 +914,17 @@ export function MinimapScreen() {
               <button
                 type="button"
                 className={styles.primaryButton}
-                onClick={() => { void handleStartCrop(); }}
-                disabled={startDisabled}
+                onClick={() => {
+                  // #1224: disabled 属性だとクリック自体が発火せず、理由が
+                  // hover / focus しない利用者に伝わらない。aria-disabled で
+                  // 見た目と意味を揃え、押下時は理由を detectNotice に出す。
+                  if (startDisabled) {
+                    setDetectNotice(`切り抜きを開始できません: ${startReason}`);
+                    return;
+                  }
+                  void handleStartCrop();
+                }}
+                aria-disabled={startDisabled || undefined}
                 aria-label="切抜き開始"
                 {...p}
               >

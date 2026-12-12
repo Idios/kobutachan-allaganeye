@@ -278,7 +278,7 @@ describe('MinimapScreen drag-select and frame size (mutation coverage, #1167 2/2
     );
     // 確定後は rubber band を消す
     expect(overlay.childElementCount).toBe(0);
-    expect(startButton()).toBeDisabled();
+    expect(startButton()).toHaveAttribute('aria-disabled', 'true');
     // 非有限値を含む region で start_minimap が呼ばれない (invoke の引数を検証)
     fireEvent.click(startButton());
     expect(mockInvoke.mock.calls.some(([cmd]) => cmd === 'start_minimap')).toBe(false);
@@ -551,7 +551,7 @@ describe('MinimapScreen auto-detect (mutation coverage, #1167 2/2 D)', () => {
 
     await waitFor(() =>
       expect(screen.getByRole('status')).toHaveTextContent(
-        '自動検出に失敗しました。手動で範囲を指定してください。',
+        '自動検出に失敗しました: boom',
       ),
     );
   });

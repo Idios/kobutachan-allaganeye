@@ -325,7 +325,8 @@
   cursor: pointer;
 }
 
-.primaryButton:disabled {
+.primaryButton:disabled,
+.primaryButton[aria-disabled='true'] {
   background: var(--ae-gold-dim, #9a7e3a);
   cursor: default;
 }

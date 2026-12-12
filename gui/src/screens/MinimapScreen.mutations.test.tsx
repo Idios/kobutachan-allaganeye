@@ -249,7 +249,7 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
 
     expect(screenRoot()).toHaveAttribute('data-phase', 'idle');
     expect(byClass(styles.progressBox)).toBeNull();
-    expect(startButton()).toBeDisabled();
+    expect(startButton()).toHaveAttribute('aria-disabled', 'true');
     expect(startButton()).toHaveAttribute('title', '領域を指定してください');
     // inlineHint: 理由は可視テキストでも出る
     expect(screen.getAllByText('領域を指定してください').length).toBeGreaterThanOrEqual(1);
@@ -261,7 +261,7 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
     await screen.findByTestId('minimap-video');
     fillRegion();
 
-    expect(startButton()).not.toBeDisabled();
+    expect(startButton()).not.toHaveAttribute('aria-disabled');
     expect(startButton()).not.toHaveAttribute('title');
   });
 
@@ -271,7 +271,7 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
     await screen.findByTestId('minimap-video');
     fillRegion();
 
-    expect(startButton()).toBeDisabled();
+    expect(startButton()).toHaveAttribute('aria-disabled', 'true');
     expect(startButton()).toHaveAttribute('title', 'サンプル動画では保存できません');
   });
 
@@ -281,7 +281,7 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
     await screen.findByTestId('minimap-video');
     fillRegion({ x: 0, y: 0, w: 8, h: 200 });
 
-    expect(startButton()).toBeDisabled();
+    expect(startButton()).toHaveAttribute('aria-disabled', 'true');
     expect(startButton()).toHaveAttribute(
       'title',
       '領域エラー: 幅 (W) は 16px 以上にしてください',
@@ -301,7 +301,7 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
     await screen.findByTestId('minimap-video');
     fillRegion();
 
-    expect(startButton()).toBeDisabled();
+    expect(startButton()).toHaveAttribute('aria-disabled', 'true');
     expect(startButton()).toHaveAttribute('title', '切り抜き対象が 0 件です');
     expect(screen.getByText(/切り抜き一覧 ⸱ 0 ファイル/)).toBeInTheDocument();
   });
@@ -322,7 +322,7 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
       detect.resolve([]);
       await Promise.resolve();
     });
-    await waitFor(() => expect(startButton()).not.toBeDisabled());
+    await waitFor(() => expect(startButton()).not.toHaveAttribute('aria-disabled'));
     expect(screen.queryByText('自動検出中…')).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent('自動検出できませんでした');
   });
@@ -423,7 +423,7 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
     expect(screen.getByTestId('conflict-modal')).toBeInTheDocument();
     // running → idle に戻るので開始ボタンが再度有効
     expect(screenRoot()).toHaveAttribute('data-phase', 'idle');
-    expect(startButton()).not.toBeDisabled();
+    expect(startButton()).not.toHaveAttribute('aria-disabled');
 
     installInvoke({ start_minimap: () => new Promise(() => undefined) });
     fireEvent.click(screen.getByRole('button', { name: '上書きして再実行' }));
@@ -933,7 +933,7 @@ describe('MinimapScreen per-match list (mutation coverage, #1167 1/2 B)', () => 
     const select = screen.getByRole('combobox', { name: 'frame match' });
     expect(select.querySelectorAll('option')).toHaveLength(0);
     fillRegion();
-    expect(startButton()).toBeDisabled();
+    expect(startButton()).toHaveAttribute('aria-disabled', 'true');
     expect(startButton()).toHaveAttribute('title', '切り抜き対象が 0 件です');
   });
 
