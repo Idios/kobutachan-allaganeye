@@ -755,7 +755,7 @@ describe('MinimapScreen', () => {
 });
 
 // #944 §D: 他画面は冒頭に画面名と入力ファイル path を出すが、本画面だけ
-// どちらも無く、[✦ ミニマップ切抜き] を押したユーザーが何をする画面か画面上
+// どちらも無く、[⬦ ミニマップ切抜き] を押したユーザーが何をする画面か画面上
 // から知る手段が無かった。
 describe('#944 MinimapScreen header', () => {
   it('names the screen and states its purpose', () => {
