@@ -408,7 +408,7 @@ PR のみ、**file list 取得より手前**で return する (Dependabot 等の
 それぞれに実測値を付ける**。「`non-L1-core`」のような抽象語 1 語では、事後に「その判定が
 正しかったか」を検証できない。
 
-- **条件 1**: touched file 数と diff 行数を両方書く
+- **条件 1**: touched file 数と diff 行数を両方書く。測定は `git diff --shortstat origin/<base>...HEAD` で、file 数はその `N files changed`、diff 行数は **insertions + deletions** とする（`iterate-review` Step 2.3b と同一 literal、#1207）
 - **条件 2**: 再発 root cause の件数 (= Step 1.1 の M5 警告件数)
 - **条件 3**: §「core 変更対象ファイル」の表に対する**該当件数**。0 件なら `該当 0`、
   **1 件以上なら該当ファイルを角括弧で列挙する** (どのファイルで成立したかが分からないと、
