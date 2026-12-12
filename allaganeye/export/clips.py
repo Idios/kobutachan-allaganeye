@@ -60,6 +60,13 @@ class Clip:
     signal_ids: tuple[str, ...]
     event_indexes: tuple[int, ...] = ()
     """このクリップに含まれるイベントの **1 始まりの並び順** (元 `events[]` の位置)。"""
+    score: float | None = None
+    """L6 のハイライトスコア (このクリップに含まれるハイライトの最大値)。
+
+    `allaganeye clips --rank` でだけ入る。`None` は未ランキング。
+    """
+    rank: int | None = None
+    """スコア降順の 1 始まり順位。`--rank` でだけ入る。"""
 
     @property
     def duration(self) -> float:

@@ -646,7 +646,8 @@ CLI 側が算出する（GUI はこれを表示するだけで再計算しない
 ```bash
 allaganeye clips <metadata.json> [-o DIR] [--pre SEC] [--post SEC] [--gap SEC]
                  [--codec copy|h264] [--name-pattern PATTERN] [--concurrency N]
-                 [--event-index N ...] [--expected-mtime MS] [--overwrite] [--json] [--quiet]
+                 [--event-index N ...] [--rank] [--top N] [--window SEC]
+                 [--expected-mtime MS] [--overwrite] [--json] [--quiet]
 ```
 
 ### 引数
@@ -667,6 +668,9 @@ allaganeye clips <metadata.json> [-o DIR] [--pre SEC] [--post SEC] [--gap SEC]
 | `--name-pattern PATTERN` | `clip_{idx:03}_{type}_{start}.mp4` | 出力名。トークンは `{idx}` / `{idx:03}` / `{type}` / `{start}` / `{date}`。`output-dir` の外へ抜ける名前は **exit 5** |
 | `--concurrency N` | (なし = 全スロット) | `--codec h264` の並列数（1 以上。`copy` は常に 1） |
 | `--event-index N` | (なし = 全クリップ) | `events[]` の **1 始まりの位置**を指定し、そのイベントを含むクリップだけ書き出す（繰り返し指定可。GUI の「選択した 1 件だけ切り抜く」用）。1 未満は **exit 5**。どのクリップにも含まれない索引だけを指定すると 0 件（**exit 0**） |
+| `--rank` | `false` | L6 のハイライトスコア降順にクリップを並べ替え、1 から振り直す。`metadata.highlights[]` があればそれを使い、無い / 壊れている場合は `events[]` から既定窓 ±10 秒で計算する。`--event-index` とは排他（**exit 5**） |
+| `--top N` | (なし) | `--rank` 後の先頭 N 件だけ書き出す（`--rank` を含意）。N は 1 以上。近接束ねで N 件未満になることがある |
+| `--window SEC` | `10` | `events[]` からスコアを再計算するストリーク窓（0 以上の有限値、`--rank` を含意）。省略時は `metadata.highlights[]`、無ければ既定 ±10 秒 |
 | `--expected-mtime MS` | (なし = 照合しない) | metadata.json の mtime (ms) を指定し、**読み取りの前後**で一致することを検証する read-time CAS。不一致なら計画せず **exit 6**（CLI は読み取り専用だが、`--event-index` が `events[]` の並び位置なので、表示後に外部で並びが変わると別のイベントを切り抜き得るため。GUI が `loadedMtimeMs` を渡す） |
 | `--overwrite` | `false` | 既存の出力を置き換える。**既定は拒否**（既存ファイルがあれば **exit 5**）。共有 runner は ffmpeg `-y` で開いた瞬間に truncate するため、途中で失敗すると前回のクリップが壊れたまま残る |
 | `--json` | `false` | stdout に JSON Lines を出す（`export` と同じ wire 形状、`match_index` = クリップ番号） |
@@ -681,6 +685,17 @@ warning: 2 event(s) fall outside every match and were skipped (a clip range cann
 3 event(s) were merged into a neighbouring clip
 [OK] clip 001 00:03:10-00:03:34 assist_ko 24.5s -> C:\out\clips\clip_001_assist_ko_03-10.mp4 (copy)
 ```
+
+`--rank` のときは `score=` / `rank=` が付く（`--rank` なしの出力は従来どおり）。
+
+```text
+[OK] clip 001 00:08:13-00:08:38 assist_ko 25.0s -> C:\out\clips\clip_001_assist_ko_08-13.mp4 (copy) score=0.812 rank=1
+[OK] clip 002 00:12:40-00:13:02 ko 22.0s -> C:\out\clips\clip_002_ko_12-40.mp4 (copy) score=0.744 rank=2
+```
+
+**番号の安定性**: `--rank` はスコア順に 1 から振り直すため、前回と別の名前になりうる。
+既存出力がある場合は `--overwrite` が必要（既定は拒否、exit 5）。`--event-index` は
+番号を振り直さない（同じイベントの再切り抜きは同じ名前になる）。
 
 `--json` モードは `export` と同じ行（`progress` / `result` / `error` / `fallback` / `summary`）を出す。
 `match_index` は**クリップ番号**（1 始まりの計画順。`--event-index` で絞り込んでも

@@ -45,6 +45,11 @@ from allaganeye.export.encoder import enumerate_h264_encoders
 from allaganeye.export.pool import ExportMatch, export_matches, resolve_output_paths
 from allaganeye.export.schema import ExportSummary, ProgressEvent
 from allaganeye.export.wire import WireWriter
+from allaganeye.highlights.selection import (
+    highlights_from_events,
+    load_highlights,
+    rank_clips,
+)
 
 DEFAULT_NAME_PATTERN = "clip_{idx:03}_{type}_{start}.mp4"
 """既定のファイル名。`{idx}` はクリップ番号 (1 始まり)。"""
@@ -102,11 +107,29 @@ def load_clip_plan(
     gap: float,
     event_indexes: Sequence[int] | None = None,
     expected_mtime: int | None = None,
+    rank: bool = False,
+    top: int | None = None,
+    window: float | None = None,
 ) -> tuple[dict[str, Any], ClipPlan]:
-    """metadata.json を読み、クリップ計画まで作る (ffmpeg は起動しない)。"""
+    """metadata.json を読み、クリップ計画まで作る (ffmpeg は起動しない)。
+
+    ``rank`` / ``top`` / ``window`` は #135 のスコア駆動選択。``top`` と
+    ``window`` は ``rank`` を含意する。``event_indexes`` (手動 1 件) とは
+    排他 (exit 5)。
+    """
     _require_non_negative("--pre", pre)
     _require_non_negative("--post", post)
     _require_non_negative("--gap", gap)
+    if top is not None and top < 1:
+        raise ConfigValidationError(f"--top must be >= 1, got {top}")
+    if window is not None:
+        _require_non_negative("--window", window)
+    if event_indexes and (rank or top is not None or window is not None):
+        raise ConfigValidationError(
+            "--event-index cannot be combined with --rank / --top / --window"
+        )
+    if top is not None or window is not None:
+        rank = True
     for index in event_indexes or ():
         if index < 1:
             raise ConfigValidationError(
@@ -138,6 +161,18 @@ def load_clip_plan(
         # GUI の「選択した 1 件だけ切り抜く」(#1131 Q2 C)。索引は `events[]` の
         # 1 始まり位置で、束ねられた仲間も含めて 1 本まるごと切り抜く。
         plan = filter_clips(plan, event_indexes)
+    if rank:
+        # #135: `--window` 指定時は events から再計算する。未指定なら
+        # metadata の highlights[] を使い、無い / 壊れている場合だけ既定窓で
+        # 計算する (旧 metadata との互換)。
+        highlights = (
+            highlights_from_events(events, window_seconds=window)
+            if window is not None
+            else load_highlights(payload, events)
+        )
+        if highlights is None:
+            highlights = highlights_from_events(events)
+        plan = rank_clips(plan, highlights, top=top)
     return payload, plan
 
 
@@ -337,6 +372,37 @@ def register(app: typer.Typer) -> None:
                 ),
             ),
         ] = None,
+        rank: Annotated[
+            bool,
+            typer.Option(
+                "--rank",
+                help=(
+                    "Order clips by their L6 highlight score (descending) and "
+                    "renumber them from 1. Cannot be combined with --event-index."
+                ),
+            ),
+        ] = False,
+        top: Annotated[
+            int | None,
+            typer.Option(
+                "--top",
+                help=(
+                    "Keep only the top N clips by highlight score (implies --rank). "
+                    "N must be >= 1."
+                ),
+            ),
+        ] = None,
+        window: Annotated[
+            float | None,
+            typer.Option(
+                "--window",
+                help=(
+                    "Recompute L6 scores from events[] with this streak window in "
+                    "seconds (implies --rank). Omit to use metadata.highlights[] or "
+                    "the default 10 s."
+                ),
+            ),
+        ] = None,
         expected_mtime: Annotated[
             int | None,
             typer.Option(
@@ -403,9 +469,17 @@ def register(app: typer.Typer) -> None:
                         f"{format_hms(clip.start)}-{format_hms(clip.end)} "
                         f"{clip.type_label} {clip.duration:.1f}s "
                     )
+                suffix = ""
+                if (
+                    clip is not None
+                    and clip.rank is not None
+                    and clip.score is not None
+                ):
+                    suffix = f" score={clip.score:.3f} rank={clip.rank}"
                 typer.echo(
                     f"[OK] clip {payload['match_index']:03d} {where}"
                     f"-> {Path(str(payload['output_path']))} ({payload['encoder_used']})"
+                    f"{suffix}"
                 )
             elif kind == "error":
                 typer.echo(
@@ -434,6 +508,9 @@ def register(app: typer.Typer) -> None:
                 gap=gap,
                 event_indexes=event_indexes,
                 expected_mtime=expected_mtime,
+                rank=rank,
+                top=top,
+                window=window,
             )
             by_index.update({clip.index: clip for clip in plan.clips})
             summary = run_clip_plan(

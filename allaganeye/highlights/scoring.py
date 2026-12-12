@@ -403,14 +403,17 @@ def _match_index_of(value: Any) -> int | None:
 
 
 def scoring_events_from_metadata(
-    events: Sequence[dict[str, Any]],
+    events: Sequence[Any],
 ) -> tuple[ScoringEvent, ...]:
     """metadata の `events[]` から `ScoringEvent` 列を作る (未知の信号は捨てる)。
 
-    `position` は 1 始まりの索引 (metadata の並びを保つ)。
+    `position` は 1 始まりの索引 (metadata の並びを保つ)。手編集で dict 以外が
+    混ざっていても、その位置だけを飛ばして残りを読む。
     """
     converted: list[ScoringEvent] = []
     for index, raw in enumerate(events, start=1):
+        if not isinstance(raw, dict):
+            continue
         signal_id = raw.get("signal_id")
         timestamp = raw.get("timestamp")
         end = raw.get("end")

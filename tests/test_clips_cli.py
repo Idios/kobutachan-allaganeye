@@ -566,3 +566,133 @@ def test_clips_reports_output_dir_creation_failure(
     assert result.exit_code == 5
     assert "cannot create output directory" in result.output
     assert export_stub.matches == []
+
+
+# #135 -- score-driven selection (`--rank` / `--top` / `--window`)
+
+
+def _ranked_events() -> list[dict[str, Any]]:
+    """200 秒の単独 KO と、700/703 秒の 2 連 KO (後者の方が高スコア)。"""
+    return [
+        {
+            "signal_id": "ko_indicator",
+            "timestamp": 200.0,
+            "end": 201.5,
+            "score": 0.9,
+            "evidence": {"samples": 15},
+            "match_index": 1,
+        },
+        {
+            "signal_id": "ko_indicator",
+            "timestamp": 700.0,
+            "end": 701.5,
+            "score": 0.9,
+            "evidence": {"samples": 15},
+            "match_index": 2,
+        },
+        {
+            "signal_id": "ko_indicator",
+            "timestamp": 703.0,
+            "end": 704.5,
+            "score": 0.9,
+            "evidence": {"samples": 15},
+            "match_index": 2,
+        },
+    ]
+
+
+def test_clips_rank_orders_by_highlight_score(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(app, ["clips", str(metadata), "--rank"])
+    assert result.exit_code == 0, result.output
+    # 700/703 の 2 連 KO が単独 KO より高い -> 先に番号を振り直す。
+    assert [(m.index, m.start) for m in export_stub.matches] == [(1, 690.0), (2, 190.0)]
+    assert "score=" in result.output
+    assert "rank=1" in result.output
+
+
+def test_clips_top_keeps_only_the_highest_scored_clip(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(app, ["clips", str(metadata), "--top", "1"])
+    assert result.exit_code == 0, result.output
+    assert [(m.index, m.start) for m in export_stub.matches] == [(1, 690.0)]
+
+
+def test_clips_rank_uses_stored_highlights(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    payload = json.loads(metadata.read_text(encoding="utf-8"))
+    payload["highlights"] = [
+        {
+            "index": 1,
+            "match_index": 1,
+            "start": 200.0,
+            "end": 201.5,
+            "score": 0.99,
+            "event_positions": [1],
+            "signal_ids": ["ko_indicator"],
+        },
+        {
+            "index": 2,
+            "match_index": 2,
+            "start": 700.0,
+            "end": 704.5,
+            "score": 0.10,
+            "event_positions": [2, 3],
+            "signal_ids": ["ko_indicator"],
+        },
+    ]
+    metadata.write_text(json.dumps(payload), encoding="utf-8")
+
+    result = runner.invoke(app, ["clips", str(metadata), "--rank"])
+    assert result.exit_code == 0, result.output
+    # 再計算せず、metadata の score (0.99 > 0.10) に従う。
+    assert [(m.index, m.start) for m in export_stub.matches] == [(1, 190.0), (2, 690.0)]
+
+
+def test_clips_window_recomputes_scores(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(
+        app, ["clips", str(metadata), "--rank", "--window", "0", "--gap", "0"]
+    )
+    assert result.exit_code == 0, result.output
+    # 窓 0 では 700/703 が別ストリークになり、スコアは単独 KO と同じ 0.4。
+    # 同点は match_index -> start の順で安定する。
+    assert [(m.index, m.start) for m in export_stub.matches] == [
+        (1, 190.0),
+        (2, 690.0),
+        (3, 693.0),
+    ]
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ["--event-index", "1", "--rank"],
+        ["--event-index", "1", "--top", "1"],
+        ["--event-index", "1", "--window", "10"],
+    ],
+)
+def test_clips_rank_rejects_event_index_combination(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call, flags: list[str]
+) -> None:
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(app, ["clips", str(metadata), *flags])
+    assert result.exit_code == 5
+    assert export_stub.matches == []
+
+
+def test_clips_top_rejects_zero(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(app, ["clips", str(metadata), "--top", "0"])
+    assert result.exit_code == 5
+    assert export_stub.matches == []

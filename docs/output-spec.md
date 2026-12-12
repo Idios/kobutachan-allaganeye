@@ -287,7 +287,7 @@ Metadata: <metadata.json path>
 | default | stdout: 人間向け summary | `KO: N / ASSIST: M (K intervals)` + 1 行 1 区間。進捗は stderr |
 | `-o PATH` | `PATH` (JSON ドキュメント) | `{"metadata", "layout", "recalibrated", "events"}`。`events[]` は `{"signal_id", "timestamp", "end", "score", "evidence", "match_index"}`（ユーザー指定の `clip_start` / `clip_end` があれば引き継ぐ・#1139） |
 | `--json` | stdout: JSON Lines | `progress` (calibrating / scanning) + 最終 `complete` 行。人間向け summary は出さない。エラー時は `{"type":"error","message":...}` を 1 行 |
-| `--write` (既定) | `metadata.json` 更新 | `indicator_layout` / `indicator_status` (`detected`) / `events` を同じ atomic write で書く（`events` は全件置換。ただし `clip_start` / `clip_end` は `signal_id` + `timestamp` 一致で引き継ぐ）。`--no-write` で無効化 |
+| `--write` (既定) | `metadata.json` 更新 | `indicator_layout` / `indicator_status` (`detected`) / `events` / `highlights` を同じ atomic write で書く（`events` は全件置換。ただし `clip_start` / `clip_end` は `signal_id` + `timestamp` 一致で引き継ぐ）。`--no-write` で無効化 |
 | `--recalibrate` | (なし) | 既存の `indicator_layout` を無視して再解決し、その結果で write-back する |
 | `--expected-mtime MS` | (なし) | write-back 前の CAS guard。不一致なら exit 6 |
 
@@ -315,10 +315,17 @@ metadata write-back より後に公開するので、CAS 衝突 (exit 6) のと�
 | `--codec copy` (既定) | 無劣化 | キーフレームに丸められる（指定秒数は最大 ~2 秒ずれる） |
 | `--codec h264` | H.264 再エンコード | NVENC / QSV / AMF / libx264 を自動選択。失敗時は libx264 fallback（`fallback` 行） |
 | `--overwrite` | — | 既存の出力を置き換える。**既定は既存ファイルがあれば exit 5**（truncate 済みの壊れたクリップを残さないため） |
+| `--rank` | — | L6 ハイライトスコア降順に並べ替え、1 から振り直す。人間向け result 行に `score=` / `rank=` が付く（`--json` の wire 形状は変わらない） |
+| `--top N` | — | `--rank` 後の先頭 N 件だけ書き出す（`--rank` を含意、N >= 1） |
+| `--window SEC` | — | `events[]` からスコアを再計算する窓（`--rank` を含意）。省略時は `metadata.highlights[]`、無ければ既定 ±10 秒 |
 
 クリップ範囲は metadata の `events[]`（`timestamp` / `end` / `match_index`）から決まり、
 `matches[i]` 区間にクランプされる。試合外イベント（`match_index: null`）は書き出さず、
 件数を stderr の warning に出す（metadata は変更しない）。
+
+`--rank` / `--top` / `--window` を指定すると、`metadata.highlights[]`（L6 のスコア付き
+ストリーク）を使ってクリップを並べ替える。`highlights[]` が無い旧 metadata では
+`events[]` から既定窓 ±10 秒で再計算する。`--event-index`（手動 1 件）とは排他。
 
 ### `--json` モード出力行 (crop モード)
 

@@ -438,6 +438,13 @@ UNCHECKED_PROSE: dict[tuple[str, ...], str] = {
         "既に機械化しており、producer 側は test_producer_emits_exactly_the_documented_keys"
         "がキー集合を pin している"
     ),
+    ("$defs", "Highlight", "properties", "start"): (
+        "「absolute seconds from the start of the source recording」は"
+        "HighlightEvent.timestamp と同じ時間基準で、payload 単体では検証できない。"
+        "値が 0 以上であることは schema の minimum: 0 が機械化済み。"
+        "生成元は `to_highlights` が `Streak.start` を写すことを"
+        "tests/test_highlight_selection.py が pin している"
+    ),
 }
 
 #: 散文が契約を含むことを示唆する語。この語を含む description は
