@@ -59,6 +59,7 @@ Allagan Eye の公開ドキュメント索引です。リポジトリ内の Mark
 ## アーカイブ・監査記録
 
 - [L1 検出再設計（アーカイブ）](archive/l1-detection-redesign.md)
+- [設計 spec 索引（履歴）と公開 doc の対応](spec-index.md) — dated spec がどの公開 doc に引き継がれたかの台帳
 - [2026-04-19 PR 監査](audits/2026-04-19-pr-audit.md)
 - [2026-06-10 全体監査](audits/2026-06-10-full-audit.md)
 - [2026-05-16 v0.2.1 監査ログ](audit-logs/2026-05-16-v0.2.1-audit.log)
