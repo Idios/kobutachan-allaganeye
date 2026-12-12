@@ -406,7 +406,15 @@ class TestSplitRealVideo:
         metadata = pipeline_result["metadata"]
         assert metadata is not None
         assert metadata["source_duration"] > 0
-        assert len(metadata["matches"]) == len(pipeline_result["output_files"])
+        # #805 段階2: post_match trailing は metadata に残るが MP4 は生成しない。
+        # matches 全件と output_files を比べると trailing を含む録画で必ず 1 件
+        # 以上ずれる (#1157)。
+        active_matches = [m for m in metadata["matches"] if not m.get("post_match")]
+        assert len(active_matches) == len(pipeline_result["output_files"])
+        assert all(m.get("output_file") for m in active_matches)
+        assert all(
+            not m.get("output_file") for m in metadata["matches"] if m.get("post_match")
+        )
 
     def test_split_output_playable(self, pipeline_result: dict):
         """Split output files are valid video files (probeable)."""
