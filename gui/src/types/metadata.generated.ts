@@ -69,6 +69,10 @@ export interface Metadata {
    * L4 highlight events (#127 / #1106 item 4). Written by `allaganeye detect` / `split` (with `--indicators`) and `allaganeye indicators --write` as a full replacement. Field absent = no stored scan result; see `indicator_status` for why (`skipped` / `failed` / not scanned). Consumers must ignore unknown fields and unknown `signal_id` values (docs/superpowers/specs/2026-11-16-l4-event-output-format-design.md).
    */
   events?: HighlightEvent[];
+  /**
+   * L6 scored highlight streaks (#135). Written by `allaganeye detect` / `split` (with `--indicators`) and `allaganeye indicators --write` in the same atomic write as `events[]`. Optional: pre-0.4.0 metadata.json and runs without indicator detection omit it; consumers recompute from `events[]` when absent. `index` is the score-descending 1-based rank, not a position in `events[]`; `event_positions` are 1-based positions in `events[]`.
+   */
+  highlights?: Highlight[];
 }
 /**
  * Parameters used by the detector when this metadata.json was produced.
@@ -341,5 +345,41 @@ export interface HighlightEvent {
    * User-specified clip window end, same time basis as `clip_start`. Only honoured when both `clip_start` and `clip_end` are present and `clip_end > clip_start`.
    */
   clip_end?: number;
+  [k: string]: unknown;
+}
+/**
+ * One L6 scored highlight streak (#135). Produced by allaganeye/highlights/scoring.py::to_highlights / Highlight.to_payload. `index` is the score-descending 1-based rank (not an `events[]` position); `event_positions` are 1-based positions in `events[]`. `start` / `end` are the activity interval (first event start .. last event end) without `--pre` / `--post`. Unknown fields are allowed (forward compat).
+ */
+export interface Highlight {
+  /**
+   * Score-descending 1-based rank.
+   */
+  index: number;
+  /**
+   * `matches[].index` the streak belongs to, or null when every event falls outside a match.
+   */
+  match_index: number | null;
+  /**
+   * Activity interval start (first event start), absolute seconds from the start of the source recording.
+   */
+  start: number;
+  /**
+   * Activity interval end (last event end), same time basis as `start`.
+   */
+  end: number;
+  /**
+   * L6 rule-based score in [0,1].
+   */
+  score: number;
+  /**
+   * 1-based positions in `events[]` that form this streak.
+   *
+   * @minItems 1
+   */
+  event_positions: [number, ...number[]];
+  /**
+   * Signal ids contained in the streak (unique, encounter order).
+   */
+  signal_ids: string[];
   [k: string]: unknown;
 }

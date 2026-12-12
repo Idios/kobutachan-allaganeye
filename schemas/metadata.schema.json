@@ -103,6 +103,11 @@
       "type": "array",
       "description": "L4 highlight events (#127 / #1106 item 4). Written by `allaganeye detect` / `split` (with `--indicators`) and `allaganeye indicators --write` as a full replacement. Field absent = no stored scan result; see `indicator_status` for why (`skipped` / `failed` / not scanned). Consumers must ignore unknown fields and unknown `signal_id` values (docs/superpowers/specs/2026-11-16-l4-event-output-format-design.md).",
       "items": { "$ref": "#/$defs/HighlightEvent" }
+    },
+    "highlights": {
+      "type": "array",
+      "description": "L6 scored highlight streaks (#135). Written by `allaganeye detect` / `split` (with `--indicators`) and `allaganeye indicators --write` in the same atomic write as `events[]`. Optional: pre-0.4.0 metadata.json and runs without indicator detection omit it; consumers recompute from `events[]` when absent. `index` is the score-descending 1-based rank, not a position in `events[]`; `event_positions` are 1-based positions in `events[]`.",
+      "items": { "$ref": "#/$defs/Highlight" }
     }
   },
   "$defs": {
@@ -520,6 +525,58 @@
           "description": "User-specified clip window end, same time basis as `clip_start`. Only honoured when both `clip_start` and `clip_end` are present and `clip_end > clip_start`.",
           "type": "number",
           "minimum": 0
+        }
+      }
+    },
+    "Highlight": {
+      "title": "Highlight",
+      "description": "One L6 scored highlight streak (#135). Produced by allaganeye/highlights/scoring.py::to_highlights / Highlight.to_payload. `index` is the score-descending 1-based rank (not an `events[]` position); `event_positions` are 1-based positions in `events[]`. `start` / `end` are the activity interval (first event start .. last event end) without `--pre` / `--post`. Unknown fields are allowed (forward compat).",
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["index", "match_index", "start", "end", "score", "event_positions", "signal_ids"],
+      "properties": {
+        "index": {
+          "description": "Score-descending 1-based rank.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "match_index": {
+          "description": "`matches[].index` the streak belongs to, or null when every event falls outside a match.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "start": {
+          "description": "Activity interval start (first event start), absolute seconds from the start of the source recording.",
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "description": "Activity interval end (last event end), same time basis as `start`.",
+          "type": "number",
+          "minimum": 0
+        },
+        "score": {
+          "description": "L6 rule-based score in [0,1].",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "event_positions": {
+          "description": "1-based positions in `events[]` that form this streak.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "signal_ids": {
+          "description": "Signal ids contained in the streak (unique, encounter order).",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     }
