@@ -263,6 +263,10 @@
     "reason": "equivalent: exportNavReason is used only when exportNavDisabled (= isSample). When not sample the reason is unused; when sample the reason is sampleReason on both branches.",
     "where": "src/screens/PreviewScreen.tsx:676:27 isSample -> true"
   },
+  "2frwk0urdwv": {
+    "reason": "equivalent: with absPath empty the normalized string is empty, so the idx < 0 fallback still returns {fileName:'', parentDir:''}; skipping the guard is unobservable. Pre-existing line, unchanged by #1194.",
+    "where": "src/utils/path.ts:47:7 !absPath -> false"
+  },
   "3er3d71q7b": {
     "reason": "unreachable: commitEnd has no caller in clip mode - the panes are unmounted and the window keydown handler returns at line 569 using the same render's clipMode. Defensive guard; not part of #1180.",
     "where": "src/screens/PreviewScreen.tsx:534:11 clipMode -> false"
