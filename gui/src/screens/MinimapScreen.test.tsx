@@ -242,7 +242,7 @@ describe('MinimapScreen', () => {
     ).toBeInTheDocument();
     fireEvent.change(outDir, { target: { value: 'E:\\videos' } });
     await waitFor(() =>
-      expect(screen.queryByText(/出力先は絶対パスで指定してくださぁ/)).toBeNull(),
+      expect(screen.queryByText(/出力先は絶対パスで指定してください/)).toBeNull(),
     );
   });
 
