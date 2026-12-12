@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-12T09:16:20.082Z",
-  "head": "56dee323b0b76554edec67cb91ddecc4e7b4fbee",
-  "mode": "full",
+  "completedAt": "2026-12-12T09:40:57.014Z",
+  "head": "24e828ad98101e5bc8fbdb8cfbba4789344c8cca",
+  "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 142,
-    "hash": "9b72d2d80a8aee175fd6d9dae5b9924cc0cb2e906f0b73939057517ba17c7144"
+    "hash": "03c835adf535d6486ee7355535616f1106d307120e08d66cd2472c96720da2aa"
   },
   "config": {
     "hash": "2e0b66aaa01ab0a8e96cdd4ca139d3e449de745f5b226e9cf536c7b37a8bdfe7"
@@ -14,7 +14,7 @@
   "entries": [
     {
       "path": "mutator.accepted.json",
-      "sha256": "2e3ab4fc59746c63c1967d244160226aa2c8345763cb28ce69ad84b65a6bc819"
+      "sha256": "188491846a29190bb16c3d0ffd14dae2b4ea6aeedfa3e6cce7583c95a0e1e35f"
     },
     {
       "path": "mutator.config.ts",
@@ -470,23 +470,23 @@
     },
     {
       "path": "src/screens/MinimapScreen.interactions.mutations.test.tsx",
-      "sha256": "4a9390df5f73d48bf56cf0d55af4315ceac059df1e5f621d0f763a6233a84aab"
+      "sha256": "7baaf6c7fc952c3bfc800c8ac53353c3e3d4c6b0186de89ddc82eb188f696e90"
     },
     {
       "path": "src/screens/MinimapScreen.module.css",
-      "sha256": "b046056ee1f8cc8bfaacd7246ad9c418aa96b906c2d609b3bc86a91b58d13115"
+      "sha256": "c26ff25136d2a64de8210b1c99b9160e3d2373ad51c5a3f2b5b586c2c9ce7f8a"
     },
     {
       "path": "src/screens/MinimapScreen.mutations.test.tsx",
-      "sha256": "636c36e7e1cfa884444e0d938e46cfba8496fa7ac1d5fb605bb220576acb016e"
+      "sha256": "2d858deb9bf7829a0836c7a689debf5a3ace77b71401a9d84b3174453a651898"
     },
     {
       "path": "src/screens/MinimapScreen.test.tsx",
-      "sha256": "8f67b1b6ca564cf8492321544d6c4b697edc78de59ee35fa105eb6af7f7781e8"
+      "sha256": "52c4de51f3ede9cef844d678eae91e6cfe641e9d8050a1c8fa0c4df845f2ca58"
     },
     {
       "path": "src/screens/MinimapScreen.tsx",
-      "sha256": "3b84816b4b6168a7e6305d2db9157bc6f26635be0b814b21452c284508679021"
+      "sha256": "f0d6d4983895823722c2504eb084547e211d3d6193afda374039ba6e79673699"
     },
     {
       "path": "src/screens/PreviewScreen.module.css",
@@ -758,5 +758,5 @@
     "Timeout": 7,
     "RuntimeError": 4
   },
-  "carriedFrom": null
+  "carriedFrom": "2026-12-12T09:16:20.082Z"
 }
