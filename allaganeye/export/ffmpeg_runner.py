@@ -7,6 +7,7 @@ Ported from gui/src-tauri/src/lib.rs (pre-#761 run_ffmpeg_export_attempt
 from __future__ import annotations
 
 import queue as _queue
+import os
 import subprocess
 import threading
 import time
@@ -124,6 +125,31 @@ def _nvenc_decode_stage_failure(stderr_text: str) -> bool:
 class _AttemptOutcome:
     returncode: int
     stderr_tail: str
+
+
+def _partial_output_path(output: Path) -> Path:
+    """ffmpeg が書き込む一時名 (#1132)。
+
+    最終名は成功時にだけ ``os.replace`` で作る。中断 (GUI の kill) では Python の
+    cleanup が走らないが、最終名が存在しないので次回の clips / export を
+    block しない。拡張子は残す (ffmpeg の format 推定に必要)。
+    """
+    if output.suffix:
+        return output.with_name(f"{output.stem}.part{output.suffix}")
+    return output.with_name(f"{output.name}.part")
+
+
+def _publish_output(partial: Path, output: Path) -> None:
+    """成功した一時ファイルを最終名へ原子的に移す (#1132)。"""
+    try:
+        os.replace(partial, output)
+    except OSError as exc:
+        partial.unlink(missing_ok=True)
+        raise ExportError(
+            kind="output.rename_failed",
+            message=f"cannot move {partial.name} to {output.name}: {exc}",
+            hint="Check that the output directory is writable and the file is not in use.",
+        ) from exc
 
 
 def _run_single_attempt(
@@ -325,33 +351,23 @@ def run_export_attempt(
     ffmpeg = find_ffmpeg()
     duration = end - start
     started = time.monotonic()
-    # Finding 1: record whether the output already existed BEFORE this attempt.
-    # The I-5 cleanup below skips any path that existed before the attempt, so
-    # we never delete a file the current attempt did not create.
-    # Round 1 FIX 3 (comment accuracy): with ffmpeg's `-y`, the output is
-    # truncated on open, so a pre-existing file that ffmpeg opened-then-failed
-    # is ALREADY destroyed (and may remain as a truncated partial) -- the gate
-    # cannot preserve its contents. The gate's real guarantee is narrower: it
-    # only protects a file ffmpeg failed to open at all. Leaving a truncated
-    # pre-existing partial in place is the accepted lesser-evil vs. unlinking a
-    # file ffmpeg never touched.
-    output_pre_existed = output.exists()
+    # #1132: ffmpeg は一時名に書く。最終名は成功時の os.replace だけが作るので、
+    # kill で Python の cleanup が走らなくても「書きかけの最終名」は残らない。
+    partial = _partial_output_path(output)
 
     # 1st attempt
     args = _build_ffmpeg_args(
-        ffmpeg, video, start, end, output, codec, encoder, video_filter
+        ffmpeg, video, start, end, partial, codec, encoder, video_filter
     )
     outcome = _run_single_attempt(args, duration, progress_cb, cancel_event)
 
     if cancel_event.is_set():
-        # P3 I-5: clean up the partial output on cancel so a half-written .mp4
-        # is not left behind. NEVER unlink on success returns. Finding 1: only
-        # remove a file THIS attempt created (a pre-existing one is preserved).
-        if not output_pre_existed:
-            output.unlink(missing_ok=True)
+        # #1132: 一時ファイルだけを消す。最終名は成功時にしか作られない。
+        partial.unlink(missing_ok=True)
         raise ExportError(kind="cancelled", message="export cancelled by user")
 
     if outcome.returncode == 0:
+        _publish_output(partial, output)
         return ExportResult(
             match_index=-1,  # caller (pool.py) overwrites
             output_path=output,
@@ -375,7 +391,7 @@ def run_export_attempt(
             video,
             start,
             end,
-            output,
+            partial,
             codec,
             encoder,
             video_filter,
@@ -383,10 +399,10 @@ def run_export_attempt(
         )
         outcome = _run_single_attempt(tier2_args, duration, progress_cb, cancel_event)
         if cancel_event.is_set():
-            if not output_pre_existed:
-                output.unlink(missing_ok=True)
+            partial.unlink(missing_ok=True)
             raise ExportError(kind="cancelled", message="export cancelled by user")
         if outcome.returncode == 0:
+            _publish_output(partial, output)
             return ExportResult(
                 match_index=-1,
                 output_path=output,
@@ -410,20 +426,19 @@ def run_export_attempt(
             )
         # NOTE: do NOT unlink here -- the retry uses -y to overwrite in place.
         retry_args = _build_ffmpeg_args(
-            ffmpeg, video, start, end, output, codec, H264Encoder.LIBX264, video_filter
+            ffmpeg, video, start, end, partial, codec, H264Encoder.LIBX264, video_filter
         )
         retry_outcome = _run_single_attempt(
             retry_args, duration, progress_cb, cancel_event
         )
 
         if cancel_event.is_set():
-            # P3 I-5: clean up partial from the retry attempt on cancel.
-            # Finding 1: only if this attempt created it (skip pre-existing).
-            if not output_pre_existed:
-                output.unlink(missing_ok=True)
+            # #1132: 一時ファイルだけを消す。
+            partial.unlink(missing_ok=True)
             raise ExportError(kind="cancelled", message="export cancelled by user")
 
         if retry_outcome.returncode == 0:
+            _publish_output(partial, output)
             return ExportResult(
                 match_index=-1,
                 output_path=output,
@@ -431,10 +446,8 @@ def run_export_attempt(
                 encoder_used=H264Encoder.LIBX264.value,
                 fallback_from=encoder.value,
             )
-        # P3 I-5: final failure (libx264 retry also failed) -> remove partial.
-        # Finding 1: only if this attempt created it (skip pre-existing).
-        if not output_pre_existed:
-            output.unlink(missing_ok=True)
+        # #1132: final failure -> remove the partial (final never existed).
+        partial.unlink(missing_ok=True)
         raise ExportError(
             kind="ffmpeg.exit_failed",
             message=f"libx264 retry exited with {retry_outcome.returncode}: "
@@ -443,10 +456,8 @@ def run_export_attempt(
         )
 
     # Other failures (libx264 1st attempt fail, codec=copy fail, etc.)
-    # P3 I-5: remove the partial output left by a failed encode.
-    # Finding 1: only if this attempt created it (skip pre-existing).
-    if not output_pre_existed:
-        output.unlink(missing_ok=True)
+    # #1132: remove the partial; the final name was never created.
+    partial.unlink(missing_ok=True)
     raise ExportError(
         kind="ffmpeg.exit_failed",
         message=f"ffmpeg ({encoder.value}) exited with {outcome.returncode}: "

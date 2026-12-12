@@ -118,7 +118,7 @@ def test_run_export_attempt_nvenc_success(mock_popen: MagicMock, tmp_path: Path)
     )
     proc.wait = MagicMock(return_value=0)
     proc.returncode = 0
-    mock_popen.return_value = proc
+    mock_popen.side_effect = _popen_writing(proc)
 
     progress_calls: list[tuple[float, str]] = []
 
@@ -172,7 +172,7 @@ def test_run_export_attempt_nvenc_init_fail_falls_back_to_libx264(
     proc_libx264.wait = MagicMock(return_value=0)
     proc_libx264.returncode = 0
 
-    mock_popen.side_effect = [proc_nvenc, proc_libx264]
+    mock_popen.side_effect = _popen_sequence(proc_nvenc, proc_libx264)
 
     fallback_calls: list[tuple[H264Encoder, H264Encoder, str]] = []
     result = run_export_attempt(
@@ -377,7 +377,7 @@ def test_run_export_attempt_both_attempts_fail(mock_popen: MagicMock, tmp_path: 
     proc_libx264.wait = MagicMock(return_value=1)
     proc_libx264.returncode = 1
 
-    mock_popen.side_effect = [proc_nvenc, proc_libx264]
+    mock_popen.side_effect = _popen_sequence(proc_nvenc, proc_libx264)
 
     with pytest.raises(ExportError) as exc_info:
         run_export_attempt(
@@ -530,7 +530,7 @@ def test_run_export_attempt_nvenc_argv_includes_hwaccel_cuda(
     )
     proc.wait = MagicMock(return_value=0)
     proc.returncode = 0
-    mock_popen.return_value = proc
+    mock_popen.side_effect = _popen_writing(proc)
 
     run_export_attempt(
         video=tmp_path / "in.mp4",
@@ -588,7 +588,7 @@ def test_run_export_attempt_libx264_fallback_argv_lacks_hwaccel(
     proc_libx264.wait = MagicMock(return_value=0)
     proc_libx264.returncode = 0
 
-    mock_popen.side_effect = [proc_nvenc, proc_libx264]
+    mock_popen.side_effect = _popen_sequence(proc_nvenc, proc_libx264)
 
     run_export_attempt(
         video=tmp_path / "in.mp4",
@@ -648,7 +648,7 @@ def test_run_export_attempt_nvdec_decode_failure_triggers_libx264_retry(
     proc_libx264.wait = MagicMock(return_value=0)
     proc_libx264.returncode = 0
 
-    mock_popen.side_effect = [proc_nvenc, proc_libx264]
+    mock_popen.side_effect = _popen_sequence(proc_nvenc, proc_libx264)
 
     fallback_calls: list[tuple[H264Encoder, H264Encoder, str]] = []
     result = run_export_attempt(
@@ -689,15 +689,44 @@ def _make_proc(returncode: int, stderr_lines: list[bytes]) -> MagicMock:
     return proc
 
 
+def _popen_writing(proc: MagicMock):
+    """#1132: fake Popen that also writes the partial output ffmpeg would create."""
+
+    def side(*args, **kwargs):  # type: ignore[no-untyped-def]
+        Path(args[0][-1]).write_bytes(b"partial")
+        return proc
+
+    return side
+
+
+def _popen_sequence(*procs: MagicMock):
+    """#1132: sequential fake Popen; each attempt writes the partial it would create."""
+    iterator = iter(procs)
+
+    def side(*args, **kwargs):  # type: ignore[no-untyped-def]
+        proc = next(iterator)
+        Path(args[0][-1]).write_bytes(b"partial")
+        return proc
+
+    return side
+
+
+def _partial(output: Path) -> Path:
+    """#1132: ffmpeg writes to `<stem>.part<suffix>`; the final name is created
+    only by os.replace on success."""
+    return output.with_name(f"{output.stem}.part{output.suffix}")
+
+
 @patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
 def test_partial_cleanup_success_1st_attempt_output_kept(
     mock_popen: MagicMock, tmp_path: Path
 ):
-    """I-5 safety (1): successful 1st attempt MUST NOT delete the output."""
+    """I-5 safety (1): successful 1st attempt MUST publish the final output."""
     output = tmp_path / "out.mp4"
+    partial = _partial(output)
 
     def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
-        output.write_bytes(b"real output")  # simulate ffmpeg writing the file
+        partial.write_bytes(b"real output")  # simulate ffmpeg writing the temp file
         return _make_proc(0, [b"out_time_ms=1000000\n", b"progress=end\n"])
 
     mock_popen.side_effect = popen_side
@@ -714,15 +743,19 @@ def test_partial_cleanup_success_1st_attempt_output_kept(
         cancel_event=threading.Event(),
     )
     assert result.encoder_used == H264Encoder.LIBX264.value
-    assert output.exists(), "output must NOT be deleted on success"
+    assert result.output_path == output
+    assert output.read_bytes() == b"real output"
+    assert not partial.exists(), "the temp file must be moved to the final name"
+    assert mock_popen.call_args.args[0][-1] == str(partial)
 
 
 @patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
 def test_partial_cleanup_gpu_fail_retry_success_output_kept(
     mock_popen: MagicMock, tmp_path: Path
 ):
-    """I-5 safety (2): GPU fail -> libx264 retry success -> output MUST NOT be deleted."""
+    """I-5 safety (2): GPU fail -> libx264 retry success -> output published."""
     output = tmp_path / "out.mp4"
+    partial = _partial(output)
     call_count = 0
 
     def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
@@ -730,12 +763,12 @@ def test_partial_cleanup_gpu_fail_retry_success_output_kept(
         call_count += 1
         if call_count == 1:
             # 1st attempt (NVENC): writes partial then fails
-            output.write_bytes(b"partial")
+            partial.write_bytes(b"partial")
             return _make_proc(
                 1, [b"[h264_nvenc @ 0xfff] No NVENC capable devices found\n"]
             )
         # 2nd attempt (libx264): rewrites and succeeds
-        output.write_bytes(b"real output")
+        partial.write_bytes(b"real output")
         return _make_proc(0, [b"out_time_ms=1000000\n", b"progress=end\n"])
 
     mock_popen.side_effect = popen_side
@@ -752,21 +785,23 @@ def test_partial_cleanup_gpu_fail_retry_success_output_kept(
         cancel_event=threading.Event(),
     )
     assert result.encoder_used == H264Encoder.LIBX264.value
-    assert output.exists(), "output must NOT be deleted after successful retry"
+    assert output.read_bytes() == b"real output"
+    assert not partial.exists()
 
 
 @patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
 def test_partial_cleanup_final_failure_output_deleted(
     mock_popen: MagicMock, tmp_path: Path
 ):
-    """I-5 safety (3): both attempts fail -> partial output MUST be deleted."""
+    """I-5 safety (3): both attempts fail -> neither final nor temp remains."""
     output = tmp_path / "out.mp4"
+    partial = _partial(output)
     call_count = 0
 
     def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
         nonlocal call_count
         call_count += 1
-        output.write_bytes(b"partial")  # simulate partial write on each attempt
+        partial.write_bytes(b"partial")  # simulate partial write on each attempt
         if call_count == 1:
             return _make_proc(
                 1, [b"[h264_nvenc @ 0xfff] No NVENC capable devices found\n"]
@@ -788,18 +823,20 @@ def test_partial_cleanup_final_failure_output_deleted(
             cancel_event=threading.Event(),
         )
     assert exc_info.value.kind == "ffmpeg.exit_failed"
-    assert not output.exists(), "partial output MUST be deleted on final failure"
+    assert not output.exists(), "final output MUST NOT exist"
+    assert not partial.exists(), "temp output MUST be deleted on final failure"
 
 
 @patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
 def test_partial_cleanup_cancel_output_deleted(mock_popen: MagicMock, tmp_path: Path):
-    """I-5 safety (4): cancel -> partial output MUST be deleted."""
+    """I-5 safety (4): cancel -> neither final nor temp remains."""
     output = tmp_path / "out.mp4"
+    partial = _partial(output)
     cancel = threading.Event()
     cancel.set()  # cancel immediately
 
     def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
-        output.write_bytes(b"partial")  # simulate partial write
+        partial.write_bytes(b"partial")  # simulate partial write
         return _make_proc(-9, [])
 
     mock_popen.side_effect = popen_side
@@ -817,7 +854,38 @@ def test_partial_cleanup_cancel_output_deleted(mock_popen: MagicMock, tmp_path: 
             cancel_event=cancel,
         )
     assert exc_info.value.kind == "cancelled"
-    assert not output.exists(), "partial output MUST be deleted on cancel"
+    assert not output.exists(), "final output MUST NOT exist"
+    assert not partial.exists(), "temp output MUST be deleted on cancel"
+
+
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+def test_success_replaces_a_preexisting_final_output(
+    mock_popen: MagicMock, tmp_path: Path
+):
+    """#1132: --overwrite-style success replaces the final name atomically."""
+    output = tmp_path / "out.mp4"
+    partial = _partial(output)
+    output.write_bytes(b"old")
+
+    def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
+        partial.write_bytes(b"new")
+        return _make_proc(0, [b"progress=end\n"])
+
+    mock_popen.side_effect = popen_side
+
+    run_export_attempt(
+        video=tmp_path / "in.mp4",
+        start=0.0,
+        end=10.0,
+        output=output,
+        codec="copy",
+        encoder=H264Encoder.LIBX264,
+        progress_cb=lambda p, s: None,
+        fallback_cb=None,
+        cancel_event=threading.Event(),
+    )
+    assert output.read_bytes() == b"new"
+    assert not partial.exists()
 
 
 # --- run_export_attempt: ownership-safe cleanup (Finding 1) ---
@@ -1050,6 +1118,8 @@ def _run(monkeypatch, tmp_path, outcomes):  # type: ignore[no-untyped-def]
     ) -> _AttemptOutcome:
         captured.append(list(args))
         rc, err = next(it)
+        if rc == 0:
+            Path(args[-1]).write_bytes(b"partial")
         return _AttemptOutcome(returncode=rc, stderr_tail=err)
 
     monkeypatch.setattr(_fr, "_run_single_attempt", fake_attempt)
