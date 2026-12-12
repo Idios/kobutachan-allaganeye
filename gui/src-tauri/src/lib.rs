@@ -3271,7 +3271,11 @@ fn require_absolute_output_dir(output_dir: &str) -> Result<(), AppError> {
 
 /// #893 -- Build the positional + option argv for `allaganeye minimap`.
 /// Factored out for unit-testability (mirrors the export argv-builder pattern).
-fn build_minimap_argv(req: &StartMinimapRequest) -> Vec<String> {
+fn build_minimap_argv(req: &StartMinimapRequest) -> Result<Vec<String>, AppError> {
+    // #1193: reject a non-absolute output dir before the CLI spawns ffmpeg, so
+    // the value can never resolve against the process CWD. Kept inside the
+    // argv builder so its unit tests pin the guard to the command's arg path.
+    require_absolute_output_dir(&req.output_dir)?;
     let mut argv = vec![
         "minimap".to_string(),
         req.metadata_path.clone(),
@@ -3303,7 +3307,7 @@ fn build_minimap_argv(req: &StartMinimapRequest) -> Vec<String> {
         argv.push("--exclude".to_string());
         argv.push(joined);
     }
-    argv
+    Ok(argv)
 }
 
 /// #761 -- Aggregate returned to frontend after Python exits.
@@ -3315,35 +3319,47 @@ pub struct ExportSummary {
     pub cancelled: bool,
 }
 
-#[tauri::command]
-async fn start_export(
-    app: tauri::AppHandle,
-    req: StartExportRequest,
-) -> Result<ExportSummary, AppError> {
-    // #1193: 絶対パス以外の出力先は spawn 前に拒否する (IPC 境界の硬化)。
+/// #761 -- Build the argv for `allaganeye export --stdin …`.
+/// #1193: validates the (absolute) output dir before the CLI spawns ffmpeg.
+fn build_export_argv(req: &StartExportRequest) -> Result<Vec<String>, AppError> {
     require_absolute_output_dir(&req.output_dir)?;
-    let cmd_spec = resolve_allaganeye_command(&app);
-    let mut cmd = tokio::process::Command::new(&cmd_spec.program);
-    for arg in &cmd_spec.prefix_args {
-        cmd.arg(arg);
-    }
-    let exclude_arg = req
+    let mut argv = vec![
+        "export".to_string(),
+        "--stdin".to_string(),
+        "--json".to_string(),
+        "--output-dir".to_string(),
+        req.output_dir.clone(),
+        "--codec".to_string(),
+        req.codec.clone(),
+        "--name-pattern".to_string(),
+        req.name_pattern.clone(),
+    ];
+    let exclude = req
         .excluded_indexes
         .iter()
         .map(|i| i.to_string())
         .collect::<Vec<_>>()
         .join(",");
-    cmd.arg("export")
-        .arg("--stdin")
-        .arg("--json")
-        .arg("--output-dir")
-        .arg(&req.output_dir)
-        .arg("--codec")
-        .arg(&req.codec)
-        .arg("--name-pattern")
-        .arg(&req.name_pattern);
-    if !exclude_arg.is_empty() {
-        cmd.arg("--exclude").arg(&exclude_arg);
+    if !exclude.is_empty() {
+        argv.push("--exclude".to_string());
+        argv.push(exclude);
+    }
+    Ok(argv)
+}
+
+#[tauri::command]
+async fn start_export(
+    app: tauri::AppHandle,
+    req: StartExportRequest,
+) -> Result<ExportSummary, AppError> {
+    let cmd_spec = resolve_allaganeye_command(&app);
+    let mut cmd = tokio::process::Command::new(&cmd_spec.program);
+    for arg in &cmd_spec.prefix_args {
+        cmd.arg(arg);
+    }
+    // #1193: build_export_argv validates the (absolute) output dir before spawn.
+    for a in build_export_argv(&req)? {
+        cmd.arg(a);
     }
     if let Some(cwd) = &cmd_spec.cwd {
         cmd.current_dir(cwd);
@@ -3649,14 +3665,12 @@ async fn start_minimap(
     // #893 R2 (Codex HIGH): guard FIRST — no subprocess is ever spawned for an
     // unguarded write-back. Must be before resolve_allaganeye_command / any spawn.
     minimap_write_guard(&req)?;
-    // #1193: 絶対パス以外の出力先は spawn 前に拒否する (IPC 境界の硬化)。
-    require_absolute_output_dir(&req.output_dir)?;
     let cmd_spec = resolve_allaganeye_command(&app);
     let mut cmd = tokio::process::Command::new(&cmd_spec.program);
     for arg in &cmd_spec.prefix_args {
         cmd.arg(arg);
     }
-    for a in build_minimap_argv(&req) {
+    for a in build_minimap_argv(&req)? {
         cmd.arg(a);
     }
     if let Some(cwd) = &cmd_spec.cwd {
@@ -7708,7 +7722,7 @@ mod start_export_wire_tests {
             expected_mtime_ms: Some(1_700_000_000_000),
             overwrite: false,
         };
-        let argv = build_minimap_argv(&req);
+        let argv = build_minimap_argv(&req).expect("absolute output dir");
         assert!(argv.contains(&"minimap".to_string()));
         assert!(argv.contains(&"C:/x/metadata.json".to_string()));
         assert!(argv.contains(&"--json".to_string()));
@@ -7723,6 +7737,55 @@ mod start_export_wire_tests {
             .any(|w| w[0] == "--exclude" && w[1] == "2,3"));
     }
 
+    #[test]
+    fn minimap_argv_rejects_non_absolute_output_dir() {
+        // #1193: the guard lives in build_minimap_argv, so deleting it there
+        // fails this test (and the command must call the builder to spawn).
+        let req = StartMinimapRequest {
+            metadata_path: "m.json".into(),
+            region: "0,0,16,16".into(),
+            output_dir: "out".into(),
+            name_pattern: "p.mp4".into(),
+            excluded_indexes: vec![],
+            expected_mtime_ms: Some(1),
+            overwrite: false,
+        };
+        let err = build_minimap_argv(&req).expect_err("relative output dir must reject");
+        assert_eq!(err.code, "validation.path_not_absolute");
+    }
+
+    #[test]
+    fn export_argv_rejects_non_absolute_output_dir() {
+        // #1193: the guard lives in build_export_argv.
+        let req = StartExportRequest {
+            metadata_json: serde_json::json!({}),
+            output_dir: "E:".into(),
+            codec: "copy".into(),
+            name_pattern: "m.mp4".into(),
+            excluded_indexes: vec![],
+        };
+        let err = build_export_argv(&req).expect_err("drive-relative output dir must reject");
+        assert_eq!(err.code, "validation.path_not_absolute");
+    }
+
+    #[test]
+    fn export_argv_includes_output_dir_and_exclude() {
+        let req = StartExportRequest {
+            metadata_json: serde_json::json!({}),
+            output_dir: "C:/out".into(),
+            codec: "h264".into(),
+            name_pattern: "m.mp4".into(),
+            excluded_indexes: vec![1, 2],
+        };
+        let argv = build_export_argv(&req).expect("absolute output dir");
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--output-dir" && w[1] == "C:/out"));
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--exclude" && w[1] == "1,2"));
+    }
+
     /// overwrite=true with a stale mtime: --expected-mtime must be ABSENT
     /// (the guard already accepted the call; Python skips CAS = deliberate overwrite).
     #[test]
@@ -7730,13 +7793,13 @@ mod start_export_wire_tests {
         let req = StartMinimapRequest {
             metadata_path: "m.json".into(),
             region: "0,0,16,16".into(),
-            output_dir: "o".into(),
+            output_dir: "C:/x/minimap".into(),
             name_pattern: "p.mp4".into(),
             excluded_indexes: vec![],
             expected_mtime_ms: None,
             overwrite: true,
         };
-        let argv = build_minimap_argv(&req);
+        let argv = build_minimap_argv(&req).expect("absolute output dir");
         assert!(!argv.iter().any(|a| a == "--expected-mtime"));
         assert!(!argv.iter().any(|a| a == "--exclude"));
     }
@@ -7747,13 +7810,13 @@ mod start_export_wire_tests {
         let req = StartMinimapRequest {
             metadata_path: "m.json".into(),
             region: "0,0,16,16".into(),
-            output_dir: "o".into(),
+            output_dir: "C:/x/minimap".into(),
             name_pattern: "p.mp4".into(),
             excluded_indexes: vec![],
             expected_mtime_ms: Some(123),
             overwrite: true,
         };
-        let argv = build_minimap_argv(&req);
+        let argv = build_minimap_argv(&req).expect("absolute output dir");
         assert!(
             !argv.iter().any(|a| a == "--expected-mtime"),
             "overwrite=true must suppress --expected-mtime regardless of expected_mtime_ms"

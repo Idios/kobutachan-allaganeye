@@ -226,6 +226,26 @@ describe('MinimapScreen', () => {
     expect(screen.getByTestId('minimap-screen').dataset.phase).toBe('idle');
   });
 
+  // #1193 P3: 拒否後に出力先を直したら、理由表示は即座に消える。
+  it('clears the reject reason when the output dir is edited (#1193)', async () => {
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    const outDir = screen.getByLabelText('output directory');
+    fireEvent.change(outDir, { target: { value: 'out' } });
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(
+      await screen.findByText(/出力先は絶対パスで指定してください/),
+    ).toBeInTheDocument();
+    fireEvent.change(outDir, { target: { value: 'E:\\videos' } });
+    await waitFor(() =>
+      expect(screen.queryByText(/出力先は絶対パスで指定してください/)).toBeNull(),
+    );
+  });
+
   it.each([
     ['a String reject', 'boom: source video not found'],
     ['an Error reject', new Error('spawn failed')],

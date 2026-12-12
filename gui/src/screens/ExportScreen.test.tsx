@@ -262,6 +262,22 @@ describe('ExportScreen (Phase 4 #466)', () => {
     expect(screen.getByTestId('export-screen').dataset.phase).toBe('idle');
   });
 
+  // #1193 P3: 拒否後に出力先を直したら、理由表示は即座に消える。
+  it('clears the reject reason when the output dir is edited (#1193)', async () => {
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    const outDir = screen.getByLabelText('output directory');
+    fireEvent.change(outDir, { target: { value: 'E:' } });
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    expect(
+      await screen.findByText(/出力先は絶対パスで指定してください/),
+    ).toBeInTheDocument();
+    fireEvent.change(outDir, { target: { value: 'E:\\videos' } });
+    await waitFor(() =>
+      expect(screen.queryByText(/出力先は絶対パスで指定してください/)).toBeNull(),
+    );
+  });
+
   it('completes even when some matches fail (per-match error via progress events)', async () => {
     let progressHandler: ((e: { payload: { match_index: number; percent: number; stage: string; message?: string } }) => void) | null = null;
     listenMock.mockImplementation(async (_name: string, handler: (e: unknown) => void) => {

@@ -355,6 +355,7 @@ export function ExportScreen() {
       // Windows and it shows up verbatim in the textbox. Normalize before
       // storing so display + ffmpeg invocation see the conventional form.
       setOutDir(stripExtendedPathPrefix(picked));
+      if (startError?.code === 'validation.path_not_absolute') setStartError(null);
     }
   }
 
@@ -616,7 +617,10 @@ export function ExportScreen() {
                   <input
                     className={styles.outDirInput}
                     value={outDir}
-                    onChange={(e) => setOutDir(e.target.value)}
+                    onChange={(e) => {
+                      setOutDir(e.target.value);
+                      if (startError?.code === 'validation.path_not_absolute') setStartError(null);
+                    }}
                     aria-label="output directory"
                     disabled={isSample || running || cancelling}
                     {...p}
