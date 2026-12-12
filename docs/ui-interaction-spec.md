@@ -173,6 +173,7 @@ path 表示領域を持つ画面のすべての主要表示領域で **絶対 pa
 - §2.2.8 (Detecting error view)
 - §2.3.2 (Complete sourceBox)
 - §2.4.16 (Preview header path display)
+- §2.4.18 (Preview のクリップ範囲調整画面 / ClipRangeView)
 - §2.5.2 (Export header)
 - §2.6 (minimap header、`data-testid="minimap-path"`)
 - §2.7.10 (Indicators header)
@@ -955,6 +956,7 @@ global toast への昇格は Phase 2.5 / [#569](https://github.com/Idios/kobutac
 | 保存の成否 | `apply()` は失敗を catch して `applyErrorState` / `conflictErrorState` に入れ、**例外を投げずに resolve する**。成否は store の状態で判定し、失敗時は成功注記を出さず `clipRange` も更新しない（local 編集と dirty を残す） |
 | 試合区間クランプ (#1156) | 編集値は対象試合の `[start_time, end_time]` へ clamp する。CLI は手動区間も試合区間へ clamp し、潰れたらクリップごと捨てるため、ここで揃えないと「画面の数字」と「出力される区間」が食い違う |
 | a11y | focus 時は TC 入力内の矢印を横取りしない（`clip-range-active-edge` で操作対象を示す）。**新規の live region を追加しない**（画面内の `role="status"` は `clip-range-unlinked` の 1 つだけ。test で DOM query して pin） |
+| path 表示 | `source` を `splitPath()` で分解し、header に §1.6 準拠の 2 段表示 (`.pathDisplay` + `.pathSecondary`、container `title={source}`) を持つ。本ビューは PreviewScreen の**画面状態の差し替え**なので、container の識別は親の `data-testid="clip-range-view"` で行う |
 
 ### §2.5 export
 
@@ -1178,6 +1180,8 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 - `cancelling` → `completed` (`PROGRESS_COMPLETE`): 中断要求より先に subprocess が完走した場合。export (§2.5) と同形状
 
 **store**: `metadataStore` からは `metadata` / `filePath` / `loadedMtimeMs` / `dirty` を、`appStateStore` からは `navigate` / `selectedVideoPath` / `lastExportOutputDir` を読む。crop の terminal outcome では **成功・失敗・中断・reject すべてで** `metadataStore.reloadFromDisk()` を呼ぶ (`handleStartCrop` の `finally`。Python 側は encode より先に `minimap_regions` を write-back するため、reject 時も disk が進んでいる可能性がある)。region 数値入力 / `outDir` / `namePattern` / `excluded` は local state で保持し `metadataStore` には commit しない (§1.1 例外: session-local config 扱い、§3.4 と同じ整理)。
+
+**path 表示**: header に §1.6 準拠の 2 段構造 (`data-testid="minimap-path"`、container `title={videoSource}`) を持つ (§1.6「画面別適用箇所」)。
 
 **dirty / silent loss**: metadata の match 編集を行わないため §1.3 の「画面遷移時 confirm」の対象外。ただし crop の write-back 直後に `reloadFromDisk()` が走り preview の未適用編集が失われるため、`handleStartCrop` の冒頭に **dirty guard** を持つ: `useMetadataStore.getState().dirty === true` なら subprocess を起動せず、`detectNotice` (§2.6.3 と共用の `role="status"` 領域) に `未保存の変更があります。先にプレビューで適用/破棄してください。` を表示して return する。加えて `--expected-mtime` CAS guard により外部変更検知 → exit 6 → ConflictModal (§2.6.17、§1.3 準拠の外部変更フロー)。
 
