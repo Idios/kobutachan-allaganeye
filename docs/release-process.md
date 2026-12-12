@@ -316,9 +316,9 @@ gh api 'repos/Idios/kobutachan-allaganeye/rulesets?includes_parents=true'
 
 **手動検証 (M)**
 
-- [ ] **M4: Indicators / Clips 画面の実機確認** — 実録画で KO / ASSIST を検出し、スコア順 / 発生順 / 上位 N 件 / 1 件切り抜きを通す
-- [ ] **M5: Portable ZIP 起動回帰** — `allaganeye.bat` 引数なし（GUI）と `--version`（CLI）
-- [ ] **M6: 生成クリップの目視** — 映像 / 音声 / 尺に破綻がないこと
+- [ ] **M4: Indicators / Clips 画面の実機確認** — 実録画で KO / ASSIST を検出し、スコア順 / 発生順 / 上位 N 件 / 1 件切り抜きを通す。手順は [`docs/l2-e2e-checklist.md`](l2-e2e-checklist.md) T1.7–T1.9 を使う
+- [ ] **M5: Portable ZIP 起動回帰** — `allaganeye.bat` 引数なし（GUI）と `--version`（CLI）。[`docs/l2-e2e-checklist.md`](l2-e2e-checklist.md) T1.1–T1.2 と同じ手順
+- [ ] **M6: 生成クリップの目視** — 映像 / 音声 / 尺に破綻がないこと。T1.8–T1.9 で生成した MP4 を対象にする
 - [ ] **M7: metadata 互換** — pre-0.4.0 の `metadata.json` が読める。`highlights[]` は optional で、無い場合は `clips` が `events[]` から再計算する
 
 **既知の制限**: 遮蔽された ASSIST（#1122、2026-12-12 に D5 で close）は recall 26/27 = 0.963 の範囲で取りこぼす。G4 の 0.8 ゲートは満たす。
