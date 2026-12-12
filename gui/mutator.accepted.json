@@ -67,10 +67,6 @@
     "reason": "equivalent: option の value は数値 index (:692) で frameMatchIndex は eligible の実在 index か null しか取らない (:79-81)。一致しない値では React がどちらも同じ表示 (未選択) になるため '' と 'Stryker was here!' は区別できない (MinimapScreen.tsx:688:35)",
     "where": "src/screens/MinimapScreen.tsx:688:35 '' -> 'Stryker was here!'"
   },
-  "1k7q4f3yri0": {
-    "reason": "equivalent: suppressScheduleRef initial value is irrelevant. The selection-reset effect (line 175) sets it to true before the schedule effect reads it at line 185, so the initial true/false never decides a branch.",
-    "where": "src/screens/PreviewScreen.tsx:145:38 true -> false"
-  },
   "1kj8wbubi3e": {
     "reason": "equivalent: openFolderErrorHint renders only inside `completed && openFolderError` (ExportScreen.tsx:813-827) and every catch writes error and hint together (:471-473); the RESTART path re-enters a fresh screen state either way.",
     "where": "src/screens/ExportScreen.tsx:840:19 setOpenFolderErrorHint(null); -> ;"
