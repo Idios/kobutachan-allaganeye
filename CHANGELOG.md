@@ -38,6 +38,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   説明が出ます。あわせて知りたいときは
   [パラメータ調整ガイド](docs/tuning-guide.md) を参照してください。
 
+- **録画から KO / ASSIST の瞬間を見つけられるようになりました**
+  ([#1106](https://github.com/Idios/kobutachan-allaganeye/issues/1106)):
+  `allaganeye indicators` で、戦意値ゲージの下に出る `K.O.!!` / `ASSISTED!` の表示を
+  0.1 秒刻みで検出し、metadata.json の `events[]` に時刻を残します。`detect` / `split`
+  でも既定で一緒に走ります。GUI の「KO / ASSIST」画面から一覧と該当時刻のプレビューを
+  確認できます。検出できない録画では、詳細設定の「検知経路」を確認してください。
+
+- **KO / ASSIST の前後を指定してクリップに切り出せるようになりました**
+  ([#135](https://github.com/Idios/kobutachan-allaganeye/issues/135)):
+  `allaganeye clips` で、イベントの前後秒数（既定 10 秒）と束ね幅を指定して、
+  無劣化（copy）または H.264 で切り抜けます。GUI の「クリップ」画面では 1 件ずつ
+  範囲をプレビューで確認して切り抜けます。
+
+- **活躍の多い場面をスコア順に選べるようになりました**
+  ([#1049](https://github.com/Idios/kobutachan-allaganeye/issues/1049)):
+  KO / ASSIST を ±10 秒の窓で束ね、KO をより高く評価する rule-based スコアを
+  metadata.json の `highlights[]` に記録します。`allaganeye clips --rank --top 5` で
+  上位 5 件だけを切り抜け、GUI のクリップ画面でもスコア順 / 発生順の切替と
+  「上位 N 件」の絞り込みができます。スコアは並び替えの目安で、精度には限界があります。
+
+### Known limitations
+
+- **戦闘 UI に隠れた ASSIST 表示は取りこぼすことがあります**
+  ([#1122](https://github.com/Idios/kobutachan-allaganeye/issues/1122)):
+  キャストバーなどが ASSIST の表示に重なると、実表示でも検出されない場合があります
+  （実測で 27 件中 1 件）。KO / ASSIST の検出は、戦意値ゲージが見える録画を前提に
+  しています。
+
 ### Fixed
 
 - **ドライブ直下の動画で、ヘッダのファイルパス表示が `E:`（ドライブ相対）になっていた問題を修正しました**
@@ -89,6 +117,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   出ず、理由がどこにも表示されていませんでした。開始処理が返した失敗理由と
   対処のヒントを、その固定文言の下に表示するようにしました。[再試行] /
   [設定変更して再試行] を押すと理由は消えます。
+
+- **中断した書き出し・切り抜きの「書きかけファイル」が最終名で残らないようにしました**
+  ([#1132](https://github.com/Idios/kobutachan-allaganeye/issues/1132)):
+  これまでは GUI で中断すると、書きかけの MP4 が完成品と同じ名前で残り、同じ場面の
+  再切り抜きが「既にファイルがあります」で止まっていました。書き出しは一時ファイルに
+  行い、成功したときだけ最終名に置き換えるようにしました。
 
 ## [0.3.2] - 2026-09-03
 
