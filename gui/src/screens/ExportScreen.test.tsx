@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -238,6 +238,68 @@ describe('ExportScreen (Phase 4 #466)', () => {
     expect(exportCalls.length).toBe(1);
     expect(screen.getByRole('button', { name: /フォルダを開く/ }))
       .toBeInTheDocument();
+  });
+
+  // #1193: 手入力の `E:` や相対パスは開始時に拒否する (start_export を呼ばず、
+  // 理由を idle のまま表示する)。これが無いと CLI がプロセス cwd 基準で解決する。
+  it('[書き出し開始] rejects a non-absolute output dir without invoking start_export (#1193)', async () => {
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    fireEvent.change(screen.getByLabelText('output directory'), {
+      target: { value: 'E:' },
+    });
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    expect(
+      invokeMock.mock.calls.filter((c) => c[0] === 'start_export'),
+    ).toHaveLength(0);
+    const alerts = await screen.findAllByRole('alert');
+    expect(
+      alerts.some((el) => el.textContent?.includes('出力先は絶対パスで指定してください')),
+    ).toBe(true);
+    expect(alerts.some((el) => el.textContent?.includes('作業フォルダ基準'))).toBe(
+      true,
+    );
+    expect(screen.getByTestId('export-screen').dataset.phase).toBe('idle');
+  });
+
+  // #1193 P3: 拒否後に出力先を直したら、理由表示は即座に消える。
+  it('clears the reject reason when the output dir is edited (#1193)', async () => {
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    const outDir = screen.getByLabelText('output directory');
+    fireEvent.change(outDir, { target: { value: 'E:' } });
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    expect(
+      await screen.findByText(/出力先は絶対パスで指定してください/),
+    ).toBeInTheDocument();
+    fireEvent.change(outDir, { target: { value: 'E:\\videos' } });
+    await waitFor(() =>
+      expect(screen.queryByText(/出力先は絶対パスで指定してください/)).toBeNull(),
+    );
+  });
+
+  // #1193: 非 validation の開始失敗 (#1182) が残った状態で出力先を非絶対にしても、
+  // validation ブロックは出ない (理由の二重表示をしない)。
+  it('does not render a duplicate validation block for a non-validation start error (#1193)', async () => {
+    const message = 'python export subprocess exited unexpectedly';
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'start_export') {
+        return Promise.reject({
+          code: 'subprocess.exit_failed',
+          message,
+          hint: 'h',
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('output directory'), {
+      target: { value: 'E:' },
+    });
+    expect(screen.getAllByText(message)).toHaveLength(1);
   });
 
   it('completes even when some matches fail (per-match error via progress events)', async () => {

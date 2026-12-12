@@ -201,6 +201,76 @@ describe('MinimapScreen', () => {
     expect(screen.getByTestId('minimap-screen').dataset.phase).toBe('error');
   });
 
+  // #1193: 手入力の相対パス / ドライブ相対は開始時に拒否する。
+  it('[切抜き開始] rejects a non-absolute output dir without invoking start_minimap (#1193)', async () => {
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.change(screen.getByLabelText('output directory'), {
+      target: { value: 'out' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(
+      mockInvoke.mock.calls.filter((c) => c[0] === 'start_minimap'),
+    ).toHaveLength(0);
+    const alerts = await screen.findAllByRole('alert');
+    expect(
+      alerts.some((el) => el.textContent?.includes('出力先は絶対パスで指定してください')),
+    ).toBe(true);
+    expect(alerts.some((el) => el.textContent?.includes('作業フォルダ基準'))).toBe(
+      true,
+    );
+    expect(screen.getByTestId('minimap-screen').dataset.phase).toBe('idle');
+  });
+
+  // #1193 P3: 拒否後に出力先を直したら、理由表示は即座に消える。
+  it('clears the reject reason when the output dir is edited (#1193)', async () => {
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    const outDir = screen.getByLabelText('output directory');
+    fireEvent.change(outDir, { target: { value: 'out' } });
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(
+      await screen.findByText(/出力先は絶対パスで指定してください/),
+    ).toBeInTheDocument();
+    fireEvent.change(outDir, { target: { value: 'E:\\videos' } });
+    await waitFor(() =>
+      expect(screen.queryByText(/出力先は絶対パスで指定してください/)).toBeNull(),
+    );
+  });
+
+  // #1193: 非 validation の切り抜き失敗 (#1182) が残った状態で出力先を非絶対にしても、
+  // validation ブロックは出ない (理由の二重表示をしない)。
+  it('does not render a duplicate validation block for a non-validation start error (#1193)', async () => {
+    const message = 'python minimap subprocess exited unexpectedly';
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'start_minimap') {
+        return Promise.reject({
+          code: 'subprocess.exit_failed',
+          message,
+          hint: 'h',
+        });
+      }
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('output directory'), {
+      target: { value: 'E:' },
+    });
+    expect(screen.getAllByText(message)).toHaveLength(1);
+  });
+
   it.each([
     ['a String reject', 'boom: source video not found'],
     ['an Error reject', new Error('spawn failed')],

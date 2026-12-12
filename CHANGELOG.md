@@ -40,6 +40,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **出力先に手入力した `E:` や相対パスが、アプリの作業フォルダに出力される問題を修正しました**
+  ([#1193](https://github.com/Idios/kobutachan-allaganeye/issues/1193)):
+  書き出し画面とエリアマップ切り抜き画面の出力先欄に手で `E:`（ドライブ相対）や
+  相対パスを入力して開始すると、その値がアプリのカレントディレクトリ基準で解決され、
+  動画の隣ではなくアプリの作業フォルダに出力されていました（`ffmpeg` は `-y`
+  で実行されるため、同名ファイルがあると無言で上書きしえます）。開始前に出力先が
+  絶対パス（`E:\videos` のようなドライブ文字から始まるパス、または UNC）かを検証し、
+  そうでなければ理由を表示して開始しないようにしました。GUI 側の検証に加え、
+  Tauri コマンド（`start_export` / `start_minimap`）の境界でも同じ検証を行います。
+
 - **KO / ASSIST の走査が始まらないまま検知が終わっても、3 段目の進捗が 100% にならないようにしました**
   ([#1174](https://github.com/Idios/kobutachan-allaganeye/issues/1174)):
   検知画面の 3 段目「Indicators（KO / ASSIST）」は、走査が始まる前に失敗した

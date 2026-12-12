@@ -3227,9 +3227,55 @@ fn minimap_write_guard(req: &StartMinimapRequest) -> Result<(), AppError> {
     Ok(())
 }
 
+/// #1193: true when `path` is an absolute Windows path — `<drive>:\...` or a
+/// UNC `\\server\share\...`. A bare drive (`E:`), a drive-relative root (`\x`)
+/// or a relative path (`x` / `.\x` / `..\x`) is rejected: the spawned CLI would
+/// otherwise resolve it against the GUI process CWD, and `ffmpeg -y` could
+/// overwrite silently. Mirrors `isAbsoluteWindowsPath` on the TS side.
+fn is_absolute_output_dir(path: &str) -> bool {
+    // Strip the extended-length prefix so `\\?\E:\x` is treated as `E:\x`.
+    let stripped = path
+        .strip_prefix("\\\\?\\UNC\\")
+        .map(|rest| format!("\\\\{}", rest))
+        .or_else(|| path.strip_prefix("\\\\?\\").map(str::to_string))
+        .unwrap_or_else(|| path.to_string());
+    let normalized = stripped.replace('/', "\\");
+    if normalized.is_empty() {
+        return false;
+    }
+    // UNC: `\\server\share\...`
+    if let Some(rest) = normalized.strip_prefix("\\\\") {
+        let mut parts = rest.splitn(2, '\\');
+        let server = parts.next().unwrap_or("");
+        let share = parts.next().unwrap_or("");
+        return !server.is_empty() && !share.is_empty();
+    }
+    // Drive-absolute: `<letter>:\...`
+    let bytes = normalized.as_bytes();
+    bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'\\'
+}
+
+/// #1193: reject a non-absolute output dir before the CLI spawns ffmpeg so the
+/// value can never resolve against the process CWD.
+fn require_absolute_output_dir(output_dir: &str) -> Result<(), AppError> {
+    if is_absolute_output_dir(output_dir) {
+        Ok(())
+    } else {
+        Err(AppError::new(
+            "validation.path_not_absolute",
+            "出力先は絶対パスで指定してください (E: や相対パスはアプリの作業フォルダ基準で解決されます)",
+        )
+        .with_default_hint())
+    }
+}
+
 /// #893 -- Build the positional + option argv for `allaganeye minimap`.
 /// Factored out for unit-testability (mirrors the export argv-builder pattern).
-fn build_minimap_argv(req: &StartMinimapRequest) -> Vec<String> {
+fn build_minimap_argv(req: &StartMinimapRequest) -> Result<Vec<String>, AppError> {
+    // #1193: reject a non-absolute output dir before the CLI spawns ffmpeg, so
+    // the value can never resolve against the process CWD. Kept inside the
+    // argv builder so its unit tests pin the guard to the command's arg path.
+    require_absolute_output_dir(&req.output_dir)?;
     let mut argv = vec![
         "minimap".to_string(),
         req.metadata_path.clone(),
@@ -3261,7 +3307,7 @@ fn build_minimap_argv(req: &StartMinimapRequest) -> Vec<String> {
         argv.push("--exclude".to_string());
         argv.push(joined);
     }
-    argv
+    Ok(argv)
 }
 
 /// #761 -- Aggregate returned to frontend after Python exits.
@@ -3271,6 +3317,34 @@ pub struct ExportSummary {
     pub failure: u32,
     pub skipped: u32,
     pub cancelled: bool,
+}
+
+/// #761 -- Build the argv for `allaganeye export --stdin …`.
+/// #1193: validates the (absolute) output dir before the CLI spawns ffmpeg.
+fn build_export_argv(req: &StartExportRequest) -> Result<Vec<String>, AppError> {
+    require_absolute_output_dir(&req.output_dir)?;
+    let mut argv = vec![
+        "export".to_string(),
+        "--stdin".to_string(),
+        "--json".to_string(),
+        "--output-dir".to_string(),
+        req.output_dir.clone(),
+        "--codec".to_string(),
+        req.codec.clone(),
+        "--name-pattern".to_string(),
+        req.name_pattern.clone(),
+    ];
+    let exclude = req
+        .excluded_indexes
+        .iter()
+        .map(|i| i.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    if !exclude.is_empty() {
+        argv.push("--exclude".to_string());
+        argv.push(exclude);
+    }
+    Ok(argv)
 }
 
 #[tauri::command]
@@ -3283,23 +3357,9 @@ async fn start_export(
     for arg in &cmd_spec.prefix_args {
         cmd.arg(arg);
     }
-    let exclude_arg = req
-        .excluded_indexes
-        .iter()
-        .map(|i| i.to_string())
-        .collect::<Vec<_>>()
-        .join(",");
-    cmd.arg("export")
-        .arg("--stdin")
-        .arg("--json")
-        .arg("--output-dir")
-        .arg(&req.output_dir)
-        .arg("--codec")
-        .arg(&req.codec)
-        .arg("--name-pattern")
-        .arg(&req.name_pattern);
-    if !exclude_arg.is_empty() {
-        cmd.arg("--exclude").arg(&exclude_arg);
+    // #1193: build_export_argv validates the (absolute) output dir before spawn.
+    for a in build_export_argv(&req)? {
+        cmd.arg(a);
     }
     if let Some(cwd) = &cmd_spec.cwd {
         cmd.current_dir(cwd);
@@ -3610,7 +3670,7 @@ async fn start_minimap(
     for arg in &cmd_spec.prefix_args {
         cmd.arg(arg);
     }
-    for a in build_minimap_argv(&req) {
+    for a in build_minimap_argv(&req)? {
         cmd.arg(a);
     }
     if let Some(cwd) = &cmd_spec.cwd {
@@ -7662,7 +7722,7 @@ mod start_export_wire_tests {
             expected_mtime_ms: Some(1_700_000_000_000),
             overwrite: false,
         };
-        let argv = build_minimap_argv(&req);
+        let argv = build_minimap_argv(&req).expect("absolute output dir");
         assert!(argv.contains(&"minimap".to_string()));
         assert!(argv.contains(&"C:/x/metadata.json".to_string()));
         assert!(argv.contains(&"--json".to_string()));
@@ -7677,6 +7737,55 @@ mod start_export_wire_tests {
             .any(|w| w[0] == "--exclude" && w[1] == "2,3"));
     }
 
+    #[test]
+    fn minimap_argv_rejects_non_absolute_output_dir() {
+        // #1193: the guard lives in build_minimap_argv, so deleting it there
+        // fails this test (and the command must call the builder to spawn).
+        let req = StartMinimapRequest {
+            metadata_path: "m.json".into(),
+            region: "0,0,16,16".into(),
+            output_dir: "out".into(),
+            name_pattern: "p.mp4".into(),
+            excluded_indexes: vec![],
+            expected_mtime_ms: Some(1),
+            overwrite: false,
+        };
+        let err = build_minimap_argv(&req).expect_err("relative output dir must reject");
+        assert_eq!(err.code, "validation.path_not_absolute");
+    }
+
+    #[test]
+    fn export_argv_rejects_non_absolute_output_dir() {
+        // #1193: the guard lives in build_export_argv.
+        let req = StartExportRequest {
+            metadata_json: serde_json::json!({}),
+            output_dir: "E:".into(),
+            codec: "copy".into(),
+            name_pattern: "m.mp4".into(),
+            excluded_indexes: vec![],
+        };
+        let err = build_export_argv(&req).expect_err("drive-relative output dir must reject");
+        assert_eq!(err.code, "validation.path_not_absolute");
+    }
+
+    #[test]
+    fn export_argv_includes_output_dir_and_exclude() {
+        let req = StartExportRequest {
+            metadata_json: serde_json::json!({}),
+            output_dir: "C:/out".into(),
+            codec: "h264".into(),
+            name_pattern: "m.mp4".into(),
+            excluded_indexes: vec![1, 2],
+        };
+        let argv = build_export_argv(&req).expect("absolute output dir");
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--output-dir" && w[1] == "C:/out"));
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--exclude" && w[1] == "1,2"));
+    }
+
     /// overwrite=true with a stale mtime: --expected-mtime must be ABSENT
     /// (the guard already accepted the call; Python skips CAS = deliberate overwrite).
     #[test]
@@ -7684,13 +7793,13 @@ mod start_export_wire_tests {
         let req = StartMinimapRequest {
             metadata_path: "m.json".into(),
             region: "0,0,16,16".into(),
-            output_dir: "o".into(),
+            output_dir: "C:/x/minimap".into(),
             name_pattern: "p.mp4".into(),
             excluded_indexes: vec![],
             expected_mtime_ms: None,
             overwrite: true,
         };
-        let argv = build_minimap_argv(&req);
+        let argv = build_minimap_argv(&req).expect("absolute output dir");
         assert!(!argv.iter().any(|a| a == "--expected-mtime"));
         assert!(!argv.iter().any(|a| a == "--exclude"));
     }
@@ -7701,13 +7810,13 @@ mod start_export_wire_tests {
         let req = StartMinimapRequest {
             metadata_path: "m.json".into(),
             region: "0,0,16,16".into(),
-            output_dir: "o".into(),
+            output_dir: "C:/x/minimap".into(),
             name_pattern: "p.mp4".into(),
             excluded_indexes: vec![],
             expected_mtime_ms: Some(123),
             overwrite: true,
         };
-        let argv = build_minimap_argv(&req);
+        let argv = build_minimap_argv(&req).expect("absolute output dir");
         assert!(
             !argv.iter().any(|a| a == "--expected-mtime"),
             "overwrite=true must suppress --expected-mtime regardless of expected_mtime_ms"
@@ -7771,6 +7880,37 @@ mod start_export_wire_tests {
             overwrite: true,
         };
         minimap_write_guard(&req_d).expect("overwrite=true + Some(mtime) must pass guard");
+    }
+
+    // -- #1193 absolute output dir guard -------------------------------------
+
+    #[test]
+    fn is_absolute_output_dir_accepts_drive_and_unc() {
+        assert!(is_absolute_output_dir("E:\\videos"));
+        assert!(is_absolute_output_dir("E:/videos"));
+        assert!(is_absolute_output_dir("C:\\"));
+        assert!(is_absolute_output_dir("\\\\server\\share\\x"));
+        assert!(is_absolute_output_dir("\\\\?\\E:\\x"));
+        assert!(is_absolute_output_dir("\\\\?\\UNC\\server\\share\\x"));
+    }
+
+    #[test]
+    fn is_absolute_output_dir_rejects_relative_and_drive_relative() {
+        assert!(!is_absolute_output_dir("E:"));
+        assert!(!is_absolute_output_dir("E:x"));
+        assert!(!is_absolute_output_dir("\\x"));
+        assert!(!is_absolute_output_dir("x"));
+        assert!(!is_absolute_output_dir(".\\x"));
+        assert!(!is_absolute_output_dir("..\\x"));
+        assert!(!is_absolute_output_dir(""));
+        assert!(!is_absolute_output_dir("\\\\server"));
+    }
+
+    #[test]
+    fn require_absolute_output_dir_rejects_non_absolute() {
+        require_absolute_output_dir("E:\\videos").expect("absolute must pass");
+        let err = require_absolute_output_dir("E:").expect_err("bare drive must reject");
+        assert_eq!(err.code, "validation.path_not_absolute");
     }
 
     // -- #893 parse_proposal_line tests ----------------------------------------

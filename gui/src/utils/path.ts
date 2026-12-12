@@ -53,3 +53,28 @@ export function splitPath(absPath: string): { fileName: string; parentDir: strin
     parentDir: normalized.slice(0, idx),
   };
 }
+
+/**
+ * Windows の絶対 path かどうか (`<drive>:\...` または UNC `\\server\share\...`)。
+ *
+ * #1193: 出力先欄に手入力された `E:` (ドライブ相対) や相対パスは、spawn された
+ * CLI のプロセス cwd 基準で解決され、`ffmpeg -y` が意図しない場所を上書きしうる。
+ * 開始前にこれを拒否するための純関数。`\\?\` 拡張長 prefix は内部で
+ * {@link stripExtendedPathPrefix} を通してから判定する。
+ *
+ * - true: `E:\videos`, `E:/videos`, `C:\`, `\\server\share\x`
+ * - false: `E:` (drive 相対), `\x` (root 相対), `x` / `.\x` / `..\x`, ``
+ */
+export function isAbsoluteWindowsPath(p: string): boolean {
+  const normalized = stripExtendedPathPrefix(p).replace(/\//g, '\\');
+  if (!normalized) return false;
+  if (normalized.startsWith('\\\\')) {
+    const rest = normalized.slice(2);
+    const idx = rest.indexOf('\\');
+    if (idx <= 0) return false; // server が空、または share 無し
+    const server = rest.slice(0, idx);
+    const share = rest.slice(idx + 1);
+    return server.length > 0 && share.length > 0;
+  }
+  return /^[a-zA-Z]:\\/.test(normalized);
+}

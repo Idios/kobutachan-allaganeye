@@ -30,7 +30,7 @@ import { NamePatternWarnings } from '../components/NamePatternWarnings';
 import { fmtMatchDuration, fmtTime } from '../utils/time';
 import { formatMatchFilename } from '../utils/filename';
 import { computeNamePatternIssues } from '../utils/namePatternSandbox';
-import { splitPath, stripExtendedPathPrefix } from '../utils/path';
+import { isAbsoluteWindowsPath, splitPath, stripExtendedPathPrefix } from '../utils/path';
 import { elementRectToSourcePx, validateRegionPx, type RegionPx } from '../utils/region';
 import { deriveDefaultOutDir } from './ExportScreen';
 import { minimapReducer } from './reducers/minimap';
@@ -423,6 +423,20 @@ export function MinimapScreen() {
     if (!filePath || !region || regionError) return;
 
     setStartError(null);
+
+    // #1193: 手入力の `E:` / 相対パスは開始時に拒否する。これらは spawn された
+    // CLI のプロセス cwd 基準で解決され、`ffmpeg -y` が意図しない場所を
+    // 上書きしうる。理由を idle のまま表示し、start_minimap は呼ばない。
+    if (!outDir || !isAbsoluteWindowsPath(outDir)) {
+      setStartError({
+        message: '出力先は絶対パスで指定してください。',
+        hint:
+          '「参照…」でフォルダを選ぶか、`E:\\videos` のようなドライブ文字から始まる絶対パスを入力してください（`E:` や相対パスは実行時にアプリの作業フォルダ基準で解決されます）。',
+        code: 'validation.path_not_absolute',
+      });
+      return;
+    }
+
     dispatch({ type: 'START_CLICKED' });
 
     // Initialize per-match states
@@ -842,6 +856,12 @@ export function MinimapScreen() {
 
       {/* ── Execute + progress ───────────────────────────────────────────── */}
       <div className={styles.executeSection}>
+        {startError && startError.code === 'validation.path_not_absolute' && !isAbsoluteWindowsPath(outDir) && (
+          <div className={styles.errorMessage} role="alert">
+            {startError.message}
+            <InlineErrorHint hint={startError.hint} />
+          </div>
+        )}
         {error && (
           <div className={styles.errorMessage} role="alert">
             <div>切り抜きが失敗しました</div>
