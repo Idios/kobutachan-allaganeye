@@ -206,13 +206,22 @@ describe('groupClipCandidates', () => {
   });
 
   it('sorts each group by highlight score when scores are given (#135)', () => {
-    const candidates = collectClipCandidates(EVENTS);
+    const base = EVENTS[0];
+    const candidates = [
+      { event: { ...base, timestamp: 200, match_index: 1 }, position: 1 },
+      { event: { ...base, timestamp: 100, match_index: 1 }, position: 2 },
+      { event: { ...base, timestamp: 300, match_index: 1 }, position: 3 },
+      { event: { ...base, timestamp: 50, match_index: 1 }, position: 4 },
+      { event: { ...base, timestamp: 40, match_index: 1 }, position: 5 },
+    ];
     const scores = new Map([
-      [1, { score: 0.9, rank: 1 }],
-      [4, { score: 0.5, rank: 2 }],
+      [1, { score: 0.5, rank: 2 }],
+      [2, { score: 0.5, rank: 2 }],
+      [3, { score: 0.9, rank: 1 }],
+      // position 4 / 5 はスコア無し -> 末尾 (時刻順)
     ]);
     const groups = groupClipCandidates(candidates, scores);
-    expect(groups[0].candidates.map((c) => c.position)).toEqual([1, 4]);
+    expect(groups[0].candidates.map((c) => c.position)).toEqual([3, 2, 1, 5, 4]);
   });
 });
 
@@ -250,6 +259,14 @@ describe('buildHighlightScoreMap (#135)', () => {
       { ...highlights[0], index: 3, score: 0.99, event_positions: [1] },
     ]);
     expect(map.get(1)).toEqual({ score: 0.99, rank: 3 });
+  });
+
+  it('keeps the first rank when an event appears in highlights with equal scores', () => {
+    const map = buildHighlightScoreMap([
+      { ...highlights[0], index: 1, score: 0.5, event_positions: [1] },
+      { ...highlights[0], index: 2, score: 0.5, event_positions: [1] },
+    ]);
+    expect(map.get(1)).toEqual({ score: 0.5, rank: 1 });
   });
 
   it('returns an empty map when highlights are absent', () => {
@@ -1005,9 +1022,14 @@ describe('ClipsScreen L6 scores (#135)', () => {
 
   it('shows score badges and defaults to score order', () => {
     renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });
-    expect(screen.getByTestId('clips-score-1')).toHaveTextContent('score 0.900');
-    expect(screen.getByTestId('clips-score-1')).toHaveTextContent('#1');
+    const score = screen.getByTestId('clips-score-1');
+    expect(score).toHaveTextContent('score 0.900');
+    expect(score).toHaveTextContent('#1');
+    expect(score).toHaveAttribute('title', 'ハイライトスコア 0.900 / 順位 1');
     expect(screen.getByTestId('clips-score-4')).toHaveTextContent('score 0.500');
+    // 既定値 (上位 N 空) ではエラーも「スコア無し」注記も出さない。
+    expect(screen.queryByTestId('clips-top-error')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('clips-no-scores')).not.toBeInTheDocument();
 
     const rows = screen.getAllByTestId(/clips-candidate-/);
     expect(rows.map((row) => row.getAttribute('data-testid'))).toEqual([
@@ -1016,25 +1038,60 @@ describe('ClipsScreen L6 scores (#135)', () => {
     ]);
   });
 
-  it('filters to the top N highlights', async () => {
+  it('filters to the top N highlights, ignoring surrounding spaces', async () => {
     renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });
     const top = screen.getByTestId('clips-top');
     await userEvent.clear(top);
-    await userEvent.type(top, '1');
+    await userEvent.type(top, ' 1 ');
 
+    expect(screen.queryByTestId('clips-top-error')).not.toBeInTheDocument();
     expect(screen.getByTestId('clips-candidate-1')).toBeInTheDocument();
     expect(screen.queryByTestId('clips-candidate-4')).not.toBeInTheDocument();
   });
 
-  it('switches to time order', async () => {
+  it('treats whitespace-only top N as no filter', async () => {
     renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });
-    await userEvent.selectOptions(screen.getByTestId('clips-sort'), 'time');
+    const top = screen.getByTestId('clips-top');
+    await userEvent.clear(top);
+    await userEvent.type(top, '   ');
 
-    const rows = screen.getAllByTestId(/clips-candidate-/);
-    expect(rows.map((row) => row.getAttribute('data-testid'))).toEqual([
-      'clips-candidate-4',
-      'clips-candidate-1',
-    ]);
+    expect(screen.queryByTestId('clips-top-error')).not.toBeInTheDocument();
+    expect(screen.getByTestId('clips-candidate-1')).toBeInTheDocument();
+    expect(screen.getByTestId('clips-candidate-4')).toBeInTheDocument();
+  });
+
+  it('switches to time order and back to score order', async () => {
+    renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });
+    const sort = screen.getByTestId('clips-sort');
+
+    await userEvent.selectOptions(sort, 'time');
+    expect(
+      screen
+        .getAllByTestId(/clips-candidate-/)
+        .map((row) => row.getAttribute('data-testid')),
+    ).toEqual(['clips-candidate-4', 'clips-candidate-1']);
+
+    await userEvent.selectOptions(sort, 'score');
+    expect(
+      screen
+        .getAllByTestId(/clips-candidate-/)
+        .map((row) => row.getAttribute('data-testid')),
+    ).toEqual(['clips-candidate-1', 'clips-candidate-4']);
+  });
+
+  it('recomputes scores when highlights change after render', () => {
+    renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });
+    expect(screen.getByTestId('clips-score-1')).toHaveTextContent('score 0.900');
+
+    act(() => {
+      const current = useMetadataStore.getState().metadata;
+      if (current === null) throw new Error('metadata missing');
+      useMetadataStore.setState({
+        metadata: { ...current, highlights: [{ ...HIGHLIGHTS[0], score: 0.1 }] },
+      });
+    });
+
+    expect(screen.getByTestId('clips-score-1')).toHaveTextContent('score 0.100');
   });
 
   it('shows a note and hides the sort controls when highlights are absent', () => {
@@ -1042,6 +1099,18 @@ describe('ClipsScreen L6 scores (#135)', () => {
     expect(screen.getByTestId('clips-no-scores')).toBeInTheDocument();
     expect(screen.queryByTestId('clips-sort')).not.toBeInTheDocument();
     expect(screen.queryByTestId('clips-top')).not.toBeInTheDocument();
+  });
+
+  it('treats an empty highlights array as no scores', () => {
+    renderClips({}, { metadataPatch: { highlights: [] } });
+    expect(screen.getByTestId('clips-no-scores')).toBeInTheDocument();
+    expect(screen.queryByTestId('clips-sort')).not.toBeInTheDocument();
+  });
+
+  it('does not show the no-scores note when there are no candidates', () => {
+    renderClips({}, { events: [], metadataPatch: { highlights: undefined } });
+    expect(screen.getByTestId('clips-empty')).toBeInTheDocument();
+    expect(screen.queryByTestId('clips-no-scores')).not.toBeInTheDocument();
   });
 
   it('rejects a non-positive top N without filtering', async () => {
@@ -1053,6 +1122,37 @@ describe('ClipsScreen L6 scores (#135)', () => {
     expect(screen.getByTestId('clips-top-error')).toHaveTextContent('1 以上');
     expect(screen.getByTestId('clips-candidate-1')).toBeInTheDocument();
     expect(screen.getByTestId('clips-candidate-4')).toBeInTheDocument();
+  });
+
+  it('rejects a non-numeric top N', async () => {
+    renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });
+    const top = screen.getByTestId('clips-top');
+    await userEvent.clear(top);
+    await userEvent.type(top, 'abc');
+
+    expect(screen.getByTestId('clips-top-error')).toHaveTextContent('1 以上');
+    expect(screen.getByTestId('clips-candidate-1')).toBeInTheDocument();
+    expect(screen.getByTestId('clips-candidate-4')).toBeInTheDocument();
+  });
+
+  it('explains when the top N highlights contain no usable event', async () => {
+    const onlyUnknown: Highlight[] = [
+      {
+        index: 1,
+        match_index: 1,
+        start: 500,
+        end: 501,
+        score: 0.9,
+        event_positions: [2],
+        signal_ids: ['unknown_signal'],
+      },
+    ];
+    renderClips({}, { metadataPatch: { highlights: onlyUnknown } });
+    const top = screen.getByTestId('clips-top');
+    await userEvent.clear(top);
+    await userEvent.type(top, '1');
+
+    expect(screen.getByTestId('clips-top-empty')).toHaveTextContent('上位 1 件');
   });
 });
 

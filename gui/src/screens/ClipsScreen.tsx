@@ -237,11 +237,11 @@ export function groupClipCandidates(
     if (bucket) bucket.push(candidate);
     else byMatch.set(matchIndex, [candidate]);
   }
-  return [...byMatch.keys()]
-    .sort((a, b) => a - b)
-    .map((matchIndex) => ({
+  return [...byMatch.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([matchIndex, bucket]) => ({
       matchIndex,
-      candidates: [...(byMatch.get(matchIndex) ?? [])].sort((a, b) => {
+      candidates: [...bucket].sort((a, b) => {
         if (scores) {
           const aScore = scores.get(a.position)?.score ?? -1;
           const bScore = scores.get(b.position)?.score ?? -1;
@@ -392,18 +392,16 @@ export function ClipsScreen() {
   );
 
   const trimmedTop = topText.trim();
-  const parsedTop = trimmedTop === '' ? null : Number(trimmedTop);
+  const parsedTop = Number(trimmedTop);
   const topCount =
-    parsedTop !== null && Number.isInteger(parsedTop) && parsedTop >= 1
-      ? parsedTop
-      : null;
+    Number.isInteger(parsedTop) && parsedTop >= 1 ? parsedTop : null;
   const topError =
     trimmedTop !== '' && topCount === null
       ? '上位 N 件は 1 以上の整数で指定してください'
       : null;
   const topPositions = useMemo(
-    () => positionsForTopHighlights(highlights, topError === null ? topCount : null),
-    [highlights, topCount, topError],
+    () => positionsForTopHighlights(highlights, topCount),
+    [highlights, topCount],
   );
   const visibleCandidates = useMemo(() => {
     if (topPositions === null) return candidates;
@@ -704,9 +702,9 @@ export function ClipsScreen() {
               <label className={styles.controlField}>
                 <span>上位 N 件</span>
                 <input
-                  type="number"
-                  min={1}
-                  step={1}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
                   value={topText}
                   placeholder="すべて"
                   aria-label="上位 N 件"
