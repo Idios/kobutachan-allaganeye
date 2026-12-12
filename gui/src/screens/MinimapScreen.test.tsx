@@ -242,8 +242,33 @@ describe('MinimapScreen', () => {
     ).toBeInTheDocument();
     fireEvent.change(outDir, { target: { value: 'E:\\videos' } });
     await waitFor(() =>
-      expect(screen.queryByText(/出力先は絶対パスで指定してください/)).toBeNull(),
+      expect(screen.queryByText(/出力先は絶対パスで指定してくださぁ/)).toBeNull(),
     );
+  });
+
+  // #1193: 非 validation の切り抜き失敗 (#1182) が残った状態で出力先を非絶対にしても、
+  // validation ブロックは出ない (理由の二重表示をしない)。
+  it('does not render a duplicate validation block for a non-validation start error (#1193)', async () => {
+    const message = 'python minimap subprocess exited unexpectedly';
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'start_minimap') {
+        return Promise.reject({
+          code: 'subprocess.exit_failed',
+          message,
+          hint: 'h',
+        });
+      }
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('output directory'), {
+      target: { value: 'E:' },
+    });
+    expect(screen.getAllByText(message)).toHaveLength(1);
   });
 
   it.each([

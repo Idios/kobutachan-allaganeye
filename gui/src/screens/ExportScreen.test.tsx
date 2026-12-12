@@ -274,8 +274,32 @@ describe('ExportScreen (Phase 4 #466)', () => {
     ).toBeInTheDocument();
     fireEvent.change(outDir, { target: { value: 'E:\\videos' } });
     await waitFor(() =>
-      expect(screen.queryByText(/出力先は絶対パスで指定してください/)).toBeNull(),
+      expect(screen.queryByText(/出力先は絶対パスで指定してくださぁ/)).toBeNull(),
     );
+  });
+
+  // #1193: 非 validation の開始失敗 (#1182) が残った状態で出力先を非絶対にしても、
+  // validation ブロックは出ない (理由の二重表示をしない)。
+  it('does not render a duplicate validation block for a non-validation start error (#1193)', async () => {
+    const message = 'python export subprocess exited unexpectedly';
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'start_export') {
+        return Promise.reject({
+          code: 'subprocess.exit_failed',
+          message,
+          hint: 'h',
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('output directory'), {
+      target: { value: 'E:' },
+    });
+    expect(screen.getAllByText(message)).toHaveLength(1);
   });
 
   it('completes even when some matches fail (per-match error via progress events)', async () => {

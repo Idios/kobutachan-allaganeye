@@ -369,7 +369,6 @@ export function MinimapScreen() {
     const picked = await openDialog({ directory: true, multiple: false });
     if (typeof picked === 'string') {
       setOutDir(stripExtendedPathPrefix(picked));
-      if (startError?.code === 'validation.path_not_absolute') setStartError(null);
     }
   }
 
@@ -804,10 +803,7 @@ export function MinimapScreen() {
                 <input
                   className={styles.outDirInput}
                   value={outDir}
-                  onChange={(e) => {
-                    setOutDir(e.target.value);
-                    if (startError?.code === 'validation.path_not_absolute') setStartError(null);
-                  }}
+                  onChange={(e) => setOutDir(e.target.value)}
                   aria-label="output directory"
                   disabled={isSample || running || cancelling}
                   {...p}
@@ -860,7 +856,7 @@ export function MinimapScreen() {
 
       {/* ── Execute + progress ───────────────────────────────────────────── */}
       <div className={styles.executeSection}>
-        {startError && startError.code === 'validation.path_not_absolute' && (
+        {startError && startError.code === 'validation.path_not_absolute' && !isAbsoluteWindowsPath(outDir) && (
           <div className={styles.errorMessage} role="alert">
             {startError.message}
             <InlineErrorHint hint={startError.hint} />
