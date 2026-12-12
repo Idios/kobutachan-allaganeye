@@ -79,8 +79,8 @@ FF14 PvPコンテンツ「フロントライン」の長時間録画動画（OBS
 | L3: 配信形式対応 + 性能改善 | minimap 切抜き / masked (チャット欄画像マスク) 品質 / export 並列・ZIP size・detect 高速化 | OpenCV / template matching / NVENC・QSV・AMF / Tauri | **リリース済み** (v0.3.0) |
 | L4 (former L3): メタデータ化 | 自プレイヤーの KO / ASSIST 発生をタイムスタンプ化（初期信号）＋**前後秒数を指定した切り抜き** | テンプレートマッチ（OpenCV の masked NCC）+ numpy（検出）/ FFmpeg（切り抜き、`clips`）（#1116 / #1118 / #1128 / #1130）。L6 / L7 の採用技術は未確定（#1046 で選定）。 | イベント抽出は実装済み（#1106 完了 2026-11-16）。切り抜きは CLI を PR #1130、GUI（ClipsScreen + プレビュー範囲確認）を #1131 Phase B2 で実装。リリースは 0.4.0 |
 | L5: OBS プラグイン統合 | **要件: OBS 上で作業を完結できること**。現時点の第一候補は OBS プラグイン（既存 GUI / CLI は継続サポートで、置き換えではない） | **未確定**（#1107 で方式比較） | 未着手 |
-| L6 (former L4): 価値評価 | 抽出イベントを rule-based でスコアリング（ML は精度検証後） | **採用技術は未確定**（#1046）。初期方式は rule-based と確定済み | 未着手 |
-| L7 (former L5): 自動編集 | **L6 の評価で価値の高いシーンを自動判別**して切り抜く（L4 の前後指定切り抜きの発展形だが**別物**。手動の前後秒数指定は L4 側） | 切り出しは FFmpeg（既存依存）。その他は #1046 で選定 | 未着手 |
+| L6 (former L4): 価値評価 | 抽出イベントを rule-based でスコアリング（ML は精度検証後） | Python 純関数（`allaganeye/highlights/scoring.py`、#1049）。`metadata.highlights[]` を `events[]` と同じ write で書く | **実装済み**（0.4.0。rule-based。ML は精度検証後） |
+| L7 (former L5): 自動編集 | **L6 の評価で価値の高いシーンを自動判別**して切り抜く（L4 の前後指定切り抜きの発展形だが**別物**。手動の前後秒数指定は L4 側） | FFmpeg（切り出し）+ Python の選択関数（`highlights/selection.py`、#135） | **実装済み**（0.4.0。`clips --rank/--top` + GUI スコア順 / 上位 N 件） |
 
 **拡張レイヤー（L8、暫定）**
 
@@ -133,7 +133,7 @@ allaganeye minimap <metadata.json> --region X,Y,W,H [-o DIR]    # 指定領域�
 allaganeye export <metadata.json> -o <dir>                       # metadata から並列書き出し (#761、default codec=copy)
 allaganeye export <metadata.json> -o <dir> --codec h264           # H.264 再エンコード（NVENC/QSV/AMF/libx264 を自動選択）
 allaganeye indicators <metadata.json> [-o events.json] [--json]   # KO / ASSIST インジケータ検出 (#1106、0.1 秒刻み。indicator_layout を metadata に write-back)
-allaganeye clips <metadata.json> [-o DIR] [--pre SEC] [--post SEC] [--gap SEC]  # L4 イベントの前後を切り抜く (#135/#1050。既定 copy、--codec h264 で再エンコード)
+allaganeye clips <metadata.json> [-o DIR] [--pre SEC] [--post SEC] [--gap SEC] [--rank] [--top N] [--window SEC]  # L4 イベントの前後を切り抜く。--rank/--top は L6 スコア順 (#135/#1050。既定 copy、--codec h264 で再エンコード)
 
 # GUI (L2a Tauri、#483 で bootstrap)
 # 詳細は docs/gui-development.md を参照
@@ -188,7 +188,8 @@ MP4/MKV入力 → probe.py（ffprobe でメタデータ取得）
 | `export/pool.py` | 並列 export オーケストレータ (#761)。`ThreadPoolExecutor` で N ワーカーを起動し、`cancel_event` で in-flight ffmpeg を kill |
 | `export/clips.py` | L4 イベントから切り抜きクリップを計画する純関数 (#135 / #1050 Phase A)。近接イベントの束ね（`--gap`）/ 前後マージン（`--pre` / `--post`）/ 試合区間へのクランプを担い、ffmpeg は呼ばない。設計の正は [docs/superpowers/specs/2026-11-16-l4-event-output-format-design.md](docs/superpowers/specs/2026-11-16-l4-event-output-format-design.md) と同じ `events[]` |
 | `export/ffmpeg_runner.py` | 単一 match の ffmpeg 起動 + libx264 fallback retry (#761)。NVDEC/NVENC 失敗パターン検知は `_nvenc_decode_stage_failure` (#791 / #899) |
-| `highlights/scoring.py` | L6 価値評価 (#1049)。`events[]` の KO / ASSIST を時間窓（既定 ±10 秒、`window_seconds` で変更可）でストリークに束ね、重み付き長さ（KO > ASSIST）+ 密度で 0..1 にスコア化する純関数。束ねは `match_index` ごとに分ける。`metadata.highlights[]` の write-back は L7 (#135)。設計と GT 検証（Spearman / 上限 / 限界）は [docs/superpowers/specs/2026-11-25-l6-streak-scoring-design.md](docs/superpowers/specs/2026-11-25-l6-streak-scoring-design.md)。GT 裁定用のコンタクトシート生成は `scripts/highlights_gt_sheets.py`（dev 専用、`output/` は gitignore） |
+| `highlights/scoring.py` | L6 価値評価 (#1049)。`events[]` の KO / ASSIST を時間窓（既定 ±10 秒、`window_seconds` で変更可）でストリークに束ね、重み付き長さ（KO > ASSIST）+ 密度で 0..1 にスコア化する純関数。束ねは `match_index` ごとに分ける。設計と GT 検証（Spearman / 上限 / 限界）は [docs/superpowers/specs/2026-11-25-l6-streak-scoring-design.md](docs/superpowers/specs/2026-11-25-l6-streak-scoring-design.md)。GT 裁定用のコンタクトシート生成は `scripts/highlights_gt_sheets.py`（dev 専用、`output/` は gitignore） |
+| `highlights/selection.py` | L7 のスコア駆動選択 (#135)。`events[]` から `highlights[]` を作る純関数、preserve sanitizer、クリップのスコア降順並べ替え / 上位 N 件 (`rank_clips`)。I/O を持たない。設計は [docs/superpowers/specs/2026-12-12-l7-scored-highlight-selection-design.md](docs/superpowers/specs/2026-12-12-l7-scored-highlight-selection-design.md) |
 | `export/schema.py` | stdout JSON Lines の wire protocol dataclass (#761)。Rust `start_export` が `ExportProgress` イベントへ変換 |
 | `export/wire.py` | thread-safe な stdout JSON Lines emitter (#761)。`threading.Lock` で 1 行 emit の原子性を保証 |
 | `audio/extract.py` | ffmpeg で音声 PCM 抽出 |

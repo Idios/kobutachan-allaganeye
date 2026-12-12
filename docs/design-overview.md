@@ -35,16 +35,16 @@ Allagan Eye は FF14 フロントラインの長時間録画動画を段階的�
 │  目的: OBS 上で作業を完結（GUI / CLI は継続）        │
 │  処理: 分割・書き出し等を OBS から操作              │
 ├─────────────────────────────────────────────────┤
-│  L6 (former L4): 価値評価（将来）                   │
+│  L6 (former L4): 価値評価（0.4.0 実装済み）          │
 │  入力: L4 のイベントデータ                         │
 │  処理: rule-based スコアリング（ML は精度検証後）    │
-│  出力: スコア + 推奨アクション                      │
+│  出力: metadata.highlights[]（スコア + 順位）         │
 ├─────────────────────────────────────────────────┤
-│  L7 (former L5): 自動編集（将来）                    │
+│  L7 (former L5): 自動編集（0.4.0 実装済み）           │
 │  入力: L6 の判定結果 + L1 の動画                     │
 │  処理: 価値の高いシーンを自動判別して切り抜く        │
 │  ※ L4 の切り抜きの発展形だが別物（対象は L6 が選ぶ） │
-│  出力: 投稿用動画 + メタデータ + 投稿提案            │
+│  出力: スコア順クリップ（clips --rank/--top）         │
 ├─────────────────────────────────────────────────┤
 │  L8 (former L6): プライバシー・精密分割（拡張）       │
 │  プレイヤー名ぼかし、再エンコード分割モード          │
@@ -210,6 +210,6 @@ Allagan Eye は FF14 フロントラインの長時間録画動画を段階的�
 
 詳細は `docs/guard-integration.md` を参照。
 
-## 価値評価（将来: L6 (former L4)）
+## 価値評価（L6 (former L4)、0.4.0）
 
-L6 は投稿価値の評価を担う。MVP は rule-based（ストリークスコアリング）とし、ML（scikit-learn 等）は精度検証後に追加する。具体的な技術選定は [#1046](https://github.com/Idios/kobutachan-allaganeye/issues/1046) の候補→試行→評価で決める（**確定技術ではない**）。
+L6 は投稿価値の評価を担う。MVP は rule-based（ストリークスコアリング）で、`allaganeye/highlights/scoring.py` が `events[]` から `metadata.highlights[]` を計算する。ML（scikit-learn 等）は精度検証後に追加する。スコア駆動の選択（L7）は `clips --rank/--top` と GUI のスコア順 / 上位 N 件が担い、実装は `allaganeye/highlights/selection.py`。設計は [L6 scoring](superpowers/specs/2026-11-25-l6-streak-scoring-design.md) / [L7 selection](superpowers/specs/2026-12-12-l7-scored-highlight-selection-design.md) を参照。サムネイル / 投稿提案は 0.5.0 以降（#136 / #137）。

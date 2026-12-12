@@ -303,14 +303,34 @@ gh api 'repos/Idios/kobutachan-allaganeye/rulesets?includes_parents=true'
 - [ ] **M2: Portable ZIP 起動回帰** — 配布 ZIP を展開し、`allaganeye.bat` の引数なしダブルクリック (GUI 起動) と `allaganeye.bat --version` (CLI 起動) の両方を確認する。タグ push 前はリリース PR の CI artifact、タグ push 後は Release 添付の本番 ZIP で二段確認する
 - [ ] **M3: minimap crop の目視確認** — `minimap --region` で切り抜いた MP4 を再生し、エリアマップが意図した領域に収まっていることを確認する (G2 は提案モードのみを検証するため、crop 経路はここでしか担保されない)
 
-### v0.3.0 以降のバージョン固有ゲート枠組み
+### v0.4.0 (L4 + L6 + L7) 固有項目
+
+0.4.0 は L4（KO / ASSIST イベント）/ L6（rule-based スコア）/ L7（スコア駆動の切り抜き）を 1 リリースにまとめる。自動ゲートは **collect 件数が 0 でないこと**も確認する (`pyproject.toml` の `addopts = "-m 'not slow and not baseline_regen'"` により、marker を省くと全件 deselect されて緑になる)。
+
+**自動ゲート (G)**
+
+- [ ] **G4: KO / ASSIST の GT 回帰** — `pytest -m slow tests/test_indicators_gt.py`。KO / ASSIST 別に recall >= 0.8 / precision >= 0.8、collect > 0 を確認する
+- [ ] **G5: L6 スコアの GT 回帰** — `pytest tests/test_highlight_scoring_gt.py`。既定窓 ±10 秒の rho / precision@10 が pin 済み下限以上であること
+- [ ] **G6: clips の実書き出し** — `pytest -m slow tests/test_clips_slow.py`。`copy` / `h264` の尺が許容内であること
+- [ ] **G7: 既存 baseline の回帰** — 0.3.0 の G1–G3（OBS / masked / VTuber）を再実行する
+
+**手動検証 (M)**
+
+- [ ] **M4: Indicators / Clips 画面の実機確認** — 実録画で KO / ASSIST を検出し、スコア順 / 発生順 / 上位 N 件 / 1 件切り抜きを通す
+- [ ] **M5: Portable ZIP 起動回帰** — `allaganeye.bat` 引数なし（GUI）と `--version`（CLI）
+- [ ] **M6: 生成クリップの目視** — 映像 / 音声 / 尺に破綻がないこと
+- [ ] **M7: metadata 互換** — pre-0.4.0 の `metadata.json` が読める。`highlights[]` は optional で、無い場合は `clips` が `events[]` から再計算する
+
+**既知の制限**: 遮蔽された ASSIST（#1122、2026-12-12 に D5 で close）は recall 26/27 = 0.963 の範囲で取りこぼす。G4 の 0.8 ゲートは満たす。
+
+### v0.3.0 以降のレイヤー固有ゲート枠組み
 
 各バージョン固有のチェックリストは「v0.x.0 (L?) 固有項目」節として §レイヤーリリース受け入れゲート 配下に追加していく（見出しは `release` skill が検索する `v0.x.0 (L?)` の形に揃える。0.4.0 なら `v0.4.0 (L4 + L6 + L7) 固有項目`）。リリース単位の品質ゲートを当該リリース直前のレビューで確定する。
 
 | バージョン | 対象 | 想定ゲート項目 |
 | --- | --- | --- |
 | v0.3.0 | L3 (new): 配信形式対応 + 性能改善 | **確定済 → 前節「v0.3.0 (L3) 固有項目」の G1-G3 / M1-M3 を参照**。当初の想定は「masked baseline 検知 ground truth 一致 + minimap 切抜き検証 + export 並列で encoder 出力 visual spot check + Portable ZIP 起動回帰」だったが、確定時に masked baseline が未整備であること (→ [#925](https://github.com/Idios/kobutachan-allaganeye/issues/925)) と minimap の自動ゲートが提案モードのみを覆うことが判明し、実態に合わせて再定義した |
-| v0.4.0 | L4 + L6 + L7（ハイライト機能） | KO / ASSIST 検出の recall / precision（GT 突合）、rule-based スコアの GT 検証、clip 生成成功率と範囲指定 UI の妥当性 |
+| v0.4.0 | L4 + L6 + L7（ハイライト機能） | **確定済 → 前節「v0.4.0 (L4 + L6 + L7) 固有項目」の G4-G7 / M4-M7 を参照** |
 | v0.5.0 | L5: OBS プラグイン統合 | OBS 上での完結性（split / export が OBS から実行できる）、GUI / CLI との設定・出力同一性。**Portable ZIP 哲学は評価軸**であり合否条件にはしない（例外を採る場合は理由を明記する） |
 | v0.6.0 | L8 (former L6): プライバシー・精密分割 | ぼかし品質、再エンコード分割の互換性 |
 
