@@ -9,6 +9,7 @@ from __future__ import annotations
 import queue as _queue
 import os
 import subprocess
+import tempfile
 import threading
 import time
 from dataclasses import dataclass
@@ -128,15 +129,27 @@ class _AttemptOutcome:
 
 
 def _partial_output_path(output: Path) -> Path:
-    """ffmpeg が書き込む一時名 (#1132)。
+    """ffmpeg が書き込む一時名を排他的に予約する (#1132 / codex P1)。
 
     最終名は成功時にだけ ``os.replace`` で作る。中断 (GUI の kill) では Python の
     cleanup が走らないが、最終名が存在しないので次回の clips / export を
-    block しない。拡張子は残す (ffmpeg の format 推定に必要)。
+    block しない。
+
+    予測可能な ``<stem>.part<suffix>`` を固定で使うと、同名の既存 file を
+    ``-y`` で truncate し、symlink / hardlink なら書込先を別 file へ逸らせる
+    (AGENTS.md 'destructive write boundary' audit)。``mkstemp`` で **排他的に作成した
+    一意な path** を渡すことで、(a) 既存 file を踏まない (b) 生成した file の
+    同一性が確定する。``dir`` を出力先と同じにして同じ filesystem 上に置くので
+    ``os.replace`` は atomic のまま。suffix は ffmpeg の format 推定に必要。
     """
-    if output.suffix:
-        return output.with_name(f"{output.stem}.part{output.suffix}")
-    return output.with_name(f"{output.name}.part")
+    suffix = f".part{output.suffix}" if output.suffix else ".part"
+    fd, name = tempfile.mkstemp(
+        prefix=f".{output.stem}.",
+        suffix=suffix,
+        dir=str(output.parent),
+    )
+    os.close(fd)
+    return Path(name)
 
 
 def _publish_output(partial: Path, output: Path) -> None:
