@@ -27,17 +27,17 @@
     "reason": "unreachable: the apply button is disabled whenever filePath is null - isSample (filePath === null and metadata !== null) is part of applyDisabled, and a null metadata returns early - so handleApply's if (filePath) false branch cannot be entered from the UI.",
     "where": "src/screens/PreviewScreen.tsx:615:9 filePath -> true"
   },
-  "18x1zds9ivh": {
-    "reason": "equivalent: 既定 state の status は行の mark 分岐 (done/running/error/skipped) のどれにも当たらず既定の ○ に落ちるため、'pending' でも '' でも表示は同じ。percent は別フィールドで影響しない (MinimapScreen.tsx:993:59 / :1009-1019)",
-    "where": "src/screens/MinimapScreen.tsx:993:59 'pending' -> ''"
-  },
   "18xxyf90471": {
     "reason": "equivalent: server is only read via .length>0 and rest.slice(0,idx) is non-empty whenever idx>0 (the only reachable case), same as rest",
-    "where": "src/utils/path.ts:75:20 rest.slice(0, idx) -> rest"
+    "where": "src/utils/path.ts:82:20 rest.slice(0, idx) -> rest"
   },
   "19qypegq67p": {
     "reason": "equivalent: 依存配列を定数にしても再実行タイミングは変わらない。['Stryker was here!'] は固定値なので mount 時の 1 回だけ実行され、[] と同じ (MinimapScreen.tsx:220:6)",
     "where": "src/screens/MinimapScreen.tsx:220:6 [] -> [\"Stryker was here!\"]"
+  },
+  "19wcygmdv09": {
+    "reason": "equivalent: 既定 state の status は行の mark 分岐 (done/running/error/skipped) のどれにも当たらず既定の ○ に落ちるため、'pending' でも '' でも表示は同じ。percent は別フィールドで影響しない (MinimapScreen.tsx:1030:59 / :1046-1056)",
+    "where": "src/screens/MinimapScreen.tsx:1030:59 'pending' -> ''"
   },
   "1bgqo4tiwrz": {
     "reason": "equivalent: getFrameDims が「両方 0 か両方正」しか返さない (:234-240) ため、片側の緩和や && -> || は検証の有無を変えない。同じ条件は onOverlayMouseUp (:286) でも再テストされている (MinimapScreen.tsx:301:9)",
@@ -79,10 +79,6 @@
     "reason": "equivalent: openFolderErrorHint renders only inside `completed && openFolderError` (ExportScreen.tsx:813-827) and every catch writes error and hint together (:471-473); the RESTART path re-enters a fresh screen state either way.",
     "where": "src/screens/ExportScreen.tsx:840:19 setOpenFolderErrorHint(null); -> ;"
   },
-  "1kpw22ymq4q": {
-    "reason": "契約外の系列でのみ観測できる（equivalent ではない。同じ match に error の後で別の event を送る系列（生成側は出さない）でこの mutant を kill していたテストを、#1183 の Round 3（7d94488）で差し替えたため、kill せず accept している。accept の維持は Idios 判断 2026-12-04（#1167 の再開コメント、#1183 のコメント）。台帳計測の「detection regressed」の表示はこの差し替えによる）: producer は match につき terminal event を 1 回だけ emit する (allaganeye/export/pool.py:552 の result / :563 の error) ため、status が 'error' から別の status へ移る遷移が存在しない。s.error が真になるのは error event だけであり、その event が同時に status を 'error' にするため、生成側の契約に沿った入力系列ではガードを外しても識別できない。識別できるのは、同じ match の error の後に別の event が届く契約外の系列だけ（prior.error が残る。MinimapScreen.tsx:1076:20）",
-    "where": "src/screens/MinimapScreen.tsx:1076:20 s.status === 'error' -> true"
-  },
   "1krdoy7r8nz": {
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (open / draft / restore, metadataStore.ts:337/530/628/674) require the field via SystemInfoSchema (types/metadata.schema.ts:83-86), and the only unparsed ingress (loadSample, metadataStore.ts:599) loads sampleMetadata, which carries no system_info, so ExportScreen.tsx:194 returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:202:63 ['nvidia', 'amd', 'intel'] -> []"
@@ -102,10 +98,6 @@
   "1o7mvcrn8at": {
     "reason": "equivalent: startReason の空文字は「開始可能」のときだけ選ばれ、DisabledTooltip は disabled かつ reason が非空のときしか title を出さない。disabled になる原因はすべて非空の reason を持つ (MinimapScreen.tsx:551-565 / components/DisabledTooltip.tsx:45)",
     "where": "src/screens/MinimapScreen.tsx:565:19 '' -> 'Stryker was here!'"
-  },
-  "1oiv3o0xtnx": {
-    "reason": "equivalent: markClass の else 側に足される 'Stryker was here!' は CSS 規則が存在しないため描画・操作に影響しない。状態に応じた class (listMarkDone / listMarkError) の付与と、それ以外で付かないことは別途 assert している (MinimapScreen.tsx:1020-1025)",
-    "where": "src/screens/MinimapScreen.tsx:1025:23 '' -> 'Stryker was here!'"
   },
   "1othlav3gnv": {
     "reason": "equivalent: isSample is only read after the `if (!metadata)` early return (ExportScreen.tsx:477; every read is at :604 or later), so metadata is always non-null there and `s.metadata !== null` -> `true` cannot be observed. mutator counts a Timeout as detected: the default-scope cache holds a run where both the first attempt and the 3x re-run timed out, and ledger runs reuse it and report \"accepted, but detected now\". That is not a kill (no killing test); runs that finish the 3x re-run, such as single-file --include runs, show it survives (#1167 reopen comment, 2026-12-04).",
@@ -187,6 +179,10 @@
     "reason": "equivalent: isTenSec = kind==='sec' && |value|===10. The only rows with |value|===10 are already kind 'sec', so forcing the first operand true yields identical isTenSec for every row.",
     "where": "src/screens/PreviewScreen.tsx:812:28 step.kind === 'sec' -> true"
   },
+  "1z57amcmcgh": {
+    "reason": "equivalent: markClass の else 側に足される 'Stryker was here!' は CSS 規則が存在しないため描画・操作に影響しない。状態に応じた class (listMarkDone / listMarkError) の付与と、それ以外で付かないことは別途 assert している (MinimapScreen.tsx:1057-1062)",
+    "where": "src/screens/MinimapScreen.tsx:1062:23 '' -> 'Stryker was here!'"
+  },
   "227ep62dlit": {
     "reason": "equivalent: exportStartMs is set in the same batch as START_CLICKED and never reset, so whenever it is null the phase is idle and the `phase !== running` guard at ExportScreen.tsx:176 returns anyway.",
     "where": "src/screens/ExportScreen.tsx:175:9 exportStartMs === null -> false"
@@ -263,6 +259,10 @@
     "reason": "equivalent: exportNavReason is used only when exportNavDisabled (= isSample). When not sample the reason is unused; when sample the reason is sampleReason on both branches.",
     "where": "src/screens/PreviewScreen.tsx:676:27 isSample -> true"
   },
+  "2frwk0urdwv": {
+    "reason": "equivalent: with absPath empty the normalized string is empty, so the idx < 0 fallback still returns {fileName:'', parentDir:''}; skipping the guard is unobservable. Pre-existing line, unchanged by #1194.",
+    "where": "src/utils/path.ts:48:7 !absPath -> false"
+  },
   "3er3d71q7b": {
     "reason": "unreachable: commitEnd has no caller in clip mode - the panes are unmounted and the window keydown handler returns at line 569 using the same render's clipMode. Defensive guard; not part of #1180.",
     "where": "src/screens/PreviewScreen.tsx:534:11 clipMode -> false"
@@ -277,7 +277,7 @@
   },
   "6lh9n4qq45": {
     "reason": "equivalent: when idx==0 the server segment is empty so server.length>0 is false; original early-return and mutant both return false",
-    "where": "src/utils/path.ts:74:9 idx <= 0 -> idx < 0"
+    "where": "src/utils/path.ts:81:9 idx <= 0 -> idx < 0"
   },
   "6zipnh3arf": {
     "reason": "equivalent: 既定 prior の status を 'pending' から '' にしても表示は変わらない。未知 stage では status を代入する分岐が無く、mark は 'pending' でも '' でも done/running/error/skipped のどれにも当たらず既定の ○ に落ちる。既知の 4 段階 (encoding/done/error/fallback) では全分岐が status を代入するため既定値は残らない (MinimapScreen.tsx:173:58 / :190-201、mark 分岐は :1009-1019)",
@@ -321,7 +321,7 @@
   },
   "i1xrvwo4q4": {
     "reason": "equivalent: server.length>=0 is always true and server is non-empty whenever reached, so the result is unchanged",
-    "where": "src/utils/path.ts:77:12 server.length > 0 -> server.length >= 0"
+    "where": "src/utils/path.ts:84:12 server.length > 0 -> server.length >= 0"
   },
   "ijnxjk8uh7": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:239)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:282, :311)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:239-245, :282:9)",
@@ -393,7 +393,7 @@
   },
   "tft1rvxc49": {
     "reason": "equivalent: empty/blank normalized input falls through to the drive-absolute regex, which also returns false",
-    "where": "src/utils/path.ts:70:7 !normalized -> false"
+    "where": "src/utils/path.ts:77:7 !normalized -> false"
   },
   "tos6z6itzw": {
     "reason": "equivalent: React compares effect dependencies with Object.is; a constant string never changes, so the [] -> ['Stryker was here!'] mutant still runs the effect once on mount and cleans up on unmount (DetectingScreen.tsx:557-566).",
@@ -446,5 +446,9 @@
   "ziyiqhhgt2": {
     "reason": "equivalent: source_fps is z.number().positive().optional() (types/metadata.schema.ts), so a loaded metadata carries only a positive fps or none. For every reachable value (positive number or undefined) 'sourceFps && true' equals 'sourceFps && sourceFps > 0' in resolveFps, so the fallback branch is identical.",
     "where": "src/screens/PreviewScreen.tsx:58:20 sourceFps > 0 -> true"
+  },
+  "zr1d68pwon": {
+    "reason": "契約外の系列でのみ観測できる（equivalent ではない。同じ match に error の後で別の event を送る系列（生成側は出さない）でこの mutant を kill していたテストを、#1183 の Round 3（7d94488）で差し替えたため、kill せず accept している。accept の維持は Idios 判断 2026-12-04（#1167 の再開コメント、#1183 のコメント）。台帳計測の「detection regressed」の表示はこの差し替えによる）: producer は match につき terminal event を 1 回だけ emit する (allaganeye/export/pool.py:552 の result / :563 の error) ため、status が 'error' から別の status へ移る遷移が存在しない。s.error が真になるのは error event だけであり、その event が同時に status を 'error' にするため、生成側の契約に沿った入力系列ではガードを外しても識別できない。識別できるのは、同じ match の error の後に別の event が届く契約外の系列だけ（prior.error が残る。MinimapScreen.tsx:1113:20）",
+    "where": "src/screens/MinimapScreen.tsx:1113:20 s.status === 'error' -> true"
   }
 }

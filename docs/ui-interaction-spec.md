@@ -138,10 +138,9 @@ Tauri command 失敗時の error 表示は以下を厳守する:
 ### 1.6 ファイルパス表示の原則 (#676)
 
 **原則**: ユーザーが現在扱っている動画ファイルを「どのフォルダのどのファイルか」識別できるよう、
-path 表示領域を持つ 5 画面 (drop / detecting / complete / preview / export) のすべての主要表示領域で
-**絶対 path** を可視化する。fileName だけの表示は禁止 (同名ファイル区別不能のため)。
-minimap (§2.6) は現状 path 表示領域そのものを持たない (動画は `<video>` プレビューで直接提示される) ため
-本節の適用対象外。indicators (§2.7) は header に本節準拠の path 表示を持つ(`data-testid="indicators-path"`)。
+path 表示領域を持つ画面のすべての主要表示領域で **絶対 path** を可視化する。fileName だけの
+表示は禁止 (同名ファイル区別不能のため)。対象画面と各節は本節末の「画面別適用箇所」を正とし、
+画面ごとの詳細は §2 の各画面が持つ。本節は 2 段構造・truncate・`title` の共通規約を定める。
 将来 path 表示を追加する場合は本節の 2 段構造に従う。
 
 | 観点 | 規定 |
@@ -151,9 +150,9 @@ minimap (§2.6) は現状 path 表示領域そのものを持たない (動画�
 | secondary 行 | parent dir のみ。`gui/src/styles/path-display.module.css` の `.pathSecondary` クラスを使用 (11px / `--ae-text-dim` / `--ae-font-mono`) |
 | truncate | secondary 行は左側省略 (RTL ellipsis + `unicode-bidi:plaintext`)。`.pathSecondary` に集約 |
 | hover ツールチップ | 必ず container `<div>` に `title={fullPath}` を付与。primary/secondary 個別ではなく container 1 個 |
-| path source-of-truth | drop=`info.path` / detecting=`selectedVideoPath` / complete・preview・export・indicators=`videoSource` (= `selectedVideoPath ?? metadata.source`) |
+| path source-of-truth | drop=`info.path` / detecting=`selectedVideoPath` / complete・preview・export・minimap・indicators・clips・ClipRangeView（§2.4.18）=`videoSource` (= `selectedVideoPath ?? metadata.source`) |
 | path 分解 | `gui/src/utils/path.ts` の `splitPath(absPath)` で `{fileName, parentDir}` を取得 (例外不投げ) |
-| parentDir 空 | drive root などで parentDir が空文字列のとき、secondary 行は非表示 (primary 単独) |
+| parentDir 空 | parentDir が空文字列のとき (separator の無い相対名など) は secondary 行を非表示 (primary 単独)。drive root は `C:\` / `C:/` と区切り文字を残すので secondary 行を表示する (#1194) |
 | data-testid | container に `<screen>-path` を基本とする。1 画面に複数 path 表示があるとき or phase 固有のとき context 接尾辞を入れる (例: `drop-selected-path` は `phase=selected` 限定 / `detecting-path` (running) と `detecting-error-path` (error view) で区別) |
 | a11y | `aria-label` 等の screen reader 専用属性は新規追加しない (a11y-policy.md 準拠)。`title` 属性 + visible text のみで識別性を担保 |
 | recent list (§2.1.3) | **例外**: 行 layout 上 1 行 (フルパス + 左側省略) を維持。PR #655 で確立した `.recentName` をそのまま使用。本 §1.6 の 2 段構造は適用しない |
@@ -167,9 +166,20 @@ minimap (§2.6) は現状 path 表示領域そのものを持たない (動画�
 **参考実装**: 直近の録画リスト ([DropScreen.tsx](../gui/src/screens/DropScreen.tsx) の `.recentName` (`data-testid="recent-item"` 行), PR #655 Round 2) —
 1 行版だが「直近 path 識別」の同種要求への先行解。本 §1.6 は SelectedCard を含む他全画面用の 2 段版。
 
-**画面別適用箇所**: §2.1.4 (Drop SelectedCard) / §2.2.2 (Detecting Header) / §2.2.8 (Detecting error view、新規) /
-§2.3.2 (Complete sourceBox) / §2.4.16 (Preview header path display、新規) / §2.5.2 (Export header) / §2.7.10 (Indicators header) — 各節に「§1.6 準拠」リンク。
-新規サブセクション (§2.2.8 / §2.4.16) は既存 anchor 互換のため各 §2 の末尾に追加する。
+**画面別適用箇所** (各節に「§1.6 準拠」リンク):
+
+- §2.1.4 (Drop SelectedCard)
+- §2.2.2 (Detecting Header)
+- §2.2.8 (Detecting error view)
+- §2.3.2 (Complete sourceBox)
+- §2.4.16 (Preview header path display)
+- §2.4.18 (Preview のクリップ範囲調整画面 / ClipRangeView)
+- §2.5.2 (Export header)
+- §2.6 (minimap header、`data-testid="minimap-path"`)
+- §2.7.10 (Indicators header)
+- §2.8.7 (Clips header)
+
+新規サブセクションを追加する場合は既存 anchor 互換のため各 §2 の末尾に追加する。
 
 ### 1.7 設定項目の help 表示 (#1135)
 
@@ -946,6 +956,7 @@ global toast への昇格は Phase 2.5 / [#569](https://github.com/Idios/kobutac
 | 保存の成否 | `apply()` は失敗を catch して `applyErrorState` / `conflictErrorState` に入れ、**例外を投げずに resolve する**。成否は store の状態で判定し、失敗時は成功注記を出さず `clipRange` も更新しない（local 編集と dirty を残す） |
 | 試合区間クランプ (#1156) | 編集値は対象試合の `[start_time, end_time]` へ clamp する。CLI は手動区間も試合区間へ clamp し、潰れたらクリップごと捨てるため、ここで揃えないと「画面の数字」と「出力される区間」が食い違う |
 | a11y | focus 時は TC 入力内の矢印を横取りしない（`clip-range-active-edge` で操作対象を示す）。**新規の live region を追加しない**（画面内の `role="status"` は `clip-range-unlinked` の 1 つだけ。test で DOM query して pin） |
+| path 表示 | `source` (= `selectedVideoPath ?? metadata.source`、§1.6 の `videoSource` と同じ) を `splitPath()` で分解し、header に §1.6 準拠の 2 段表示 (`.pathDisplay` + `.pathSecondary`、container `title={source}`) を持つ。本ビューは PreviewScreen の**画面状態の差し替え**なので、container の識別は親の `data-testid="clip-range-view"` で行う |
 
 ### §2.5 export
 
@@ -1170,11 +1181,13 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 **store**: `metadataStore` からは `metadata` / `filePath` / `loadedMtimeMs` / `dirty` を、`appStateStore` からは `navigate` / `selectedVideoPath` / `lastExportOutputDir` を読む。crop の terminal outcome では **成功・失敗・中断・reject すべてで** `metadataStore.reloadFromDisk()` を呼ぶ (`handleStartCrop` の `finally`。Python 側は encode より先に `minimap_regions` を write-back するため、reject 時も disk が進んでいる可能性がある)。region 数値入力 / `outDir` / `namePattern` / `excluded` は local state で保持し `metadataStore` には commit しない (§1.1 例外: session-local config 扱い、§3.4 と同じ整理)。
 
+**path 表示**: header に §1.6 準拠の 2 段構造 (`data-testid="minimap-path"`、container `title={videoSource}`) を持つ (§1.6「画面別適用箇所」)。
+
 **dirty / silent loss**: metadata の match 編集を行わないため §1.3 の「画面遷移時 confirm」の対象外。ただし crop の write-back 直後に `reloadFromDisk()` が走り preview の未適用編集が失われるため、`handleStartCrop` の冒頭に **dirty guard** を持つ: `useMetadataStore.getState().dirty === true` なら subprocess を起動せず、`detectNotice` (§2.6.3 と共用の `role="status"` 領域) に `未保存の変更があります。先にプレビューで適用/破棄してください。` を表示して return する。加えて `--expected-mtime` CAS guard により外部変更検知 → exit 6 → ConflictModal (§2.6.17、§1.3 準拠の外部変更フロー)。
 
 **sample mode**: §1.4 通り。`isSample` (= `filePath === null && metadata !== null`) のとき [自動検出を試す] (§2.6.3) / [⬦ 切抜き開始] (§2.6.4) / 出力先 input (§2.6.9) / 命名規則 input (§2.6.11) / listHeader bulk (§2.6.15) / listItem checkbox (§2.6.16) を disabled にし read-only 化する。理由文言は共通の `sampleReason` = `サンプル動画では保存できません`。`SampleModeBanner` は `styles.screen` 直下に常設。
 
-**他画面との非対称 (実装現況)**: 本画面には §1.6 のファイルパス表示がない (§1.6 が minimap を適用対象外と明記しているとおり。動画は `<video>` プレビューで直接提示される)。また [◀ 一覧へ] (§2.6.18) / 数値入力 (§2.6.2) / drag-select overlay (§2.6.1) / frame match select (§2.6.8) は `running` / `cancelling` 中も操作可能で、export (§2.5.1 等) のような実行中 lock を持たない。
+**他画面との非対称 (実装現況)**: [◀ 一覧へ] (§2.6.18) / 数値入力 (§2.6.2) / drag-select overlay (§2.6.1) / frame match select (§2.6.8) は `running` / `cancelling` 中も操作可能で、export (§2.5.1 等) のような実行中 lock を持たない。
 
 #### §2.6.1 drag-select overlay
 

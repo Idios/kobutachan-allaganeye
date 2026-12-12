@@ -101,7 +101,7 @@ scope 外で扱う `aria-describedby` は使わず、title 属性 (mouse hover) 
 
 ## ファイルパス表示の `title` 属性
 
-5 画面の path 表示は **[ui-interaction-spec.md §1.6](ui-interaction-spec.md)** が source of truth。
+画面横断の path 表示は **[ui-interaction-spec.md §1.6](ui-interaction-spec.md)** が source of truth。
 `title` 属性 (hover tooltip) で full path を出し、`aria-label` は新規追加しない方針 (a11y-policy 「scope 外」整合)。
 （#1106 Phase 2 で indicators 画面にも同じ 2 段構造を適用した。）
 
