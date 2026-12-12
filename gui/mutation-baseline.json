@@ -1,15 +1,15 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-12T06:39:30.151Z",
-  "head": "783f812360d0529e37f54b569defa46d143b321a",
-  "mode": "incremental",
+  "completedAt": "2026-12-12T09:16:20.082Z",
+  "head": "56dee323b0b76554edec67cb91ddecc4e7b4fbee",
+  "mode": "full",
   "status": 0,
   "sources": {
     "count": 142,
-    "hash": "fb674ac81f0e408664969ed630ac9576835384bcb8d2164679fb201550ad8a42"
+    "hash": "9b72d2d80a8aee175fd6d9dae5b9924cc0cb2e906f0b73939057517ba17c7144"
   },
   "config": {
-    "hash": "aaba22acb675b06f06710e4a13aad4d90ceeaf114119b6b450389e6ba44b33ef"
+    "hash": "2e0b66aaa01ab0a8e96cdd4ca139d3e449de745f5b226e9cf536c7b37a8bdfe7"
   },
   "entries": [
     {
@@ -378,15 +378,15 @@
     },
     {
       "path": "src/screens/ClipsScreen.module.css",
-      "sha256": "9a3757b4228b8c60473c7fe7652fa59b1824ed75da57bdcfdd48a20cc0da7e73"
+      "sha256": "bdcfe0ebd2227d93dae61eee6b40c440fa6650914df3bd3860e1d716df38fc68"
     },
     {
       "path": "src/screens/ClipsScreen.test.tsx",
-      "sha256": "de9f17e3dac1e17b338bebf9801d5c9b02877248194fdd4f49f35bd6f511a1de"
+      "sha256": "eb777cfdcde39c79f8acb110cd19959cbe693ad814936d09670392e45ba91622"
     },
     {
       "path": "src/screens/ClipsScreen.tsx",
-      "sha256": "dab14fea96ef71990ed719b0989c844b3e7502a4e66c268fb20fc31b60e74afe"
+      "sha256": "176be24074b1f7a125c81da1d32bd1e32035e07bca7e423b3cc9166b05e0cc9d"
     },
     {
       "path": "src/screens/CompleteScreen.module.css",
@@ -622,15 +622,15 @@
     },
     {
       "path": "src/types/metadata.generated.ts",
-      "sha256": "fe06b380ca788cf0138721a19434aa56c26c575ab1d8473c0407affee98591c0"
+      "sha256": "2ae5be9340821bd8770c0c71025f1958885211f9bba00fee59256ffefcca71cb"
     },
     {
       "path": "src/types/metadata.schema.test.ts",
-      "sha256": "1450aa082a94ec0aeef096d06199bdf872ea3b01527b499b8175cfe442d8dbf5"
+      "sha256": "39848a789ee670e6c6d48629998f555b34c94d4e665c9a2321e980972b2a6a5d"
     },
     {
       "path": "src/types/metadata.schema.ts",
-      "sha256": "d4fb83358665841f1de5be70a3a528f0051f7bf47d853ce3f46b340575687663"
+      "sha256": "a54923ef004f7d6b6eaebe813c1e1da1a668ef6571953049ef953297c5741f8c"
     },
     {
       "path": "src/types/metadata.ts",
@@ -742,21 +742,21 @@
     },
     {
       "path": "../schemas/metadata.schema.json",
-      "sha256": "5272d494840c9a6f56dba2ceddc3a2cbc3a800982bad4c3221b4c43a82b2fd76"
+      "sha256": "0c734b3ab6db53fc0794cdbbb823fda87cd3358316e6fb409eac873e2189a525"
     }
   ],
   "fullRun": {
-    "completedAt": "2026-12-01T16:47:11.059Z",
-    "mutants": 8601,
-    "killed": 3169,
-    "survived": 1803,
-    "NoCoverage": 436,
+    "completedAt": "2026-12-12T09:16:20.082Z",
+    "mutants": 8801,
+    "killed": 4247,
+    "survived": 1063,
+    "NoCoverage": 146,
+    "Killed": 4247,
     "Ignored": 5,
-    "Survived": 1803,
-    "CompileError": 3176,
-    "Killed": 3169,
+    "CompileError": 3329,
+    "Survived": 1063,
     "Timeout": 7,
-    "RuntimeError": 5
+    "RuntimeError": 4
   },
-  "carriedFrom": "2026-12-12T05:46:47.184Z"
+  "carriedFrom": null
 }
