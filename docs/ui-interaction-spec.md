@@ -1183,7 +1183,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 **sample mode**: §1.4 通り。`isSample` (= `filePath === null && metadata !== null`) のとき [自動検出を試す] (§2.6.3) / [⬦ 切抜き開始] (§2.6.4) / 出力先 input (§2.6.9) / 命名規則 input (§2.6.11) / listHeader bulk (§2.6.15) / listItem checkbox (§2.6.16) を disabled にし read-only 化する。理由文言は共通の `sampleReason` = `サンプル動画では保存できません`。`SampleModeBanner` は `styles.screen` 直下に常設。
 
-**他画面との非対称 (実装現況)**: 本画面は header に §1.6 準拠のファイルパス表示を持つ (`data-testid="minimap-path"`)。また [◀ 一覧へ] (§2.6.18) / 数値入力 (§2.6.2) / drag-select overlay (§2.6.1) / frame match select (§2.6.8) は `running` / `cancelling` 中も操作可能で、export (§2.5.1 等) のような実行中 lock を持たない。
+**他画面との非対称 (実装現況)**: [◀ 一覧へ] (§2.6.18) / 数値入力 (§2.6.2) / drag-select overlay (§2.6.1) / frame match select (§2.6.8) は `running` / `cancelling` 中も操作可能で、export (§2.5.1 等) のような実行中 lock を持たない。
 
 #### §2.6.1 drag-select overlay
 
