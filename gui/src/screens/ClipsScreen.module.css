@@ -355,6 +355,17 @@
   letter-spacing: 1px;
 }
 
+/* #135 -- L6 スコア / ハイライト順位のバッジ。 */
+.scoreBadge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border: 1px solid var(--ae-gold-bright);
+  color: var(--ae-gold-bright);
+  font-family: var(--ae-font-mono);
+  font-size: 9px;
+  letter-spacing: 0.5px;
+}
+
 .clipRange {
   flex: 1;
   min-width: 0;

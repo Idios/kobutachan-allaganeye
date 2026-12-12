@@ -31,7 +31,7 @@ import { toErrorState } from '../lib/appError';
 import { useAppStateStore } from '../state/appStateStore';
 import { useClipsStore, type ClipsRequest } from '../state/clipsStore';
 import { useMetadataStore } from '../state/metadataStore';
-import type { HighlightEvent } from '../types/metadata.generated';
+import type { Highlight, HighlightEvent } from '../types/metadata.generated';
 import {
   DEFAULT_GAP_SECONDS,
   DEFAULT_MARGIN_SECONDS,
@@ -152,6 +152,54 @@ export interface ClipCandidateGroup {
   candidates: ClipCandidate[];
 }
 
+/** イベント位置 -> L6 スコアとハイライト順位 (#135)。 */
+export interface HighlightScore {
+  score: number;
+  rank: number;
+}
+
+/**
+ * `metadata.highlights[]` を `events[]` の 1 始まり位置で引ける Map にする。
+ *
+ * 同じイベントが複数のハイライトに含まれる壊れた metadata では、高い方の
+ * スコアを採る (CLI の `rank_clips` と同じ規則)。
+ */
+export function buildHighlightScoreMap(
+  highlights: readonly Highlight[] | undefined,
+): Map<number, HighlightScore> {
+  const out = new Map<number, HighlightScore>();
+  if (!highlights) return out;
+  for (const highlight of highlights) {
+    for (const position of highlight.event_positions) {
+      const previous = out.get(position);
+      if (previous === undefined || highlight.score > previous.score) {
+        out.set(position, { score: highlight.score, rank: highlight.index });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * 上位 `top` 件のハイライトに含まれる `events[]` 位置を返す。
+ *
+ * `top` が null / 0 以下 / ハイライト無しなら null (= 絞り込まない)。
+ */
+export function positionsForTopHighlights(
+  highlights: readonly Highlight[] | undefined,
+  top: number | null,
+): Set<number> | null {
+  if (!highlights || highlights.length === 0 || top === null || top < 1) return null;
+  const ordered = [...highlights].sort((a, b) => a.index - b.index).slice(0, top);
+  const out = new Set<number>();
+  for (const highlight of ordered) {
+    for (const position of highlight.event_positions) {
+      out.add(position);
+    }
+  }
+  return out;
+}
+
 /**
  * `metadata.events` から切り抜き候補を作る。
  *
@@ -172,9 +220,14 @@ export function collectClipCandidates(
   return out;
 }
 
-/** 候補を `match_index` ごとにまとめる (試合 index 昇順、各グループ内は時刻順)。 */
+/** 候補を `match_index` ごとにまとめる (試合 index 昇順)。
+ *
+ * `scores` を渡すと各グループ内を **スコア降順 -> 時刻順** に並べる
+ * (`ClipsScreen` の「スコア順」)。渡さないときは従来どおり時刻順。
+ */
 export function groupClipCandidates(
   candidates: readonly ClipCandidate[],
+  scores?: ReadonlyMap<number, HighlightScore>,
 ): ClipCandidateGroup[] {
   const byMatch = new Map<number, ClipCandidate[]>();
   for (const candidate of candidates) {
@@ -188,9 +241,14 @@ export function groupClipCandidates(
     .sort((a, b) => a - b)
     .map((matchIndex) => ({
       matchIndex,
-      candidates: [...(byMatch.get(matchIndex) ?? [])].sort(
-        (a, b) => a.event.timestamp - b.event.timestamp,
-      ),
+      candidates: [...(byMatch.get(matchIndex) ?? [])].sort((a, b) => {
+        if (scores) {
+          const aScore = scores.get(a.position)?.score ?? -1;
+          const bScore = scores.get(b.position)?.score ?? -1;
+          if (aScore !== bScore) return bScore - aScore;
+        }
+        return a.event.timestamp - b.event.timestamp;
+      }),
     }));
 }
 
@@ -319,11 +377,46 @@ export function ClipsScreen() {
   const isSample = filePath === null;
 
   const allEvents = metadata?.events;
+  const highlights = metadata?.highlights;
+  const hasHighlights = Array.isArray(highlights) && highlights.length > 0;
+  const highlightScores = useMemo(
+    () => buildHighlightScoreMap(highlights),
+    [highlights],
+  );
+  const [sortMode, setSortMode] = useState<'score' | 'time'>('score');
+  const [topText, setTopText] = useState('');
+
   const candidates = useMemo(
     () => collectClipCandidates(allEvents),
     [allEvents],
   );
-  const groups = useMemo(() => groupClipCandidates(candidates), [candidates]);
+
+  const trimmedTop = topText.trim();
+  const parsedTop = trimmedTop === '' ? null : Number(trimmedTop);
+  const topCount =
+    parsedTop !== null && Number.isInteger(parsedTop) && parsedTop >= 1
+      ? parsedTop
+      : null;
+  const topError =
+    trimmedTop !== '' && topCount === null
+      ? '上位 N 件は 1 以上の整数で指定してください'
+      : null;
+  const topPositions = useMemo(
+    () => positionsForTopHighlights(highlights, topError === null ? topCount : null),
+    [highlights, topCount, topError],
+  );
+  const visibleCandidates = useMemo(() => {
+    if (topPositions === null) return candidates;
+    return candidates.filter((candidate) => topPositions.has(candidate.position));
+  }, [candidates, topPositions]);
+  const groups = useMemo(
+    () =>
+      groupClipCandidates(
+        visibleCandidates,
+        hasHighlights && sortMode === 'score' ? highlightScores : undefined,
+      ),
+    [visibleCandidates, hasHighlights, sortMode, highlightScores],
+  );
   const outsideCount = useMemo(() => {
     const events = allEvents ?? [];
     return events.filter(
@@ -592,7 +685,48 @@ export function ClipsScreen() {
               <option value="h264">再エンコード (h264)</option>
             </select>
           </label>
+          {hasHighlights && (
+            <>
+              <label className={styles.controlField}>
+                <span>並び順</span>
+                <select
+                  value={sortMode}
+                  aria-label="並び順"
+                  data-testid="clips-sort"
+                  onChange={(e) =>
+                    setSortMode(e.target.value === 'time' ? 'time' : 'score')
+                  }
+                >
+                  <option value="score">スコア順</option>
+                  <option value="time">発生順</option>
+                </select>
+              </label>
+              <label className={styles.controlField}>
+                <span>上位 N 件</span>
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={topText}
+                  placeholder="すべて"
+                  aria-label="上位 N 件"
+                  data-testid="clips-top"
+                  onChange={(e) => setTopText(e.target.value)}
+                />
+              </label>
+            </>
+          )}
         </div>
+        {topError !== null && (
+          <div className={styles.fieldError} role="alert" data-testid="clips-top-error">
+            {topError}
+          </div>
+        )}
+        {!hasHighlights && candidates.length > 0 && (
+          <div className={styles.note} data-testid="clips-no-scores">
+            この metadata.json にはスコア情報がありません。KO / ASSIST を再検出するとスコア順に並べられます。
+          </div>
+        )}
         {codec === 'copy' && (
           <div className={styles.copyNote} data-testid="clips-copy-note">
             無劣化 (copy) はキーフレーム単位で切るため、指定した秒数より前後することがあります。
@@ -733,6 +867,12 @@ export function ClipsScreen() {
               </button>
             )}
           </div>
+        ) : visibleCandidates.length === 0 ? (
+          <div className={styles.emptyBlock}>
+            <div className={styles.emptyNote} data-testid="clips-top-empty">
+              上位 {topCount} 件に切り抜けるイベントがありません。
+            </div>
+          </div>
         ) : (
           <div className={styles.groups}>
             {groups.map((group) => (
@@ -751,6 +891,7 @@ export function ClipsScreen() {
                     // 実際に書き出される区間 (束ね + 試合区間クランプ済)。
                     const range = windowFor(position);
                     const manual = overrideWindowFor(event) !== null;
+                    const score = highlightScores.get(position);
                     const duration =
                       range === null ? 0 : Math.max(0, range.end - range.start);
                     return (
@@ -765,6 +906,15 @@ export function ClipsScreen() {
                         <span className={styles.timeRange}>
                           {`${fmtClockTime(event.timestamp)} - ${fmtClockTime(event.end)}`}
                         </span>
+                        {score !== undefined && (
+                          <span
+                            className={styles.scoreBadge}
+                            title={`ハイライトスコア ${score.score.toFixed(3)} / 順位 ${score.rank}`}
+                            data-testid={`clips-score-${position}`}
+                          >
+                            score {score.score.toFixed(3)} ・ #{score.rank}
+                          </span>
+                        )}
                         <span className={styles.clipRange}>
                           {range === null
                             ? '範囲外'

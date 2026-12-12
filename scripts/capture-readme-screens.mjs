@@ -407,6 +407,14 @@ async function setupClips(page) {
           { signal_id: 'assist_indicator', timestamp: 623.2, end: 624.7, score: 0.79, evidence: { samples: 14 }, match_index: 1 },
           { signal_id: 'ko_indicator', timestamp: 631.4, end: 632.9, score: 0.91, evidence: { samples: 15 }, match_index: 1 },
         ],
+        // #135: スコア順 / 上位 N 件の UI を撮るため、L6 のハイライトも入れる。
+        // 値は上記 events を既定窓 ±10 秒で束ねたときのスコア (小数 3 桁)。
+        highlights: [
+          { index: 1, match_index: 1, start: 623.2, end: 632.9, score: 0.464, event_positions: [5, 6], signal_ids: ['assist_indicator', 'ko_indicator'] },
+          { index: 2, match_index: 1, start: 512.1, end: 517.0, score: 0.402, event_positions: [2, 3], signal_ids: ['assist_indicator'] },
+          { index: 3, match_index: 1, start: 493.4, end: 494.9, score: 0.4, event_positions: [1], signal_ids: ['ko_indicator'] },
+          { index: 4, match_index: 1, start: 584.3, end: 585.8, score: 0.4, event_positions: [4], signal_ids: ['ko_indicator'] },
+        ],
       },
     });
   });

@@ -1613,6 +1613,17 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 **copy のキーフレーム丸め注記 (#1131 受け入れ条件)**: `codec === 'copy'` のときフォームの下に `data-testid="clips-copy-note"` の注記を出す — 「無劣化 (copy) はキーフレーム単位で切るため、指定した秒数より前後することがあります。厳密に指定したいときは『再エンコード (h264)』を選んでください」。`h264` に切り替えると非表示になる (`copy` が既定のため、既定表示)。
 
+#### §2.8.1b スコア順 / 上位 N 件 (#135)
+
+| 項目 | 内容 |
+| --- | --- |
+| 種類 | セレクト (`aria-label="並び順"`、`data-testid="clips-sort"`) + 数値入力 (`aria-label="上位 N 件"`、`data-testid="clips-top"`)。`metadata.highlights[]` があるときだけ描画 |
+| 初期値 | 並び順 = スコア順、上位 N = 空 (すべて) |
+| 状態 | 常時 enabled。`highlights[]` が無い metadata では両方非表示 + `data-testid="clips-no-scores"` の注記を出す |
+| 遷移トリガー | 並び順: グループ内を「スコア降順 -> 時刻順」/「時刻順」に切替。上位 N: 1 以上の整数のとき、`highlights[].index` の先頭 N 件に含まれる `event_positions` だけを一覧に残す (空 = 全件)。不正値は `data-testid="clips-top-error"` に出す |
+| store mutation | なし (画面ローカル) |
+| 例外 / edge case | スコアは `metadata.highlights[]` を読むだけで TS では再計算しない。同じイベントが複数ハイライトに含まれる壊れた metadata では最大スコアを採る (`rank_clips` と同じ)。上位 N で 0 件になったときは `data-testid="clips-top-empty"` を出す。切り抜きは従来どおり行ごとの [⬦ 切り抜く] (`--event-index`) で行う |
+
 #### §2.8.2 実行不可ノート / 試合外ノート
 
 | 項目 | 内容 |
@@ -1627,7 +1638,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 | 項目 | 内容 |
 | --- | --- |
-| 種類 | `match_index` ごとのグループ (`data-testid="clips-group-<index>"`) + `<li data-testid="clips-candidate-<position>">`。行内は badge (`KO` / `ASSIST`) + イベントの時刻範囲 (`hh:mm:ss - hh:mm:ss`) + 切り抜き範囲 (`範囲 hh:mm:ss - hh:mm:ss ・ N 秒`) + [この範囲を確認] (secondary) + [⬦ 切り抜く] (primary) |
+| 種類 | `match_index` ごとのグループ (`data-testid="clips-group-<index>"`) + `<li data-testid="clips-candidate-<position>">`。行内は badge (`KO` / `ASSIST`) + イベントの時刻範囲 (`hh:mm:ss - hh:mm:ss`) + L6 スコア / 順位バッジ (`data-testid="clips-score-<position>"`、`highlights[]` がある行だけ) + 切り抜き範囲 (`範囲 hh:mm:ss - hh:mm:ss ・ N 秒`) + [この範囲を確認] (secondary) + [⬦ 切り抜く] (primary) |
 | 状態 | 候補が 1 件以上のとき常時描画。走行中は [⬦ 切り抜く] のみ disabled (別行の実行中に別の run を重ねない)。`planClipWindows()` が区間を返さない行 (クランプで 0 幅) は範囲を `範囲外` とし、両ボタンを disabled にする。`events[].clip_start` / `clip_end` を持つ行は範囲の隣に `手動` バッジを出す (#1139) |
 | 遷移トリガー | [この範囲を確認] → `planClipWindows()` の区間と `planClipBaseline()` の「自動範囲」(束ね件数込み) を `appStateStore.clipRange` (`{start, end, matchIndex, position, baseline}`) に入れ、`pendingSeekSeconds = range.start` → `openPreviewFor(match_index)`。 [⬦ 切り抜く] → `cutOne(position, overwrite=false)` |
 | store mutation | `appStateStore.setClipRange` / `setPendingSeekSeconds` / `openPreviewFor`、または `clipsStore.start()` |
