@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-12T02:33:45.382Z",
-  "head": "6d81d7b8a92af8c8e8dd9002607632a41d544d38",
+  "completedAt": "2026-12-12T02:48:55.559Z",
+  "head": "f158efddf35f25c648586537a41a2da13c9d9bc2",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 142,
-    "hash": "bf866fd4dce78d1db941dec17c59e526d50193041211375755051ba581cd8efa"
+    "hash": "216e597a003d53f2db5abe68b4bcfb9a2361c616d5007d7bf3f6199b544f5367"
   },
   "config": {
     "hash": "aaba22acb675b06f06710e4a13aad4d90ceeaf114119b6b450389e6ba44b33ef"
@@ -450,7 +450,7 @@
     },
     {
       "path": "src/screens/ExportScreen.test.tsx",
-      "sha256": "3affd1b9277390aa725333efe90ec07e06edf09ef1257561897438976a7c6d7e"
+      "sha256": "92584d409f81ccad971d0241cee552ab69eb5e8203e5667f92bb277acd664a39"
     },
     {
       "path": "src/screens/ExportScreen.tsx",
@@ -482,7 +482,7 @@
     },
     {
       "path": "src/screens/MinimapScreen.test.tsx",
-      "sha256": "7b3ca45a86a0c3163429bc9dbffc2aa06a9f957a3bd06d44fb6a5e7781b68515"
+      "sha256": "34f2b6383fccda6340f121451031ad6b3b5220bef213046aaeadaa41aff6f56a"
     },
     {
       "path": "src/screens/MinimapScreen.tsx",
@@ -758,5 +758,5 @@
     "Timeout": 7,
     "RuntimeError": 5
   },
-  "carriedFrom": "2026-12-11T16:58:44.129Z"
+  "carriedFrom": "2026-12-12T02:33:45.382Z"
 }
