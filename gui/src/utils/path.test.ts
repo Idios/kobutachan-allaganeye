@@ -73,6 +73,13 @@ describe('splitPath', () => {
     expect(splitPath('/tmp/x:/y.mkv'))
       .toEqual({ fileName: 'y.mkv', parentDir: '/tmp/x:' });
   });
+
+  it('keeps the parent dir when the path ends with a separator (#1194)', () => {
+    expect(splitPath('E:\\videos\\'))
+      .toEqual({ fileName: '', parentDir: 'E:\\videos' });
+    expect(splitPath('C:\\'))
+      .toEqual({ fileName: '', parentDir: 'C:\\' });
+  });
 });
 
 describe('isAbsoluteWindowsPath (#1193)', () => {

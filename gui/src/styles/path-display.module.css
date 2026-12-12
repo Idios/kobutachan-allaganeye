@@ -1,7 +1,7 @@
 /*
  * gui/src/styles/path-display.module.css
  *
- * #676 — 5 画面 (drop / detecting / complete / preview / export) で共通の
+ * #676 — 画面横断の
  * 「ファイル名 + 親ディレクトリ」2 段表示。primary 側のフォントサイズは
  * 画面側 (e.g. DropScreen.module.css `.selectedName`) で指定し、本 module
  * は色味と truncate 規約のみ提供する。

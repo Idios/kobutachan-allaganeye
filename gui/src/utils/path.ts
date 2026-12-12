@@ -27,8 +27,8 @@ export function stripExtendedPathPrefix(p: string): string {
 /**
  * 絶対 path を fileName (basename) と parentDir に分解する。
  * Windows `\\?\` 拡張長 prefix は内部で {@link stripExtendedPathPrefix} を通す。
- * セパレータ末尾 / セパレータなし / 空文字列の edge case もすべて空文字列に
- * フォールバックする (例外を投げない、UI 表示用)。
+ * 末尾セパレータ / セパレータなし / 空文字列でも例外を投げない (UI 表示用)。
+ * 欠けた要素は空文字列で返す (末尾セパレータなら fileName だけが空、空文字列なら両方空)。
  *
  * #676 — 画面横断のファイルパス表示で共通利用。詳細は docs/ui-interaction-spec.md §1.6 参照。
  * #1194 — drive root の parentDir は区切り文字を残す (`C:\` / `C:/`)。
@@ -36,6 +36,7 @@ export function stripExtendedPathPrefix(p: string): string {
  *
  * 例:
  *  - "E:\\videos\\foo.mkv"  → { fileName: "foo.mkv",  parentDir: "E:\\videos" }
+ *  - "E:\\videos\\"         → { fileName: "",         parentDir: "E:\\videos" }
  *  - "C:\\foo.mkv"          → { fileName: "foo.mkv",  parentDir: "C:\\" }
  *  - "/tmp/foo.mp4"         → { fileName: "foo.mp4",  parentDir: "/tmp" }
  *  - "\\\\?\\C:\\foo.mkv"   → { fileName: "foo.mkv",  parentDir: "C:\\" }
