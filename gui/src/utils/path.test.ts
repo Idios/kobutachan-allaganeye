@@ -48,9 +48,30 @@ describe('splitPath', () => {
     expect(splitPath('')).toEqual({ fileName: '', parentDir: '' });
   });
 
-  it('handles drive-root file', () => {
+  it('keeps the separator for a drive-root file (#1194)', () => {
     expect(splitPath('C:\\foo.mkv'))
-      .toEqual({ fileName: 'foo.mkv', parentDir: 'C:' });
+      .toEqual({ fileName: 'foo.mkv', parentDir: 'C:\\' });
+    expect(splitPath('C:/foo.mkv'))
+      .toEqual({ fileName: 'foo.mkv', parentDir: 'C:/' });
+    // 小文字ドライブ文字も同じ
+    expect(splitPath('d:\\x.mp4'))
+      .toEqual({ fileName: 'x.mp4', parentDir: 'd:\\' });
+  });
+
+  it('keeps the separator after stripping the \\\\?\\ prefix (#1194)', () => {
+    expect(splitPath('\\\\?\\C:\\foo.mkv'))
+      .toEqual({ fileName: 'foo.mkv', parentDir: 'C:\\' });
+  });
+
+  it('does not add a separator to a POSIX root (#1194)', () => {
+    expect(splitPath('/foo.mkv'))
+      .toEqual({ fileName: 'foo.mkv', parentDir: '' });
+  });
+
+  it('does not treat a trailing colon in a POSIX parent as a drive root (#1194)', () => {
+    // `...:` で終わるだけの親ディレクトリは drive root ではない
+    expect(splitPath('/tmp/x:/y.mkv'))
+      .toEqual({ fileName: 'y.mkv', parentDir: '/tmp/x:' });
   });
 });
 
