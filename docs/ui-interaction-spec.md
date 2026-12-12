@@ -150,7 +150,7 @@ path 表示領域を持つ画面のすべての主要表示領域で **絶対 pa
 | secondary 行 | parent dir のみ。`gui/src/styles/path-display.module.css` の `.pathSecondary` クラスを使用 (11px / `--ae-text-dim` / `--ae-font-mono`) |
 | truncate | secondary 行は左側省略 (RTL ellipsis + `unicode-bidi:plaintext`)。`.pathSecondary` に集約 |
 | hover ツールチップ | 必ず container `<div>` に `title={fullPath}` を付与。primary/secondary 個別ではなく container 1 個 |
-| path source-of-truth | drop=`info.path` / detecting=`selectedVideoPath` / complete・preview・export・minimap・indicators・clips=`videoSource` (= `selectedVideoPath ?? metadata.source`) |
+| path source-of-truth | drop=`info.path` / detecting=`selectedVideoPath` / complete・preview・export・minimap・indicators・clips・ClipRangeView（§2.4.18）=`videoSource` (= `selectedVideoPath ?? metadata.source`) |
 | path 分解 | `gui/src/utils/path.ts` の `splitPath(absPath)` で `{fileName, parentDir}` を取得 (例外不投げ) |
 | parentDir 空 | parentDir が空文字列のとき (separator の無い相対名など) は secondary 行を非表示 (primary 単独)。drive root は `C:\` / `C:/` と区切り文字を残すので secondary 行を表示する (#1194) |
 | data-testid | container に `<screen>-path` を基本とする。1 画面に複数 path 表示があるとき or phase 固有のとき context 接尾辞を入れる (例: `drop-selected-path` は `phase=selected` 限定 / `detecting-path` (running) と `detecting-error-path` (error view) で区別) |
@@ -956,7 +956,7 @@ global toast への昇格は Phase 2.5 / [#569](https://github.com/Idios/kobutac
 | 保存の成否 | `apply()` は失敗を catch して `applyErrorState` / `conflictErrorState` に入れ、**例外を投げずに resolve する**。成否は store の状態で判定し、失敗時は成功注記を出さず `clipRange` も更新しない（local 編集と dirty を残す） |
 | 試合区間クランプ (#1156) | 編集値は対象試合の `[start_time, end_time]` へ clamp する。CLI は手動区間も試合区間へ clamp し、潰れたらクリップごと捨てるため、ここで揃えないと「画面の数字」と「出力される区間」が食い違う |
 | a11y | focus 時は TC 入力内の矢印を横取りしない（`clip-range-active-edge` で操作対象を示す）。**新規の live region を追加しない**（画面内の `role="status"` は `clip-range-unlinked` の 1 つだけ。test で DOM query して pin） |
-| path 表示 | `source` を `splitPath()` で分解し、header に §1.6 準拠の 2 段表示 (`.pathDisplay` + `.pathSecondary`、container `title={source}`) を持つ。本ビューは PreviewScreen の**画面状態の差し替え**なので、container の識別は親の `data-testid="clip-range-view"` で行う |
+| path 表示 | `source` (= `selectedVideoPath ?? metadata.source`、§1.6 の `videoSource` と同じ) を `splitPath()` で分解し、header に §1.6 準拠の 2 段表示 (`.pathDisplay` + `.pathSecondary`、container `title={source}`) を持つ。本ビューは PreviewScreen の**画面状態の差し替え**なので、container の識別は親の `data-testid="clip-range-view"` で行う |
 
 ### §2.5 export
 
