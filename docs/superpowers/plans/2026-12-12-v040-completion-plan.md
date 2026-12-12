@@ -1,0 +1,251 @@
+# v0.4.0 完成計画（develop-0.4.0 → v0.4.0）
+
+- **日付**: 2026-12-12
+- **状態**: **承認済み**（Idios が 2026-12-12 に D1〜D6 を承認）
+- **対象**: `origin/develop-0.4.0` → `v0.4.0`（L4 + L6 + L7 ハイライト機能）
+- **基準 commit**: `e687ebb`（2026-12-12、`origin/develop-0.4.0`）/ `dde5a6b`（v0.3.2、`main`）
+- **前提 doc**:
+  - [`2026-09-04-v040-roadmap.md`](2026-09-04-v040-roadmap.md)（0.4.0 / 0.5.0 ロードマップ）
+  - [`2026-09-10-l4l6-highlight-signal-model-design.md`](../specs/2026-09-10-l4l6-highlight-signal-model-design.md)（信号モデル）
+  - [`2026-11-25-l6-streak-scoring-design.md`](../specs/2026-11-25-l6-streak-scoring-design.md)（L6 スコア）
+  - [`2026-11-16-l4-event-output-format-design.md`](../specs/2026-11-16-l4-event-output-format-design.md)（`events[]`）
+  - [`docs/release-process.md`](../../release-process.md)（リリースゲート）
+
+## 0. 決定事項（2026-12-12 承認済み）
+
+| # | 論点 | 決定 |
+| --- | --- | --- |
+| D1 | #1162（L6 信号追加、P1） | `deferred` を付与し、優先度を P2/P3 に下げて **0.5.0 へ**。L6 spec §7.2 が「0.4.0 では実施しない」と明記しているため |
+| D2 | #136（サムネ）/ #137（投稿提案、P2） | `deferred` を付与し **0.5.0 へ**。0.4.0 の受け入れ条件は「検出→切り抜き」まで |
+| D3 | #151（音声トラック無し）/ #140（処理時間） | **#151 は moot として close**（音声は #865 で期限なし凍結、KO / ASSIST 信号は音声非依存）。**#140 は維持**し、indicators の実測を追記 |
+| D4 | #1200（自動検出失敗の理由非表示） | **仕様変更を承認**。理由と hint を表示し、`docs/ui-interaction-spec.md` §2.6.3 を同時更新 |
+| D5 | #1122（遮蔽された ASSIST の取りこぼし） | **修正せず close**。recall 26/27 = **0.963**（ゲート 0.8 以上）を根拠に既知の制限として記録する |
+| D6 | #135 の CLI 表面 | **`clips --rank` / `--top N`** を採用。新コマンドは増やさず、GUI は `metadata.highlights[]` を読む |
+
+### 決定によるゲートへの影響
+
+- P1: **#135 を close すれば 0 件**（#1162 は `deferred`）。
+- P2: **#1132 / #1045 / #925 を close**、**#136 / #137 は `deferred`**。既存の `deferred`（#1107 / #809 / #867 / #753 / #670 / #480 等）は維持。
+- #1122 / #151 / #925 は **Wave 0 で close**。#1122 の既知の制限は Wave 3 で公開 doc と CHANGELOG に記録する。
+
+## 1. 現状（2026-12-12 実測）
+
+| 項目 | 値 |
+| --- | --- |
+| `origin/develop-0.4.0` | `e687ebb`（2026-12-12） |
+| `main` | `dde5a6b` = v0.3.2（2026-09-03） |
+| 差分 | **87 commits ahead** |
+| CI / Release / Deploy Pages | 最新 tip で **すべて success** |
+| バージョン保持箇所 | **すべて 0.3.2 のまま**（`python scripts/check_version_consistency.py` の対象 6 フィールド） |
+| open issue | **70 件** |
+| open PR | 6 件（すべて Dependabot → `main`。0.4.0 の機能 PR はゼロ） |
+| ローカル `develop-0.4.0` | origin より遅れている場合がある（実測時は 5 commits）。**着手前に fetch + fast-forward** |
+
+### 実装済み
+
+- **L4 検出**: `allaganeye/video/indicators.py`（masked NCC、戦意値ゲージのバー左キャップ anchor、位置・スケールの多フレーム合意）、`events[]` / `indicator_layout` / `indicator_status` の metadata write-back、`detect` / `split` への既定 ON 統合（#1106 / #1116 / #1118 / #1124 / #1128 / #1141 / #1153）
+- **L4/L7 手動切り抜き**: `allaganeye/commands/clips.py`（`--pre` / `--post` / `--gap` / `--codec` / `--event-index` / `--expected-mtime` / `--overwrite`）、GUI ClipsScreen の範囲確認（#1130 / #1131 / #1133 / #1134 / #1139 / #1156）
+- **L6 スコア**: `allaganeye/highlights/scoring.py`（ストリーク束ね・rule-based スコア・`rank_streaks` / `to_highlights`）と GT ハーネス（#1049 / #1161）
+- **GUI**: IndicatorsScreen / ClipsScreen / ClipRangeView、`--masked` / `--vtuber` の検出経路選択（#1125–#1127 / #1136）
+- **検証基盤**: indicators GT / scoring GT / clips slow / mutation testing（#1106 / #1049 / #1154 / #1155）
+
+### 未実装（ギャップ）
+
+| ギャップ | 根拠 |
+| --- | --- |
+| **L6 スコアがユーザー導線に無い** | `score_events` / `rank_streaks` の利用箇所が **tests と scripts だけ**。CLI・GUI・`clips` から import されていない |
+| **`metadata.highlights[]` が無い** | `schemas/metadata.schema.json` に `highlights` が存在しない（L6 spec が「write-back は L7 #135」と明記） |
+| **`clips` は発生順のみ** | `allaganeye/commands/clips.py` は `events[]` をそのまま計画。スコア順・上位 N 件の概念なし |
+| **GUI はスコアを出さない** | ClipsScreen は `metadata.events` を発生順に一覧（画面の `score` は検出信頼度で L6 スコアではない） |
+| **v0.4.0 ゲート未定義** | `docs/release-process.md` に `v0.4.0 (L4 + L6 + L7) 固有項目` 節が無い（想定行だけ存在） |
+| **E2E checklist が v0.2.0 のまま** | `docs/l2-e2e-checklist.md` に Indicators / Clips 画面の項目が無い |
+| **状態表が古い** | `AGENTS.md` の L6/L7 が「未着手」、`docs/design-overview.md` も「将来」 |
+| **CHANGELOG が不完全** | `[Unreleased]` に indicators / clips の entry が無い（GUI 設定とバグ修正 6 件のみ） |
+
+## 2. 完成の定義
+
+### 2.1 機能の受け入れ条件
+
+録画 → `detect`（KO / ASSIST イベント）→ **スコア順ハイライト一覧** → 範囲確認 → `clips` が、CLI と GUI の両方で一気通貫で動く。
+
+- L4: KO / ASSIST の発生時刻が `events[]` に残る（実装済み）
+- L6: `events[]` からストリークを束ね、スコアと順位が付く（**配線が残**）
+- L7: スコア上位を選んで前後マージン付きで切り抜ける（**配線が残**）
+- GUI: ハイライト候補の一覧・スコア・範囲指定・切り抜き（**スコア表示が残**）
+
+### 2.2 リリースゲート
+
+**共通項目**（`docs/release-process.md` §レイヤーリリース受け入れゲート）:
+
+- [ ] develop 上で対象スコープの全 PR がマージ済み
+- [ ] リリース PR の HEAD で CI 全ジョブ緑
+- [ ] security 再チェック（`cargo audit` / `pip audit` / `npm audit` + Dependabot alert）
+- [ ] required status checks の ruleset 8 件が有効
+- [ ] バージョン保持箇所が全箇所 `0.4.0`（`python scripts/check_version_consistency.py` が exit 0）
+- [ ] CHANGELOG に `## [0.4.0] - YYYY-MM-DD`（タグ日 JST）と規約適合 entry
+- [ ] `deferred` ラベル付き issue を全件レビュー
+- [ ] 対象スコープの **P1 全 close / P2 全 close または `deferred`**
+
+**v0.4.0 固有項目（案。Wave 3 で確定）**:
+
+- [ ] **G4: indicators GT** — `pytest -m slow tests/test_indicators_gt.py`。KO / ASSIST 別 recall ≥ 0.8 / precision ≥ 0.8、collect > 0 を確認
+- [ ] **G5: scoring GT** — `pytest tests/test_highlight_scoring_gt.py`。既定窓 ±10 秒の rho / precision@10 が pin 済み下限以上
+- [ ] **G6: clips slow** — `pytest -m slow tests/test_clips_slow.py`。`copy` / `h264` の尺が許容内
+- [ ] **G7: 既存回帰** — OBS / masked / VTuber baseline（0.3.0 の G1–G3）を再実行
+- [ ] **M4: GUI 実機** — Indicators / Clips 画面を実録画で通す（スコア順・上位 N 件・範囲上書き）
+- [ ] **M5: Portable ZIP 起動** — `allaganeye.bat` 引数なし（GUI）と `--version`（CLI）
+- [ ] **M6: クリップ目視** — 生成 MP4 の映像・音声・尺に破綻がない
+- [ ] **M7: metadata 互換** — 旧 `metadata.json` が読める / 新フィールドは optional
+
+> `pyproject.toml` の `addopts = "-m 'not slow and not baseline_regen'"` により、marker 省略時は slow が全 deselect される。G4 / G6 は **`-m slow` を明示**し、collect 件数が 0 でないことを確認する。
+
+## 3. Issue 棚卸（open 70 件、2026-12-12）
+
+| バケット | 件数 | 対象 | 扱い |
+| --- | --- | --- | --- |
+| **A. 0.4.0 で実装・修正** | 5 | **#135**（L7 スコア駆動切り抜き・P1）、**#1132**（中断時の書きかけ MP4・P2）、#1157（統合テストの post_match）、#1224 / #1200（minimap の無反応・理由非表示） | Wave 1–2 |
+| **B. 0.4.0 で close（決定済み）** | 3 | #1122（遮蔽 ASSIST）、#151（音声トラック無し）、#925（masked baseline ゲート実装済み） | Wave 0 |
+| **C. 0.4.0 で deferred（決定済み）** | 3 | #1162（L6 信号追加）、#136（サムネ）、#137（投稿提案） | Wave 0 |
+| **D. リリース工学・公開 doc** | 5 | #1045（spec→公開 doc）、#933（doc 陳腐化 9 件）、#1206 / #1207 / #1208（skill/doc 整合） | Wave 3 |
+| **E. 品質・プロセス（非ブロッカー）** | 10 | #1204（mutation gate の穴）、#1203、#1197、#1199、#1096、#975、#1111、#1110、#1109、#997 | Wave 4（0.4.1 可） |
+| **F. 維持・更新のみ** | 2 | #140（処理時間 risk。indicators 実測を追記）、#1170（tauri advisory 追跡） | Wave 3 / 継続 |
+| **G. P3 UX / refactor / 依存（0.4.1 以降）** | 16 | #1137、#1138、#1145、#964、#937、#742、#671、#882、#432、#957、#951、#412、#373、#479、#326、#32 | 0.4.1 以降 |
+| **H. deferred 維持 / 0.5.0** | 26 | #1107（OBS）、#125 / #126 / #128 / #129 / #130 / #150 / #152（L4 OCR/Whisper 系）、#139、#63 / #28（L8）、#131 / #132 / #133 / #134（旧 LLM）、#518、#753 / #809 / #866 / #867 / #480 / #861 / #921 / #670 / #968 / #953 | 維持 |
+
+> **合計 70 件**。`deferred` を付けない規約（プロセス改善・refactor）に従い、E / G は `deferred` を付けずに「0.4.1 以降」をコメントで明示する。
+
+### 3.1 個別の disposition
+
+- **#135（P1）**: 本文の作業項目のうち「ダイジェスト結合」「出力プリセット」「MoviePy 比較」は **新規 issue に切り出して 0.5.0**。0.4.0 では「スコア駆動選択 + `highlights[]` + GUI」を実装して close する。
+- **#1132（P2）**: clips / export / minimap の 3 経路で、中断時に部分出力を削除する。
+- **#1157（P3）**: `len(metadata["matches"]) == len(output_files)` を `post_match` 除外に修正する。
+- **#1224 / #1200**: MinimapScreen の無効理由をクリック時に表示し、自動検出 reject の理由を表示する。`docs/ui-interaction-spec.md` §2.6.3 を同時更新。
+- **#1122**: 修正せず close。`20260116_1.mp4` 812.9–814.0 秒の ASSIST 1 件（recall 26/27 = 0.963）を既知の制限として記録する。
+- **#925**: v0.3.2 で pin 済み baseline ゲートが実装済み（masked-20260527 / masked-20260529 が bit-exact 一致）。close。
+- **#151**: 音声は #865 で期限なし凍結、KO / ASSIST 信号は音声非依存。moot として close。
+- **#140**: indicators の走査実測（944 秒で約 25 秒 / 2.8 時間で約 4.5 分）を追記して維持。
+- **#1162 / #136 / #137**: `deferred` を付与。#1162 は P1 → P2/P3 に下げる。
+
+## 4. 実行計画
+
+```mermaid
+graph TD
+  W0[Wave 0: 棚卸・判断反映] --> W1[Wave 1: #135 L6/L7 配線]
+  W0 --> W2[Wave 2: 新機能バグ]
+  W1 --> W3[Wave 3: リリース工学]
+  W2 --> W3
+  W3 --> R[v0.4.0 タグ]
+  W3 -.並行.-> W4[Wave 4: 品質・プロセス]
+```
+
+### Wave 0: 棚卸と判断反映（0.5 日）
+
+- [ ] `git fetch origin` → ローカル `develop-0.4.0` を `origin/develop-0.4.0` に fast-forward
+- [ ] #925 を close（実装済み根拠をコメント）
+- [ ] #1122 を close（recall 26/27 = 0.963、既知の制限として記録する旨をコメント）
+- [ ] #151 を close（音声凍結 #865 / 音声非依存を根拠にコメント）
+- [ ] #1162 / #136 / #137 に `deferred` を付与。#1162 の優先度を P2/P3 に変更
+- [ ] #140 に indicators の実測を追記
+- [ ] v0.4.0 トラッキング issue を 1 本起票（受け入れ条件 + ゲート案 + 本計画へのリンク）
+- [ ] E / G バケットの issue に「0.4.1 以降」をコメント（`deferred` は付けない）
+
+### Wave 1: #135 L6/L7 配線（クリティカルパス、1.5–2 週間）
+
+**設計方針（W1-1 で確定する）**:
+
+- `events[]` を書く経路（`detect` / `split` / `indicators`）で、**同じ atomic write** に `highlights[]` を載せる（L6 の write-back を L7 で実施）。
+- `clips` に `--rank` / `--top N` / `--window SEC` を追加。`--rank` は `highlights[]` のスコア順、`--top` は上位 N 件。
+- GUI は `metadata.highlights[]` を読み、スコア順・上位 N 件を表示する。`highlights[]` が無い旧 metadata は発生順のまま（スコア列は非表示）。
+- `--event-index`（手動 1 件）は現行どおり維持する。
+
+| PR | 内容 | 主なファイル | 検証 |
+| --- | --- | --- | --- |
+| **W1-1** | `docs(spec): L7 スコア駆動ハイライト選択の設計` | `docs/superpowers/specs/2026-12-12-l7-scored-highlight-selection-design.md` | 設計レビュー（Fable / Codex） |
+| **W1-2** | `feat(metadata): highlights[] を schema / writer に追加` | `schemas/metadata.schema.json` / `scripts/codegen/generate.py` / `allaganeye/metadata_types.py` / `docs/metadata-spec.md` | schema test / codegen test / 旧 metadata の後方互換 |
+| **W1-3** | `feat(clips): スコア順の選択と highlights[] の write-back` | `allaganeye/commands/clips.py` / `allaganeye/commands/indicators.py` / `allaganeye/detection/indicator_stage.py` / `docs/cli-spec.md` / `docs/output-spec.md` | `tests/test_clips.py` / `test_clips_cli.py` / `test_highlight_scoring.py` |
+| **W1-4** | `feat(gui): ClipsScreen にスコア順と上位 N 件を追加` | `gui/src/screens/ClipsScreen.tsx` / `gui/src/state/clipsStore.ts` / `docs/ui-interaction-spec.md` | `npm test` / `npm run typecheck` / mutation status |
+| **W1-5** | `test(highlights): scoring GT + end-to-end 回帰` | `tests/test_highlight_scoring_gt.py` / `tests/test_clips_slow.py` / `tests/fixtures/highlights_gt/` | `pytest` / `pytest -m slow tests/test_clips_slow.py` |
+
+**W1 の受け入れ条件**:
+
+- [ ] `metadata.highlights[]` が `detect` / `split` / `indicators` の write に含まれる（optional field、旧 metadata は読める）
+- [ ] `clips --rank --top N` がスコア順に N 件を書き出す
+- [ ] GUI でスコア・順位・KO / ASSIST 数が見え、上位 N 件を切り抜ける
+- [ ] `--event-index` の手動経路が壊れていない
+- [ ] GT / slow / GUI テストが緑
+
+### Wave 2: 新機能バグ（並行、約 1 週間）
+
+| PR | 内容 | 主なファイル | 検証 |
+| --- | --- | --- | --- |
+| **W2-1** | `fix(gui): 中断時に書きかけのクリップを残さない`（#1132） | `gui/src-tauri/src/lib.rs`（clips / export / minimap の kill 経路） | Rust unit test / 実機で中断 |
+| **W2-2** | `fix(gui): 開始・自動検出できない理由を表示する`（#1224 / #1200） | `gui/src/screens/MinimapScreen.tsx` / `docs/ui-interaction-spec.md` §2.6.3 | `MinimapScreen.test.tsx` / 実機 |
+| **W2-3** | `test: post_match を考慮して metadata 件数を検証する`（#1157） | `tests/test_integration.py` | `pytest -m slow_pipeline tests/test_integration.py` |
+
+### Wave 3: リリース工学（3–5 日 + 実機）
+
+1. **公開 doc / プロセス doc**
+   - #1045（spec 内容の公開 doc 移行）、#933（doc 陳腐化の残件）、#1206 / #1207 / #1208
+   - `AGENTS.md` の L6 / L7 状態、`docs/design-overview.md`、`docs/release-process.md` の版表を更新
+   - #1122 の既知の制限を公開 doc と CHANGELOG に記録
+   - #140 に indicators の実測を追記
+2. **ゲート確定**
+   - `docs/release-process.md` に `v0.4.0 (L4 + L6 + L7) 固有項目`（G4–G7 / M4–M7）を追記
+   - `docs/l2-e2e-checklist.md` に Indicators / Clips / ハイライト選択の項目を追加
+3. **CHANGELOG / 版 bump**
+   - `[Unreleased]` を `## [0.4.0] - YYYY-MM-DD` へ。indicators / clips / L6 スコア / GUI 選択 / 既知の制限を entry 化
+   - `/release minor` で 6 フィールドを 0.4.0 に更新（`python scripts/check_version_consistency.py`）
+4. **リリース PR / タグ**
+   - `release/v0.4.0 → main` のリリース PR（CI 全緑 / security / ruleset）
+   - G4–G7 / M4–M6 を実行し、結果を PR 本文に記録
+   - タグ `v0.4.0` → GitHub Release（日付はタグ日 JST）
+
+### Wave 4: 0.4.1 以降（品質・プロセス / P3）
+
+- **最優先**: #1204（mutation gate が survivor を見逃して certified になりうる穴）
+- その他: #1203 / #1197 / #1199 / #1096 / #975 / #1111 / #1110 / #1109 / #997
+- P3 UX / refactor / 依存: #1137 / #1138 / #1145 / #964 / #937 / #742 / #671 / #882 / #432 / #957 / #951 / #412 / #373 / #479 / #326 / #32
+- #1170 は upstream 更新待ちで継続追跡
+
+## 5. 検証コマンド
+
+```bash
+# 全体
+pytest
+pytest -m slow tests/test_indicators_gt.py
+pytest tests/test_highlight_scoring_gt.py
+pytest -m slow tests/test_clips_slow.py
+
+# GUI
+cd gui && npm test
+cd gui && npm run lint
+cd gui && npm run typecheck
+cd gui/src-tauri && cargo check
+
+# repo ガード
+python scripts/check_version_consistency.py
+bash scripts/check-markdownlint.sh
+python scripts/check_feature_announcement.py
+python scripts/check_changelog_style.py
+```
+
+## 6. リスク・運用注意
+
+- **現ワークツリーは detached HEAD（`main`）**。実装は `develop-0.4.0` がチェックアウトされている主ワークツリーで行うか、`origin/develop-0.4.0` から作業ブランチを切る。長時間ゲート中の branch flip は結果を無効化するため、ゲート実行中の worktree でブランチを切り替えない。
+- **L6 の精度は弱い**（既定窓 ±10 秒で rho 0.231 / precision@10 0.70）。“自動で良い場面を選ぶ” と約束せず、**スコアは並び替えの材料**として提示する文言にする。信号追加は #1162（0.5.0）。
+- **mutation gate の穴（#1204）**はユーザー影響ゼロだが、テスト品質の担保に関わる。リリース前に直せない場合は「ゲートなしで certify した」ことがログに残る状態だけは確保する。
+- **Dependabot 6 件は `main` 向け**。リリース PR とは別に、security 再チェックのタイミングで処理する。
+- **#1122 の取りこぼし**は修正しない判断（D5）。G4 の recall 0.963 でゲートは通るが、実利用で「この場面のクリップが出ない」と言われたときの第一容疑者として記録しておく。
+
+## 7. 参照
+
+- [`docs/superpowers/plans/2026-09-04-v040-roadmap.md`](2026-09-04-v040-roadmap.md)
+- [`docs/superpowers/specs/2026-09-10-l4l6-highlight-signal-model-design.md`](../specs/2026-09-10-l4l6-highlight-signal-model-design.md)
+- [`docs/superpowers/specs/2026-11-25-l6-streak-scoring-design.md`](../specs/2026-11-25-l6-streak-scoring-design.md)
+- [`docs/superpowers/specs/2026-11-16-l4-event-output-format-design.md`](../specs/2026-11-16-l4-event-output-format-design.md)
+- [`docs/release-process.md`](../../release-process.md)
+- [`docs/testing-guide.md`](../../testing-guide.md)
+
+---
+
+> **Claude fallback notice**: 本計画は Claude usage limit のため DeepSeek V4 Flash で作成しました。Claude 復旧後の再レビューを推奨します。
