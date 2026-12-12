@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-12T03:29:21.197Z",
-  "head": "597098dab14096771f8e9dfc1e5a9a6fdb9c9e92",
+  "completedAt": "2026-12-12T05:12:37.532Z",
+  "head": "8bca6c90689f8988d2041972b88e24582aa4b54a",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 142,
-    "hash": "a7b52965907dc15834dc54772d970e759fa3f5005d4355c5970af66f779a8483"
+    "hash": "d893a8834fbb1039f3a02f3644b74ae3d969147f5849fd09ef42c895360b09e0"
   },
   "config": {
     "hash": "aaba22acb675b06f06710e4a13aad4d90ceeaf114119b6b450389e6ba44b33ef"
@@ -474,7 +474,7 @@
     },
     {
       "path": "src/screens/MinimapScreen.module.css",
-      "sha256": "eeca9000b46e145b29b08b68290567ebfc8567992fce5456718b89f858827fd4"
+      "sha256": "b046056ee1f8cc8bfaacd7246ad9c418aa96b906c2d609b3bc86a91b58d13115"
     },
     {
       "path": "src/screens/MinimapScreen.mutations.test.tsx",
@@ -482,11 +482,11 @@
     },
     {
       "path": "src/screens/MinimapScreen.test.tsx",
-      "sha256": "34f2b6383fccda6340f121451031ad6b3b5220bef213046aaeadaa41aff6f56a"
+      "sha256": "26b7b055b0ae08aa44d58f77c0393771a14f101dcf5c29d328ee4323194e0092"
     },
     {
       "path": "src/screens/MinimapScreen.tsx",
-      "sha256": "12612c22f6c844f057909bfd5e596a086bd3b9150fe9652db1ed9441665ff21c"
+      "sha256": "0988a9585a88a7ab3d057e013092406fc7bda3a0c53dfad5edb81531092cbe52"
     },
     {
       "path": "src/screens/PreviewScreen.module.css",
@@ -598,7 +598,7 @@
     },
     {
       "path": "src/styles/path-display.module.css",
-      "sha256": "247d6704b4113e3db668ba1f2bd3fae48b35534a91313a56d45f4a5289e28e18"
+      "sha256": "b433b2857bc27c8dc6763d3c6597c32b41883bed8de3c2dc03702400f291d4f0"
     },
     {
       "path": "src/styles/tokens.css",
@@ -694,11 +694,11 @@
     },
     {
       "path": "src/utils/path.test.ts",
-      "sha256": "d6ff88b9a2d7157539ec036d8612e3475fa3aab1a200f3621b1256db115609e7"
+      "sha256": "b45ad7988b4726f503f191d905d72cf4d64a39a3fcd707bd805a84c7614bbe53"
     },
     {
       "path": "src/utils/path.ts",
-      "sha256": "37e981d44535b75292e947081882dba991b18567ad7069f4f3af67c5c63b1827"
+      "sha256": "ba77a9bd5eb37aee81d20a8d2bdee5ce7c03808da76c22a139ce747131380bbb"
     },
     {
       "path": "src/utils/region.test.ts",
@@ -758,5 +758,5 @@
     "Timeout": 7,
     "RuntimeError": 5
   },
-  "carriedFrom": "2026-12-12T03:28:52.756Z"
+  "carriedFrom": "2026-12-12T03:29:21.197Z"
 }
