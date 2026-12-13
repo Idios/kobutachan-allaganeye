@@ -8240,6 +8240,8 @@ mod start_clips_tests {
             gap: None,
             codec: None,
             name_pattern: None,
+            rank: None,
+            top: None,
             event_indexes: Vec::new(),
             overwrite: false,
             expected_mtime: None,
@@ -8257,6 +8259,8 @@ mod start_clips_tests {
         assert_eq!(req.metadata_path, "C:/x/metadata.json");
         assert!(req.output_dir.is_none());
         assert!(req.event_indexes.is_empty());
+        assert!(req.rank.is_none());
+        assert!(req.top.is_none());
         assert!(!req.overwrite);
     }
 
@@ -8295,6 +8299,8 @@ mod start_clips_tests {
             gap: Some(2.0),
             codec: Some("h264".into()),
             name_pattern: Some("clip_{idx:03}.mp4".into()),
+            rank: None,
+            top: None,
             event_indexes: vec![7],
             overwrite: true,
             expected_mtime: Some(1_700_000_000_123),
@@ -8317,6 +8323,37 @@ mod start_clips_tests {
         assert!(argv
             .windows(2)
             .any(|w| w[0] == "--expected-mtime" && w[1] == "1700000000123"));
+    }
+
+    /// `--rank` / `--top N` が CLI のフラグ名・値にそのまま対応することを pin する。
+    #[test]
+    fn argv_emits_rank_and_top() {
+        let mut req = base_request();
+        req.rank = Some(true);
+        req.top = Some(3);
+        let argv = build_clips_argv(&req);
+        assert!(argv.iter().any(|a| a == "--rank"));
+        assert!(argv.windows(2).any(|w| w[0] == "--top" && w[1] == "3"));
+    }
+
+    /// `--top` は `--rank` を含意する (rank 未指定でも `--rank` を出す)。
+    #[test]
+    fn argv_top_implies_rank() {
+        let mut req = base_request();
+        req.top = Some(2);
+        let argv = build_clips_argv(&req);
+        assert!(argv.iter().any(|a| a == "--rank"));
+        assert!(argv.windows(2).any(|w| w[0] == "--top" && w[1] == "2"));
+    }
+
+    /// `rank: Some(false)` 単独では CLI の順位付けを有効にしない。
+    #[test]
+    fn argv_rank_false_alone_omits_rank() {
+        let mut req = base_request();
+        req.rank = Some(false);
+        let argv = build_clips_argv(&req);
+        assert!(!argv.iter().any(|a| a == "--rank"));
+        assert!(!argv.iter().any(|a| a == "--top"));
     }
 
     /// `--event-index` は索引ごとに 1 回ずつ出す (CLI 側は repeatable)。
