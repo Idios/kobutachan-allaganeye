@@ -256,6 +256,8 @@ PR #1229 を別セッションでユーザー目線評価した結果（評価�
 | 2-3 | クリップ失敗の理由が完了後に消える | store が「最新 1 件の progress」しか持たず、per-clip の失敗を蓄積していなかった | store に `failures` を追加し、完了/エラー時に一覧表示 | `lists per-clip failure reasons after the run` |
 | 2-9 | スコア順が試合の中だけ | 一覧が試合見出しでグループ化されたまま | スコア順ではグループを「その試合の最高スコア」で降順に並べる | `orders match groups by their best score, highest first` |
 | docs / 表示 | README / quickstart / 同梱 README に `--rank --top` と戦意値の前提が無い。copy なのに `(h264_nvenc)` と表示。CHANGELOG の #1132 重複と #1224/#1200 欠落 | 受け入れ条件に **ユーザー向け docs と表示文言** を入れていなかった。docs の期待値（`(copy)`）と実装を突き合わせるテストが無かった | README / quickstart / 同梱 README を更新。copy 時は `(copy)` を表示。CHANGELOG を整理 | `test_clips_copy_reports_copy_not_the_encoder` |
+| Codex 再レビュー P1 | 残骸掃除が `.foo.backup.part.mp4` のような無関係ファイルまで消しうる | 1-4b の掃除を `<stem>*.part*` の広い glob で書き、**「自分の命名規則」に限定する制約を後から気付けなかった**。別プロセスが実行中の temp を消す危険も未考慮 | 命名規則を `.<stem>.<12 hex>.part<suffix>` に限定し、`_STALE_PARTIAL_MIN_AGE_SECONDS` (3600s) より古いものだけ削除 | `test_stale_partial_for_the_same_output_is_removed` に「無関係ファイル / 直前の temp は残す」断言を追加 |
+| Codex 再レビュー P2 | GUI の上位 N 件が raw highlights を数え、一括 export の束ね後クリップとずれる | 1-2 の GUI 上位 N を既存 `positionsForTopHighlights` の再利用で実装した。**1-1 で束ね規則を直したが、`--rank --top` の「単位」を GUI 側の選択に伝播させていなかった**。GUI と CLI の選択一致を突き合わせるテストが無かった | `positionsForTopClips()` を新設し、`planClipWindowsDetailed` の束ね後クリップを最高スコア降順で選ぶ | `counts merged clips, not raw highlights` / `cuts the top N scenes in one run` |
 
 ### 別 issue に切り出すもの（本 PR のスコープ外）
 
