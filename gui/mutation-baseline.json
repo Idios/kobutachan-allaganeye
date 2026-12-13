@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-13T17:08:24.196Z",
-  "head": "fcbf2f039985f6c22edecaba3c6bd3609065cf8c",
+  "completedAt": "2026-12-13T17:28:10.384Z",
+  "head": "5b05ca27e7dc6730aed206fe07f3dae128e2caf3",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 142,
-    "hash": "307bb319458abc5dc120482681c864a68e5d9c4dde8851270c00665242ff0908"
+    "hash": "7574ffd29bc9458c326cfe78e3468d1b7213697802c78f1ba8540a11ea37b34f"
   },
   "config": {
     "hash": "2e0b66aaa01ab0a8e96cdd4ca139d3e449de745f5b226e9cf536c7b37a8bdfe7"
@@ -382,11 +382,11 @@
     },
     {
       "path": "src/screens/ClipsScreen.test.tsx",
-      "sha256": "b0d097d334a16814aaff5da811984cc4e0254926aef65cba2166fa39b5c17701"
+      "sha256": "d32d73387a23b193ac022af798e7452fcbcb92fc5c8f1c1473158356cea7c7a5"
     },
     {
       "path": "src/screens/ClipsScreen.tsx",
-      "sha256": "1ebf818ba1e93ecc4f30036dfb2743d785ae48ef4d463763172f4db561846945"
+      "sha256": "1aee47125c04277f93daee4411676ccdc855ca6ef7318e7f9af2b2c15111ebaa"
     },
     {
       "path": "src/screens/CompleteScreen.module.css",
@@ -758,5 +758,5 @@
     "Timeout": 7,
     "RuntimeError": 4
   },
-  "carriedFrom": "2026-12-12T09:40:57.014Z"
+  "carriedFrom": "2026-12-13T17:08:24.196Z"
 }
