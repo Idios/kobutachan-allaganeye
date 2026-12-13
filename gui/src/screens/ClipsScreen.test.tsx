@@ -223,6 +223,22 @@ describe('groupClipCandidates', () => {
     const groups = groupClipCandidates(candidates, scores);
     expect(groups[0].candidates.map((c) => c.position)).toEqual([3, 2, 1, 5, 4]);
   });
+
+  // #1229 review 2-9: 録画全体の 1 位が一覧の下に埋もれない。
+  it('orders match groups by their best score, highest first', () => {
+    const base = EVENTS[0];
+    const candidates = [
+      { event: { ...base, timestamp: 200, match_index: 1 }, position: 1 },
+      { event: { ...base, timestamp: 900, match_index: 2 }, position: 2 },
+    ];
+    const scores = new Map([
+      [1, { score: 0.2, rank: 2 }],
+      [2, { score: 0.9, rank: 1 }],
+    ]);
+    expect(groupClipCandidates(candidates, scores).map((g) => g.matchIndex)).toEqual([
+      2, 1,
+    ]);
+  });
 });
 
 describe('buildHighlightScoreMap (#135)', () => {
@@ -331,9 +347,21 @@ describe('planClipWindows (CLI plan_clips の鏡)', () => {
   }
 
   it('expands each isolated event by pre / post', () => {
+    const events: HighlightEvent[] = [
+      { ...EVENTS[0], timestamp: 300, end: 301 },
+      { ...EVENTS[0], timestamp: 400, end: 401 },
+    ];
+    const windows = planClipWindows(events, MATCHES, 10, 10);
+    expectWindow(windows, 1, 290, 311);
+    expectWindow(windows, 2, 390, 411);
+  });
+
+  // #1229 review 1-1: gap を超えていても、前後マージンを付けた区間が
+  // 重なるイベントは同じクリップにまとめる (重複クリップを作らない)。
+  it('merges events whose margined windows overlap', () => {
     const windows = planClipWindows(EVENTS, MATCHES, 10, 10);
-    expectWindow(windows, 1, 483.4, 504.9);
-    expectWindow(windows, 4, 196.4, 217.9);
+    expectWindow(windows, 1, 483.4, 511);
+    expectWindow(windows, 2, 483.4, 511);
   });
 
   it('merges neighbours within gap into one window (CLI default 5 s)', () => {
@@ -346,14 +374,14 @@ describe('planClipWindows (CLI plan_clips の鏡)', () => {
     expectWindow(windows, 2, 290, 314);
   });
 
-  it('does not merge across a gap larger than gap', () => {
+  it('does not merge when the margined windows do not overlap', () => {
     const events: HighlightEvent[] = [
       { ...EVENTS[0], timestamp: 300, end: 301 },
-      { ...EVENTS[0], timestamp: 320, end: 321 },
+      { ...EVENTS[0], timestamp: 340, end: 341 },
     ];
     const windows = planClipWindows(events, MATCHES, 10, 10);
     expectWindow(windows, 1, 290, 311);
-    expectWindow(windows, 2, 310, 331);
+    expectWindow(windows, 2, 330, 351);
   });
 
   // #1139: metadata に保存されたユーザー指定の区間を優先する。
@@ -741,11 +769,11 @@ describe('ClipsScreen actions', () => {
     expect(app.selectedMatchIndex).toBe(1);
     expect(app.clipRange).toEqual({
       start: 483.4,
-      end: 504.9,
+      end: 511,
       matchIndex: 1,
       position: 1,
       // #1156: 「自動範囲に戻したときの区間」(束ね + クランプ込み)。
-      baseline: { start: 483.4, end: 504.9, bundled: 1 },
+      baseline: { start: 483.4, end: 511, bundled: 2 },
     });
     expect(app.pendingSeekSeconds).toBe(483.4);
   });
@@ -759,11 +787,11 @@ describe('ClipsScreen actions', () => {
     await user.click(screen.getByTestId('clips-preview-1'));
     expect(useAppStateStore.getState().clipRange).toEqual({
       start: 483.4,
-      end: 497.9,
+      end: 504,
       matchIndex: 1,
       position: 1,
       // baseline も編集後の前後秒数 (post=3) で引く。
-      baseline: { start: 483.4, end: 497.9, bundled: 1 },
+      baseline: { start: 483.4, end: 504, bundled: 2 },
     });
   });
 
@@ -780,7 +808,7 @@ describe('ClipsScreen actions', () => {
 
     expect((screen.getByLabelText('後 (秒)') as HTMLInputElement).value).toBe('3');
     expect(screen.getByTestId('clips-candidate-1').textContent).toContain(
-      '14.5 秒',
+      '20.6 秒',
     );
   });
 
@@ -818,35 +846,35 @@ describe('ClipsScreen actions', () => {
   // #1131 受け入れ条件: 束ね幅 (--gap) も GUI から変えられる。
   it('uses the edited 束ね value for the display and start_clips', async () => {
     const user = userEvent.setup();
-    // 近接する 2 件 (既定 gap 5 秒で束ねられる) を使う。
+    // 前後マージン (10 + 10) では重ならない 60 秒差の 2 件を使う。
     const events: HighlightEvent[] = [
-      { ...EVENTS[0], signal_id: 'assist_indicator', timestamp: 512.1, end: 513.6 },
-      { ...EVENTS[3], signal_id: 'assist_indicator', timestamp: 515.5, end: 517.0 },
+      { ...EVENTS[0], signal_id: 'assist_indicator', timestamp: 500, end: 501.5 },
+      { ...EVENTS[3], signal_id: 'assist_indicator', timestamp: 560, end: 561.5 },
     ];
     renderClips({}, { events });
-    // 既定では束ねられて同じ区間 (502.1 - 527.0) になる。
+    // 既定 (gap 5) では束ねられず、1 行目は自分の前後だけになる。
     expect(
       within(screen.getByTestId('clips-candidate-1')).getByText(
-        /範囲 00:08:22 - 00:08:47/,
+        /範囲 00:08:10 - 00:08:31/,
       ),
     ).toBeInTheDocument();
 
     const gap = screen.getByLabelText('束ね (秒)');
     expect(gap).toHaveValue(DEFAULT_GAP_SECONDS);
     await user.clear(gap);
-    await user.type(gap, '0');
+    await user.type(gap, '100');
 
-    // 束ねないので、行の範囲はそのイベント単体の前後だけになる。
+    // 束ね幅 100 秒なら 2 件が 1 本にまとまる。
     expect(
       within(screen.getByTestId('clips-candidate-1')).getByText(
-        /範囲 00:08:22 - 00:08:43/,
+        /範囲 00:08:10 - 00:09:31/,
       ),
     ).toBeInTheDocument();
 
     await user.click(screen.getByTestId('clips-cut-1'));
     expect(mockInvoke).toHaveBeenCalledWith(
       'start_clips',
-      expect.objectContaining({ req: expect.objectContaining({ gap: 0 }) }),
+      expect.objectContaining({ req: expect.objectContaining({ gap: 100 }) }),
     );
   });
 
@@ -888,6 +916,24 @@ describe('ClipsScreen actions', () => {
 });
 
 describe('ClipsScreen running / result / error', () => {
+  it('lists per-clip failure reasons after the run (#1229 review 2-3)', () => {
+    renderClips({
+      status: 'error',
+      error: { message: 'boom', hint: null, code: 'subprocess.exit_failed' },
+      result: {
+        success: 0,
+        failure: 1,
+        skipped: 0,
+        cancelled: false,
+        output_paths: [],
+      },
+      failures: [{ matchIndex: 2, message: 'source video not found' }],
+    });
+    expect(screen.getByTestId('clips-failures')).toHaveTextContent(
+      'クリップ 2: source video not found',
+    );
+  });
+
   it('shows progress and cancels via 中断', async () => {
     const user = userEvent.setup();
     renderClips({
@@ -1077,6 +1123,27 @@ describe('ClipsScreen L6 scores (#135)', () => {
         .getAllByTestId(/clips-candidate-/)
         .map((row) => row.getAttribute('data-testid')),
     ).toEqual(['clips-candidate-1', 'clips-candidate-4']);
+  });
+
+  it('cuts the top N scenes in one run (#1229 review 1-2)', async () => {
+    const user = userEvent.setup();
+    renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });
+    await user.type(screen.getByTestId('clips-top'), '2');
+    await user.click(screen.getByTestId('clips-cut-top'));
+    expect(mockInvoke).toHaveBeenCalledWith(
+      'start_clips',
+      expect.objectContaining({
+        req: expect.objectContaining({ rank: true, top: 2, overwrite: false }),
+      }),
+    );
+  });
+
+  it('keeps the bulk-cut button disabled until N is valid (#1229 review 1-2)', () => {
+    renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });
+    expect(screen.getByTestId('clips-cut-top')).toBeDisabled();
+    expect(screen.getByTestId('clips-cut-top-reason')).toHaveTextContent(
+      '上位 N 件を入力すると',
+    );
   });
 
   it('recomputes scores when highlights change after render', () => {

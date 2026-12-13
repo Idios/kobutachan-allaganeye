@@ -237,9 +237,20 @@ export function groupClipCandidates(
     if (bucket) bucket.push(candidate);
     else byMatch.set(matchIndex, [candidate]);
   }
-  return [...byMatch.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([matchIndex, bucket]) => ({
+  const entries = [...byMatch.entries()];
+  if (scores) {
+    // #1229 review 2-9: スコア順は試合の中だけでなく全体で見る。グループを
+    // 「その試合の最高スコア」で降順に並べ、録画全体の 1 位が先頭に来るようにする。
+    const best = (bucket: ClipCandidate[]): number =>
+      Math.max(...bucket.map((candidate) => scores.get(candidate.position)?.score ?? -1));
+    entries.sort(([aIndex, a], [bIndex, b]) => {
+      const diff = best(b) - best(a);
+      return diff !== 0 ? diff : aIndex - bIndex;
+    });
+  } else {
+    entries.sort(([a], [b]) => a - b);
+  }
+  return entries.map(([matchIndex, bucket]) => ({
       matchIndex,
       candidates: [...bucket].sort((a, b) => {
         if (scores) {
@@ -343,6 +354,7 @@ export function ClipsScreen() {
   const progress = useClipsStore((s) => s.progress);
   const result = useClipsStore((s) => s.result);
   const error = useClipsStore((s) => s.error);
+  const failures = useClipsStore((s) => s.failures);
   const start = useClipsStore((s) => s.start);
   const cancel = useClipsStore((s) => s.cancel);
 
@@ -369,7 +381,9 @@ export function ClipsScreen() {
   const [codec, setCodec] = useState<'copy' | 'h264'>('copy');
   const [marginsError, setMarginsError] = useState<string | null>(null);
   /** 直近の実行対象 (上書き再実行のために覚えておく)。 */
-  const [lastPosition, setLastPosition] = useState<number | null>(null);
+  const [lastAction, setLastAction] = useState<
+    { type: 'one'; position: number } | { type: 'top' } | null
+  >(null);
   /** 実行直前に metadata.json の外部変更を検知して読み直したときの通知。 */
   const [staleNote, setStaleNote] = useState<string | null>(null);
 
@@ -506,6 +520,71 @@ export function ClipsScreen() {
     if (message !== null) return;
 
     setStaleNote(null);
+    const knownMtime = await freshMtimeOrNull(path);
+    if (knownMtime === null) return;
+
+    const { pre, post, gap } = clipMargins;
+    setLastAction({ type: 'one', position });
+    const request: ClipsRequest = {
+      metadataPath: path,
+      pre,
+      post,
+      gap,
+      codec,
+      eventIndexes: [position],
+      overwrite,
+      // read-time CAS: 読み取り直前に CLI が同じ mtime を見ることを強制する
+      // (上の mtime 照合と spawn の間に外部変更が入っても、CLI 側で exit 6 になる)。
+      expectedMtime: knownMtime,
+    };
+    try {
+      await start(request);
+    } catch {
+      // store が error を保持する (画面は status / error だけを見る)。
+    }
+  }
+
+  /**
+   * 上位 N 件をまとめて切り抜く (#1229 review 1-2)。CLI の `--rank --top N` に
+   * 委ねるので、GUI の一覧と同じハイライトが同じ順で選ばれる (T1.9)。
+   */
+  async function cutTop(overwrite: boolean): Promise<void> {
+    const path = filePath;
+    if (path === null || dirty || topCount === null) return;
+    const message =
+      validateMargins(preText, postText) ?? validateGap(gapText);
+    setMarginsError(message);
+    if (message !== null) return;
+
+    setStaleNote(null);
+    const knownMtime = await freshMtimeOrNull(path);
+    if (knownMtime === null) return;
+
+    const { pre, post, gap } = clipMargins;
+    setLastAction({ type: 'top' });
+    const request: ClipsRequest = {
+      metadataPath: path,
+      pre,
+      post,
+      gap,
+      codec,
+      rank: true,
+      top: topCount,
+      overwrite,
+      expectedMtime: knownMtime,
+    };
+    try {
+      await start(request);
+    } catch {
+      // store が error を保持する。
+    }
+  }
+
+  /**
+   * 実行直前に metadata.json の mtime を照合する (#1131)。変化があった / 照合でき
+   * ないときは読み直して null を返す (位置が古い可能性があるので走らせない)。
+   */
+  async function freshMtimeOrNull(path: string): Promise<number | null> {
     const knownMtime = useMetadataStore.getState().loadedMtimeMs;
     let diskMtime: number | null;
     try {
@@ -525,28 +604,9 @@ export function ClipsScreen() {
           'metadata.json を読み直せませんでした。一覧へ戻って読み込み直してください。',
         );
       }
-      return;
+      return null;
     }
-
-    const { pre, post, gap } = clipMargins;
-    setLastPosition(position);
-    const request: ClipsRequest = {
-      metadataPath: path,
-      pre,
-      post,
-      gap,
-      codec,
-      eventIndexes: [position],
-      overwrite,
-      // read-time CAS: 読み取り直前に CLI が同じ mtime を見ることを強制する
-      // (上の mtime 照合と spawn の間に外部変更が入っても、CLI 側で exit 6 になる)。
-      expectedMtime: knownMtime,
-    };
-    try {
-      await start(request);
-    } catch {
-      // store が error を保持する (画面は status / error だけを見る)。
-    }
+    return knownMtime;
   }
 
   /** 行の [この範囲を確認] — 実際に書かれる区間を積んで preview へ。 */
@@ -568,9 +628,11 @@ export function ClipsScreen() {
       clipMargins.gap,
       candidate.position,
     );
+    // #1229 review 1-3: openPreviewFor は clipRange を落として境界エディタを
+    // 開くため、クリップ範囲指定はその後に載せる (順序を逆にすると消える)。
+    openPreviewFor(matchIndex);
     setClipRange({ ...range, matchIndex, position: candidate.position, baseline });
     setPendingSeekSeconds(range.start);
-    openPreviewFor(matchIndex);
   }
 
   if (!metadata) {
@@ -725,6 +787,26 @@ export function ClipsScreen() {
             この metadata.json にはスコア情報がありません。KO / ASSIST を再検出するとスコア順に並べられます。
           </div>
         )}
+        {hasHighlights && (
+          <div className={styles.bulkRow}>
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              onClick={() => void cutTop(false)}
+              disabled={runDisabled || topCount === null}
+              data-testid="clips-cut-top"
+            >
+              {topCount === null
+                ? '⬦ 上位 N 件を切り抜く (N を入力)'
+                : `⬦ 上位 ${topCount} 件を切り抜く`}
+            </button>
+            <span className={styles.note} data-testid="clips-cut-top-reason">
+              {topCount === null
+                ? '上位 N 件を入力すると、その件数をまとめて切り抜けます。'
+                : '一覧と同じスコア順で、重複しない見せ場をまとめて切り抜きます。'}
+            </span>
+          </div>
+        )}
         {codec === 'copy' && (
           <div className={styles.copyNote} data-testid="clips-copy-note">
             無劣化 (copy) はキーフレーム単位で切るため、指定した秒数より前後することがあります。
@@ -813,6 +895,21 @@ export function ClipsScreen() {
           </div>
         )}
 
+        {runIsForThisFile &&
+          failures.length > 0 &&
+          (displayedStatus === 'complete' || displayedStatus === 'error') && (
+            <div className={styles.stateBlock} data-testid="clips-failures-block">
+              <div className={styles.listHeader}>失敗したクリップ</div>
+              <ul className={styles.failureList} data-testid="clips-failures">
+                {failures.map((failure, index) => (
+                  <li key={`${failure.matchIndex}-${index}`}>
+                    {`クリップ ${failure.matchIndex}: ${failure.message}`}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
         {displayedStatus === 'error' && (
           <div className={styles.stateBlock} data-testid="clips-error">
             {cancelled ? (
@@ -825,11 +922,17 @@ export function ClipsScreen() {
                 {error?.hint !== null && error?.hint !== undefined && (
                   <span className={styles.errorHint}>{error.hint}</span>
                 )}
-                {canOverwriteRetry && lastPosition !== null && (
+                {canOverwriteRetry && lastAction !== null && (
                   <button
                     type="button"
                     className={styles.secondaryButton}
-                    onClick={() => void cutOne(lastPosition, true)}
+                    onClick={() => {
+                      if (lastAction.type === 'one') {
+                        void cutOne(lastAction.position, true);
+                      } else {
+                        void cutTop(true);
+                      }
+                    }}
                     disabled={runDisabled}
                     data-testid="clips-overwrite-retry"
                   >

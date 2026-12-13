@@ -4509,6 +4509,11 @@ pub struct StartClipsRequest {
     #[serde(default)]
     pub name_pattern: Option<String>,
     #[serde(default)]
+    pub rank: Option<bool>,
+    /// CLI `--top N` (implies `--rank`). 上位 N **場面**を 1 回で切り抜く。
+    #[serde(default)]
+    pub top: Option<u32>,
+    #[serde(default)]
     pub event_indexes: Vec<u32>,
     #[serde(default)]
     pub overwrite: bool,
@@ -4590,6 +4595,13 @@ fn build_clips_argv(req: &StartClipsRequest) -> Vec<String> {
         argv.push("--name-pattern".to_string());
         argv.push(pattern.clone());
     }
+    if req.rank == Some(true) || req.top.is_some() {
+        argv.push("--rank".to_string());
+    }
+    if let Some(top) = req.top {
+        argv.push("--top".to_string());
+        argv.push(top.to_string());
+    }
     for index in &req.event_indexes {
         argv.push("--event-index".to_string());
         argv.push(index.to_string());
@@ -4661,6 +4673,14 @@ async fn start_clips(
     app: tauri::AppHandle,
     req: StartClipsRequest,
 ) -> Result<ClipsResult, AppError> {
+    // CLI も exit 5 で拒否するが、spawn 前に返したほうが理由がそのまま届く。
+    if (req.rank == Some(true) || req.top.is_some()) && !req.event_indexes.is_empty() {
+        return Err(AppError::new(
+            "validation.range_invalid",
+            "--event-index cannot be combined with --rank / --top",
+        )
+        .with_default_hint());
+    }
     let cmd_spec = resolve_allaganeye_command(&app);
     let mut cmd = tokio::process::Command::new(&cmd_spec.program);
     for arg in &cmd_spec.prefix_args {
