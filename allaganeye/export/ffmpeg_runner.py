@@ -6,10 +6,11 @@ Ported from gui/src-tauri/src/lib.rs (pre-#761 run_ffmpeg_export_attempt
 
 from __future__ import annotations
 
+import glob
 import queue as _queue
 import os
+import secrets
 import subprocess
-import tempfile
 import threading
 import time
 from dataclasses import dataclass
@@ -128,8 +129,31 @@ class _AttemptOutcome:
     stderr_tail: str
 
 
+def _partial_suffix(output: Path) -> str:
+    return f".part{output.suffix}" if output.suffix else ".part"
+
+
+def _cleanup_stale_partials(output: Path) -> None:
+    """同じ出力先の残った一時ファイルを消す (#1132 / #1229 review 1-4b)。
+
+    GUI の [中断] は Python の後始末を待たずにプロセスを死なせるため、前回の一時ファイルが残る。同じ
+    最終名を指す一時ファイルは次回の開始時に自分の命名規則で消す。
+    """
+    suffix = _partial_suffix(output)
+    pattern = f".{glob.escape(output.stem)}.*{glob.escape(suffix)}"
+    try:
+        candidates = list(output.parent.glob(pattern))
+    except OSError:
+        return
+    for candidate in candidates:
+        try:
+            candidate.unlink()
+        except OSError:
+            continue
+
+
 def _partial_output_path(output: Path) -> Path:
-    """ffmpeg が書き込む一時名を排他的に予約する (#1132 / codex P1)。
+    """ffmpeg が書き込む一時名を排他的に予約する (#1132 / codex P1 / #1229 review 1-4a, 1-4c)。
 
     最終名は成功時にだけ ``os.replace`` で作る。中断 (GUI の kill) では Python の
     cleanup が走らないが、最終名が存在しないので次回の clips / export を
@@ -137,19 +161,69 @@ def _partial_output_path(output: Path) -> Path:
 
     予測可能な ``<stem>.part<suffix>`` を固定で使うと、同名の既存 file を
     ``-y`` で truncate し、symlink / hardlink なら書込先を別 file へ逸らせる
-    (AGENTS.md 'destructive write boundary' audit)。``mkstemp`` で **排他的に作成した
-    一意な path** を渡すことで、(a) 既存 file を踏まない (b) 生成した file の
-    同一性が確定する。``dir`` を出力先と同じにして同じ filesystem 上に置くので
+    (AGENTS.md 'destructive write boundary' audit)。
+
+    **tempfile.mkstemp は使わない**。Windows の CPython は mkstemp の内部で
+    PermissionError を「名前の重複」とみなして再試行することがあり、書き込みを
+    拒否するフォルダで折り返しが終わらない (実測で 15 秒以上
+    戻らなかった)。``os.open(O_CREAT | O_EXCL)`` を 1 回だけ試し、
+    PermissionError / FileNotFoundError はその場で ExportError にする。
+
+    ``dir`` を出力先と同じにして同じ filesystem 上に置くので
     ``os.replace`` は atomic のまま。suffix は ffmpeg の format 推定に必要。
     """
-    suffix = f".part{output.suffix}" if output.suffix else ".part"
-    fd, name = tempfile.mkstemp(
-        prefix=f".{output.stem}.",
-        suffix=suffix,
-        dir=str(output.parent),
+    suffix = _partial_suffix(output)
+    parent = output.parent
+    try:
+        parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise ExportError(
+            kind="output.temp_create_failed",
+            message=f"cannot create output directory {parent}: {exc}",
+            hint="Check that the output directory is writable.",
+        ) from exc
+    _cleanup_stale_partials(output)
+    for _ in range(8):
+        candidate = parent / f".{output.stem}.{secrets.token_hex(6)}{suffix}"
+        try:
+            fd = os.open(candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            continue
+        except OSError as exc:
+            # PermissionError (書き込み拒否) / FileNotFoundError (親ディレクトリ無) など。
+            raise ExportError(
+                kind="output.temp_create_failed",
+                message=f"cannot create a temporary file in {parent}: {exc}",
+                hint="Check that the output directory is writable.",
+            ) from exc
+        os.close(fd)
+        return candidate
+    raise ExportError(
+        kind="output.temp_create_failed",
+        message=f"cannot reserve a unique temp name in {parent}",
+        hint="Remove stale .part files and retry.",
     )
+
+
+def _assert_output_replaceable(output: Path) -> None:
+    """既存の最終名を置き換えられるかを**エンコード前**に確かめる (#1229 review 1-4d)。
+
+    他アプリが開いている file は Windows では書き込みオープン
+    が拒否され、``os.replace`` が失敗する。再エンコードを完了してから失敗
+    すると無駄が大きいので、最初に 1 回だけ開いて確かめる (トランケート
+    しないので中身は変わらない)。
+    """
+    if not output.exists():
+        return
+    try:
+        fd = os.open(output, os.O_WRONLY)
+    except OSError as exc:
+        raise ExportError(
+            kind="output.locked",
+            message=f"cannot replace {output.name}: {exc}",
+            hint="Close the file in other applications and retry.",
+        ) from exc
     os.close(fd)
-    return Path(name)
 
 
 def _publish_output(partial: Path, output: Path) -> None:
@@ -364,6 +438,8 @@ def run_export_attempt(
     ffmpeg = find_ffmpeg()
     duration = end - start
     started = time.monotonic()
+    # #1229 review 1-4d: 置き換えられない最終名はエンコード前に失敗させる。
+    _assert_output_replaceable(output)
     # #1132: ffmpeg は一時名に書く。最終名は成功時の os.replace だけが作るので、
     # kill で Python の cleanup が走らなくても「書きかけの最終名」は残らない。
     partial = _partial_output_path(output)

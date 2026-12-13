@@ -6,6 +6,7 @@ is_gpu_encoder_failure coverage, see #591/#761). Heavy mocking around subprocess
 
 from __future__ import annotations
 
+import os
 import threading
 import time
 from pathlib import Path
@@ -919,6 +920,120 @@ def test_success_replaces_a_preexisting_final_output(
     )
     assert output.read_bytes() == b"new"
     assert [p.name for p in tmp_path.iterdir()] == ["out.mp4"]
+
+
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+def test_temp_creation_permission_error_fails_fast(
+    mock_popen: MagicMock, tmp_path: Path
+):
+    """#1229 review 1-4a: 書き込み拒否を mkstemp の再試行で潰さない (即失敗)。"""
+    output = tmp_path / "out.mp4"
+    calls = {"n": 0}
+
+    def deny_create(path, flags, mode=0o777):  # type: ignore[no-untyped-def]
+        if flags & os.O_CREAT:
+            calls["n"] += 1
+            raise PermissionError(13, "Permission denied")
+        return real_open(path, flags, mode)
+
+    real_open = os.open
+    with patch("allaganeye.export.ffmpeg_runner.os.open", side_effect=deny_create):
+        with pytest.raises(ExportError) as exc_info:
+            run_export_attempt(
+                video=tmp_path / "in.mp4",
+                start=0.0,
+                end=10.0,
+                output=output,
+                codec="copy",
+                encoder=H264Encoder.LIBX264,
+                progress_cb=lambda p, s: None,
+                fallback_cb=None,
+                cancel_event=threading.Event(),
+            )
+    assert exc_info.value.kind == "output.temp_create_failed"
+    assert calls["n"] == 1, "must not retry PermissionError"
+    mock_popen.assert_not_called()
+    assert not output.exists()
+
+
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+def test_name_pattern_subfolder_is_created(mock_popen: MagicMock, tmp_path: Path):
+    """#1229 review 1-4c: `sub/out.mp4` のような subfolder を書ける。"""
+    output = tmp_path / "sub" / "out.mp4"
+
+    def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
+        Path(args[0][-1]).write_bytes(b"new")
+        return _make_proc(0, [b"progress=end\n"])
+
+    mock_popen.side_effect = popen_side
+
+    run_export_attempt(
+        video=tmp_path / "in.mp4",
+        start=0.0,
+        end=10.0,
+        output=output,
+        codec="copy",
+        encoder=H264Encoder.LIBX264,
+        progress_cb=lambda p, s: None,
+        fallback_cb=None,
+        cancel_event=threading.Event(),
+    )
+    assert output.read_bytes() == b"new"
+
+
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+def test_stale_partial_for_the_same_output_is_removed(
+    mock_popen: MagicMock, tmp_path: Path
+):
+    """#1229 review 1-4b: 前回の kill で残った同じ最終名の temp を消す。"""
+    output = tmp_path / "out.mp4"
+    stale = tmp_path / ".out.deadbeef.part.mp4"
+    stale.write_bytes(b"orphan")
+    keep = tmp_path / ".other.deadbeef.part.mp4"
+    keep.write_bytes(b"other output")
+
+    def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
+        Path(args[0][-1]).write_bytes(b"new")
+        return _make_proc(0, [b"progress=end\n"])
+
+    mock_popen.side_effect = popen_side
+
+    run_export_attempt(
+        video=tmp_path / "in.mp4",
+        start=0.0,
+        end=10.0,
+        output=output,
+        codec="copy",
+        encoder=H264Encoder.LIBX264,
+        progress_cb=lambda p, s: None,
+        fallback_cb=None,
+        cancel_event=threading.Event(),
+    )
+    assert not stale.exists(), "stale temp for this output must be removed"
+    assert keep.read_bytes() == b"other output", "other outputs' temps are untouched"
+    assert output.read_bytes() == b"new"
+
+
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+def test_locked_output_fails_before_ffmpeg(mock_popen: MagicMock, tmp_path: Path):
+    """#1229 review 1-4d: 置き換えられない最終名はエンコード前に落とす。"""
+    output = tmp_path / "out.mp4"
+    output.mkdir()  # os.open(O_WRONLY) が拒否される対象なら何でもよい
+
+    with pytest.raises(ExportError) as exc_info:
+        run_export_attempt(
+            video=tmp_path / "in.mp4",
+            start=0.0,
+            end=10.0,
+            output=output,
+            codec="copy",
+            encoder=H264Encoder.LIBX264,
+            progress_cb=lambda p, s: None,
+            fallback_cb=None,
+            cancel_event=threading.Event(),
+        )
+    assert exc_info.value.kind == "output.locked"
+    mock_popen.assert_not_called()
 
 
 # --- run_export_attempt: ownership-safe cleanup (Finding 1) ---
