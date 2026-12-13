@@ -19,10 +19,6 @@
     "reason": "unreachable: the error view renders only after onError, which always assigns both error and errorHint before DETECT_ERROR, so the retry reset of error is never observable (DetectingScreen.tsx:463-467). #1180 lists :434-435 under keep (not scheduled for deletion).",
     "where": "src/screens/DetectingScreen.tsx:434:5 setError(null); -> ;"
   },
-  "1600z5h002b": {
-    "reason": "equivalent: an unset match state renders as pending (matchStates[i] ?? pending) and is ignored by progress (if !s return acc), so dropping the pending assignment is unobservable",
-    "where": "src/screens/MinimapScreen.tsx:448:16 { nextStates[m.index] = { status: 'pending', percent: 0 }; } -> {}"
-  },
   "17jgo2d32h1": {
     "reason": "unreachable: the apply button is disabled whenever filePath is null - isSample (filePath === null and metadata !== null) is part of applyDisabled, and a null metadata returns early - so handleApply's if (filePath) false branch cannot be entered from the UI.",
     "where": "src/screens/PreviewScreen.tsx:615:9 filePath -> true"
@@ -34,10 +30,6 @@
   "19qypegq67p": {
     "reason": "equivalent: 依存配列を定数にしても再実行タイミングは変わらない。['Stryker was here!'] は固定値なので mount 時の 1 回だけ実行され、[] と同じ (MinimapScreen.tsx:220:6)",
     "where": "src/screens/MinimapScreen.tsx:220:6 [] -> [\"Stryker was here!\"]"
-  },
-  "1bgqo4tiwrz": {
-    "reason": "equivalent: getFrameDims が「両方 0 か両方正」しか返さない (:234-240) ため、片側の緩和や && -> || は検証の有無を変えない。同じ条件は onOverlayMouseUp (:286) でも再テストされている (MinimapScreen.tsx:301:9)",
-    "where": "src/screens/MinimapScreen.tsx:301:23 frameH > 0 -> true"
   },
   "1d9302ddvib": {
     "reason": "unreachable: 早期 return 節に入るのは !v || !dragStart || !dragCur のときだけだが、dragStart / dragCur / dragRect は同時に設定され (:246-253) 同時にクリアされる (:289-291) ため 3 つとも既に null。setX(null) は no-op で return だけが効く。#1180 はこの箇所を「残す」に分類している（削除予定ではない。MinimapScreen.tsx:270-274）",
@@ -78,10 +70,6 @@
   "1m8kew9bm2b": {
     "reason": "equivalent: after flushUpdate commits, pendingPatchRef is null, so the leftover timer callback is a no-op; any later edit clears the stale handle because debounceTimerRef still holds it (line 194). No observable difference.",
     "where": "src/screens/PreviewScreen.tsx:205:44 { clearTimeout(debounceTimerRef.current); debounceTimerRef.… -> {}"
-  },
-  "1mdhltlc84a": {
-    "reason": "equivalent: the React effect deps array is a constant literal, so Object.is comparison sees the same element on every render and the effect runs once exactly as with [] (ExportScreen.tsx:358).",
-    "where": "src/screens/ExportScreen.tsx:358:6 [] -> [\"Stryker was here!\"]"
   },
   "1o47c9ybpy3": {
     "reason": "unreachable: phase 'error' is only entered through onError, whose message is always a string (isAppError requires a string message and toErrorState always returns one), so the ?? fallback never shows (DetectingScreen.tsx:989).",
@@ -271,10 +259,6 @@
     "reason": "equivalent: 既定 prior の status を 'pending' から '' にしても表示は変わらない。未知 stage では status を代入する分岐が無く、mark は 'pending' でも '' でも done/running/error/skipped のどれにも当たらず既定の ○ に落ちる。既知の 4 段階 (encoding/done/error/fallback) では全分岐が status を代入するため既定値は残らない (MinimapScreen.tsx:173:58 / :190-201、mark 分岐は :1009-1019)",
     "where": "src/screens/MinimapScreen.tsx:173:58 'pending' -> ''"
   },
-  "71n4afpa5l": {
-    "reason": "equivalent: getFrameDims が「両方 0 か両方正」しか返さない (:234-240) ため、片側の緩和や && -> || は検証の有無を変えない。同じ条件は onOverlayMouseUp (:286) でも再テストされている (MinimapScreen.tsx:301:9)",
-    "where": "src/screens/MinimapScreen.tsx:301:9 frameW > 0 && frameH > 0 -> (frameW > 0 || frameH > 0)"
-  },
   "8a89bjhsho": {
     "reason": "unreachable: the only caller is the start button, which is disabled when !videoSource (ExportScreen.tsx:746 and :769); React never dispatches onClick for a disabled button.",
     "where": "src/screens/ExportScreen.tsx:379:9 !videoSource -> false"
@@ -314,14 +298,6 @@
   "ijnxjk8uh7": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:239)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:282, :311)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:239-245, :282:9)",
     "where": "src/screens/MinimapScreen.tsx:282:23 frameH > 0 -> frameH >= 0"
-  },
-  "j6swj864op": {
-    "reason": "equivalent: getFrameDims が「両方 0 か両方正」しか返さない (:234-240) ため、片側の緩和や && -> || は検証の有無を変えない。同じ条件は onOverlayMouseUp (:286) でも再テストされている (MinimapScreen.tsx:301:9)",
-    "where": "src/screens/MinimapScreen.tsx:301:9 frameW > 0 -> true"
-  },
-  "jbu3fj5nqy": {
-    "reason": "equivalent: getFrameDims が「両方 0 か両方正」しか返さない (:234-240) ため、片側の緩和や && -> || は検証の有無を変えない。同じ条件は onOverlayMouseUp (:286) でも再テストされている (MinimapScreen.tsx:301:9)",
-    "where": "src/screens/MinimapScreen.tsx:301:23 frameH > 0 -> frameH >= 0"
   },
   "k8fz3fb23n": {
     "reason": "equivalent: constant dependency on the error view's focus effect; a literal string never changes so the effect still runs once (DetectingScreen.tsx:957-959).",
@@ -367,10 +343,6 @@
     "reason": "document.activeElement !== trigger のとき trigger.blur() は非フォーカス要素への no-op なので、条件を常に true にしても観測差なし (equivalent)",
     "where": "src/components/HelpTip.tsx:71:11 document.activeElement === triggerRef.current -> true"
   },
-  "qm23r12gs4": {
-    "reason": "equivalent: getFrameDims が「両方 0 か両方正」しか返さない (:234-240) ため、片側の緩和や && -> || は検証の有無を変えない。同じ条件は onOverlayMouseUp (:286) でも再テストされている (MinimapScreen.tsx:301:9)",
-    "where": "src/screens/MinimapScreen.tsx:301:9 frameW > 0 -> frameW >= 0"
-  },
   "ssjrlmwgxc": {
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (open / draft / restore, metadataStore.ts:337/530/628/674) require the field via SystemInfoSchema (types/metadata.schema.ts:83-86), and the only unparsed ingress (loadSample, metadataStore.ts:599) loads sampleMetadata, which carries no system_info, so ExportScreen.tsx:194 returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:202:64 'nvidia' -> ''"
@@ -394,6 +366,10 @@
   "tuuvvij8u8": {
     "reason": "equivalent: kind is compared only with 'frame' (isFrame) and with 'sec' only when |value|===10. The -1s row has |value|=1, so isTenSec is false either way; label, keyHint, aria-label and onClick are identical.",
     "where": "src/screens/PreviewScreen.tsx:804:21 'sec' -> ''"
+  },
+  "u7mz7lmlkp": {
+    "reason": "equivalent in the UI: the bulk button is disabled until topCount is valid, so this guard is unreachable and only narrows the type for TypeScript; removing it cannot change behavior",
+    "where": "src/screens/ClipsScreen.tsx:553:35 topCount === null -> false"
   },
   "ufg2hi17to": {
     "reason": "computePlacement は mount 後の ref からしか呼ばれないため el === null 分岐は到達しない (defensive、unreachable)",
