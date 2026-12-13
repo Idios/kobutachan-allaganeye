@@ -237,7 +237,40 @@ python scripts/check_changelog_style.py
 - **Dependabot 6 件は `main` 向け**。リリース PR とは別に、security 再チェックのタイミングで処理する。
 - **#1122 の取りこぼし**は修正しない判断（D5）。G4 の recall 0.963 でゲートは通るが、実利用で「この場面のクリップが出ない」と言われたときの第一容疑者として記録しておく。
 
-## 7. 参照
+## 7. レビュー後修正（2026-12-14）
+
+PR #1229 を別セッションでユーザー目線評価した結果（評価証跡: `E:\tmp\ae-eval\report\details.md`）を事実確認し、**本 PR で直すもの / 別 issue に切り出すもの**を分けた。ここには「なぜ作り込んだか」と再発防止を残す。
+
+### 本 PR で修正したもの
+
+| # | 問題 | 作り込んだ要因 | 修正 | 再発防止 |
+| --- | --- | --- | --- | --- |
+| 1-1 | `clips --rank --top N` がクリップ本数で数え、同じ見せ場が 2 本で上位を食う | **スコア単位（ハイライト）と切り抜き単位（gap 束ね）の不一致**。L6 は ±10 秒窓で束ねるのに、切り抜きは gap=5 秒で別に束ねていた。T1.9 は手動 E2E だけで、CLI/GUI の順序一致を自動テストしていなかった | `plan_clips` の束ね判定を `max(gap, pre+post)` にし、margin 込みで重なる区間を分割しない。GUI の鏡 (`clipWindow.ts`) も同じ規則にそろえた | `test_margin_overlap_merges_even_with_a_small_gap` / `test_clip_windows_never_overlap` / `test_clips_top_counts_distinct_scenes` / GUI の `merges events whose margined windows overlap` を追加 |
+| 1-2 | GUI に「上位 N 件をまとめて切り抜く」が無い | W1-4 で一覧の絞り込みだけを実装し、「切り抜く」は行単位のまま。T1.8 の手順と計画の受け入れ条件を UI で確認していなかった | `[⬦ 上位 N 件を切り抜く]` を追加し、Rust `start_clips` に `rank` / `top` を追加。CLI の `--rank --top` を直接呼ぶので GUI/CLI が同じ場面を選ぶ | `cuts the top N scenes in one run` / `keeps the bulk-cut button disabled until N is valid`、Rust argv の契約は既存の argv テストで担保 |
+| 1-3 | クリップ範囲を一度開くと、その試合の境界エディタを開けない | `clipRange` が **画面をまたぐ共有状態**なのに、境界エディタを開く経路で消していなかった。複数画面をまたぐ状態の遷移テストが無かった | `openPreviewFor` で `clipRange` を落とし、ClipRangeView の戻る操作と ExportScreen の [◀ プレビュー] でも落とす。clip 範囲を開く側は `openPreviewFor` の後に載せる | `openPreviewFor clears a stale clipRange` / `returns to the clips list without saving` の clipRange 断言 |
+| 1-4a | 書き込み不可の出力先で export / clips が事実上止まる | `mkstemp` の Windows 実装が `PermissionError` を名前衝突として再試行することを確認せずに採用した。**エラー経路のテストがなかった** | `os.open(O_CREAT\|O_EXCL)` を 1 回だけ試し、`PermissionError` を即 `ExportError` にする | `test_temp_creation_permission_error_fails_fast`（再試行回数 1 を断言） |
+| 1-4b | 中断で `.<名前>.<乱数>.part.mp4` が残り続ける | 中断はプロセス kill で Python の cleanup が走らない前提を、CHANGELOG / 次回実行の掃除で吸収していなかった | 同じ最終名の残骸を次回の開始時に削除する。CHANGELOG に残骸の扱いを明記 | `test_stale_partial_for_the_same_output_is_removed` |
+| 1-4c | `--name-pattern` にサブフォルダを入れると traceback（`--json` も出ない） | 一時ファイル作成の `OSError` を `ExportError` に包んでいなかった。pool は `ExportError` しか拾わない | 親ディレクトリを作成し、作成失敗は `ExportError` にする | `test_name_pattern_subfolder_is_created` |
+| 1-4d | 置き換え先が他アプリで開かれていると、エンコード後に `os.replace` で失敗する | 直接書き込みから「一時ファイル → replace」に変えた際、**replace の事前検証**を入れていなかった | エンコード前に既存の最終名を書き込みオープンして確かめる | `test_locked_output_fails_before_ffmpeg` |
+| 1-5 | minimap の「開始できません」案内が解消後も残る | 通知の**ライフサイクル**（出す条件だけ実装し、消す条件を実装しなかった） | 入力変更と開始時に notice を消す | `explains why 切抜き開始 is disabled on click` に解消後の断言を追加 |
+| 2-3 | クリップ失敗の理由が完了後に消える | store が「最新 1 件の progress」しか持たず、per-clip の失敗を蓄積していなかった | store に `failures` を追加し、完了/エラー時に一覧表示 | `lists per-clip failure reasons after the run` |
+| 2-9 | スコア順が試合の中だけ | 一覧が試合見出しでグループ化されたまま | スコア順ではグループを「その試合の最高スコア」で降順に並べる | `orders match groups by their best score, highest first` |
+| docs / 表示 | README / quickstart / 同梱 README に `--rank --top` と戦意値の前提が無い。copy なのに `(h264_nvenc)` と表示。CHANGELOG の #1132 重複と #1224/#1200 欠落 | 受け入れ条件に **ユーザー向け docs と表示文言** を入れていなかった。docs の期待値（`(copy)`）と実装を突き合わせるテストが無かった | README / quickstart / 同梱 README を更新。copy 時は `(copy)` を表示。CHANGELOG を整理 | `test_clips_copy_reports_copy_not_the_encoder` |
+
+### 別 issue に切り出すもの（本 PR のスコープ外）
+
+評価の §2-1 / 2-4 / 2-5 / 2-6 / 2-7 / 2-8 と §3 は、いずれも既存画面・既存 CLI の設計変更を含むため、本 PR では直さない。事実確認済みのものは証跡付きで起票する（起票は Idios 承認後）。
+
+- 2-1 / 2-4: 検知完了画面の KO/ASSIST 結果表示とエラー文言の日本語化（`gui/src-tauri/src/lib.rs` の exit code マッピング）
+- 2-5: 画面をまたぐプロセス kill の分離（#953 と統合）
+- 2-6: KO/ASSIST の探索領域を GUI から自動でやり直す
+- 2-7: KO/ASSIST 走査の GPU 利用（`detect` / `split` の `use_gpu` 引き渡し）
+- 2-8: AV1 / HEVC 録画の copy 既定の是非（#1228 のプリセットと併せて判断）
+- §3: 設定保持・キーボード・用語・イベント所属更新などの磨き込み
+
+---
+
+## 8. 参照
 
 - [`docs/superpowers/plans/2026-09-04-v040-roadmap.md`](2026-09-04-v040-roadmap.md)
 - [`docs/superpowers/specs/2026-09-10-l4l6-highlight-signal-model-design.md`](../specs/2026-09-10-l4l6-highlight-signal-model-design.md)

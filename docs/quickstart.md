@@ -150,11 +150,15 @@ Allagan Eye は FF14 フロントラインの一般的な録画に合わせて�
     allaganeye.bat minimap "%USERPROFILE%\Desktop\matches\metadata.json" --region 1520,780,380,380
 
     rem KO / ASSIST インジケータの発生時刻を検出する
+    rem 通常は detect / split が既定で一緒に検出するので、既存 metadata の再走査用
     allaganeye.bat indicators "%USERPROFILE%\Desktop\matches\metadata.json"
 
     rem L4 イベントの前後を切り抜く (既定は前後 10 秒、5 秒以内のイベントは束ねる)
     allaganeye.bat clips "%USERPROFILE%\Desktop\matches\metadata.json"
     allaganeye.bat clips "%USERPROFILE%\Desktop\matches\metadata.json" --pre 5 --post 15
+
+    rem スコア上位 5 場面をまとめて切り抜く (同じ見せ場は 1 本にまとまる)
+    allaganeye.bat clips "%USERPROFILE%\Desktop\matches\metadata.json" --rank --top 5
 
     rem 秒数を厳密に守りたいときは再エンコード (既定の copy はキーフレームに丸められる)
     allaganeye.bat clips "%USERPROFILE%\Desktop\matches\metadata.json" --codec h264
@@ -167,6 +171,8 @@ Allagan Eye は FF14 フロントラインの一般的な録画に合わせて�
     ```
 
 `export` と `minimap` は動画ではなく `metadata.json` を入力に取ります。先に `detect` または `split` を実行して `metadata.json` を作ってください。ミニマップ切り抜きは GUI（観測完了画面の `⬦ ミニマップ切抜き`）からも実行できます。
+
+KO / ASSIST の検出は `detect` / `split` が既定で実行します（`indicators` は既存 metadata を再走査するときだけ）。検出は画面下の**戦意値ゲージ**が見えている録画が前提です。見えていない録画では 0 件になることがあり、GUI の KO / ASSIST 画面で探索領域を手動指定できます。
 
 主要オプションと出力形式の詳細は以下を参照してください:
 

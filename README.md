@@ -309,14 +309,16 @@ flowchart LR
 
 GUI を使わずコマンドから実行できます。Portable ZIP では `allaganeye.bat`、ソースから動かす場合は `allaganeye` が入口です。
 
+KO / ASSIST の検出は `detect` / `split` が既定で実行します。画面下の**戦意値ゲージ**が見えている録画が前提で、見えていない録画では 0 件になることがあります（GUI の KO / ASSIST 画面で探索領域を手動指定できます）。
+
 | コマンド | 用途 |
 | --- | --- |
 | `detect` | 検知だけ実行して `metadata.json` を書き出す |
 | `split` | 検知して試合ごとに MP4 へ分割する |
 | `export` | `metadata.json` から並列で書き出す (H.264 再エンコード可) |
 | `minimap` | エリアマップ (ミニマップ) 領域の提案と切り抜き |
-| `indicators` | KO / ASSIST インジケータの発生時刻を検出する |
-| `clips` | L4 イベントの前後を指定して切り抜く (既定は無劣化 copy) |
+| `indicators` | KO / ASSIST インジケータの発生時刻を検出する (`detect` / `split` は既定で実行済み) |
+| `clips` | L4 イベントの前後を切り抜く (既定は無劣化 copy)。`--rank --top N` でスコア上位 N 場面をまとめて切り抜く |
 | `debug-brightness` | フレーム輝度を CSV 出力 (しきい値の調整用) |
 
 ```bash
@@ -343,6 +345,9 @@ allaganeye clips "C:\out\metadata.json" --pre 5 --post 15 -o "C:\out\clips"
 
 # 秒数を厳密に守りたいときは再エンコード (既定の copy はキーフレームに丸められる)
 allaganeye clips "C:\out\metadata.json" --codec h264
+
+# スコア上位 5 場面をまとめて切り抜く (KO / ASSIST の連続を 1 場面として数える)
+allaganeye clips "C:\out\metadata.json" --rank --top 5
 
 # フレーム輝度を CSV 出力する
 allaganeye debug-brightness "C:\videos\recording.mkv"
