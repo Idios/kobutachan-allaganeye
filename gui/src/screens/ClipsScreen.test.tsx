@@ -438,7 +438,31 @@ describe('positionsForTopClips (#1229 review, codex P2)', () => {
     expect([
       ...positionsForTopClips(explicit, matches, 10, 10, 5, ranked, 2)!,
     ].sort()).toEqual([1, 2]);
-    // top 1 -> 同スコア・同区間は発生順で先の position 1 を選ぶ (`rank_clips` と同じ)。
+  });
+
+  it('breaks identical explicit ties by event order', () => {
+    // スコア・試合・開始・終端がすべて同じなら、`rank_clips` と同じく発生順で選ぶ。
+    const explicit: HighlightEvent[] = [
+      { ...base, timestamp: 30, end: 31, clip_start: 30, clip_end: 40 },
+      { ...base, timestamp: 30, end: 31, clip_start: 30, clip_end: 40 },
+    ];
+    const ranked: Highlight[] = [
+      { ...highlights[0], index: 1, start: 30, end: 40, score: 0.9, event_positions: [1] },
+      { ...highlights[1], index: 2, start: 30, end: 40, score: 0.9, event_positions: [2] },
+    ];
+    expect([...positionsForTopClips(explicit, matches, 10, 10, 5, ranked, 1)!]).toEqual([1]);
+  });
+
+  it('breaks same-start ties by clip end before event order', () => {
+    // 開始が同じ明示区間は `rank_clips` と同じく終端の短い方を先に選ぶ。
+    const explicit: HighlightEvent[] = [
+      { ...base, timestamp: 30, end: 31, clip_start: 30, clip_end: 40 },
+      { ...base, timestamp: 30, end: 31, clip_start: 30, clip_end: 50 },
+    ];
+    const ranked: Highlight[] = [
+      { ...highlights[0], index: 1, start: 30, end: 40, score: 0.9, event_positions: [1] },
+      { ...highlights[1], index: 2, start: 30, end: 50, score: 0.9, event_positions: [2] },
+    ];
     expect([...positionsForTopClips(explicit, matches, 10, 10, 5, ranked, 1)!]).toEqual([1]);
   });
 
