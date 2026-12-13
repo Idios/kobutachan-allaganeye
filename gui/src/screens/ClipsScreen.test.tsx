@@ -429,8 +429,49 @@ describe('positionsForTopClips (#1229 review, codex P2)', () => {
 
   it('returns null when top or highlights are absent', () => {
     expect(positionsForTopClips(events, matches, 10, 10, 5, highlights, null)).toBeNull();
+    expect(positionsForTopClips(events, matches, 10, 10, 5, highlights, 0)).toBeNull();
     expect(positionsForTopClips(events, matches, 10, 10, 5, undefined, 1)).toBeNull();
     expect(positionsForTopClips(events, matches, 10, 10, 5, [], 1)).toBeNull();
+  });
+
+  it('treats a missing events array as no clips', () => {
+    expect(positionsForTopClips(undefined, matches, 10, 10, 5, highlights, 1)).toEqual(
+      new Set(),
+    );
+  });
+
+  it('breaks score ties by match index', () => {
+    const overlapping = [
+      { index: 1, start_time: 0, end_time: 915.5 },
+      { index: 2, start_time: 0, end_time: 915.5 },
+    ];
+    const tied: HighlightEvent[] = [
+      { ...EVENTS[0], timestamp: 30, end: 31, match_index: 2 },
+      { ...EVENTS[0], timestamp: 600, end: 601, match_index: 1 },
+    ];
+    const tiedHighlights: Highlight[] = [
+      { ...highlights[0], index: 1, match_index: 2, score: 0.5, event_positions: [1] },
+      { ...highlights[0], index: 2, match_index: 1, score: 0.5, event_positions: [2] },
+    ];
+    // 同点なら match_index の小さい方 (position 2) を先に選ぶ。
+    expect([
+      ...positionsForTopClips(tied, overlapping, 10, 10, 5, tiedHighlights, 1)!,
+    ]).toEqual([2]);
+  });
+
+  it('breaks score ties by start time within a match', () => {
+    const tied: HighlightEvent[] = [
+      { ...EVENTS[0], timestamp: 30, end: 31 },
+      { ...EVENTS[0], timestamp: 600, end: 601 },
+    ];
+    const tiedHighlights: Highlight[] = [
+      { ...highlights[0], index: 1, score: 0.5, event_positions: [1] },
+      { ...highlights[0], index: 2, score: 0.5, event_positions: [2] },
+    ];
+    // margin 0 で別クリップにし、開始時刻の小さい方 (position 1) を先に選ぶ。
+    expect([
+      ...positionsForTopClips(tied, matches, 0, 0, 0, tiedHighlights, 1)!,
+    ]).toEqual([1]);
   });
 });
 
