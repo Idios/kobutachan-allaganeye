@@ -130,6 +130,42 @@ def export_stub(monkeypatch: pytest.MonkeyPatch) -> _Call:
     return call
 
 
+def test_clips_copy_reports_copy_not_the_encoder(
+    app: typer.Typer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1229 review (docs#4): copy 経路の完了行に encoder 名を出さない。"""
+
+    def fake_export_matches(
+        matches: list[Any],
+        slots: list[Any],
+        *,
+        source_video: Path,
+        output_dir: Path,
+        codec: str,
+        name_pattern: str,
+        progress_cb: Any,
+        cancel_event: Any,
+    ) -> ExportSummary:
+        for match in matches:
+            progress_cb(
+                ProgressEvent.result(
+                    match.index,
+                    output_dir / f"clip_{match.index:03d}.mp4",
+                    12,
+                    # real runner は slot の encoder を返す (copy でも NVENC slot)。
+                    "h264_nvenc",
+                )
+            )
+        return ExportSummary(success=len(matches))
+
+    monkeypatch.setattr(clips_cmd, "export_matches", fake_export_matches)
+    metadata = _metadata(tmp_path)
+    result = runner.invoke(app, ["clips", str(metadata), "--codec", "copy"])
+    assert result.exit_code == 0, result.output
+    assert "(copy)" in result.output
+    assert "h264_nvenc" not in result.output
+
+
 def test_clips_writes_one_clip_per_merged_group(
     app: typer.Typer, tmp_path: Path, export_stub: _Call
 ) -> None:
@@ -622,6 +658,36 @@ def test_clips_top_keeps_only_the_highest_scored_clip(
     assert [(m.index, m.start) for m in export_stub.matches] == [(1, 690.0)]
 
 
+def test_clips_top_counts_distinct_scenes(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """#1229 review 1-1: `--top N` は N クリップでなく N 場面を数える。
+
+    200/208 は gap (5s) を超えるが margin (10+10) 込みで重なるので 1 本にまとまる。
+    分けたままだと同じ見せ場が top の枠を 2 つ消費する (実測で発生)。
+    """
+    events = [
+        {
+            "signal_id": "ko_indicator",
+            "timestamp": ts,
+            "end": ts + 1.5,
+            "score": 0.9,
+            "evidence": {"samples": 15},
+            "match_index": 1,
+        }
+        for ts in (200.0, 208.0, 300.0, 380.0)
+    ]
+    metadata = _metadata(tmp_path, events=events)
+    result = runner.invoke(app, ["clips", str(metadata), "--rank", "--top", "2"])
+    assert result.exit_code == 0, result.output
+    assert [(m.index, m.start) for m in export_stub.matches] == [
+        (1, 190.0),
+        (2, 290.0),
+    ]
+    # 2 本の区間は重ならない (同じ映像を 2 回書かない)。
+    assert export_stub.matches[0].end <= export_stub.matches[1].start
+
+
 def test_clips_rank_uses_stored_highlights(
     app: typer.Typer, tmp_path: Path, export_stub: _Call
 ) -> None:
@@ -660,15 +726,30 @@ def test_clips_window_recomputes_scores(
 ) -> None:
     metadata = _metadata(tmp_path, events=_ranked_events())
     result = runner.invoke(
-        app, ["clips", str(metadata), "--rank", "--window", "0", "--gap", "0"]
+        app,
+        [
+            "clips",
+            str(metadata),
+            "--rank",
+            "--window",
+            "0",
+            "--gap",
+            "0",
+            # #1229 review 1-1: 既定の pre/post (10/10) は margin 込みの区間が
+            # 重なるイベントを束ねる。窓 0 の分離を見るため margin も 0 にする。
+            "--pre",
+            "0",
+            "--post",
+            "0",
+        ],
     )
     assert result.exit_code == 0, result.output
     # 窓 0 では 700/703 が別ストリークになり、スコアは単独 KO と同じ 0.4。
     # 同点は match_index -> start の順で安定する。
     assert [(m.index, m.start) for m in export_stub.matches] == [
-        (1, 190.0),
-        (2, 690.0),
-        (3, 693.0),
+        (1, 200.0),
+        (2, 700.0),
+        (3, 703.0),
     ]
 
 

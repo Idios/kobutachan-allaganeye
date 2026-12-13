@@ -478,7 +478,8 @@ def register(app: typer.Typer) -> None:
                     suffix = f" score={clip.score:.3f} rank={clip.rank}"
                 typer.echo(
                     f"[OK] clip {payload['match_index']:03d} {where}"
-                    f"-> {Path(str(payload['output_path']))} ({payload['encoder_used']})"
+                    f"-> {Path(str(payload['output_path']))} "
+                    f"({codec if codec == 'copy' else payload['encoder_used']})"
                     f"{suffix}"
                 )
             elif kind == "error":

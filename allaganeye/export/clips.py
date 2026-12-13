@@ -177,8 +177,10 @@ def plan_clips(
 ) -> ClipPlan:
     """イベント列を切り抜き区間へ変換する。
 
-    束ねの判定は「**そのクリップの現時点の終端**から `gap` 秒以内に次のイベントが
-    始まるか」で行う（イベントを畳むたびに終端が伸びるので、連鎖も 1 本になる）。
+    束ねの判定は「そのクリップの現時点の終端から `max(gap, pre + post)` 秒以内に
+    次のイベントが始まるか」で行う（イベントを畳むたびに終端が伸びるので、連鎖も
+    1 本になる）。`pre + post` を含めるのは、前後マージンを付けた区間が重なる
+    イベントを別クリップに分割しないため (#1229 review 1-1)。
     """
     spans = _match_spans(matches)
     ordered: list[tuple[int, float, float, str, int]] = []
@@ -221,13 +223,19 @@ def plan_clips(
 
     ordered.sort(key=lambda item: (item[0], item[1], item[2]))
 
+    # #1229 review (1-1): 「イベント間隔が gap 以下」だけでなく、**前後マージンを
+    # 付けた区間が重なる**場合も同じクリップにまとめる。gap (既定 5s) より
+    # pre+post (既定 20s) が大きいので、gap だけで判定すると既定設定で
+    # 隣り合うクリップが大きく重なり、--rank --top N の枠を同じ見せ場が
+    # 2 本食ってしまう。
+    merge_threshold = max(gap, pre + post)
     groups: list[dict[str, Any]] = []
     for match_index, start_s, end_s, signal_id, position in ordered:
         current = groups[-1] if groups else None
         if (
             current is not None
             and current["match_index"] == match_index
-            and start_s - current["end"] <= gap
+            and start_s - current["end"] <= merge_threshold
         ):
             current["end"] = max(current["end"], end_s)
             if signal_id not in current["signal_ids"]:

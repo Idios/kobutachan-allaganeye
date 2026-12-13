@@ -77,17 +77,42 @@ def test_gap_boundary_is_inclusive() -> None:
     assert len(plan.clips) == 1
 
 
-def test_just_beyond_gap_stays_separate() -> None:
-    events = [_event(200.0, end=200.5), _event(205.6)]
+def test_events_outside_the_margin_stay_separate() -> None:
+    """#1229 review 1-1: 前後マージンを付けた区間が重ならなければ別クリップ。"""
+    events = [_event(200.0, end=200.5), _event(230.0)]
     plan = plan_clips(events, MATCHES, gap=5.0)
     assert len(plan.clips) == 2
     assert plan.merged_events == 0
+    # 区間は重ならない (重複クリップを作らない)。
+    assert plan.clips[0].end < plan.clips[1].start
+
+
+def test_margin_overlap_merges_even_with_a_small_gap() -> None:
+    """#1229 review 1-1: gap を超えていても、margin 込みの区間が重なるなら束ねる。
+
+    既定 (pre=post=10) では、イベント間隔が gap (5s) を超えても 20s 未満なら
+    `[start-pre, end+post]` が重なる。分けると同じ見せ場が 2 本になり、
+    `--rank --top N` の枠を食う。
+    """
+    events = [_event(200.0, end=200.5), _event(218.0)]
+    plan = plan_clips(events, MATCHES, gap=5.0)
+    assert len(plan.clips) == 1
+    assert plan.merged_events == 1
+
+
+def test_clip_windows_never_overlap() -> None:
+    """#1229 review 1-1: 計画されたクリップ区間どうしは重ならない。"""
+    events = [_event(200.0), _event(230.0), _event(260.0), _event(290.0)]
+    plan = plan_clips(events, MATCHES)
+    assert len(plan.clips) == 4
+    for left, right in zip(plan.clips[:-1], plan.clips[1:], strict=True):
+        assert left.end <= right.start
 
 
 def test_gap_is_configurable() -> None:
-    events = [_event(200.0, end=200.5), _event(212.0)]
+    events = [_event(200.0, end=200.5), _event(230.0)]
     assert len(plan_clips(events, MATCHES, gap=5.0).clips) == 2
-    assert len(plan_clips(events, MATCHES, gap=20.0).clips) == 1
+    assert len(plan_clips(events, MATCHES, gap=40.0).clips) == 1
 
 
 def test_chained_events_stay_in_one_clip() -> None:

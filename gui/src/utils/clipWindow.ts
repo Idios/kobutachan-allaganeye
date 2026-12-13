@@ -6,8 +6,10 @@
  * 1. `events[].clip_start` / `clip_end` が両方あれば **ユーザー指定の区間**。
  *    `--pre` / `--post` も近接束ねも適用せず、試合区間へクランプするだけ
  *    (#1139)。片方だけ / 逆転区間は無視する。
- * 2. それ以外は `timestamp` 昇順に並べ、`次の start - 現在の end <= gap` なら
- *    同じグループへ束ね、`[開始 - pre, 終端 + post]` を試合区間へクランプする。
+ * 2. それ以外は `timestamp` 昇順に並べ、`次の start - 現在の end <= max(gap, pre + post)`
+ *    なら同じグループへ束ね、`[開始 - pre, 終端 + post]` を試合区間へクランプする。
+ *    `pre + post` を含めるのは、前後マージンを付けた区間が重なるイベントを
+ *    別クリップに分割しないため (#1229 review 1-1)。
  * 3. クランプ後に 0.01 秒未満になるグループはクリップにならない (CLI は
  *    `round(..., 2)` してから 0 幅を判定するため、丸めたら潰れる幅は書かれない)。
  *
@@ -153,6 +155,8 @@ export function planClipWindowsDetailed(
 
   const windows = new Map<number, ClipWindow>();
   const bundled = new Map<number, number>();
+  // CLI と同じく、前後マージン込みの区間が重なるイベントは束ねる (#1229 review 1-1)。
+  const mergeThreshold = Math.max(gap, pre + post);
 
   let group: Item & { positions: number[] } | null = null;
   const flush = () => {
@@ -172,7 +176,7 @@ export function planClipWindowsDetailed(
     if (
       group !== null &&
       group.matchIndex === item.matchIndex &&
-      item.start - group.end <= gap
+      item.start - group.end <= mergeThreshold
     ) {
       group.end = Math.max(group.end, item.end);
       group.positions.push(item.position);

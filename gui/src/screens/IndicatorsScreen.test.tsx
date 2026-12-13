@@ -447,7 +447,8 @@ describe('IndicatorsScreen complete', () => {
       matchIndex: 1,
       position: 2,
       // #1156: 保存済みの手動区間で開いても「自動範囲」は引ける。
-      baseline: { start: 0, end: 15.6, bundled: 1 },
+      // #1229 review 1-1: イベント 1 と 2 は margin 込みで重なるので同じ clip。
+      baseline: { start: 0, end: 23, bundled: 2 },
     });
   });
 
