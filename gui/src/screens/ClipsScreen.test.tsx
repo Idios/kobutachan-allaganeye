@@ -1236,6 +1236,7 @@ describe('ClipsScreen L6 scores (#135)', () => {
     // 次の run では前回の案内を消す。
     mockInvoke.mockImplementation((cmd: string) => {
       if (cmd === 'get_metadata_mtime') return Promise.resolve(42);
+      if (cmd === 'start_clips') return Promise.resolve(CLIPS_RESULT);
       return Promise.resolve(undefined);
     });
     await user.click(screen.getByTestId('clips-cut-top'));
