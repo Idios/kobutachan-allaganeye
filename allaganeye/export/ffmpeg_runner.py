@@ -6,9 +6,9 @@ Ported from gui/src-tauri/src/lib.rs (pre-#761 run_ffmpeg_export_attempt
 
 from __future__ import annotations
 
-import glob
 import queue as _queue
 import os
+import re
 import secrets
 import subprocess
 import threading
@@ -129,24 +129,38 @@ class _AttemptOutcome:
     stderr_tail: str
 
 
+# #1132: 残骸掃除は「実行中の別 process のものではない」ことを年齢で確かめる。
+_STALE_PARTIAL_MIN_AGE_SECONDS = 3600
+
+
 def _partial_suffix(output: Path) -> str:
     return f".part{output.suffix}" if output.suffix else ".part"
 
 
 def _cleanup_stale_partials(output: Path) -> None:
-    """同じ出力先の残った一時ファイルを消す (#1132 / #1229 review 1-4b)。
+    """同じ出力先の**自分の命名規則の**残骸を消す (#1132 / #1229 review 1-4b, codex P1)。
 
-    GUI の [中断] は Python の後始末を待たずにプロセスを死なせるため、前回の一時ファイルが残る。同じ
-    最終名を指す一時ファイルは次回の開始時に自分の命名規則で消す。
+    GUI の [中断] は Python の後始末を待たずにプロセスを死なせるため、前回の一時ファイルが残る。
+    ただし wildcard で削ると `.foo.backup.part.mp4` のような無関係な file まで消す。
+    ここでは **``.<stem>.<12 hex>.part<suffix>`` の形だけ**を対象にし、さらに
+    ``_STALE_PARTIAL_MIN_AGE_SECONDS`` より古いものに限る (実行中の別 process が
+    使っている file を消さない)。
     """
     suffix = _partial_suffix(output)
-    pattern = f".{glob.escape(output.stem)}.*{glob.escape(suffix)}"
+    name_re = re.compile(
+        rf"^\.{re.escape(output.stem)}\.[0-9a-f]{{12}}{re.escape(suffix)}$"
+    )
     try:
-        candidates = list(output.parent.glob(pattern))
+        candidates = list(output.parent.iterdir())
     except OSError:
         return
+    now = time.time()
     for candidate in candidates:
+        if not name_re.match(candidate.name):
+            continue
         try:
+            if now - candidate.stat().st_mtime < _STALE_PARTIAL_MIN_AGE_SECONDS:
+                continue
             candidate.unlink()
         except OSError:
             continue

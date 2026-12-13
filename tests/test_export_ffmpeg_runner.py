@@ -985,12 +985,18 @@ def test_name_pattern_subfolder_is_created(mock_popen: MagicMock, tmp_path: Path
 def test_stale_partial_for_the_same_output_is_removed(
     mock_popen: MagicMock, tmp_path: Path
 ):
-    """#1229 review 1-4b: 前回の kill で残った同じ最終名の temp を消す。"""
+    """#1229 review 1-4b + codex P1: 自分の命名規則の古い残骸だけを消す。"""
     output = tmp_path / "out.mp4"
-    stale = tmp_path / ".out.deadbeef.part.mp4"
+    stale = tmp_path / ".out.deadbeef1234.part.mp4"
     stale.write_bytes(b"orphan")
-    keep = tmp_path / ".other.deadbeef.part.mp4"
-    keep.write_bytes(b"other output")
+    old = time.time() - 7200
+    os.utime(stale, (old, old))
+
+    # 無関係な file (hex token ではない) と、直前の別 process が使っている temp は残す。
+    decoy = tmp_path / ".out.backup.part.mp4"
+    decoy.write_bytes(b"other")
+    recent = tmp_path / ".out.cafebabe1234.part.mp4"
+    recent.write_bytes(b"live")
 
     def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
         Path(args[0][-1]).write_bytes(b"new")
@@ -1010,7 +1016,8 @@ def test_stale_partial_for_the_same_output_is_removed(
         cancel_event=threading.Event(),
     )
     assert not stale.exists(), "stale temp for this output must be removed"
-    assert keep.read_bytes() == b"other output", "other outputs' temps are untouched"
+    assert decoy.read_bytes() == b"other", "unrelated files are untouched"
+    assert recent.read_bytes() == b"live", "live temp files are untouched"
     assert output.read_bytes() == b"new"
 
 

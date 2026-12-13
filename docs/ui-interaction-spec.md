@@ -1620,9 +1620,9 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | 種類 | セレクト (`aria-label="並び順"`、`data-testid="clips-sort"`) + 数値入力 (`aria-label="上位 N 件"`、`data-testid="clips-top"`)。`metadata.highlights[]` があるときだけ描画 |
 | 初期値 | 並び順 = スコア順、上位 N = 空 (すべて) |
 | 状態 | 常時 enabled。`highlights[]` が無い metadata では両方非表示 + `data-testid="clips-no-scores"` の注記を出す |
-| 遷移トリガー | 並び順: グループ内を「スコア降順 -> 時刻順」/「時刻順」に切替。上位 N: 1 以上の整数のとき、`highlights[].index` の先頭 N 件に含まれる `event_positions` だけを一覧に残す (空 = 全件)。不正値は `data-testid="clips-top-error"` に出す |
+| 遷移トリガー | 並び順: グループ内を「スコア降順 -> 時刻順」/「時刻順」に切替。上位 N: 1 以上の整数のとき、**margin 込みで束ねた後のクリップ単位**（`planClipWindows` と同じ区間）を各グループの最高スコア降順に並べ、先頭 N クリップに含まれる `event_positions` だけを一覧に残す (空 = 全件)。不正値は `data-testid="clips-top-error"` に出す |
 | store mutation | なし (画面ローカル) |
-| 例外 / edge case | スコアは `metadata.highlights[]` を読むだけで TS では再計算しない。同じイベントが複数ハイライトに含まれる壊れた metadata では最大スコアを採る (`rank_clips` と同じ)。上位 N で 0 件になったときは `data-testid="clips-top-empty"` を出す。切り抜きは従来どおり行ごとの [⬦ 切り抜く] (`--event-index`) で行う |
+| 例外 / edge case | スコアは `metadata.highlights[]` を読むだけで TS では再計算しない。同じイベントが複数ハイライトに含まれる壊れた metadata では最大スコアを採る (`rank_clips` と同じ)。**数える単位はハイライトではなく束ねた後のクリップ**（CLI `--rank --top N` と同じ）— margin で重なる 2 つのハイライトが 1 本になる場合、N 件の表示と N 本の書き出しが一致する (#1229 review P2)。上位 N で 0 件になったときは `data-testid="clips-top-empty"` を出す。[⬦ 上位 N 件を切り抜く] は CLI の `--rank --top N` を呼び、1 回で N 本を書き出す（行ごとの [⬦ 切り抜く] は `--event-index` のまま） |
 
 #### §2.8.2 実行不可ノート / 試合外ノート
 

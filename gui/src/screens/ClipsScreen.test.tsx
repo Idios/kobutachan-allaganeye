@@ -35,6 +35,7 @@ import {
   collectClipCandidates,
   groupClipCandidates,
   planClipWindows,
+  positionsForTopClips,
   positionsForTopHighlights,
   validateMargins,
 } from './ClipsScreen';
@@ -372,6 +373,64 @@ describe('positionsForTopHighlights (#135)', () => {
   it('returns null when there are no highlights', () => {
     expect(positionsForTopHighlights(undefined, 1)).toBeNull();
     expect(positionsForTopHighlights([], 1)).toBeNull();
+  });
+});
+
+describe('positionsForTopClips (#1229 review, codex P2)', () => {
+  const matches = [{ index: 1, start_time: 0, end_time: 915.5 }];
+  const base = EVENTS[0];
+  const events: HighlightEvent[] = [
+    { ...base, timestamp: 30, end: 31 },
+    { ...base, timestamp: 45, end: 46 },
+    { ...base, timestamp: 100, end: 101 },
+  ];
+  const highlights: Highlight[] = [
+    {
+      index: 1,
+      match_index: 1,
+      start: 30,
+      end: 31,
+      score: 0.9,
+      event_positions: [1],
+      signal_ids: ['ko_indicator'],
+    },
+    {
+      index: 2,
+      match_index: 1,
+      start: 45,
+      end: 46,
+      score: 0.5,
+      event_positions: [2],
+      signal_ids: ['ko_indicator'],
+    },
+    {
+      index: 3,
+      match_index: 1,
+      start: 100,
+      end: 101,
+      score: 0.3,
+      event_positions: [3],
+      signal_ids: ['ko_indicator'],
+    },
+  ];
+
+  it('counts merged clips, not raw highlights', () => {
+    // 30/45 は margin (10+10) で 1 本にまとまるので、N=1 は両方のイベントを含む。
+    expect([...positionsForTopClips(events, matches, 10, 10, 5, highlights, 1)!].sort()).toEqual([
+      1, 2,
+    ]);
+  });
+
+  it('returns the positions of the top N clips', () => {
+    expect(
+      [...positionsForTopClips(events, matches, 10, 10, 5, highlights, 2)!].sort(),
+    ).toEqual([1, 2, 3]);
+  });
+
+  it('returns null when top or highlights are absent', () => {
+    expect(positionsForTopClips(events, matches, 10, 10, 5, highlights, null)).toBeNull();
+    expect(positionsForTopClips(events, matches, 10, 10, 5, undefined, 1)).toBeNull();
+    expect(positionsForTopClips(events, matches, 10, 10, 5, [], 1)).toBeNull();
   });
 });
 
@@ -1371,14 +1430,20 @@ describe('ClipsScreen L6 scores (#135)', () => {
       {
         index: 1,
         match_index: 1,
-        start: 500,
-        end: 501,
+        start: 800,
+        end: 801,
         score: 0.9,
         event_positions: [2],
         signal_ids: ['unknown_signal'],
       },
     ];
-    renderClips({}, { metadataPatch: { highlights: onlyUnknown } });
+    // 未知 signal のイベントを、他のイベントと束ならない位置に置く。
+    const events: HighlightEvent[] = [
+      EVENTS[0],
+      { ...EVENTS[1], timestamp: 800, end: 801 },
+      EVENTS[3],
+    ];
+    renderClips({}, { events, metadataPatch: { highlights: onlyUnknown } });
     const top = screen.getByTestId('clips-top');
     await userEvent.clear(top);
     await userEvent.type(top, '1');

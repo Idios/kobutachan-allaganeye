@@ -38,6 +38,7 @@ import {
   overrideWindowFor,
   planClipBaseline,
   planClipWindows,
+  planClipWindowsDetailed,
 } from '../utils/clipWindow';
 import { splitPath } from '../utils/path';
 import { signalLabel } from '../utils/signals';
@@ -196,6 +197,62 @@ export function positionsForTopHighlights(
     for (const position of highlight.event_positions) {
       out.add(position);
     }
+  }
+  return out;
+}
+
+/**
+ * 上位 `top` **クリップ** (margin 込みで束ねた後の単位) に含まれる
+ * `events[]` 位置を返す (#1229 review, codex P2)。
+ *
+ * CLI の `--rank --top N` は「束ねた後のクリップ」を N 件選ぶので、
+ * ハイライトをそのまま N 件選ぶと、margin で同じクリップにまとまる 2 つの
+ * ハイライトの扱いがずれる (表示 2 件 / 書き出し 1 件など)。ここでは
+ * `planClipWindows` と同じ区間計画からグループを作り、各グループの最高
+ * スコアで降順に並べて N 件を選ぶ。
+ */
+export function positionsForTopClips(
+  events: readonly HighlightEvent[] | undefined,
+  matches: readonly { index: number; start_time: number; end_time: number }[],
+  pre: number,
+  post: number,
+  gap: number,
+  highlights: readonly Highlight[] | undefined,
+  top: number | null,
+): Set<number> | null {
+  if (!highlights || highlights.length === 0 || top === null || top < 1) return null;
+  const plan = planClipWindowsDetailed(events, matches, pre, post, gap);
+  const scores = buildHighlightScoreMap(highlights);
+  interface Group {
+    positions: number[];
+    score: number;
+    matchIndex: number;
+    start: number;
+  }
+  const groups = new Map<string, Group>();
+  (events ?? []).forEach((event, index) => {
+    const position = index + 1;
+    const window = plan.windows.get(position);
+    if (window === undefined || event.match_index === null) return;
+    const key = `${event.match_index}:${window.start}:${window.end}`;
+    const score = scores.get(position)?.score ?? 0;
+    const existing = groups.get(key);
+    if (existing !== undefined) {
+      existing.positions.push(position);
+      existing.score = Math.max(existing.score, score);
+      return;
+    }
+    groups.set(key, { positions: [position], score, matchIndex: event.match_index, start: window.start });
+  });
+  const ordered = [...groups.values()]
+    .sort(
+      (a, b) =>
+        b.score - a.score || a.matchIndex - b.matchIndex || a.start - b.start,
+    )
+    .slice(0, top);
+  const out = new Set<number>();
+  for (const group of ordered) {
+    for (const position of group.positions) out.add(position);
   }
   return out;
 }
@@ -414,8 +471,17 @@ export function ClipsScreen() {
       ? '上位 N 件は 1 以上の整数で指定してください'
       : null;
   const topPositions = useMemo(
-    () => positionsForTopHighlights(highlights, topCount),
-    [highlights, topCount],
+    () =>
+      positionsForTopClips(
+        allEvents,
+        metadata?.matches ?? [],
+        clipMargins.pre,
+        clipMargins.post,
+        clipMargins.gap,
+        highlights,
+        topCount,
+      ),
+    [allEvents, metadata, clipMargins, highlights, topCount],
   );
   const visibleCandidates = useMemo(() => {
     if (topPositions === null) return candidates;
