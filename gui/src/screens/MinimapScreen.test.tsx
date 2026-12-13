@@ -201,6 +201,11 @@ describe('MinimapScreen', () => {
     fireEvent.click(start);
     expect(await screen.findByText('切り抜きを開始できません: 領域を指定してください')).toBeInTheDocument();
     expect(mockInvoke).not.toHaveBeenCalledWith('start_minimap', expect.anything());
+    // #1229 review 1-5: 理由が解消したら案内も消える。
+    fillValidRegion();
+    expect(
+      screen.queryByText('切り抜きを開始できません: 領域を指定してください'),
+    ).toBeNull();
   });
 
   // #1224: 条件を満たすと aria-disabled が外れる（押下で実行経路に入る）。

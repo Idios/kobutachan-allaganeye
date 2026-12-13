@@ -328,6 +328,8 @@ describe('ClipRangeView', () => {
     await user.click(screen.getByRole('button', { name: '保存せず戻る' }));
 
     expect(useAppStateStore.getState().screen).toBe('clips');
+    // #1229 review 1-3: 戻る操作で clipRange を残さない (次の境界編集を塞がない)。
+    expect(useAppStateStore.getState().clipRange).toBeNull();
     const event = useMetadataStore.getState().metadata!.events![0];
     expect(event.clip_start).toBeUndefined();
     expect(applyMock).not.toHaveBeenCalled();

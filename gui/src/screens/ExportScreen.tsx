@@ -119,6 +119,7 @@ interface ExportSummary {
 export function ExportScreen() {
   const metadata = useMetadataStore((s) => s.metadata);
   const navigate = useAppStateStore((s) => s.navigate);
+  const setClipRange = useAppStateStore((s) => s.setClipRange);
   const setLastExportOutputDir = useAppStateStore((s) => s.setLastExportOutputDir);
 
   // #466 review (C): drop で確定した実 path を最優先で使用する。sample mode
@@ -570,7 +571,12 @@ export function ExportScreen() {
               type="button"
               className={styles.backButton}
               disabled={running || cancelling}
-              onClick={() => navigate('preview')}
+              onClick={() => {
+                // #1229 review 1-3: 境界エディタを開くので、残っている
+                // clipRange を落として clip editor に化けないようにする。
+                setClipRange(null);
+                navigate('preview');
+              }}
               {...p}
             >
               ◀ プレビュー

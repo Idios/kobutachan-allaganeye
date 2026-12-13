@@ -399,9 +399,11 @@ export function IndicatorsScreen() {
             clipMargins.gap,
             position,
           );
+    // #1229 review 1-3: openPreviewFor が clipRange を落とすので、clip 範囲は
+    // その後に載せる。
+    openPreviewFor(event.match_index);
     setClipRange({ ...window, matchIndex: event.match_index, position, baseline });
     setPendingSeekSeconds(event.timestamp);
-    openPreviewFor(event.match_index);
   }
 
   if (!metadata) {

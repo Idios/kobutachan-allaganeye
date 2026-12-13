@@ -224,8 +224,11 @@ export const useAppStateStore = create<AppState>((set) => ({
 
   navigate: (screen) => set({ screen }),
   selectMatch: (selectedMatchIndex) => set({ selectedMatchIndex }),
+  // #1229 review 1-3: 試合境界エディタを開く経路では clipRange を必ず落とす。
+  // 残っていると PreviewScreen が「クリップ範囲エディタ」を描画し、その試合の
+  // 境界をどこからも直せなくなる (ファイルを開き直すまで抜けられない)。
   openPreviewFor: (index) =>
-    set({ selectedMatchIndex: index, screen: 'preview' }),
+    set({ selectedMatchIndex: index, screen: 'preview', clipRange: null }),
   // #545 review (2026-04-25): Tauri dialog/drag-drop が Windows で返す
   // `\\?\` extended-length path prefix を保存前に正規化する。これで
   // selectedVideoPath を読む全 consumer (ExportScreen の videoSource、

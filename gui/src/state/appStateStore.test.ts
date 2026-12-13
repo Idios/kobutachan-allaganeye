@@ -161,6 +161,16 @@ describe('useAppStateStore.clipRange (#1131 Phase B2)', () => {
     expect(useAppStateStore.getState().clipRange).toBeNull();
   });
 
+  it('openPreviewFor clears a stale clipRange (#1229 review 1-3)', () => {
+    useAppStateStore
+      .getState()
+      .setClipRange({ start: 1, end: 2, matchIndex: 1, position: null });
+    useAppStateStore.getState().openPreviewFor(1);
+    expect(useAppStateStore.getState().clipRange).toBeNull();
+    expect(useAppStateStore.getState().screen).toBe('preview');
+    expect(useAppStateStore.getState().selectedMatchIndex).toBe(1);
+  });
+
   it('navigate("clips") is a valid screen', () => {
     useAppStateStore.getState().navigate('clips');
     expect(useAppStateStore.getState().screen).toBe('clips');

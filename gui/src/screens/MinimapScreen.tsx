@@ -303,6 +303,8 @@ export function MinimapScreen() {
 
   /** Update a single numeric field from the inputs */
   const onFieldChange = (field: keyof RegionPx, rawValue: string) => {
+    // #1229 review 1-5: 領域を直したら「開始できません」の案内は解消済みなので消す。
+    setDetectNotice(null);
     const num = parseInt(rawValue, 10);
     const value = Number.isFinite(num) ? num : 0;
     const next: RegionPx = { ...(region ?? { x: 0, y: 0, w: 0, h: 0 }), [field]: value };
@@ -421,6 +423,8 @@ export function MinimapScreen() {
    * reject, because write-back precedes encode in the Python subprocess.
    */
   async function handleStartCrop(overwrite = false) {
+    // #1229 review 1-5: 前回の「開始できません」/ 検出失敗の案内は持ち越さない。
+    setDetectNotice(null);
     // Dirty guard: unsaved preview edits would be silently lost after
     // minimap write-back reloads metadata. Force user to apply/discard first.
     if (useMetadataStore.getState().dirty) {

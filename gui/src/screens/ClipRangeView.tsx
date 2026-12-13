@@ -338,7 +338,10 @@ export function ClipRangeView() {
         <button
           type="button"
           className={styles.secondaryButton}
-          onClick={() => navigate('clips')}
+          onClick={() => {
+            setClipRange(null);
+            navigate('clips');
+          }}
         >
           ◀ クリップ一覧へ
         </button>
@@ -359,7 +362,10 @@ export function ClipRangeView() {
         <button
           type="button"
           className={styles.backButton}
-          onClick={() => navigate('clips')}
+          onClick={() => {
+            setClipRange(null);
+            navigate('clips');
+          }}
         >
           ◀ クリップ一覧へ
         </button>
@@ -568,7 +574,10 @@ export function ClipRangeView() {
         <button
           type="button"
           className={styles.secondaryButton}
-          onClick={() => navigate('clips')}
+          onClick={() => {
+            setClipRange(null);
+            navigate('clips');
+          }}
         >
           保存せず戻る
         </button>
