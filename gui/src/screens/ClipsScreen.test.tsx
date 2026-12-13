@@ -256,6 +256,24 @@ describe('groupClipCandidates', () => {
     ]);
   });
 
+  it('uses the best score inside a group, not the lowest', () => {
+    const base = EVENTS[0];
+    const candidates = [
+      { event: { ...base, timestamp: 100, match_index: 1 }, position: 1 },
+      { event: { ...base, timestamp: 110, match_index: 1 }, position: 2 },
+      { event: { ...base, timestamp: 900, match_index: 2 }, position: 3 },
+    ];
+    const scores = new Map([
+      [1, { score: 0.9, rank: 1 }],
+      [2, { score: 0.1, rank: 3 }],
+      [3, { score: 0.5, rank: 2 }],
+    ]);
+    // group 1 best = 0.9 -> first (a min would put it after group 2).
+    expect(groupClipCandidates(candidates, scores).map((g) => g.matchIndex)).toEqual([
+      1, 2,
+    ]);
+  });
+
   it('treats a group without scores as lowest priority', () => {
     const base = EVENTS[0];
     const candidates = [

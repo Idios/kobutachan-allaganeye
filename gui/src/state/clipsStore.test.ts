@@ -148,7 +148,7 @@ describe('clipsStore (#1131 Phase B1)', () => {
     });
     await flush();
 
-    emit({ match_index: 2, percent: 0, stage: 'error', message: 'source not found' });
+    emit({ match_index: 2, percent: 0, stage: 'error', message: '  source not found  ' });
     emit({ match_index: 3, percent: 0, stage: 'error' });
     emit({ match_index: 2, percent: 50, stage: 'encoding' });
 

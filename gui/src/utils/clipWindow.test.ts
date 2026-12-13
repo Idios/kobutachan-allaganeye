@@ -63,13 +63,22 @@ describe('planClipWindowsDetailed (#1156)', () => {
   it('starts a new window when the match index changes', () => {
     const matches = [
       { index: 1, start_time: 100, end_time: 400 },
-      { index: 2, start_time: 800, end_time: 1000 },
+      { index: 2, start_time: 390, end_time: 1000 },
     ];
-    const events = [event(200, 202), event(900, 902, { match_index: 2 })];
+    // 時刻は近いが試合が違う -> 束ねない (range だけでは防げないケース)。
+    const events = [event(395, 396), event(398, 399, { match_index: 2 })];
     const plan = planClipWindowsDetailed(events, matches, 10, 10, 5);
-    expect(plan.windows.get(1)).toEqual({ start: 190, end: 212 });
-    expect(plan.windows.get(2)).toEqual({ start: 890, end: 912 });
+    expect(plan.windows.get(1)).toEqual({ start: 385, end: 400 });
+    expect(plan.windows.get(2)).toEqual({ start: 390, end: 409 });
     expect(plan.bundled.get(2)).toBe(1);
+  });
+
+  it('merges at exactly pre + post seconds (#1229 review 1-1)', () => {
+    // gap 5 より pre+post (20) が大きい。差がちょうど 20 秒の境界は束ねる。
+    const events = [event(200, 202), event(222, 224)];
+    const plan = planClipWindowsDetailed(events, MATCHES, 10, 10, 5);
+    expect(plan.windows.get(1)).toEqual({ start: 190, end: 234 });
+    expect(plan.bundled.get(2)).toBe(2);
   });
 
   it('exposes the same windows through planClipWindows', () => {
