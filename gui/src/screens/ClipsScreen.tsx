@@ -256,16 +256,16 @@ export function positionsForTopClips(
       end: window.end,
     });
   });
-  // `rank_clips` と同じ順: スコア降順 -> 試合 -> 開始 -> 終端 -> 発生順
-  // (明示区間どうしが同スコア・同区間で並ぶときの最終タイブレーク)。
+  // `rank_clips` と同じ順: スコア降順 -> 試合 -> 開始 -> 終端。
+  // それ以外が全部同じなら `Array.prototype.sort` は安定なので、発生順
+  // (groups への挿入順 = `events[]` 順) が保たれる。
   const ordered = [...groups.values()]
     .sort(
       (a, b) =>
         b.score - a.score ||
         a.matchIndex - b.matchIndex ||
         a.start - b.start ||
-        a.end - b.end ||
-        a.positions[0] - b.positions[0],
+        a.end - b.end,
     )
     .slice(0, top);
   const out = new Set<number>();

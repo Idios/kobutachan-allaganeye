@@ -455,15 +455,17 @@ describe('positionsForTopClips (#1229 review, codex P2)', () => {
 
   it('breaks same-start ties by clip end before event order', () => {
     // 開始が同じ明示区間は `rank_clips` と同じく終端の短い方を先に選ぶ。
+    // 配列順は長い終端 (50) を先に置き、安定順と「終端が短い順」をわざと逆にする。
     const explicit: HighlightEvent[] = [
-      { ...base, timestamp: 30, end: 31, clip_start: 30, clip_end: 40 },
       { ...base, timestamp: 30, end: 31, clip_start: 30, clip_end: 50 },
+      { ...base, timestamp: 30, end: 31, clip_start: 30, clip_end: 40 },
     ];
     const ranked: Highlight[] = [
-      { ...highlights[0], index: 1, start: 30, end: 40, score: 0.9, event_positions: [1] },
-      { ...highlights[1], index: 2, start: 30, end: 50, score: 0.9, event_positions: [2] },
+      { ...highlights[0], index: 1, start: 30, end: 50, score: 0.9, event_positions: [1] },
+      { ...highlights[1], index: 2, start: 30, end: 40, score: 0.9, event_positions: [2] },
     ];
-    expect([...positionsForTopClips(explicit, matches, 10, 10, 5, ranked, 1)!]).toEqual([1]);
+    // 終端 40 の position 2 を先に選ぶ。
+    expect([...positionsForTopClips(explicit, matches, 10, 10, 5, ranked, 1)!]).toEqual([2]);
   });
 
   it('returns the positions of the top N clips', () => {
