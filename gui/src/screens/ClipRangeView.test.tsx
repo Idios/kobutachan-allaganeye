@@ -320,6 +320,16 @@ describe('ClipRangeView', () => {
     expect(useAppStateStore.getState().screen).toBe('clips');
   });
 
+  it('clears clipRange when leaving through the header back button (#1229 review 1-3)', async () => {
+    const user = userEvent.setup();
+    render(<ClipRangeView />);
+
+    await user.click(screen.getByRole('button', { name: '◀ クリップ一覧へ' }));
+
+    expect(useAppStateStore.getState().screen).toBe('clips');
+    expect(useAppStateStore.getState().clipRange).toBeNull();
+  });
+
   it('returns to the clips list without saving', async () => {
     const user = userEvent.setup();
     render(<ClipRangeView />);

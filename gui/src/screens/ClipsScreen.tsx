@@ -551,11 +551,8 @@ export function ClipsScreen() {
   async function cutTop(overwrite: boolean): Promise<void> {
     const path = filePath;
     if (path === null || dirty || topCount === null) return;
-    const message =
-      validateMargins(preText, postText) ?? validateGap(gapText);
-    setMarginsError(message);
-    if (message !== null) return;
-
+    // 前後 / 束ねの検証はボタンの disabled 条件 (`runDisabled`) に含まれるので、
+    // ここに到達する時点で妥当。
     setStaleNote(null);
     const knownMtime = await freshMtimeOrNull(path);
     if (knownMtime === null) return;

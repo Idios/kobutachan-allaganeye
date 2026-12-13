@@ -990,6 +990,14 @@ describe('ClipsScreen running / result / error', () => {
     expect(screen.queryByTestId('clips-failures')).not.toBeInTheDocument();
   });
 
+  it('hides the failure block while the run is still active', () => {
+    renderClips({
+      status: 'running',
+      failures: [{ matchIndex: 1, message: 'boom' }],
+    });
+    expect(screen.queryByTestId('clips-failures')).not.toBeInTheDocument();
+  });
+
   it('shows the error hint when the CLI provides one', () => {
     renderClips({
       status: 'error',
@@ -1224,6 +1232,29 @@ describe('ClipsScreen L6 scores (#135)', () => {
     await user.click(screen.getByTestId('clips-cut-top'));
     expect(await screen.findByText(/外部で更新されていた/)).toBeInTheDocument();
     expect(mockInvoke).not.toHaveBeenCalledWith('start_clips', expect.anything());
+
+    // 次の run では前回の案内を消す。
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'get_metadata_mtime') return Promise.resolve(42);
+      return Promise.resolve(undefined);
+    });
+    await user.click(screen.getByTestId('clips-cut-top'));
+    expect(screen.queryByText(/外部で更新されていた/)).toBeNull();
+  });
+
+  it('reports when metadata cannot be reloaded before cutting (#1229)', async () => {
+    const user = userEvent.setup();
+    renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });
+    useMetadataStore.setState({
+      refreshFromDiskPreservingEdits: vi.fn().mockRejectedValue(new Error('disk')),
+    });
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'get_metadata_mtime') return Promise.resolve(99);
+      return Promise.resolve(undefined);
+    });
+    await user.type(screen.getByTestId('clips-top'), '2');
+    await user.click(screen.getByTestId('clips-cut-top'));
+    expect(await screen.findByText(/読み直せませんでした/)).toBeInTheDocument();
   });
 
   it('retries a bulk cut with overwrite (#1229 review 1-2)', async () => {
@@ -1252,6 +1283,9 @@ describe('ClipsScreen L6 scores (#135)', () => {
   it('keeps the bulk-cut button disabled until N is valid (#1229 review 1-2)', () => {
     renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });
     expect(screen.getByTestId('clips-cut-top')).toBeDisabled();
+    expect(screen.getByTestId('clips-cut-top')).toHaveTextContent(
+      '⬦ 上位 N 件を切り抜く (N を入力)',
+    );
     expect(screen.getByTestId('clips-cut-top-reason')).toHaveTextContent(
       '上位 N 件を入力すると',
     );
