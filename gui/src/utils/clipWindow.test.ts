@@ -60,6 +60,18 @@ describe('planClipWindowsDetailed (#1156)', () => {
     expect(plan.bundled.get(2)).toBe(1);
   });
 
+  it('starts a new window when the match index changes', () => {
+    const matches = [
+      { index: 1, start_time: 100, end_time: 400 },
+      { index: 2, start_time: 800, end_time: 1000 },
+    ];
+    const events = [event(200, 202), event(900, 902, { match_index: 2 })];
+    const plan = planClipWindowsDetailed(events, matches, 10, 10, 5);
+    expect(plan.windows.get(1)).toEqual({ start: 190, end: 212 });
+    expect(plan.windows.get(2)).toEqual({ start: 890, end: 912 });
+    expect(plan.bundled.get(2)).toBe(1);
+  });
+
   it('exposes the same windows through planClipWindows', () => {
     const events = [event(200, 202), event(205, 207)];
 

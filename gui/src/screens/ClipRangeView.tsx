@@ -338,10 +338,7 @@ export function ClipRangeView() {
         <button
           type="button"
           className={styles.secondaryButton}
-          onClick={() => {
-            setClipRange(null);
-            navigate('clips');
-          }}
+          onClick={() => navigate('clips')}
         >
           ◀ クリップ一覧へ
         </button>

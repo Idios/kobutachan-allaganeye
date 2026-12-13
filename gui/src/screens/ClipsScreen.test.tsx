@@ -140,6 +140,7 @@ function renderClips(
   useAppStateStore.getState().navigate('clips');
   useClipsStore.setState({
     ...patch,
+    failures: patch.failures ?? [],
     metadataPath:
       'metadataPath' in patch
         ? (patch.metadataPath ?? null)
@@ -235,6 +236,35 @@ describe('groupClipCandidates', () => {
       [1, { score: 0.2, rank: 2 }],
       [2, { score: 0.9, rank: 1 }],
     ]);
+    expect(groupClipCandidates(candidates, scores).map((g) => g.matchIndex)).toEqual([
+      2, 1,
+    ]);
+  });
+
+  it('breaks a best-score tie by match index', () => {
+    const base = EVENTS[0];
+    const candidates = [
+      { event: { ...base, timestamp: 200, match_index: 5 }, position: 1 },
+      { event: { ...base, timestamp: 900, match_index: 2 }, position: 2 },
+    ];
+    const scores = new Map([
+      [1, { score: 0.7, rank: 1 }],
+      [2, { score: 0.7, rank: 1 }],
+    ]);
+    expect(groupClipCandidates(candidates, scores).map((g) => g.matchIndex)).toEqual([
+      2, 5,
+    ]);
+  });
+
+  it('treats a group without scores as lowest priority', () => {
+    const base = EVENTS[0];
+    const candidates = [
+      { event: { ...base, timestamp: 200, match_index: 1 }, position: 1 },
+      { event: { ...base, timestamp: 900, match_index: 2 }, position: 2 },
+    ];
+    // group 1 has no score (best = -1) and must sort after the scored group even
+    // when the score is small.
+    const scores = new Map([[2, { score: 0.15, rank: 1 }]]);
     expect(groupClipCandidates(candidates, scores).map((g) => g.matchIndex)).toEqual([
       2, 1,
     ]);
@@ -934,6 +964,46 @@ describe('ClipsScreen running / result / error', () => {
     );
   });
 
+  it('shows failure reasons after a partial success too (#1229 review 2-3)', () => {
+    renderClips({
+      status: 'complete',
+      result: { success: 1, failure: 1, skipped: 0, cancelled: false, output_paths: [] },
+      failures: [{ matchIndex: 4, message: 'encode failed' }],
+    });
+    expect(screen.getByTestId('clips-failures')).toHaveTextContent(
+      'クリップ 4: encode failed',
+    );
+  });
+
+  it('hides failure reasons of a different metadata.json (#1229 review 2-3)', () => {
+    renderClips({
+      status: 'complete',
+      result: CLIPS_RESULT,
+      failures: [{ matchIndex: 1, message: 'boom' }],
+      metadataPath: 'C:/other/metadata.json',
+    });
+    expect(screen.queryByTestId('clips-failures')).not.toBeInTheDocument();
+  });
+
+  it('hides the failure block when there are no failures', () => {
+    renderClips({ status: 'complete', result: CLIPS_RESULT });
+    expect(screen.queryByTestId('clips-failures')).not.toBeInTheDocument();
+  });
+
+  it('shows the error hint when the CLI provides one', () => {
+    renderClips({
+      status: 'error',
+      error: {
+        message: 'cannot move out.mp4',
+        hint: 'Close the file in other applications and retry.',
+        code: 'subprocess.exit_failed',
+      },
+    });
+    expect(
+      screen.getByText('Close the file in other applications and retry.'),
+    ).toBeInTheDocument();
+  });
+
   it('shows progress and cancels via 中断', async () => {
     const user = userEvent.setup();
     renderClips({
@@ -1129,11 +1199,52 @@ describe('ClipsScreen L6 scores (#135)', () => {
     const user = userEvent.setup();
     renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });
     await user.type(screen.getByTestId('clips-top'), '2');
-    await user.click(screen.getByTestId('clips-cut-top'));
+    const button = screen.getByTestId('clips-cut-top');
+    expect(button).toHaveTextContent('⬦ 上位 2 件を切り抜く');
+    expect(screen.getByTestId('clips-cut-top-reason')).toHaveTextContent(
+      '一覧と同じスコア順',
+    );
+    await user.click(button);
     expect(mockInvoke).toHaveBeenCalledWith(
       'start_clips',
       expect.objectContaining({
         req: expect.objectContaining({ rank: true, top: 2, overwrite: false }),
+      }),
+    );
+  });
+
+  it('does not cut the top N when metadata changed on disk (#1229 review 1-2)', async () => {
+    const user = userEvent.setup();
+    renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'get_metadata_mtime') return Promise.resolve(99);
+      return Promise.resolve(undefined);
+    });
+    await user.type(screen.getByTestId('clips-top'), '2');
+    await user.click(screen.getByTestId('clips-cut-top'));
+    expect(await screen.findByText(/外部で更新されていた/)).toBeInTheDocument();
+    expect(mockInvoke).not.toHaveBeenCalledWith('start_clips', expect.anything());
+  });
+
+  it('retries a bulk cut with overwrite (#1229 review 1-2)', async () => {
+    const user = userEvent.setup();
+    renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'get_metadata_mtime') return Promise.resolve(42);
+      if (cmd === 'start_clips')
+        return Promise.reject({
+          code: 'validation.range_invalid',
+          message: '2 clip output(s) already exist (e.g. C:/out/clips/clip_001.mp4)',
+        });
+      return Promise.resolve(undefined);
+    });
+    await user.type(screen.getByTestId('clips-top'), '2');
+    await user.click(screen.getByTestId('clips-cut-top'));
+    await user.click(await screen.findByTestId('clips-overwrite-retry'));
+    expect(mockInvoke).toHaveBeenCalledWith(
+      'start_clips',
+      expect.objectContaining({
+        req: expect.objectContaining({ rank: true, top: 2, overwrite: true }),
       }),
     );
   });

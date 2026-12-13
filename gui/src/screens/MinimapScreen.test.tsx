@@ -209,6 +209,25 @@ describe('MinimapScreen', () => {
   });
 
   // #1224: 条件を満たすと aria-disabled が外れる（押下で実行経路に入る）。
+  // #1229 review 1-5: 開始時にも前回の案内を消す。
+  it('clears the notice when a crop starts (#1229 review 1-5)', async () => {
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'detect_minimap_regions')
+        return Promise.reject({ code: 'io.x', message: '自動検出に失敗', hint: 'h' });
+      if (cmd === 'start_minimap') return new Promise(() => {});
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.click(screen.getByRole('button', { name: '自動検出を試す' }));
+    expect(
+      await screen.findByText('自動検出に失敗しました: 自動検出に失敗（参考: h）'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(screen.queryByText(/自動検出に失敗しました/)).toBeNull();
+  });
+
   it('clears aria-disabled once a region is specified (#1224)', () => {
     mockInvoke.mockImplementation(() => new Promise(() => {}));
     renderMinimapWithPath();
