@@ -421,6 +421,27 @@ describe('positionsForTopClips (#1229 review, codex P2)', () => {
     ]);
   });
 
+  it('keeps identical explicit clips separate (#1229 codex P2)', () => {
+    // CLI `plan_clips` はユーザー指定区間を必ず別クリップにする。同じ区間を共有する
+    // 2 件を 1 本にまとめると、N=2 で 3 件目 (低スコア) まで選ばれてしまう。
+    const explicit: HighlightEvent[] = [
+      { ...base, timestamp: 30, end: 31, clip_start: 30, clip_end: 40 },
+      { ...base, timestamp: 30, end: 31, clip_start: 30, clip_end: 40 },
+      { ...base, timestamp: 200, end: 201 },
+    ];
+    const ranked: Highlight[] = [
+      { ...highlights[0], index: 1, start: 30, end: 40, score: 0.9, event_positions: [1] },
+      { ...highlights[1], index: 2, start: 30, end: 40, score: 0.9, event_positions: [2] },
+      { ...highlights[2], index: 3, start: 200, end: 201, score: 0.2, event_positions: [3] },
+    ];
+    // top 2 -> 明示区間 2 本だけ (同じ区間でも 1 本にしない)。
+    expect([
+      ...positionsForTopClips(explicit, matches, 10, 10, 5, ranked, 2)!,
+    ].sort()).toEqual([1, 2]);
+    // top 1 -> 同スコア・同区間は発生順で先の position 1 を選ぶ (`rank_clips` と同じ)。
+    expect([...positionsForTopClips(explicit, matches, 10, 10, 5, ranked, 1)!]).toEqual([1]);
+  });
+
   it('returns the positions of the top N clips', () => {
     expect(
       [...positionsForTopClips(events, matches, 10, 10, 5, highlights, 2)!].sort(),

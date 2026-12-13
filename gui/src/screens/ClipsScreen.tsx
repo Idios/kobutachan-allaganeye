@@ -228,13 +228,19 @@ export function positionsForTopClips(
     score: number;
     matchIndex: number;
     start: number;
+    end: number;
   }
   const groups = new Map<string, Group>();
   (events ?? []).forEach((event, index) => {
     const position = index + 1;
     const window = plan.windows.get(position);
     if (window === undefined || event.match_index === null) return;
-    const key = `${event.match_index}:${window.start}:${window.end}`;
+    // ユーザー指定区間は CLI が必ず別クリップにする (近接束ねの対象外)。
+    // 同じ区間を 2 件が共有していても 1 本にまとめない (#1229 codex P2)。
+    const key =
+      overrideWindowFor(event) !== null
+        ? `explicit:${position}`
+        : `${event.match_index}:${window.start}:${window.end}`;
     const score = scores.get(position)?.score ?? 0;
     const existing = groups.get(key);
     if (existing !== undefined) {
@@ -242,12 +248,24 @@ export function positionsForTopClips(
       existing.score = Math.max(existing.score, score);
       return;
     }
-    groups.set(key, { positions: [position], score, matchIndex: event.match_index, start: window.start });
+    groups.set(key, {
+      positions: [position],
+      score,
+      matchIndex: event.match_index,
+      start: window.start,
+      end: window.end,
+    });
   });
+  // `rank_clips` と同じ順: スコア降順 -> 試合 -> 開始 -> 終端 -> 発生順
+  // (明示区間どうしが同スコア・同区間で並ぶときの最終タイブレーク)。
   const ordered = [...groups.values()]
     .sort(
       (a, b) =>
-        b.score - a.score || a.matchIndex - b.matchIndex || a.start - b.start,
+        b.score - a.score ||
+        a.matchIndex - b.matchIndex ||
+        a.start - b.start ||
+        a.end - b.end ||
+        a.positions[0] - b.positions[0],
     )
     .slice(0, top);
   const out = new Set<number>();
