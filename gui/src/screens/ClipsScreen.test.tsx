@@ -460,18 +460,19 @@ describe('positionsForTopClips (#1229 review, codex P2)', () => {
   });
 
   it('breaks score ties by start time within a match', () => {
+    // 配列順は 600 -> 30。安定順 (配列順) と「開始が早い順」をわざと逆にする。
     const tied: HighlightEvent[] = [
-      { ...EVENTS[0], timestamp: 30, end: 31 },
       { ...EVENTS[0], timestamp: 600, end: 601 },
+      { ...EVENTS[0], timestamp: 30, end: 31 },
     ];
     const tiedHighlights: Highlight[] = [
       { ...highlights[0], index: 1, score: 0.5, event_positions: [1] },
       { ...highlights[0], index: 2, score: 0.5, event_positions: [2] },
     ];
-    // margin 0 で別クリップにし、開始時刻の小さい方 (position 1) を先に選ぶ。
+    // margin 0 で別クリップにし、開始時刻の小さい方 (position 2) を先に選ぶ。
     expect([
       ...positionsForTopClips(tied, matches, 0, 0, 0, tiedHighlights, 1)!,
-    ]).toEqual([1]);
+    ]).toEqual([2]);
   });
 });
 
