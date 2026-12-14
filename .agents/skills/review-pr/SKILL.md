@@ -958,3 +958,18 @@ Iron Law Red Flags と呼応。以下の合理化が浮かんだら LGTM 寸前�
 - `docs/issue-policy.md` — issue ラベル・ライフサイクル
 - #367 — レビュープロセス改善の経緯
 - #511 — 本 skill への #475 memory 由来 3 観点 + [mizchi empirical-prompt-tuning](https://github.com/mizchi/chezmoi-dotfiles/blob/main/dot_claude/skills/empirical-prompt-tuning/SKILL.md) 参考ブラッシュアップ
+
+## 収束ゲート (AGENTS.md §レビュー収束の定義、2026-12-14)
+
+この skill は「指摘を出す」で終わらない。LGTM 候補 / 修正依頼本文を出す前に、**対象修正が収束ゲートを満たすか**を 1 項目ずつ実測する。満たさない項目は findings として扱う（コメントで流さない）。
+
+- **再現条件の再現 (repro-fidelity)**: 対象変更が「元の再現手順」で `fail → pass` を実測しているか。代理物（mock だけ / ディレクトリでロック代用 等）のテストは未実証として finding にする。根拠コマンドを report に書く。
+- **副作用列挙**: ユーザーに見える挙動変更（束ね規則・既定値・表示順など）について、既定以外の入力辺（`--pre/--post/--gap/--window`、手動 `clip_start/end`、複数試合、GUI の短い/長い値）を列挙し、テスト有無を確認する。
+- **docs / help / CHANGELOG 同期**: `--help` docstring / `docs/cli-spec.md` / `docs/output-spec.md` / README / quickstart / 同梱 README / `docs/ui-interaction-spec.md` / `CHANGELOG.md` / `docs/tauri-commands.md` / `docs/system-architecture.md` の該当行が実装と一致しているか。drift check がコマンド名しか見ない場合は手動で引数まで確認する。
+- **ID トリアージ**: 全 finding ID が fixed / deferred(#) / won't-fix(理由) に振られているか。行の消失は finding。
+- **boundary audit**: 新設の削除・掃除・上書きコードが `destructive write boundary audit` の 4 問に答えているか。
+
+### 記録
+
+review report の末尾に必ず 1 行:
+`収束ゲート: 再現 <実測> / 副作用 <列挙> / docs <更新先> / ID トリアージ <fixed|deferred(#)|won't-fix(理由)>`

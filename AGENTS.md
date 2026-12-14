@@ -354,6 +354,34 @@ L2 からは**単一ワークツリー + skill ベースディスパッチ**を�
 
 PR 作成後は `iterate-review` skill (<PR#>) で review-fix ループを自走させる (user 手動 or agent 自動)。本 skill は **「指摘は原則すべて PR 内対応」** の (A) 強優先方針 + (B) 厳格 3 条件 AND + 握り潰し防止 validation により、CI failure / latent issue / 隣接 lint 違反 等を当 PR 内で消化し、派生 issue 数を最小化する (issue 数収束)。
 
+### レビュー収束の定義（収束しない原因と必須検証手順）
+
+外部レビューの指摘が繰り返し残るのは、**「diff を直した」ことと「元の再現条件で直った」ことが別**だから。PR #1229 (v0.4.0 完了) では、Codex の diff レビューが 0 件 + CI green を「収束」と誤認し、上記 (A) ループを回したのに、再現条件・副作用・docs 同期・指摘 ID の振り分けが漏れて 2 巡した。以下を **収束ゲート** とし、`review-pr` / `iterate-review` の終了条件に含める。
+
+**収束の定義**: レビューの全 finding（**ID 単位**、`1-4b` / `R3` のような番号）が (a) 修正済み、(b) 別 issue へ handoff 済み（issue # 付き）、(c) 対応しない（理由付き）のいずれかに振り分けられ、かつ (a) の各項目が下記 1–4 を満たすこと。「未着手」「検討中」「コメントだけ」を残さない。
+
+1. **再現条件の再現 (repro-fidelity)**: 修正は「レビューが示した元の再現手順」で再現させ、`修正前 fail / 修正後 pass` を実測する。**代理物でのテストは禁止**（例: 実ファイルロックの代わりに出力先をディレクトリにする / mock だけ）。代理で通ったテストは「何も確かめていない」ものとして扱う。
+2. **挙動変更の副作用列挙 (side-effect enumeration)**: 既定値以外の入力辺（`--pre/--post/--gap/--window`、手動の `clip_start/end`、複数試合、GUI の短い/長い値）を列挙し、既定・最小・最大・手動の各条件でテストする。既定値だけで「直った」と結論しない。
+3. **docs / help / CHANGELOG 同期**: ユーザーに見える挙動を変えたら、`--help`（docstring）・`docs/cli-spec.md`・`docs/output-spec.md`・README / quickstart / 同梱 README・`docs/ui-interaction-spec.md`・`CHANGELOG.md`・`docs/tauri-commands.md` / `docs/system-architecture.md`（該当時）を同じ PR で更新する。**コード+テストだけで「修正完了」にしない**。
+4. **ID 単位のトリアージ**: レビューが付けた全 ID を表にし、行の消失を許さない（`docs/l2-workflow.md` §triage と同じ規律）。
+
+**新設した削除・掃除・上書きコードは §destructive write boundary audit の対象**（入力境界だけでなく、新しくファイルを消す/上書きする経路も 4 問に答える）。
+
+- **発火点**: `review-pr` Step 5 終了時 / `iterate-review` の各 Round 終了時 / ユーザーに見える挙動変更を含む PR の Pre-flight Step 5 後
+- **非実施時の記録義務**: PR 本文に 1 行 `収束ゲート: 再現 <実測> / 副作用 <列挙> / docs <更新先> / ID トリアージ <fixed|deferred(#)|won't-fix(理由)>` を置く（空欄・無記載は未実施扱い）
+- **red 実証**: 本節は PR #1229 の 2 巡（Codex 0 件でも R1–R7 が残存）を根拠に新設（2026-12-14）
+
+#### Red Flags（収束の誤認）
+
+| 浮かんだ思考 | 現実 |
+| --- | --- |
+| 「Codex / サブエージェントが指摘 0 件だから収束」 | Codex は diff の静的レビュー。再現条件・副作用・docs 同期・ID 振り分けは別軸 (#1229 で 2 巡) |
+| 「テスト pass = 修正の実証」 | 代理物のテスト（ディレクトリでロック代用等）は何も確かめていない (#1229 R1) |
+| 「既定値で直ったから OK」 | 短い前後秒数・手動範囲で再発する (#1229 R3) |
+| 「コードとテストを直したから完了」 | help / docs / CHANGELOG 未同期は未完了 (#1229 R4/R7) |
+| 「この指摘は軽いので書かなくてよい」 | ID を消すと握り潰し。fixed / deferred(#) / won't-fix(理由) のどれかに必ず振る |
+| 「新設 code は入力境界じゃないから boundary audit 対象外」 | ファイルを消す/上書きする新規コードも対象 (#1229 `_cleanup_stale_partials`) |
+
 ### Iron Law と強制メカニズム
 
 プロジェクト基本ルールは本ファイル (AGENTS.md) §Iron Law (6 条 + Red Flags 表) に記される。条文と Red Flags の正は同節。違反が 1% でも疑われる状況では STOP し `AskUserQuestion` でユーザー確認する。
