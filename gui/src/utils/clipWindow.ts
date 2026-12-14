@@ -309,8 +309,9 @@ export function planRankedHighlightClips(
     end: number;
     explicit: boolean;
   }
+  if (events === undefined) return [];
   const records = new Map<number, Record>();
-  (events ?? []).forEach((event, index) => {
+  events.forEach((event, index) => {
     const position = index + 1;
     if (typeof event.signal_id !== 'string' || event.signal_id.length === 0) return;
     if (!Number.isFinite(event.timestamp) || !Number.isFinite(event.end)) return;
@@ -430,10 +431,10 @@ export function planRankedHighlightClips(
     if (a.matchIndex !== b.matchIndex || a.end <= b.start) continue;
     const overlapEnd = Math.min(a.end, b.end);
     const mid = round2((b.start + overlapEnd) / 2);
-    if (a.start < mid && mid < b.end) {
-      a.end = mid;
-      b.start = mid;
-    }
+    // units は (match, start, end) 昇順かつ幅 > 0 なので、重なるとき
+    // a.start < mid < b.end が必ず成り立つ（ガード不要）。
+    a.end = mid;
+    b.start = mid;
   }
 
   const bestByPosition = new Map<number, number>();
@@ -446,23 +447,16 @@ export function planRankedHighlightClips(
       }
     }
   }
-  const scored = units.map((unit, order) => ({
+  const scored = units.map((unit) => ({
     unit,
-    order,
     score: unit.positions.reduce(
       (best, position) => Math.max(best, bestByPosition.get(position) ?? 0),
       0,
     ),
   }));
-  scored.sort((a, b) => {
-    if (a.score !== b.score) return b.score - a.score;
-    if (a.unit.matchIndex !== b.unit.matchIndex) {
-      return a.unit.matchIndex - b.unit.matchIndex;
-    }
-    if (a.unit.start !== b.unit.start) return a.unit.start - b.unit.start;
-    if (a.unit.end !== b.unit.end) return a.unit.end - b.unit.end;
-    return a.order - b.order;
-  });
+  // units は既に (match, start, end) 昇順。安定ソートなのでスコア同点は
+  // その順 (CLI `rank_clips` の tie-break と同じ) が保たれる。
+  scored.sort((a, b) => b.score - a.score);
   return scored.map((entry, index) => ({
     matchIndex: entry.unit.matchIndex,
     start: entry.unit.start,

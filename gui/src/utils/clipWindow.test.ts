@@ -54,21 +54,20 @@ function highlight(
 describe('clip plan invalid matches and explicit groups', () => {
   it('skips matches with non-finite or non-positive spans', () => {
     const matches = [
-      { index: 1, start_time: Number.NaN, end_time: 400 },
-      { index: 2, start_time: 400, end_time: 400 },
-      { index: 3, start_time: 500, end_time: 400 },
-      { index: 4, start_time: 100, end_time: 400 },
+      { index: 1, start_time: Number.NEGATIVE_INFINITY, end_time: 400 },
+      { index: 2, start_time: 100, end_time: Number.POSITIVE_INFINITY },
+      { index: 3, start_time: Number.NaN, end_time: 400 },
+      { index: 4, start_time: 400, end_time: 400 },
+      { index: 5, start_time: 500, end_time: 400 },
+      { index: 6, start_time: 100, end_time: 400 },
     ];
-    const events = [
-      event(200, 201, { match_index: 1 }),
-      event(200, 201, { match_index: 2 }),
-      event(200, 201, { match_index: 3 }),
-      event(200, 201, { match_index: 4 }),
-    ];
+    const events = matches.map((match) =>
+      event(200, 201, { match_index: match.index }),
+    );
     const plan = planClipWindowsDetailed(events, matches, 10, 10, 5);
-    expect([...plan.windows.keys()]).toEqual([4]);
+    expect([...plan.windows.keys()]).toEqual([6]);
     const ranked = planRankedHighlightClips(events, matches, undefined, 10, 10);
-    expect(ranked.map((clip) => clip.positions)).toEqual([[4]]);
+    expect(ranked.map((clip) => clip.positions)).toEqual([[6]]);
   });
 
   it('uses distinct groups for explicit clips with identical ranges', () => {
@@ -198,6 +197,7 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
       { ...event(230, 231), end: Number.POSITIVE_INFINITY },
       { ...event(240, 241), match_index: 99 },
       { ...event(250, 251), match_index: null },
+      { ...event(260, 261), signal_id: 123 as unknown as string },
     ];
     const highlights = [
       highlight(1, 0.9, [1, 2, 99]),
@@ -205,6 +205,42 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
     ];
     const plan = planRankedHighlightClips(events, MATCHES, highlights, 10, 10);
     expect(plan.map((clip) => clip.positions)).toEqual([[1]]);
+  });
+
+  it('sorts units across matches before splitting overlaps', () => {
+    const matches = [
+      { index: 1, start_time: 0, end_time: 1000 },
+      { index: 2, start_time: 0, end_time: 1000 },
+    ];
+    const events = [
+      event(500, 540, { match_index: 1 }),
+      event(510, 530, { match_index: 1 }),
+      event(505, 520, { match_index: 2 }),
+    ];
+    const plan = planRankedHighlightClips(events, matches, undefined, 0, 0);
+    expect(plan.map((clip) => [clip.matchIndex, clip.start, clip.end])).toEqual([
+      [1, 500, 520],
+      [1, 520, 530],
+      [2, 505, 520],
+    ]);
+  });
+
+  it('keeps the highest score regardless of highlight order', () => {
+    const events = [event(200, 201)];
+    const plan = planRankedHighlightClips(
+      events,
+      MATCHES,
+      [highlight(1, 0.3, [1]), highlight(2, 0.9, [1])],
+      10,
+      10,
+    );
+    expect(plan[0].score).toBe(0.9);
+  });
+
+  it('returns an empty plan when events are absent', () => {
+    expect(
+      planRankedHighlightClips(undefined, MATCHES, undefined, 10, 10),
+    ).toEqual([]);
   });
 
   it('returns individual clips when highlights are absent', () => {
@@ -254,7 +290,7 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
     const plan = planRankedHighlightClips(
       events,
       MATCHES,
-      [highlight(1, 0.9, [1]), highlight(2, 0.3, [1]), highlight(3, Number.NaN, [2])],
+      [highlight(1, 0.3, [1]), highlight(2, 0.9, [1]), highlight(3, Number.NaN, [2])],
       10,
       10,
     );

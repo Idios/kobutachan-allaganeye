@@ -425,19 +425,20 @@ export function ClipsScreen() {
       clipMargins.post,
     ).slice(0, topCount);
     const rows: ClipCandidate[] = [];
-    const rankByPosition = new Map<number, number>();
-    const scoreByPosition = new Map<number, number>();
+    const infoByPosition = new Map<
+      number,
+      { score: number; rank: number }
+    >();
     const windowByPosition = new Map<number, { start: number; end: number }>();
     for (const clip of clips) {
       const position = clip.positions[0];
       const event = (allEvents ?? [])[position - 1];
       if (event === undefined) continue;
       rows.push({ event, position });
-      rankByPosition.set(position, clip.rank);
-      scoreByPosition.set(position, clip.score);
+      infoByPosition.set(position, { score: clip.score, rank: clip.rank });
       windowByPosition.set(position, { start: clip.start, end: clip.end });
     }
-    return { rows, rankByPosition, scoreByPosition, windowByPosition };
+    return { rows, infoByPosition, windowByPosition };
   }, [allEvents, metadata, highlights, clipMargins, topCount]);
   const visibleCandidates = useMemo(
     () => (topView === null ? candidates : topView.rows),
@@ -1087,13 +1088,7 @@ export function ClipsScreen() {
                     const manual = overrideWindowFor(event) !== null;
                     const score =
                       topView !== null
-                        ? (() => {
-                            const rank = topView.rankByPosition.get(position);
-                            const value = topView.scoreByPosition.get(position);
-                            return rank === undefined || value === undefined
-                              ? undefined
-                              : { score: value, rank };
-                          })()
+                        ? topView.infoByPosition.get(position)
                         : highlightScores.get(position);
                     const duration =
                       range === null ? 0 : Math.max(0, range.end - range.start);

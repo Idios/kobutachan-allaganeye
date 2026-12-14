@@ -1544,10 +1544,66 @@ describe('ClipsScreen L6 scores (#135)', () => {
       }
     });
 
-  it('disables cut buttons while a run is active', () => {
-    renderClips({ status: 'running' }, { metadataPatch: { highlights: HIGHLIGHTS } });
+  it('disables cut buttons while a run is active', async () => {
+    const user = userEvent.setup();
+    renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });
+    await user.type(screen.getByTestId('clips-top'), '2');
+    expect(screen.getByTestId('clips-cut-top')).toBeEnabled();
+    act(() => {
+      useClipsStore.setState({ status: 'running', metadataPath: METADATA_PATH });
+    });
     expect(screen.getByTestId('clips-cut-1')).toBeDisabled();
     expect(screen.getByTestId('clips-cut-top')).toBeDisabled();
+  });
+
+  it('keeps every top N row cuttable even when the all-view plan shares a clip (M3)', async () => {
+    const user = userEvent.setup();
+    const events: HighlightEvent[] = [
+      { ...EVENTS[0], timestamp: 200, end: 201 },
+      { ...EVENTS[0], timestamp: 205, end: 206 },
+      { ...EVENTS[0], timestamp: 210, end: 211 },
+    ];
+    const highlights: Highlight[] = [
+      {
+        index: 1,
+        match_index: 1,
+        start: 205,
+        end: 211,
+        score: 0.9,
+        event_positions: [2, 3],
+        signal_ids: ['ko_indicator'],
+      },
+    ];
+    renderClips({}, { events, metadataPatch: { highlights } });
+    const top = screen.getByTestId('clips-top');
+    await user.clear(top);
+    await user.type(top, '1');
+    // 通常表示では pos2 は pos1 と同じクリップだが、上位 N 表示は 1 行 = 1 クリップ。
+    expect(screen.getByTestId('clips-cut-2')).toBeEnabled();
+    expect(screen.queryByTestId('clips-shared-2')).not.toBeInTheDocument();
+  });
+
+  it('recomputes shared-clip representatives when events change', () => {
+    const shared: HighlightEvent[] = [
+      { ...EVENTS[0], signal_id: 'assist_indicator', timestamp: 512.1, end: 513.6 },
+      { ...EVENTS[3], signal_id: 'assist_indicator', timestamp: 515.5, end: 517.0 },
+    ];
+    renderClips({}, { events: shared });
+    expect(screen.getByTestId('clips-cut-2')).toBeDisabled();
+    act(() => {
+      const current = useMetadataStore.getState().metadata;
+      if (current === null) throw new Error('metadata missing');
+      useMetadataStore.setState({
+        metadata: {
+          ...current,
+          events: [
+            shared[0],
+            { ...shared[1], timestamp: 800, end: 801 },
+          ],
+        },
+      });
+    });
+    expect(screen.getByTestId('clips-cut-2')).toBeEnabled();
   });
 
   it('retries the overwrite with the rejected request snapshot (N is not re-read)', async () => {
