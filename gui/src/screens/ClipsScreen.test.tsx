@@ -601,6 +601,12 @@ describe('ClipsScreen idle', () => {
     expect(screen.getByTestId('clips-cut-1')).toBeEnabled();
     expect(screen.getByTestId('clips-cut-2')).toBeDisabled();
     expect(screen.getByTestId('clips-shared-2')).toBeInTheDocument();
+    // 先頭の行には共有の注記 / title を出さない。
+    expect(screen.getByTestId('clips-cut-1')).not.toHaveAttribute('title');
+    expect(screen.getByTestId('clips-cut-2')).toHaveAttribute(
+      'title',
+      '同じクリップの先頭の行で切り抜けます',
+    );
   });
 
   it('shows 範囲外 and disables the row when the clip would be empty', () => {
@@ -611,6 +617,8 @@ describe('ClipsScreen idle', () => {
     expect(within(row).getByText('範囲外')).toBeInTheDocument();
     expect(screen.getByTestId('clips-cut-1')).toBeDisabled();
     expect(screen.getByTestId('clips-preview-1')).toBeDisabled();
+    // 範囲外の行は「同じクリップに含まれます」を出さない (代表位置が無い)。
+    expect(screen.queryByTestId('clips-shared-1')).toBeNull();
   });
 
   it('uses the CLI default gap for the displayed window', () => {

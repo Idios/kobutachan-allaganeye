@@ -40,7 +40,6 @@ import {
 import { useMetadataStore } from '../state/metadataStore';
 import {
   eventClipWindow,
-  overrideWindowFor,
   planClipBaseline,
   planClipWindows,
 } from '../utils/clipWindow';
@@ -383,11 +382,10 @@ export function IndicatorsScreen() {
         `${candidate.signal_id}@${Math.round(candidate.timestamp * 100)}` === key,
     );
     const position = stored >= 0 ? stored + 1 : null;
-    const override =
-      stored >= 0 ? overrideWindowFor(metadata!.events![stored]) : null;
     // #1229 R6: クリップ計画 (`planClipWindows`) と同じ区間を初期値にする。
-    // 束ねる前の `event ± pre/post` で開くと、何も変えずに保存しただけで
-    // 手動区間が書き込まれ、そのイベントが束ねから外れてしまう。
+    // 保存済みの手動区間も `planClipWindows` がそのまま返すので、ここで
+    // overrideWindowFor を別途読む必要はない。束ねる前の `event ± pre/post` で
+    // 開くと、何も変えずに保存しただけで手動区間が書き込まれてしまう。
     const planned =
       position === null
         ? undefined
@@ -399,7 +397,7 @@ export function IndicatorsScreen() {
             clipMargins.gap,
           ).get(position);
     const window =
-      override ?? planned ?? eventClipWindow(event, clipMargins.pre, clipMargins.post);
+      planned ?? eventClipWindow(event, clipMargins.pre, clipMargins.post);
     // #1156: 「自動範囲」(束ね + クランプ込みの実効値) を積む。保存済みの手動区間で
     // 開いたときも [自動範囲に戻す] の基準になる。未保存イベント (position: null) は
     // 書込先が無いので null。

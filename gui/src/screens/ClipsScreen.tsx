@@ -496,24 +496,15 @@ export function ClipsScreen() {
     [allEvents, metadata, clipMargins],
   );
   const windows = clipPlan.windows;
-  const bundled = clipPlan.bundled;
   // #1229 R6: 同じクリップを共有する行の先頭を求める。先頭以外は [切り抜く] を
   // 無効にする (先頭以外を切り抜くと、同じファイル名で exit 5 になる)。
-  const representative = useMemo(() => {
-    const firstByWindow = new Map<string, number>();
-    const out = new Map<number, number>();
-    for (const [position, window] of clipPlan.windows) {
-      const key = `${window.start}:${window.end}`;
-      const first = firstByWindow.get(key);
-      if (first === undefined) {
-        firstByWindow.set(key, position);
-        out.set(position, position);
-      } else {
-        out.set(position, first);
-      }
-    }
-    return out;
-  }, [clipPlan]);
+  const clipFirst = new Map<string, number>();
+  const representative = new Map<number, number>();
+  for (const [position, window] of windows) {
+    const key = `${window.start}:${window.end}`;
+    if (!clipFirst.has(key)) clipFirst.set(key, position);
+    representative.set(position, clipFirst.get(key)!);
+  }
 
   /** 行の「実際の区間」。クランプの結果 0 幅なら null (クリップにならない)。 */
   function windowFor(position: number): { start: number; end: number } | null {
@@ -1019,11 +1010,9 @@ export function ClipsScreen() {
                       range === null ? 0 : Math.max(0, range.end - range.start);
                     // #1229 R6: 同じクリップを共有する 2 行目以降は [切り抜く] を
                     // 無効にする (先頭以外を切り抜くと、同じファイル名で exit 5 になる)。
-                    const bundledCount = bundled.get(position) ?? 1;
+                    const firstOfClip = representative.get(position);
                     const isSecondary =
-                      bundledCount > 1 &&
-                      representative.get(position) !== undefined &&
-                      representative.get(position) !== position;
+                      firstOfClip !== undefined && firstOfClip !== position;
                     return (
                       <li
                         key={`${event.signal_id}-${event.timestamp}-${position}`}
