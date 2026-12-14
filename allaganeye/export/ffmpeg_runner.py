@@ -138,18 +138,18 @@ def _partial_suffix(output: Path) -> str:
 
 
 def _cleanup_stale_partials(output: Path) -> None:
-    """同じ出力先の**自分の命名規則の**残骸を消す (#1132 / #1229 review 1-4b, codex P1)。
+    """出力先ディレクトリの**自分の命名規則の**古い残骸を消す (#1132 / #1229 review 1-4b, R2, codex P1)。
 
     GUI の [中断] は Python の後始末を待たずにプロセスを死なせるため、前回の一時ファイルが残る。
-    ただし wildcard で削ると `.foo.backup.part.mp4` のような無関係な file まで消す。
-    ここでは **``.<stem>.<12 hex>.part<suffix>`` の形だけ**を対象にし、さらに
-    ``_STALE_PARTIAL_MIN_AGE_SECONDS`` より古いものに限る (実行中の別 process が
-    使っている file を消さない)。
+    wildcard で削ると `.foo.backup.part.mp4` のような無関係な file まで消すので、
+    **``.<stem>.<12 hex>.part<suffix>`` の形だけ**を対象にする。
+
+    #1229 R2: 対象を **同じ最終名に限らない** (別名で再実行すると古い名前の残骸が
+    永久に残るため)。``_STALE_PARTIAL_MIN_AGE_SECONDS`` より古いものに限ることで、
+    実行中の別 process の temp (新しい) は消さない。
     """
     suffix = _partial_suffix(output)
-    name_re = re.compile(
-        rf"^\.{re.escape(output.stem)}\.[0-9a-f]{{12}}{re.escape(suffix)}$"
-    )
+    name_re = re.compile(rf"^\..+\.[0-9a-f]{{12}}{re.escape(suffix)}$")
     try:
         candidates = list(output.parent.iterdir())
     except OSError:

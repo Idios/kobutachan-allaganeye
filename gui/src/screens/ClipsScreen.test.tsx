@@ -981,6 +981,12 @@ describe('ClipsScreen actions', () => {
     await user.click(screen.getByTestId('clips-cut-1'));
     expect(screen.getByTestId('clips-result')).toHaveTextContent('成功 1');
     expect(screen.getByText('C:/x/clips/clip_001_ko_00-08-13.mp4')).toBeInTheDocument();
+    // 2-2: 保存先を出し、[フォルダを開く] で explorer を呼ぶ。
+    expect(screen.getByTestId('clips-output-dir')).toHaveTextContent('C:/x/clips');
+    await user.click(screen.getByTestId('clips-open-folder'));
+    expect(mockInvoke).toHaveBeenCalledWith('open_folder_in_explorer', {
+      path: 'C:/x/clips',
+    });
   });
 });
 

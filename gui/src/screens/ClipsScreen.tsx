@@ -358,6 +358,11 @@ export function ClipsScreen() {
   const result = useClipsStore((s) => s.result);
   const error = useClipsStore((s) => s.error);
   const failures = useClipsStore((s) => s.failures);
+  // 2-2: 書き出し先 (実際に書いた file の親) を結果に出す。
+  const clipsOutputDir =
+    result !== null && result.output_paths.length > 0
+      ? splitPath(result.output_paths[0]).parentDir
+      : null;
   const start = useClipsStore((s) => s.start);
   const cancel = useClipsStore((s) => s.cancel);
 
@@ -915,6 +920,27 @@ export function ClipsScreen() {
                 ))}
               </ul>
             )}
+            {clipsOutputDir !== null && (
+              <div className={styles.bulkRow}>
+                <span className={styles.note} data-testid="clips-output-dir">
+                  保存先: {clipsOutputDir}
+                </span>
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={() => {
+                    void invoke('open_folder_in_explorer', {
+                      path: clipsOutputDir,
+                    }).catch(() => {
+                      // best-effort: 開けない場合も結果は消さない
+                    });
+                  }}
+                  data-testid="clips-open-folder"
+                >
+                  フォルダを開く
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -937,7 +963,8 @@ export function ClipsScreen() {
           <div className={styles.stateBlock} data-testid="clips-error">
             {cancelled ? (
               <div className={styles.note} role="status" data-testid="clips-cancelled">
-                切り抜きを中断しました。
+                切り抜きを中断しました。出力フォルダに `.part.mp4` が残っている場合は削除して構いません
+                （次回同じフォルダで切り抜くと、1 時間より古い残骸は自動で掃除されます）。
               </div>
             ) : (
               <div className={styles.errorMessage} role="alert">

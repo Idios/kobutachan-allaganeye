@@ -1031,6 +1031,37 @@ def test_stale_partial_for_the_same_output_is_removed(
 
 
 @patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+def test_stale_partial_for_a_renamed_output_is_removed(
+    mock_popen: MagicMock, tmp_path: Path
+):
+    """#1229 R2: 別名で再実行しても、前の名前の残骸を掃除する。"""
+    output = tmp_path / "new-name.mp4"
+    orphan = tmp_path / ".old-name.deadbeef1234.part.mp4"
+    orphan.write_bytes(b"orphan")
+    old = time.time() - 7200
+    os.utime(orphan, (old, old))
+
+    def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
+        Path(args[0][-1]).write_bytes(b"new")
+        return _make_proc(0, [b"progress=end\n"])
+
+    mock_popen.side_effect = popen_side
+
+    run_export_attempt(
+        video=tmp_path / "in.mp4",
+        start=0.0,
+        end=10.0,
+        output=output,
+        codec="copy",
+        encoder=H264Encoder.LIBX264,
+        progress_cb=lambda p, s: None,
+        fallback_cb=None,
+        cancel_event=threading.Event(),
+    )
+    assert not orphan.exists(), "renamed-output temp is removed on the next run"
+
+
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
 @pytest.mark.skipif(os.name != "nt", reason="Windows file-sharing semantics")
 def test_locked_output_fails_before_ffmpeg(mock_popen: MagicMock, tmp_path: Path):
     """#1229 R1: 別プロセスが開いている実ファイルはエンコード前に output.locked で止まる。
