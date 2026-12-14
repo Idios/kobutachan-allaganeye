@@ -371,12 +371,11 @@ export function planRankedHighlightClips(
   const covered = new Set<number>();
   for (const highlight of highlights ?? []) {
     const rawPositions: number[] = [];
-    for (const position of highlight.event_positions ?? []) {
+    for (const position of highlight.event_positions) {
       if (Number.isInteger(position) && records.has(position)) {
         rawPositions.push(position);
       }
     }
-    if (rawPositions.length === 0) continue;
     const byMatch = new Map<number, number[]>();
     for (const position of rawPositions) {
       const matchIndex = records.get(position)!.matchIndex;
@@ -440,7 +439,7 @@ export function planRankedHighlightClips(
   const bestByPosition = new Map<number, number>();
   for (const highlight of highlights ?? []) {
     if (!Number.isFinite(highlight.score)) continue;
-    for (const position of highlight.event_positions ?? []) {
+    for (const position of highlight.event_positions) {
       const previous = bestByPosition.get(position);
       if (previous === undefined || highlight.score > previous) {
         bestByPosition.set(position, highlight.score);

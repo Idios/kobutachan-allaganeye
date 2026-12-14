@@ -35,6 +35,57 @@ function event(
   };
 }
 
+function highlight(
+  index: number,
+  score: number,
+  positions: number[],
+): Highlight {
+  return {
+    index,
+    match_index: 1,
+    start: 0,
+    end: 0,
+    score,
+    event_positions: positions as [number, ...number[]],
+    signal_ids: [],
+  };
+}
+
+describe('clip plan invalid matches and explicit groups', () => {
+  it('skips matches with non-finite or non-positive spans', () => {
+    const matches = [
+      { index: 1, start_time: Number.NaN, end_time: 400 },
+      { index: 2, start_time: 400, end_time: 400 },
+      { index: 3, start_time: 500, end_time: 400 },
+      { index: 4, start_time: 100, end_time: 400 },
+    ];
+    const events = [
+      event(200, 201, { match_index: 1 }),
+      event(200, 201, { match_index: 2 }),
+      event(200, 201, { match_index: 3 }),
+      event(200, 201, { match_index: 4 }),
+    ];
+    const plan = planClipWindowsDetailed(events, matches, 10, 10, 5);
+    expect([...plan.windows.keys()]).toEqual([4]);
+    const ranked = planRankedHighlightClips(events, matches, undefined, 10, 10);
+    expect(ranked.map((clip) => clip.positions)).toEqual([[4]]);
+  });
+
+  it('uses distinct groups for explicit clips with identical ranges', () => {
+    const events = [
+      event(300, 301, { clip_start: 290, clip_end: 310 }),
+      event(320, 321, { clip_start: 290, clip_end: 310 }),
+      event(200, 201),
+      event(205, 206),
+    ];
+    const plan = planClipWindowsDetailed(events, MATCHES, 10, 10, 0);
+    expect(plan.groups.get(1)).toBe(1);
+    expect(plan.groups.get(2)).toBe(2);
+    expect(plan.groups.get(3)).toBe(3);
+    expect(plan.groups.get(4)).toBe(3);
+  });
+});
+
 describe('planClipWindowsDetailed (#1156)', () => {
   it('reports how many events share a bundled window', () => {
     const events = [event(200, 202), event(205, 207), event(300, 302)];
@@ -138,6 +189,108 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
       );
     });
   }
+
+  it('skips invalid events and highlights with only invalid positions', () => {
+    const events = [
+      event(200, 201),
+      { ...event(210, 211), signal_id: '' },
+      { ...event(220, 221), timestamp: Number.NaN },
+      { ...event(230, 231), end: Number.POSITIVE_INFINITY },
+      { ...event(240, 241), match_index: 99 },
+      { ...event(250, 251), match_index: null },
+    ];
+    const highlights = [
+      highlight(1, 0.9, [1, 2, 99]),
+      highlight(2, 0.8, [2, 3, 99]),
+    ];
+    const plan = planRankedHighlightClips(events, MATCHES, highlights, 10, 10);
+    expect(plan.map((clip) => clip.positions)).toEqual([[1]]);
+  });
+
+  it('returns individual clips when highlights are absent', () => {
+    const events = [event(200, 201), event(300, 301)];
+    const plan = planRankedHighlightClips(events, MATCHES, undefined, 10, 10);
+    expect(plan.map((clip) => clip.positions)).toEqual([[1], [2]]);
+  });
+
+  it('drops an explicit clip clamped to zero width', () => {
+    const events = [
+      event(200, 201, { clip_start: 50, clip_end: 100 }),
+    ];
+    const plan = planRankedHighlightClips(events, MATCHES, undefined, 10, 10);
+    expect(plan).toEqual([]);
+  });
+
+  it('sorts event positions ascending inside a highlight', () => {
+    const events = [event(200, 201), event(210, 211)];
+    const plan = planRankedHighlightClips(
+      events,
+      MATCHES,
+      [highlight(1, 0.9, [2, 1])],
+      10,
+      10,
+    );
+    expect(plan[0].positions).toEqual([1, 2]);
+  });
+
+  it('does not split overlapping clips that belong to different matches', () => {
+    const matches = [
+      { index: 1, start_time: 100, end_time: 600 },
+      { index: 2, start_time: 500, end_time: 900 },
+    ];
+    const events = [
+      event(500, 501, { match_index: 1 }),
+      event(505, 506, { match_index: 2 }),
+    ];
+    const plan = planRankedHighlightClips(events, matches, undefined, 10, 10);
+    const first = plan.find((clip) => clip.matchIndex === 1)!;
+    const second = plan.find((clip) => clip.matchIndex === 2)!;
+    expect(first.end).toBe(511);
+    expect(second.start).toBe(500);
+  });
+
+  it('skips non-finite highlight scores and keeps the highest score for a position', () => {
+    const events = [event(200, 201), event(300, 301)];
+    const plan = planRankedHighlightClips(
+      events,
+      MATCHES,
+      [highlight(1, 0.9, [1]), highlight(2, 0.3, [1]), highlight(3, Number.NaN, [2])],
+      10,
+      10,
+    );
+    expect(plan.find((clip) => clip.positions.includes(1))?.score).toBe(0.9);
+    expect(plan.find((clip) => clip.positions.includes(2))?.score).toBe(0);
+  });
+
+  it('orders tied clips by match, start, end, then input order', () => {
+    const matches = [
+      { index: 1, start_time: 0, end_time: 1000 },
+      { index: 2, start_time: 0, end_time: 1000 },
+    ];
+    const events = [
+      event(100, 101, { match_index: 2 }),
+      event(300, 301, { match_index: 1 }),
+      event(200, 201, { match_index: 1 }),
+      event(200, 201, { match_index: 1 }),
+      event(400, 410, { match_index: 1 }),
+      event(400, 405, { match_index: 1 }),
+    ];
+    const plan = planRankedHighlightClips(events, matches, undefined, 0, 0);
+    expect(plan.map((clip) => clip.positions)).toEqual([
+      [3],
+      [4],
+      [2],
+      [6],
+      [5],
+      [1],
+    ]);
+  });
+
+  it('returns null baseline when events are absent', () => {
+    expect(
+      planHighlightClipBaseline(undefined, MATCHES, undefined, 10, 10, 1),
+    ).toBeNull();
+  });
 
   it('returns the automatic window for a manual-range event (baseline)', () => {
     const baseline = planHighlightClipBaseline(

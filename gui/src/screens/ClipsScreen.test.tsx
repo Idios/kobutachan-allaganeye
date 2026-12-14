@@ -572,6 +572,16 @@ describe('ClipsScreen idle', () => {
     );
   });
 
+  it('renders the manual badge only on rows with clip_start / clip_end', () => {
+    const events: HighlightEvent[] = [
+      { ...EVENTS[0], clip_start: 490, clip_end: 496 },
+      EVENTS[3],
+    ];
+    renderClips({}, { events });
+    expect(screen.getByTestId('clips-manual-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('clips-manual-4')).not.toBeInTheDocument();
+  });
+
   it('does not treat two explicit clips with the same range as shared', () => {
     const events: HighlightEvent[] = [
       {
@@ -993,6 +1003,7 @@ describe('ClipsScreen actions', () => {
   it('shows an error when opening the output folder fails', async () => {
     const user = userEvent.setup();
     renderClips({ status: 'complete', result: CLIPS_RESULT });
+    expect(screen.queryByTestId('clips-open-folder-error')).not.toBeInTheDocument();
     mockInvoke.mockImplementation((cmd: string) => {
       if (cmd === 'open_folder_in_explorer') {
         return Promise.reject({ code: 'io.open_failed', message: 'explorer failed' });
@@ -1003,6 +1014,14 @@ describe('ClipsScreen actions', () => {
     expect(await screen.findByTestId('clips-open-folder-error')).toHaveTextContent(
       'explorer failed',
     );
+    // 成功したら以前のエラー表示を消す。
+    mockInvoke.mockImplementation((cmd: string) =>
+      cmd === 'open_folder_in_explorer'
+        ? Promise.resolve(undefined)
+        : Promise.resolve(undefined),
+    );
+    await user.click(screen.getByTestId('clips-open-folder'));
+    expect(screen.queryByTestId('clips-open-folder-error')).not.toBeInTheDocument();
   });
 });
 
@@ -1182,15 +1201,24 @@ describe('ClipsScreen running / result / error', () => {
     expect(screen.getByTestId('clips-error')).toHaveTextContent('no events');
   });
 
-  it('does not treat the OS "already exists" message as our output-conflict error', () => {
-    renderClips({
-      status: 'error',
-      error: {
-        code: 'validation.range_invalid',
-        message: 'Cannot create a file when that file already exists.',
-        hint: null,
-      },
+  it('does not treat the OS "already exists" message as our output-conflict error', async () => {
+    const user = userEvent.setup();
+    renderClips();
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'get_metadata_mtime') return Promise.resolve(42);
+      if (cmd === 'start_clips') {
+        return Promise.reject({
+          code: 'validation.range_invalid',
+          message: 'Cannot create a file when that file already exists.',
+          hint: null,
+        });
+      }
+      return Promise.resolve(undefined);
     });
+    await user.click(screen.getByTestId('clips-cut-1'));
+    expect(await screen.findByTestId('clips-error')).toHaveTextContent(
+      'already exists.',
+    );
     expect(screen.queryByTestId('clips-overwrite-retry')).not.toBeInTheDocument();
   });
 
@@ -1202,7 +1230,7 @@ describe('ClipsScreen running / result / error', () => {
       if (cmd === 'start_clips') {
         return Promise.reject({
           code: 'io.already_exists',
-          message: '1 clip output(s) already exist (e.g. C:/out/clips/clip_001.mp4)',
+          message: '既存のクリップがあります。',
           hint: '既存のクリップがあります。',
         });
       }
@@ -1483,10 +1511,38 @@ describe('ClipsScreen L6 scores (#135)', () => {
       await userEvent.clear(top);
       await userEvent.type(top, raw);
       expect(screen.getByTestId('clips-top-error')).toHaveTextContent('1 以上');
+      expect(screen.getByTestId('clips-top-error')).toHaveTextContent('2 以下');
       expect(screen.getByTestId('clips-cut-top')).toBeDisabled();
-      cleanup();
-    }
-  });
+        cleanup();
+      }
+    });
+
+    it('accepts top N up to the highlight count and rejects non-decimal numbers', async () => {
+      const events = Array.from({ length: 12 }, (_, index) => ({
+        ...EVENTS[0],
+        timestamp: 200 + index * 20,
+        end: 201 + index * 20,
+      }));
+      const twelve = Array.from({ length: 12 }, (_, index) => ({
+        index: index + 1,
+        match_index: 1,
+        start: 200 + index * 20,
+        end: 201 + index * 20,
+        score: 0.5,
+        event_positions: [index + 1] as [number, ...number[]],
+        signal_ids: ['ko_indicator'],
+      }));
+      renderClips({}, { events, metadataPatch: { highlights: twelve } });
+      const top = screen.getByTestId('clips-top');
+      await userEvent.clear(top);
+      await userEvent.type(top, '12');
+      expect(screen.queryByTestId('clips-top-error')).not.toBeInTheDocument();
+      for (const raw of ['0x1', '1e0']) {
+        await userEvent.clear(top);
+        await userEvent.type(top, raw);
+        expect(screen.getByTestId('clips-top-error')).toHaveTextContent('1 以上');
+      }
+    });
 
   it('disables cut buttons while a run is active', () => {
     renderClips({ status: 'running' }, { metadataPatch: { highlights: HIGHLIGHTS } });
@@ -1592,6 +1648,17 @@ describe('ClipsScreen L6 scores (#135)', () => {
     expect(screen.getByTestId('clips-cut-3')).toBeEnabled();
     expect(screen.queryByTestId('clips-shared-1')).not.toBeInTheDocument();
     expect(screen.queryByTestId('clips-shared-3')).not.toBeInTheDocument();
+  });
+
+  it('uses the highlight-unit baseline when previewing a top N row', async () => {
+    const user = userEvent.setup();
+    renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });
+    await user.type(screen.getByTestId('clips-top'), '1');
+    await user.click(screen.getByTestId('clips-preview-1'));
+    const range = useAppStateStore.getState().clipRange;
+    // 未所属の未知 signal (500-501) のクリップ (490-511) と重なるため、
+    // 重なり [490, 504.9] の中点 497.45 で分かれる。
+    expect(range?.baseline).toEqual({ start: 483.4, end: 497.45, bundled: 1 });
   });
 
   it('cuts the highlight-unit clip from a top N row (M2/M3)', async () => {

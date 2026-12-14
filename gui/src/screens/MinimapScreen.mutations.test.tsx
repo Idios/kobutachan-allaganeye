@@ -682,6 +682,9 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
       await Promise.resolve();
     });
     expect(screenRoot()).toHaveAttribute('data-phase', 'idle');
+    expect(screen.getByTestId('minimap-cancel-note')).toHaveTextContent(
+      '.part.mp4',
+    );
   });
 
   it('opens the output folder from the completion button', async () => {
@@ -781,6 +784,7 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
       await Promise.resolve();
     });
     expect(startButton()).toHaveTextContent('⬦ 切抜き開始');
+    expect(screen.getByTestId('minimap-cancel-note')).toBeInTheDocument();
   });
 
   it('marks skipped / post_match / ad-hoc excluded rows and starts the rest as pending', async () => {
@@ -970,6 +974,54 @@ describe('MinimapScreen per-match list (mutation coverage, #1167 1/2 B)', () => 
     fireEvent.click(checkbox);
     expect(checkbox.checked).toBe(true);
     expect(screen.getByText(/切り抜き一覧 ⸱ 9 ファイル/)).toBeInTheDocument();
+  });
+
+  it('clears the 0-target notice when selection changes', async () => {
+    installInvoke();
+    renderScreen();
+    await screen.findByTestId('minimap-video');
+    fillRegion();
+
+    fireEvent.click(screen.getByRole('button', { name: 'deselect all matches' }));
+    fireEvent.click(startButton());
+    expect(
+      await screen.findByText('切り抜きを開始できません: 切り抜き対象が 0 件です'),
+    ).toBeInTheDocument();
+
+    // 行のチェックで 1 件戻すと案内が消える。
+    fireEvent.click(screen.getByLabelText('include match 1'));
+    expect(screen.queryByText(/切り抜きを開始できません/)).toBeNull();
+
+    // 全解除して再び案内を出し、全選択で消えることも見る。
+    fireEvent.click(screen.getByRole('button', { name: 'deselect all matches' }));
+    fireEvent.click(startButton());
+    expect(
+      await screen.findByText('切り抜きを開始できません: 切り抜き対象が 0 件です'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'select all matches' }));
+    expect(screen.queryByText(/切り抜きを開始できません/)).toBeNull();
+  });
+
+  it('clears the cancel note when a new crop starts', async () => {
+    let calls = 0;
+    const first = deferred<{ success: number; failure: number; skipped: number; cancelled: boolean }>();
+    installInvoke({
+      start_minimap: () => {
+        calls += 1;
+        return calls === 1 ? first.promise : new Promise(() => undefined);
+      },
+    });
+    renderScreen();
+    await screen.findByTestId('minimap-video');
+    fillRegion();
+    fireEvent.click(startButton());
+    await act(async () => {
+      first.resolve({ success: 0, failure: 0, skipped: 0, cancelled: true });
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('minimap-cancel-note')).toBeInTheDocument();
+    fireEvent.click(startButton());
+    expect(screen.queryByTestId('minimap-cancel-note')).toBeNull();
   });
 
   it('selects and deselects every eligible row with the bulk buttons', async () => {
