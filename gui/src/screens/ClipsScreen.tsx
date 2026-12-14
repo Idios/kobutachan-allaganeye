@@ -420,24 +420,20 @@ export function ClipsScreen() {
     () => positionsForTopHighlights(highlights, topCount),
     [highlights, topCount],
   );
-  // #1229 R5 / D-C(a): 上位 N のときは **1 行 = 1 クリップ**。同じハイライトの
-  // 2 件目以降は行にせず、代表 (最小 position) の 1 行にまとめる。表示の番号は
-  // ハイライトのスコア順 = 書き出しファイル番号に一致する。
-  const topFirstPositions = useMemo(() => {
-    if (topPositions === null) return null;
-    const first = new Set<number>();
-    for (const highlight of highlights ?? []) {
-      const positions = highlight.event_positions.filter((p) => topPositions.has(p));
-      if (positions.length > 0) first.add(Math.min(...positions));
-    }
-    return first;
-  }, [highlights, topPositions]);
+  // #1229 R5 / D-C(a): 上位 N のときは **1 行 = 1 クリップ**。上位に入った
+  // ハイライトは代表 (最小 position) の 1 行だけ残し、同じハイライトの 2 件目
+  // 以降は畳む。表示の番号はハイライトのスコア順 = 書き出しファイル番号に一致する。
   const visibleCandidates = useMemo(() => {
     if (topPositions === null) return candidates;
-    const top = candidates.filter((candidate) => topPositions.has(candidate.position));
-    if (topFirstPositions === null) return top;
-    return top.filter((candidate) => topFirstPositions.has(candidate.position));
-  }, [candidates, topPositions, topFirstPositions]);
+    const reps = new Set<number>();
+    for (const highlight of highlights ?? []) {
+      // 上位のハイライトは event_positions が全部 topPositions に入るので、
+      // 先頭 1 つの所属で判定できる。
+      const positions = highlight.event_positions;
+      if (topPositions.has(positions[0])) reps.add(Math.min(...positions));
+    }
+    return candidates.filter((candidate) => reps.has(candidate.position));
+  }, [candidates, highlights, topPositions]);
   const groups = useMemo(
     () =>
       groupClipCandidates(
