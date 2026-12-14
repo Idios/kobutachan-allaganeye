@@ -487,6 +487,20 @@ describe('IndicatorsScreen complete', () => {
     expect(range?.position).toBe(2);
   });
 
+  it('leaves position null when the event is absent from metadata.events', async () => {
+    const user = userEvent.setup();
+    renderIndicators(completePatch());
+    const base = useMetadataStore.getState().metadata!;
+    useMetadataStore.setState({ metadata: { ...base, events: [] } });
+
+    await user.click(screen.getByTestId('indicators-event-1-0'));
+
+    const range = useAppStateStore.getState().clipRange;
+    // 書き込み先の位置が無いので position / baseline は null。
+    expect(range?.position).toBeNull();
+    expect(range?.baseline).toBeNull();
+  });
+
   it('activates a row from the keyboard (Enter) as well', async () => {
     const user = userEvent.setup();
     renderIndicators(completePatch());
