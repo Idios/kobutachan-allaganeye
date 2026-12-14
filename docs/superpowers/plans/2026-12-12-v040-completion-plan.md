@@ -268,7 +268,8 @@ PR #1229 を別セッションでユーザー目線評価した結果（評価�
 | ID | 判定 | 対応 |
 | --- | --- | --- |
 | R1 1-4d の事前検査が効かない（`O_WRONLY` では `FILE_SHARE_DELETE` 無しを検出できない） | 効いていない | **修正済み**（`546b678e`）: Windows は `CreateFileW(DELETE)`。回帰テストは別プロセスの実 `open(rb)` で保持（代理物ではない） |
-| R2 中断の残骸が消えない / 名前変更で永久に残る / CHANGELOG 未記載 | 一部 | 未着手。Python が temp パスを JSON 行通知 → Rust 中断で削除。CHANGELOG + 中断表示 |
+| R2 中断の残骸が消えない / 名前変更で永久に残る / CHANGELOG 未記載 | 一部 | **最低限修正済み**（`500f84ee`）: 残骸掃除を出力フォルダ全体の命名規則一致（12 hex・1 時間超）に拡大（別名で再実行しても掃除）。CHANGELOG と中断表示に「.part は削除可」を明記。**即時削除（中断時に Rust が消す）は未実装** → 別 issue |
+| 2-2 保存先と［フォルダを開く］ | — | **修正済み**（`500f84ee`）: 完了後に保存先を表示し [フォルダを開く] を追加（`open_folder_in_explorer`） |
 | R3 短い前後秒数・手動範囲・`--window` で上位 N が重複 | 一部 | **修正済み**（`dc5a6bdc` / `7f878ac4`）。`plan_highlight_clips` で 1 ハイライト = 1 クリップ。GUI は `positionsForTopHighlights` を再利用（旧 P2 の「束ね後クリップ」選択は D-A(a) で置換）。再現テスト: `test_rank_groups_a_highlight_even_with_short_margins` / `test_rank_top_counts_distinct_scenes` |
 | R4 束ね規則の変更が未説明（`--gap` が既定で無効化） | 一部 | **修正済み**（`dc5a6bdc`）。既定 gap 0 + 束ね幅 `max(gap, pre + post)` を docs / `--help` / CHANGELOG に同期 |
 | R5 一括ボタンの説明文・番号がファイルと不整合 | 一部 | **修正済み**（`4d773fd8` + 後続）。上位 N 表示は **1 行 = 1 クリップ**（同一ハイライトの 2 件目以降を畳む）。バッジは書き出し順（ファイル番号）、説明文を「1 ハイライト = 1 クリップ」に修正。テスト: `shows one row per clip in the top N view` |
