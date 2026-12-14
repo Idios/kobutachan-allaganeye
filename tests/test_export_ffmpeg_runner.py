@@ -7,6 +7,8 @@ is_gpu_encoder_failure coverage, see #591/#761). Heavy mocking around subprocess
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -23,6 +25,13 @@ from allaganeye.export.ffmpeg_runner import (
     run_export_attempt,
 )
 from allaganeye.export.schema import ExportError
+
+
+# The @patch("...ffmpeg_runner.subprocess.Popen") decorators replace the shared
+# `subprocess` module attribute for the whole test. A test that needs a REAL
+# child process must spawn it through this snapshot taken at import time
+# (before any patching happens).
+_REAL_POPEN = subprocess.Popen
 
 
 # --- is_gpu_encoder_failure ---
@@ -1022,25 +1031,59 @@ def test_stale_partial_for_the_same_output_is_removed(
 
 
 @patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+@pytest.mark.skipif(os.name != "nt", reason="Windows file-sharing semantics")
 def test_locked_output_fails_before_ffmpeg(mock_popen: MagicMock, tmp_path: Path):
-    """#1229 review 1-4d: 置き換えられない最終名はエンコード前に落とす。"""
-    output = tmp_path / "out.mp4"
-    output.mkdir()  # os.open(O_WRONLY) が拒否される対象なら何でもよい
+    """#1229 R1: 別プロセスが開いている実ファイルはエンコード前に output.locked で止まる。
 
-    with pytest.raises(ExportError) as exc_info:
-        run_export_attempt(
-            video=tmp_path / "in.mp4",
-            start=0.0,
-            end=10.0,
-            output=output,
-            codec="copy",
-            encoder=H264Encoder.LIBX264,
-            progress_cb=lambda p, s: None,
-            fallback_cb=None,
-            cancel_event=threading.Event(),
-        )
-    assert exc_info.value.kind == "output.locked"
-    mock_popen.assert_not_called()
+    代理物 (出力先をディレクトリにする) ではなく、別プロセスが ``open(rb)`` で
+    実際に保持したまま検査する。 Windows の ``os.replace`` は、開いている側が
+    ``FILE_SHARE_DELETE`` を許していないと失敗するため、``O_WRONLY`` では
+    検出できない (旧実装の欠陥)。
+    """
+
+    output = tmp_path / "out.mp4"
+    output.write_bytes(b"prior")
+    ready = tmp_path / "ready"
+    holder = tmp_path / "holder.py"
+    holder.write_text(
+        "import sys, time\n"
+        "f = open(sys.argv[1], 'rb')\n"
+        "open(sys.argv[2], 'w').write('ready')\n"
+        "time.sleep(60)\n",
+        encoding="utf-8",
+    )
+    child = _REAL_POPEN([sys.executable, str(holder), str(output), str(ready)])
+    try:
+        deadline = time.time() + 20
+        while not ready.exists() and time.time() < deadline:
+            time.sleep(0.05)
+        assert ready.exists(), "holder did not open the file"
+
+        with pytest.raises(ExportError) as exc_info:
+            run_export_attempt(
+                video=tmp_path / "in.mp4",
+                start=0.0,
+                end=10.0,
+                output=output,
+                codec="copy",
+                encoder=H264Encoder.LIBX264,
+                progress_cb=lambda p, s: None,
+                fallback_cb=None,
+                cancel_event=threading.Event(),
+            )
+        assert exc_info.value.kind == "output.locked"
+        mock_popen.assert_not_called()
+        assert output.read_bytes() == b"prior"
+    finally:
+        child.kill()
+        child.wait()
+
+
+def test_unlocked_output_passes_precheck(tmp_path: Path):
+    """ロックされていない既存ファイルは事前検査を通る (#1229 R1 の偽陽性防止)。"""
+    output = tmp_path / "out.mp4"
+    output.write_bytes(b"x")
+    _fr._assert_output_replaceable(output)
 
 
 # --- run_export_attempt: ownership-safe cleanup (Finding 1) ---

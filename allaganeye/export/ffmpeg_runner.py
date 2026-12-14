@@ -219,15 +219,77 @@ def _partial_output_path(output: Path) -> Path:
     )
 
 
-def _assert_output_replaceable(output: Path) -> None:
-    """既存の最終名を置き換えられるかを**エンコード前**に確かめる (#1229 review 1-4d)。
+def _windows_replace_blocked(output: Path) -> OSError | None:
+    """Windows で ``os.replace`` を妨げるハンドルがあるかを DELETE アクセスで判定する (#1229 R1)。
 
-    他アプリが開いている file は Windows では書き込みオープン
-    が拒否され、``os.replace`` が失敗する。再エンコードを完了してから失敗
-    すると無駄が大きいので、最初に 1 回だけ開いて確かめる (トランケート
-    しないので中身は変わらない)。
+    ``os.replace`` は置き換え先を開いているハンドルが ``FILE_SHARE_DELETE`` を許して
+    いないと失敗する。書き込みオープン (``O_WRONLY``) ではこの条件を検出できない
+    (実測: 別プロセスの ``open(rb)`` / ``FileShare.ReadWrite`` / ffmpeg 再生中は
+    いずれも O_WRONLY で開けてしまう)。``CreateFileW`` に DELETE アクセスを要求し、
+    共有違反 (エラー 32) 等なら失敗とみなす。
+
+    削除共有まで許すアプリはこの方法でも検出できないため、置換失敗時の案内
+    (``output.rename_failed``) は残す。
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    delete_access = 0x00010000
+    share_read_write = 0x1 | 0x2
+    open_existing = 3
+    file_attribute_normal = 0x80
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    create = kernel32.CreateFileW
+    create.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.HANDLE,
+    ]
+    create.restype = wintypes.HANDLE
+    close = kernel32.CloseHandle
+    close.argtypes = [wintypes.HANDLE]
+    close.restype = wintypes.BOOL
+
+    handle = create(
+        str(output),
+        delete_access,
+        share_read_write,
+        None,
+        open_existing,
+        file_attribute_normal,
+        None,
+    )
+    invalid = ctypes.c_void_p(-1).value
+    if not handle or handle == invalid:
+        err = ctypes.get_last_error()
+        return OSError(err, ctypes.FormatError(err))
+    close(handle)
+    return None
+
+
+def _assert_output_replaceable(output: Path) -> None:
+    """既存の最終名を置き換えられるかを**エンコード前**に確かめる (#1229 review 1-4d / R1)。
+
+    Windows では書き込みオープンではなく **DELETE アクセスで開けるか**で判定する
+    (``_windows_replace_blocked``)。他 OS では ``os.replace`` はオープン中でも
+    成功するため、書き込みオープンできることの確認で十分 (トランケートしないので
+    中身は変わらない)。
     """
     if not output.exists():
+        return
+    if os.name == "nt":
+        blocked = _windows_replace_blocked(output)
+        if blocked is not None:
+            raise ExportError(
+                kind="output.locked",
+                message=f"cannot replace {output.name}: {blocked}",
+                hint="Close the file in other applications (or stop playback) and retry.",
+            )
         return
     try:
         fd = os.open(output, os.O_WRONLY)
