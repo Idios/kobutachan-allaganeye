@@ -455,13 +455,38 @@ def test_rank_keeps_events_outside_highlights() -> None:
 
 def test_rank_top_counts_distinct_scenes() -> None:
     """#1229 R3: `--top 2` は同じ見せ場の断片 2 本ではなく別の見せ場 2 本を選ぶ。"""
+    from allaganeye.highlights.scoring import Highlight
     from allaganeye.highlights.selection import rank_clips
 
     events = [_event(200.0), _event(210.0), _event(320.0), _event(360.0)]
     highlights = [
-        SimpleNamespace(event_positions=(1, 2), score=0.9),
-        SimpleNamespace(event_positions=(3,), score=0.5),
-        SimpleNamespace(event_positions=(4,), score=0.2),
+        Highlight(
+            index=1,
+            match_index=1,
+            start=200.0,
+            end=211.5,
+            score=0.9,
+            event_positions=(1, 2),
+            signal_ids=("ko_indicator",),
+        ),
+        Highlight(
+            index=2,
+            match_index=1,
+            start=320.0,
+            end=321.5,
+            score=0.5,
+            event_positions=(3,),
+            signal_ids=("ko_indicator",),
+        ),
+        Highlight(
+            index=3,
+            match_index=1,
+            start=360.0,
+            end=361.5,
+            score=0.2,
+            event_positions=(4,),
+            signal_ids=("ko_indicator",),
+        ),
     ]
 
     plan = plan_highlight_clips(events, MATCHES, highlights, pre=3.0, post=3.0)
