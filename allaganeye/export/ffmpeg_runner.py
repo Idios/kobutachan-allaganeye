@@ -239,7 +239,9 @@ def _windows_replace_blocked(output: Path) -> OSError | None:
     open_existing = 3
     file_attribute_normal = 0x80
 
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    # ``ctypes.WinDLL`` 等は Windows でのみ定義されるため、Linux の pyright が
+    # 属性 unknown で落ちる。実行時は ``os.name == "nt"`` ガード内なので安全。
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
     create = kernel32.CreateFileW
     create.argtypes = [
         wintypes.LPCWSTR,
@@ -266,8 +268,8 @@ def _windows_replace_blocked(output: Path) -> OSError | None:
     )
     invalid = ctypes.c_void_p(-1).value
     if not handle or handle == invalid:
-        err = ctypes.get_last_error()
-        return OSError(err, ctypes.FormatError(err))
+        err = ctypes.get_last_error()  # type: ignore[attr-defined]
+        return OSError(err, ctypes.FormatError(err))  # type: ignore[attr-defined]
     close(handle)
     return None
 
