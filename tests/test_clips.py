@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from allaganeye.export.clips import (
@@ -15,6 +17,7 @@ from allaganeye.export.clips import (
     clip_type_label,
     filter_clips,
     plan_clips,
+    plan_highlight_clips,
 )
 
 MATCHES = [
@@ -42,7 +45,9 @@ def _event(
 
 def test_defaults_come_from_the_issue() -> None:
     assert (DEFAULT_PRE_SECONDS, DEFAULT_POST_SECONDS) == (10.0, 10.0)
-    assert DEFAULT_GAP_SECONDS == 5.0
+    # D-B(a): gap は「前後マージンで足りないぶんを足す」ための値なので既定 0。
+    # 既定の束ね幅は max(gap, pre + post) = 20 秒のまま変わらない。
+    assert DEFAULT_GAP_SECONDS == 0.0
 
 
 def test_single_event_uses_pre_and_post_margins() -> None:
@@ -403,3 +408,65 @@ def test_filter_clips_recounts_merged_events_within_the_selection() -> None:
     # `outside_events` は選択と無関係なので保持する
     plan_with_outside = plan_clips([*events, _event(50.0, match_index=None)], MATCHES)
     assert filter_clips(plan_with_outside, [1]).outside_events == 1
+
+
+def test_rank_groups_a_highlight_even_with_short_margins() -> None:
+    """#1229 R3 (D-A(a)): 短い前後秒数でも 1 つの見せ場は 1 本にまとめる。
+
+    旧経路 (`plan_clips`) は pre/post 3 + gap 5 で 2 本に割るため、同じ
+    スコアの断片が上位 N を 2 本食う。rank はハイライト単位で 1 本にする。
+    """
+    events = [_event(200.0), _event(210.0)]
+    highlight = SimpleNamespace(event_positions=(1, 2))
+
+    plan = plan_highlight_clips(events, MATCHES, [highlight], pre=3.0, post=3.0)
+    assert len(plan.clips) == 1
+    clip = plan.clips[0]
+    assert clip.event_indexes == (1, 2)
+    assert clip.start == pytest.approx(197.0)  # 200 - 3
+    assert clip.end == pytest.approx(214.5)  # 210 + 1.5 + 3
+
+    # 再現条件: 旧経路では 2 本に割れる。
+    legacy = plan_clips(events, MATCHES, pre=3.0, post=3.0, gap=5.0)
+    assert len(legacy.clips) == 2
+
+
+def test_rank_keeps_explicit_ranges_separate() -> None:
+    """明示区間を含むハイライトは束ねず、明示区間は独立クリップのまま (#1139)。"""
+    explicit = {**_event(200.0), "clip_start": 195.0, "clip_end": 205.0}
+    events = [explicit, _event(200.0)]
+    highlight = SimpleNamespace(event_positions=(1, 2))
+
+    plan = plan_highlight_clips(events, MATCHES, [highlight], pre=10.0, post=10.0)
+    assert len(plan.clips) == 2
+    explicit_clip = next(c for c in plan.clips if c.event_indexes == (1,))
+    assert explicit_clip.start == pytest.approx(195.0)
+    assert explicit_clip.end == pytest.approx(205.0)
+
+
+def test_rank_keeps_events_outside_highlights() -> None:
+    """どのハイライトにも属さないイベントは独立クリップにする（スコア 0）。"""
+    events = [_event(200.0), _event(210.0)]
+    highlight = SimpleNamespace(event_positions=(1,))
+
+    plan = plan_highlight_clips(events, MATCHES, [highlight], pre=10.0, post=10.0)
+    assert {c.event_indexes for c in plan.clips} == {(1,), (2,)}
+
+
+def test_rank_top_counts_distinct_scenes() -> None:
+    """#1229 R3: `--top 2` は同じ見せ場の断片 2 本ではなく別の見せ場 2 本を選ぶ。"""
+    from allaganeye.highlights.selection import rank_clips
+
+    events = [_event(200.0), _event(210.0), _event(320.0), _event(360.0)]
+    highlights = [
+        SimpleNamespace(event_positions=(1, 2), score=0.9),
+        SimpleNamespace(event_positions=(3,), score=0.5),
+        SimpleNamespace(event_positions=(4,), score=0.2),
+    ]
+
+    plan = plan_highlight_clips(events, MATCHES, highlights, pre=3.0, post=3.0)
+    ranked = rank_clips(plan, highlights, top=2)
+
+    assert len(ranked.clips) == 2
+    assert ranked.clips[0].event_indexes == (1, 2)
+    assert ranked.clips[1].event_indexes == (3,)

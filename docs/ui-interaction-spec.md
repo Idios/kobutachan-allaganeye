@@ -1570,7 +1570,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 **CLI 側の read-time CAS**: 上の照合と spawn の間にも外部変更は入り得るので、`start_clips` は `expectedMtime` (CLI `--expected-mtime`) を**常に**渡し、CLI が metadata.json の読み取り前後の mtime 一致を検証する。不一致は CLI exit 6 → `state.mtime_conflict` で、位置が古いまま別のイベントを切り抜く経路は閉じている。
 
-**表示する範囲 = 実際に書かれる範囲**: 行の「範囲」とプレビューの `clipRange` は `planClipWindows()` の戻り値を使う（`events[].clip_start` / `clip_end` が両方あればその区間を優先し、束ねの対象外にする — #1139）。これは CLI (`allaganeye/export/clips.py` の `plan_clips`) の **近接束ね (`--gap` 既定 5 秒、GUI の束ね入力で変更可) + 試合区間クランプ** を GUI 側で鏡にしたもの (codex review 2026-11-17)。単独イベントの前後だけを見せると「表示と違う長さのファイルが出る」ため。**四捨五入はしない** (JS の half-up と Python の half-even が 0.005 秒の端で食い違い、GUI だけが範囲外と判定する差になる)。鏡にしている都合上、CLI 側の束ね / クランプ規則を変えたら本関数も同時に直す必要がある。
+**表示する範囲 = 実際に書かれる範囲**: 行の「範囲」とプレビューの `clipRange` は `planClipWindows()` の戻り値を使う（`events[].clip_start` / `clip_end` が両方あればその区間を優先し、束ねの対象外にする — #1139）。これは CLI (`allaganeye/export/clips.py` の `plan_clips`) の **近接束ね (束ね幅 `max(gap, pre + post)`、既定 20 秒。GUI の束ね入力で変更可) + 試合区間クランプ** を GUI 側で鍵にしたもの (codex review 2026-11-17)。単独イベントの前後だけを見せると「表示と違う長さのファイルが出る」ため。**四捨五入はしない** (JS の half-up と Python の half-even が 0.005 秒の端で食い違い、GUI だけが範囲外と判定する差になる)。鍵にしている都合上、CLI 側の束ね / クランプ規則を変えたら本関数も同時に直す必要がある。
 
 #### §2.8.0 画面を開く前提 / 開いた後の定常状態 (#1141)
 
@@ -1605,7 +1605,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 | 項目 | 内容 |
 | --- | --- |
-| 種類 | 数値入力 ×3 (`aria-label` は `前 (秒)` / `後 (秒)` / `束ね (秒)`) + セレクト (`aria-label="形式"`、`無劣化 (copy)` / `再エンコード (h264)`)。初期値は `appStateStore.clipMargins` (既定 10 / 10 / 5 秒) と `copy` |
+| 種類 | 数値入力 ×3 (`aria-label` は `前 (秒)` / `後 (秒)` / `束ね (秒)`) + セレクト (`aria-label="形式"`、`無劣化 (copy)` / `再エンコード (h264)`)。初期値は `appStateStore.clipMargins` (既定 10 / 10 / 0 秒) と `copy` |
 | 状態 | 常時 enabled (走行中も値を変えられるが、実行中の run には影響しない) |
 | 遷移トリガー | 入力 → local state (文字列のまま保持) → §2.8.2 / §2.8.3 のクリック時に `validateMargins()` / `validateGap()` で検証。**3 値がすべて妥当なら `appStateStore.setClipMargins` に載せ**、表示中の `planClipWindows()` に即時反映する |
 | store mutation | `appStateStore.setClipMargins` (#1156)。`metadataStore` には書かない (§2.8 ヘッダ) |
@@ -1622,7 +1622,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | 状態 | 常時 enabled。`highlights[]` が無い metadata では両方非表示 + `data-testid="clips-no-scores"` の注記を出す |
 | 遷移トリガー | 並び順: グループ内を「スコア降順 -> 時刻順」/「時刻順」に切替。上位 N: 1 以上の整数のとき、**margin 込みで束ねた後のクリップ単位**（`planClipWindows` と同じ区間）を各グループの最高スコア降順に並べ、先頭 N クリップに含まれる `event_positions` だけを一覧に残す (空 = 全件)。不正値は `data-testid="clips-top-error"` に出す |
 | store mutation | なし (画面ローカル) |
-| 例外 / edge case | スコアは `metadata.highlights[]` を読むだけで TS では再計算しない。同じイベントが複数ハイライトに含まれる壊れた metadata では最大スコアを採る (`rank_clips` と同じ)。**数える単位はハイライトではなく束ねた後のクリップ**（CLI `--rank --top N` と同じ）— margin で重なる 2 つのハイライトが 1 本になる場合、N 件の表示と N 本の書き出しが一致する (#1229 review P2)。上位 N で 0 件になったときは `data-testid="clips-top-empty"` を出す。[⬦ 上位 N 件を切り抜く] は CLI の `--rank --top N` を呼び、1 回で N 本を書き出す（行ごとの [⬦ 切り抜く] は `--event-index` のまま） |
+| 例外 / edge case | スコアは `metadata.highlights[]` を読むだけで TS では再計算しない。同じイベントが複数ハイライトに含まれる壊れた metadata では最大スコアを採る (`rank_clips` と同じ)。**数える単位は 1 ハイライト = 1 クリップ**（CLI `--rank --top N` と同じ）— 前後秒数を短くしても同じ見せ場が上位 N を 2 本食わない (#1229 R3)。上位 N で 0 件になったときは `data-testid="clips-top-empty"` を出す。[⬦ 上位 N 件を切り抜く] は CLI の `--rank --top N` を呼び、1 回で N 本を書き出す（行ごとの [⬦ 切り抜く] は `--event-index` のまま） |
 
 #### §2.8.2 実行不可ノート / 試合外ノート
 

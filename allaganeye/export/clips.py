@@ -7,8 +7,9 @@ ffmpeg を呼ばない (実行は `allaganeye.export.pool.export_matches` を再
 仕様 (Idios 判断 2026-11-16):
 
 - 既定は **イベント 1 件 = 1 クリップ**ではなく、**近接イベントを束ねて 1 クリップ**に
-  する (`--gap`、既定 5 秒)。同じ試合の中で「次のイベント開始 - 今の区間終端 <= gap」
-  なら同一クリップへ畳む
+  する。束ね幅は ``max(gap, pre + post)`` 秒 (既定 ``max(0, 20) = 20``) で、
+  **前後マージンを付けた区間が重なるイベントは自動でまとまる**。``--gap`` は、
+  それより広くまとめたいときだけ効く (既定 0、#1229 R4 / D-B(a))
 - 前後マージンは `--pre` / `--post` (既定 10 秒ずつ)
 - 切り出し元は**元録画**で、範囲は試合区間 `matches[i]` にクランプする
 - **イベント単位の範囲上書き** (`events[].clip_start` / `clip_end`、#1139) があれば、
@@ -34,8 +35,9 @@ DEFAULT_PRE_SECONDS = 10.0
 DEFAULT_POST_SECONDS = 10.0
 """イベント終端の何秒後まで切り抜くか。"""
 
-DEFAULT_GAP_SECONDS = 5.0
-"""この秒数以内に次のイベントが始まるなら同一クリップへ束ねる。"""
+DEFAULT_GAP_SECONDS = 0.0
+"""``max(gap, pre + post)`` のうち gap 側の既定値。前後マージンで足りないぶんを
+広くまとめたいときだけ上げる (#1229 R4 / D-B(a))。"""
 
 _SIGNAL_SHORT_LABELS: dict[str, str] = {
     "ko_indicator": "ko",
@@ -305,6 +307,149 @@ def plan_clips(
     return ClipPlan(clips=plan, outside_events=outside, merged_events=merged)
 
 
+def plan_highlight_clips(
+    events: Iterable[object],
+    matches: Iterable[object],
+    highlights: Iterable[object] | None,
+    *,
+    pre: float = DEFAULT_PRE_SECONDS,
+    post: float = DEFAULT_POST_SECONDS,
+) -> ClipPlan:
+    """``--rank`` 用のクリップ計画 (D-A(a) / #1229 R3)。
+
+    1 ハイライト = 1 クリップにする。``plan_clips`` の ``max(gap, pre + post)``
+    束ねを使わないので、前後秒数を短くしても **1 つの見せ場が複数クリップへ
+    割れない** (上位 N 件が同じ見せ場の断片で埋まらない)。
+
+    - 明示区間 (``clip_start`` / ``clip_end``) のイベントは #1139 を守り独立させる。
+      ハイライトに明示区間が混ざる場合は束ねず、そのハイライトのイベントを
+      個別に扱う (明示クリップと束ねクリップが同じスコアで二重に上位へ入るのを避ける)。
+    - どのハイライトにも属さないイベントは個別クリップにする (スコア 0)。
+    """
+    spans = _match_spans(matches)
+    # position -> (match_index, start, end, signal_id, explicit)
+    records: dict[int, tuple[int, float, float, str, bool]] = {}
+    outside = 0
+    for position, event in enumerate(events, start=1):
+        if not isinstance(event, Mapping):
+            outside += 1
+            continue
+        timestamp = _finite_seconds(event.get("timestamp"))
+        raw_end = event.get("end")
+        end = _finite_seconds(timestamp if raw_end is None else raw_end)
+        signal_id = event.get("signal_id")
+        match_index = event.get("match_index")
+        if (
+            timestamp is None
+            or end is None
+            or not isinstance(signal_id, str)
+            or not signal_id
+            or not isinstance(match_index, int)
+            or isinstance(match_index, bool)
+            or match_index not in spans
+        ):
+            outside += 1
+            continue
+        start_s = timestamp
+        end_s = max(end, start_s)
+        explicit = False
+        clip_start = _finite_seconds(event.get("clip_start"))
+        clip_end = _finite_seconds(event.get("clip_end"))
+        if clip_start is not None and clip_end is not None and clip_end > clip_start:
+            start_s, end_s = clip_start, clip_end
+            explicit = True
+        records[position] = (match_index, start_s, end_s, signal_id, explicit)
+
+    def _unit(
+        match_index: int,
+        start_s: float,
+        end_s: float,
+        signal_ids: list[str],
+        positions: list[int],
+        *,
+        explicit: bool,
+    ) -> tuple[int, float, float, tuple[str, ...], tuple[int, ...]] | None:
+        span_start, span_end = spans[match_index]
+        if explicit:
+            start = round(max(0.0, span_start, start_s), 2)
+            end = round(min(span_end, end_s), 2)
+        else:
+            start = round(max(0.0, span_start, start_s - pre), 2)
+            end = round(min(span_end, end_s + post), 2)
+        if end <= start:
+            return None
+        return (
+            match_index,
+            start,
+            end,
+            tuple(sorted(set(signal_ids))),
+            tuple(sorted(int(p) for p in positions)),
+        )
+
+    units: list[tuple[int, float, float, tuple[str, ...], tuple[int, ...]]] = []
+    covered: set[int] = set()
+    for highlight in highlights or ():
+        raw_positions = [
+            p
+            for p in getattr(highlight, "event_positions", ())
+            if isinstance(p, int) and p in records
+        ]
+        if any(records[p][4] for p in raw_positions):
+            # 明示区間を含むハイライトは束ねない (下で個別に拾う)。
+            continue
+        by_match: dict[int, list[int]] = {}
+        for position in raw_positions:
+            by_match.setdefault(records[position][0], []).append(position)
+        for match_index, positions in by_match.items():
+            start_s = min(records[p][1] for p in positions)
+            end_s = max(records[p][2] for p in positions)
+            unit = _unit(
+                match_index,
+                start_s,
+                end_s,
+                [records[p][3] for p in positions],
+                positions,
+                explicit=False,
+            )
+            if unit is not None:
+                units.append(unit)
+                covered.update(positions)
+
+    for position, (match_index, start_s, end_s, signal_id, explicit) in records.items():
+        if position in covered:
+            continue
+        unit = _unit(
+            match_index,
+            start_s,
+            end_s,
+            [signal_id],
+            [position],
+            explicit=explicit,
+        )
+        if unit is not None:
+            units.append(unit)
+
+    units.sort(key=lambda item: (item[0], item[1], item[2]))
+    plan = tuple(
+        Clip(
+            index=index,
+            match_index=match_index,
+            start=start,
+            end=end,
+            signal_ids=signal_ids,
+            event_indexes=event_indexes,
+        )
+        for index, (match_index, start, end, signal_ids, event_indexes) in enumerate(
+            units, start=1
+        )
+    )
+    return ClipPlan(
+        clips=plan,
+        outside_events=outside,
+        merged_events=sum(len(clip.event_indexes) - 1 for clip in plan),
+    )
+
+
 __all__ = [
     "DEFAULT_GAP_SECONDS",
     "DEFAULT_POST_SECONDS",
@@ -314,4 +459,5 @@ __all__ = [
     "clip_type_label",
     "filter_clips",
     "plan_clips",
+    "plan_highlight_clips",
 ]

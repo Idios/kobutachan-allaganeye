@@ -1,5 +1,5 @@
 /**
- * ClipsScreen — KO / ASSIST の前後秒数を指定して 1 件ずつ切り抜く (#1131 Phase B2)。
+ * ClipsScreen — KO / ASSIST の前後秒数を指定して 1 件ずつ / 上位 N 件を切り抜く (#1131 Phase B2)。
  *
  * L4 の切り抜きは「イベント (KO / ASSIST の表示) の前 `pre` 秒〜後 `post` 秒」を
  * 元録画から切り出す。L7 (#135) の「自動で価値の高いシーンを判別して切り抜く」
@@ -15,7 +15,8 @@
  * - [この範囲を確認] — `clipRange` と `pendingSeekSeconds` を appStateStore に積んで
  *   preview へ遷移する (PreviewScreen が範囲バナーと先頭 / 末尾シークを出す)
  * - [切り抜く] — `useClipsStore.start()` で `start_clips` を invoke する
- *   (`--event-index` に `metadata.events` の 1 始まり位置を渡す = 1 件ずつ)
+ *   (`--event-index` に `metadata.events` の 1 始まり位置を渡す = 1 件ずつ)。
+ *   [⬦ 上位 N 件を切り抜く] は `--rank --top N` でまとめて書き出す。
  *
  * 実行は直列 (store が走行中の再入を拒否する)。既存出力があると CLI が exit 5 で
  * 拒否するので、そのときだけ [上書きして切り抜く] を出す (#1132 の緩和)。
@@ -38,7 +39,6 @@ import {
   overrideWindowFor,
   planClipBaseline,
   planClipWindows,
-  planClipWindowsDetailed,
 } from '../utils/clipWindow';
 import { splitPath } from '../utils/path';
 import { signalLabel } from '../utils/signals';
@@ -202,27 +202,56 @@ export function positionsForTopHighlights(
 }
 
 /**
- * 上位 `top` **クリップ** (margin 込みで束ねた後の単位) に含まれる
- * `events[]` 位置を返す (#1229 review, codex P2)。
+ * 上位 `top` 件の **クリップ** に含まれる `events[]` 位置を返す。
  *
- * CLI の `--rank --top N` は「束ねた後のクリップ」を N 件選ぶので、
- * ハイライトをそのまま N 件選ぶと、margin で同じクリップにまとまる 2 つの
- * ハイライトの扱いがずれる (表示 2 件 / 書き出し 1 件など)。ここでは
- * `planClipWindows` と同じ区間計画からグループを作り、各グループの最高
- * スコアで降順に並べて N 件を選ぶ。
+ * CLI の `--rank --top N` に合わせ、**1 ハイライト = 1 クリップ**で数える
+ * (#1229 R3 / D-A(a))。前後秒数を短くしても同じ見せ場が上位 N を 2 本食わない。
+ * - ユーザー指定区間 (`clip_start` / `clip_end`) は独立クリップ (#1139)。明示区間を
+ *   含むハイライトは束ねず、そのイベントを個別に扱う。
+ * - どのハイライトにも属さないイベントは個別クリップ (スコア 0)。
+ * 並びは `rank_clips` と同じ (スコア降順 -> 試合 -> 開始 -> 終端)。
+ * `gap` は rank では使わない (CLI の `plan_highlight_clips` と同じ)。
  */
 export function positionsForTopClips(
   events: readonly HighlightEvent[] | undefined,
   matches: readonly { index: number; start_time: number; end_time: number }[],
   pre: number,
   post: number,
-  gap: number,
+  _gap: number,
   highlights: readonly Highlight[] | undefined,
   top: number | null,
 ): Set<number> | null {
   if (!highlights || highlights.length === 0 || top === null || top < 1) return null;
-  const plan = planClipWindowsDetailed(events, matches, pre, post, gap);
   const scores = buildHighlightScoreMap(highlights);
+  const spans = new Map<number, { start: number; end: number }>();
+  for (const match of matches) {
+    if (Number.isFinite(match.start_time) && Number.isFinite(match.end_time)) {
+      spans.set(match.index, { start: match.start_time, end: match.end_time });
+    }
+  }
+  const byPosition = new Map<number, HighlightEvent>();
+  (events ?? []).forEach((event, index) => byPosition.set(index + 1, event));
+
+  const valid = (event: HighlightEvent): boolean =>
+    event.match_index !== null &&
+    spans.has(event.match_index) &&
+    Number.isFinite(event.timestamp) &&
+    Number.isFinite(event.end);
+
+  const windowOf = (event: HighlightEvent): { start: number; end: number } | null => {
+    const span = spans.get(event.match_index as number);
+    if (span === undefined) return null;
+    const override = overrideWindowFor(event);
+    if (override !== null) {
+      const start = Math.max(0, span.start, override.start);
+      const end = Math.min(span.end, override.end);
+      return end > start ? { start, end } : null;
+    }
+    const start = Math.max(0, span.start, event.timestamp - pre);
+    const end = Math.min(span.end, Math.max(event.end, event.timestamp) + post);
+    return end > start ? { start, end } : null;
+  };
+
   interface Group {
     positions: number[];
     score: number;
@@ -230,36 +259,57 @@ export function positionsForTopClips(
     start: number;
     end: number;
   }
-  const groups = new Map<string, Group>();
-  (events ?? []).forEach((event, index) => {
-    const position = index + 1;
-    const window = plan.windows.get(position);
-    if (window === undefined || event.match_index === null) return;
-    // ユーザー指定区間は CLI が必ず別クリップにする (近接束ねの対象外)。
-    // 同じ区間を 2 件が共有していても 1 本にまとめない (#1229 codex P2)。
-    const key =
-      overrideWindowFor(event) !== null
-        ? `explicit:${position}`
-        : `${event.match_index}:${window.start}:${window.end}`;
-    const score = scores.get(position)?.score ?? 0;
-    const existing = groups.get(key);
-    if (existing !== undefined) {
-      existing.positions.push(position);
-      existing.score = Math.max(existing.score, score);
-      return;
+  const groups: Group[] = [];
+  const covered = new Set<number>();
+
+  for (const highlight of highlights) {
+    const raw = highlight.event_positions.filter((position) => {
+      const event = byPosition.get(position);
+      return event !== undefined && valid(event);
+    });
+    if (raw.length === 0) continue;
+    // 明示区間を含むハイライトは束ねない (CLI plan_highlight_clips と同じ)。
+    if (raw.some((position) => overrideWindowFor(byPosition.get(position)!) !== null)) {
+      continue;
     }
-    groups.set(key, {
+    const byMatch = new Map<number, number[]>();
+    for (const position of raw) {
+      const matchIndex = byPosition.get(position)!.match_index as number;
+      const bucket = byMatch.get(matchIndex);
+      if (bucket) bucket.push(position);
+      else byMatch.set(matchIndex, [position]);
+    }
+    for (const [matchIndex, positions] of byMatch) {
+      const span = spans.get(matchIndex)!;
+      const startEvent = Math.min(...positions.map((p) => byPosition.get(p)!.timestamp));
+      const endEvent = Math.max(
+        ...positions.map((p) =>
+          Math.max(byPosition.get(p)!.end, byPosition.get(p)!.timestamp),
+        ),
+      );
+      const start = Math.max(0, span.start, startEvent - pre);
+      const end = Math.min(span.end, endEvent + post);
+      if (!(end > start)) continue;
+      const score = Math.max(0, ...positions.map((p) => scores.get(p)?.score ?? 0));
+      groups.push({ positions, score, matchIndex, start, end });
+      for (const position of positions) covered.add(position);
+    }
+  }
+
+  for (const [position, event] of byPosition) {
+    if (covered.has(position) || !valid(event)) continue;
+    const window = windowOf(event);
+    if (window === null) continue;
+    groups.push({
       positions: [position],
-      score,
-      matchIndex: event.match_index,
+      score: scores.get(position)?.score ?? 0,
+      matchIndex: event.match_index as number,
       start: window.start,
       end: window.end,
     });
-  });
-  // `rank_clips` と同じ順: スコア降順 -> 試合 -> 開始 -> 終端。
-  // それ以外が全部同じなら `Array.prototype.sort` は安定なので、発生順
-  // (groups への挿入順 = `events[]` 順) が保たれる。
-  const ordered = [...groups.values()]
+  }
+
+  const ordered = groups
     .sort(
       (a, b) =>
         b.score - a.score ||
@@ -766,7 +816,8 @@ export function ClipsScreen() {
           <div className={styles.title}>KO / ASSIST の前後を切り抜く</div>
           <div className={styles.purpose}>
             KO / ASSIST が表示された時刻の前後を秒数で指定して、元録画から
-            クリップを切り出します。1 件ずつ範囲を確認しながら切り抜けます。
+            クリップを切り出します。1 件ずつ範囲を確認して切り抜けます。
+            スコア上位 N 件はまとめて切り抜けます。
           </div>
         </div>
       </div>

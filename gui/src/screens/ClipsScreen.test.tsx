@@ -376,7 +376,7 @@ describe('positionsForTopHighlights (#135)', () => {
   });
 });
 
-describe('positionsForTopClips (#1229 review, codex P2)', () => {
+describe('positionsForTopClips (#1229 R3 / D-A(a))', () => {
   const matches = [{ index: 1, start_time: 0, end_time: 915.5 }];
   const base = EVENTS[0];
   const events: HighlightEvent[] = [
@@ -414,75 +414,94 @@ describe('positionsForTopClips (#1229 review, codex P2)', () => {
     },
   ];
 
-  it('counts merged clips, not raw highlights', () => {
-    // 30/45 は margin (10+10) で 1 本にまとまるので、N=1 は両方のイベントを含む。
-    expect([...positionsForTopClips(events, matches, 10, 10, 5, highlights, 1)!].sort()).toEqual([
+  it('groups the events of one highlight into one clip', () => {
+    // 同じハイライトの 30/45 は 1 本。top 1 はその 2 件を含む。
+    const one: Highlight[] = [{ ...highlights[0], event_positions: [1, 2] }];
+    expect([...positionsForTopClips(events, matches, 10, 10, 0, one, 1)!].sort()).toEqual([
       1, 2,
     ]);
   });
 
-  it('keeps identical explicit clips separate (#1229 codex P2)', () => {
-    // CLI `plan_clips` はユーザー指定区間を必ず別クリップにする。同じ区間を共有する
-    // 2 件を 1 本にまとめると、N=2 で 3 件目 (低スコア) まで選ばれてしまう。
+  it('counts distinct highlights as distinct clips even when margins overlap', () => {
+    // 30 と 45 は別ハイライト = 別の見せ場。margin で窓が重なっても top 1 は 1 件。
+    expect([...positionsForTopClips(events, matches, 10, 10, 0, highlights, 1)!]).toEqual([1]);
+  });
+
+  it('does not repeat one scene when margins are short (#1229 R3)', () => {
+    // pre/post 3 でも、同じハイライトの 2 イベントは 1 本のまま。
+    const one: Highlight[] = [{ ...highlights[0], event_positions: [1, 2] }];
+    expect([...positionsForTopClips(events, matches, 3, 3, 0, one, 1)!].sort()).toEqual([
+      1, 2,
+    ]);
+  });
+
+  it('keeps explicit clips separate (#1139)', () => {
     const explicit: HighlightEvent[] = [
       { ...base, timestamp: 30, end: 31, clip_start: 30, clip_end: 40 },
       { ...base, timestamp: 30, end: 31, clip_start: 30, clip_end: 40 },
       { ...base, timestamp: 200, end: 201 },
     ];
     const ranked: Highlight[] = [
-      { ...highlights[0], index: 1, start: 30, end: 40, score: 0.9, event_positions: [1] },
-      { ...highlights[1], index: 2, start: 30, end: 40, score: 0.9, event_positions: [2] },
-      { ...highlights[2], index: 3, start: 200, end: 201, score: 0.2, event_positions: [3] },
+      { ...highlights[0], start: 30, end: 40, score: 0.9, event_positions: [1] },
+      { ...highlights[1], start: 30, end: 40, score: 0.9, event_positions: [2] },
+      { ...highlights[2], start: 200, end: 201, score: 0.2, event_positions: [3] },
     ];
-    // top 2 -> 明示区間 2 本だけ (同じ区間でも 1 本にしない)。
-    expect([
-      ...positionsForTopClips(explicit, matches, 10, 10, 5, ranked, 2)!,
-    ].sort()).toEqual([1, 2]);
+    expect([...positionsForTopClips(explicit, matches, 10, 10, 0, ranked, 2)!].sort()).toEqual([
+      1, 2,
+    ]);
+  });
+
+  it('does not bundle a highlight that contains an explicit clip', () => {
+    const mixed: HighlightEvent[] = [
+      { ...base, timestamp: 30, end: 31, clip_start: 30, clip_end: 40 },
+      { ...base, timestamp: 45, end: 46 },
+    ];
+    const one: Highlight[] = [{ ...highlights[0], event_positions: [1, 2], score: 0.9 }];
+    // ハイライトは束ねず、明示区間 (1) と 45 (2) は別クリップ。
+    expect([...positionsForTopClips(mixed, matches, 10, 10, 0, one, 2)!].sort()).toEqual([
+      1, 2,
+    ]);
   });
 
   it('breaks identical explicit ties by event order', () => {
-    // スコア・試合・開始・終端がすべて同じなら、`rank_clips` と同じく発生順で選ぶ。
     const explicit: HighlightEvent[] = [
       { ...base, timestamp: 30, end: 31, clip_start: 30, clip_end: 40 },
       { ...base, timestamp: 30, end: 31, clip_start: 30, clip_end: 40 },
     ];
     const ranked: Highlight[] = [
-      { ...highlights[0], index: 1, start: 30, end: 40, score: 0.9, event_positions: [1] },
-      { ...highlights[1], index: 2, start: 30, end: 40, score: 0.9, event_positions: [2] },
+      { ...highlights[0], start: 30, end: 40, score: 0.9, event_positions: [1] },
+      { ...highlights[1], start: 30, end: 40, score: 0.9, event_positions: [2] },
     ];
-    expect([...positionsForTopClips(explicit, matches, 10, 10, 5, ranked, 1)!]).toEqual([1]);
+    expect([...positionsForTopClips(explicit, matches, 10, 10, 0, ranked, 1)!]).toEqual([1]);
   });
 
   it('breaks same-start ties by clip end before event order', () => {
-    // 開始が同じ明示区間は `rank_clips` と同じく終端の短い方を先に選ぶ。
-    // 配列順は長い終端 (50) を先に置き、安定順と「終端が短い順」をわざと逆にする。
     const explicit: HighlightEvent[] = [
       { ...base, timestamp: 30, end: 31, clip_start: 30, clip_end: 50 },
       { ...base, timestamp: 30, end: 31, clip_start: 30, clip_end: 40 },
     ];
     const ranked: Highlight[] = [
-      { ...highlights[0], index: 1, start: 30, end: 50, score: 0.9, event_positions: [1] },
-      { ...highlights[1], index: 2, start: 30, end: 40, score: 0.9, event_positions: [2] },
+      { ...highlights[0], start: 30, end: 50, score: 0.9, event_positions: [1] },
+      { ...highlights[1], start: 30, end: 40, score: 0.9, event_positions: [2] },
     ];
-    // 終端 40 の position 2 を先に選ぶ。
-    expect([...positionsForTopClips(explicit, matches, 10, 10, 5, ranked, 1)!]).toEqual([2]);
+    expect([...positionsForTopClips(explicit, matches, 10, 10, 0, ranked, 1)!]).toEqual([2]);
   });
 
-  it('returns the positions of the top N clips', () => {
-    expect(
-      [...positionsForTopClips(events, matches, 10, 10, 5, highlights, 2)!].sort(),
-    ).toEqual([1, 2, 3]);
+  it('returns the positions of the top N distinct scenes', () => {
+    expect([
+      ...positionsForTopClips(events, matches, 10, 10, 0, highlights, 2)!,
+    ].sort()).toEqual([1, 2]);
   });
 
   it('returns null when top or highlights are absent', () => {
-    expect(positionsForTopClips(events, matches, 10, 10, 5, highlights, null)).toBeNull();
-    expect(positionsForTopClips(events, matches, 10, 10, 5, highlights, 0)).toBeNull();
-    expect(positionsForTopClips(events, matches, 10, 10, 5, undefined, 1)).toBeNull();
-    expect(positionsForTopClips(events, matches, 10, 10, 5, [], 1)).toBeNull();
+    expect(positionsForTopClips(events, matches, 10, 10, 0, highlights, null)).toBeNull();
+    expect(positionsForTopClips(events, matches, 10, 10, 0, highlights, 0)).toBeNull();
+    expect(positionsForTopClips(events, matches, 10, 10, 0, undefined, 1)).toBeNull();
+    expect(positionsForTopClips(events, matches, 10, 10, 0, [], 1)).toBeNull();
   });
 
   it('treats a missing events array as no clips', () => {
-    expect(positionsForTopClips(undefined, matches, 10, 10, 5, highlights, 1)).toEqual(
+    expect(positionsForTopClips(undefined, matches, 10, 10, 0, highlights, 1)).toEqual(
       new Set(),
     );
   });
@@ -500,14 +519,12 @@ describe('positionsForTopClips (#1229 review, codex P2)', () => {
       { ...highlights[0], index: 1, match_index: 2, score: 0.5, event_positions: [1] },
       { ...highlights[0], index: 2, match_index: 1, score: 0.5, event_positions: [2] },
     ];
-    // 同点なら match_index の小さい方 (position 2) を先に選ぶ。
     expect([
-      ...positionsForTopClips(tied, overlapping, 10, 10, 5, tiedHighlights, 1)!,
+      ...positionsForTopClips(tied, overlapping, 10, 10, 0, tiedHighlights, 1)!,
     ]).toEqual([2]);
   });
 
   it('breaks score ties by start time within a match', () => {
-    // 配列順は 600 -> 30。安定順 (配列順) と「開始が早い順」をわざと逆にする。
     const tied: HighlightEvent[] = [
       { ...EVENTS[0], timestamp: 600, end: 601 },
       { ...EVENTS[0], timestamp: 30, end: 31 },
@@ -516,7 +533,6 @@ describe('positionsForTopClips (#1229 review, codex P2)', () => {
       { ...highlights[0], index: 1, score: 0.5, event_positions: [1] },
       { ...highlights[0], index: 2, score: 0.5, event_positions: [2] },
     ];
-    // margin 0 で別クリップにし、開始時刻の小さい方 (position 2) を先に選ぶ。
     expect([
       ...positionsForTopClips(tied, matches, 0, 0, 0, tiedHighlights, 1)!,
     ]).toEqual([2]);
@@ -749,7 +765,7 @@ describe('ClipsScreen idle', () => {
   });
 
   it('uses the CLI default gap for the displayed window', () => {
-    expect(DEFAULT_GAP_SECONDS).toBe(5);
+    expect(DEFAULT_GAP_SECONDS).toBe(0);
   });
 
   it('shows the default margins in the inputs', () => {
@@ -1018,7 +1034,7 @@ describe('ClipsScreen actions', () => {
         metadataPath: METADATA_PATH,
         pre: 10,
         post: 10,
-        gap: 5,
+        gap: 0,
         codec: 'copy',
         eventIndexes: [4],
         overwrite: false,

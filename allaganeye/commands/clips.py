@@ -7,7 +7,11 @@
 決定事項 (Idios 判断 2026-11-16):
 
 - 既定は ``--codec copy`` (無劣化・キーフレーム丸め)。``--codec h264`` で再エンコード
-- 近接イベントは `--gap` (既定 5 秒) 以内なら 1 本に束ねる
+- 束ね幅は ``max(gap, pre + post)`` 秒 (既定 ``max(0, 20) = 20``)。前後マージンを
+  付けた区間が重なるイベントは自動で 1 本になる。``--gap`` は、それより広く
+  まとめたいときだけ使う (既定 0、#1229 R4)
+- ``--rank`` は **1 ハイライト = 1 クリップ**で計画する。前後秒数を短くしても同じ
+  見せ場が上位 N を 2 本食わない (#1229 R3)
 - 前後マージンは `--pre` / `--post` (既定 10 秒ずつ)
 - 範囲は試合区間にクランプする
 """
@@ -40,6 +44,7 @@ from allaganeye.export.clips import (
     ClipPlan,
     filter_clips,
     plan_clips,
+    plan_highlight_clips,
 )
 from allaganeye.export.encoder import enumerate_h264_encoders
 from allaganeye.export.pool import ExportMatch, export_matches, resolve_output_paths
@@ -156,11 +161,6 @@ def load_clip_plan(
         raise InputFileError(
             f"{metadata_path}: 'matches' must be a list, got {type(matches).__name__}"
         )
-    plan = plan_clips(events, matches, pre=pre, post=post, gap=gap)
-    if event_indexes:
-        # GUI の「選択した 1 件だけ切り抜く」(#1131 Q2 C)。索引は `events[]` の
-        # 1 始まり位置で、束ねられた仲間も含めて 1 本まるごと切り抜く。
-        plan = filter_clips(plan, event_indexes)
     if rank:
         # #135: `--window` 指定時は events から再計算する。未指定なら
         # metadata の highlights[] を使い、無い / 壊れている場合だけ既定窓で
@@ -172,7 +172,16 @@ def load_clip_plan(
         )
         if highlights is None:
             highlights = highlights_from_events(events)
+        # #1229 R3 (D-A(a)): rank は「1 ハイライト = 1 クリップ」で計画し、
+        # 前後秒数を短くしても同じ見せ場が上位 N を 2 本食わないようにする。
+        plan = plan_highlight_clips(events, matches, highlights, pre=pre, post=post)
         plan = rank_clips(plan, highlights, top=top)
+    else:
+        plan = plan_clips(events, matches, pre=pre, post=post, gap=gap)
+        if event_indexes:
+            # GUI の「選択した 1 件だけ切り抜く」(#1131 Q2 C)。索引は `events[]` の
+            # 1 始まり位置で、束ねられた仲間も含めて 1 本まるごと切り抜く。
+            plan = filter_clips(plan, event_indexes)
     return payload, plan
 
 
@@ -333,8 +342,8 @@ def register(app: typer.Typer) -> None:
             typer.Option(
                 "--gap",
                 help=(
-                    "Merge events starting within this many seconds of the "
-                    f"current clip end (default {DEFAULT_GAP_SECONDS})."
+                    "Extra seconds beyond pre+post to merge. Default 0: events "
+                    "whose margined windows overlap already become one clip."
                 ),
             ),
         ] = DEFAULT_GAP_SECONDS,

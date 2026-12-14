@@ -263,7 +263,7 @@ $guiSection
     rem 通常は detect / split が既定で一緒に検出するので、既存 metadata の再走査用
     allaganeye.bat indicators "C:\path\to\output\metadata.json"
 
-    rem L4 イベントの前後を切り抜く (既定は前後 10 秒、5 秒以内のイベントは束ねる)
+    rem L4 イベントの前後を切り抜く (既定は前後 10 秒。前後込みで重なるイベントは束ねる)
     allaganeye.bat clips "C:\path\to\output\metadata.json"
     allaganeye.bat clips "C:\path\to\output\metadata.json" --pre 5 --post 15
 

@@ -22,8 +22,8 @@ import type { HighlightEvent } from '../types/metadata.generated';
 /** CLI `clips` の `--pre` / `--post` 既定値。 */
 export const DEFAULT_MARGIN_SECONDS = 10;
 
-/** CLI `clips` の `--gap` 既定値。束ね判定に使う。 */
-export const DEFAULT_GAP_SECONDS = 5;
+/** CLI `clips` の `--gap` 既定値。束ね幅は `max(gap, pre + post)`。 */
+export const DEFAULT_GAP_SECONDS = 0;
 
 /** クリップとして成立する最小幅 (秒)。CLI の `round(..., 2)` 後の 0 幅判定に合わせる。 */
 export const MIN_WINDOW_SECONDS = 0.01;

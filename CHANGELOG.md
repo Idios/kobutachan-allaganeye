@@ -47,9 +47,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **KO / ASSIST の前後を指定してクリップに切り出せるようになりました**
   ([#135](https://github.com/Idios/kobutachan-allaganeye/issues/135)):
-  `allaganeye clips` で、イベントの前後秒数（既定 10 秒）と束ね幅を指定して、
-  無劣化（copy）または H.264 で切り抜けます。GUI の「クリップ」画面では 1 件ずつ
-  範囲をプレビューで確認して切り抜けます。
+  `allaganeye clips` で、イベントの前後秒数（既定 10 秒）を指定して、無劣化（copy）
+  または H.264 で切り抜けます。前後マージンを付けた範囲が重なるイベントは自動で
+  1 本にまとまります（束ね幅は既定で前後マージンの合計 20 秒。`--gap` はそれより
+  広くまとめたいときだけ指定します）。GUI の「クリップ」画面では 1 件ずつ範囲を
+  プレビューで確認して切り抜けるほか、スコア上位 N 件をまとめて切り抜けます。
 
 - **活躍の多い場面をスコア順に選べるようになりました**
   ([#1049](https://github.com/Idios/kobutachan-allaganeye/issues/1049)):

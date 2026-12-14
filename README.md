@@ -207,7 +207,7 @@ flowchart LR
   </a>
   <br/>
   <b>⑧ クリップ切り抜き&nbsp;&nbsp;·&nbsp;&nbsp;C L I P S</b><br/>
-  <sub>KO / ASSIST の前後秒数を指定して 1 件ずつ切り抜く。範囲はプレビューで先頭 / 末尾へシークして確認できる。<sub>v0.4.0</sub></sub>
+  <sub>KO / ASSIST の前後秒数を指定して 1 件ずつ、またはスコア上位 N 件をまとめて切り抜く。範囲はプレビューで先頭 / 末尾へシークして確認できる。<sub>v0.4.0</sub></sub>
 </td>
 </tr>
 </table>
@@ -339,7 +339,7 @@ allaganeye minimap "C:\out\metadata.json" --region 1520,780,380,380
 allaganeye indicators "C:\out\metadata.json"
 allaganeye indicators "C:\out\metadata.json" -o "C:\out\indicators.json" --json
 
-# L4 イベントの前後を切り抜く (既定は前後 10 秒、5 秒以内のイベントは 1 本に束ねる)
+# L4 イベントの前後を切り抜く (既定は前後 10 秒。前後込みで重なるイベントは 1 本に束ねる)
 allaganeye clips "C:\out\metadata.json"
 allaganeye clips "C:\out\metadata.json" --pre 5 --post 15 -o "C:\out\clips"
 
