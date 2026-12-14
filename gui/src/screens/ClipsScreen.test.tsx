@@ -1009,6 +1009,16 @@ describe('ClipsScreen running / result / error', () => {
     );
   });
 
+  it('does not show the output folder when no clips were written', () => {
+    renderClips({
+      status: 'complete',
+      result: { success: 0, failure: 0, skipped: 0, cancelled: false, output_paths: [] },
+    });
+    expect(screen.getByTestId('clips-result')).toBeInTheDocument();
+    expect(screen.queryByTestId('clips-output-dir')).toBeNull();
+    expect(screen.queryByTestId('clips-open-folder')).toBeNull();
+  });
+
   it('shows failure reasons after a partial success too (#1229 review 2-3)', () => {
     renderClips({
       status: 'complete',
