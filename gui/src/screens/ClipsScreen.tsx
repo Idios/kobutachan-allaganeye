@@ -201,129 +201,6 @@ export function positionsForTopHighlights(
   return out;
 }
 
-/**
- * 上位 `top` 件の **クリップ** に含まれる `events[]` 位置を返す。
- *
- * CLI の `--rank --top N` に合わせ、**1 ハイライト = 1 クリップ**で数える
- * (#1229 R3 / D-A(a))。前後秒数を短くしても同じ見せ場が上位 N を 2 本食わない。
- * - ユーザー指定区間 (`clip_start` / `clip_end`) は独立クリップ (#1139)。明示区間を
- *   含むハイライトは束ねず、そのイベントを個別に扱う。
- * - どのハイライトにも属さないイベントは個別クリップ (スコア 0)。
- * 並びは `rank_clips` と同じ (スコア降順 -> 試合 -> 開始 -> 終端)。
- * `gap` は rank では使わない (CLI の `plan_highlight_clips` と同じ)。
- */
-export function positionsForTopClips(
-  events: readonly HighlightEvent[] | undefined,
-  matches: readonly { index: number; start_time: number; end_time: number }[],
-  pre: number,
-  post: number,
-  _gap: number,
-  highlights: readonly Highlight[] | undefined,
-  top: number | null,
-): Set<number> | null {
-  if (!highlights || highlights.length === 0 || top === null || top < 1) return null;
-  const scores = buildHighlightScoreMap(highlights);
-  const spans = new Map<number, { start: number; end: number }>();
-  for (const match of matches) {
-    if (Number.isFinite(match.start_time) && Number.isFinite(match.end_time)) {
-      spans.set(match.index, { start: match.start_time, end: match.end_time });
-    }
-  }
-  const byPosition = new Map<number, HighlightEvent>();
-  (events ?? []).forEach((event, index) => byPosition.set(index + 1, event));
-
-  const valid = (event: HighlightEvent): boolean =>
-    event.match_index !== null &&
-    spans.has(event.match_index) &&
-    Number.isFinite(event.timestamp) &&
-    Number.isFinite(event.end);
-
-  const windowOf = (event: HighlightEvent): { start: number; end: number } | null => {
-    const span = spans.get(event.match_index as number);
-    if (span === undefined) return null;
-    const override = overrideWindowFor(event);
-    if (override !== null) {
-      const start = Math.max(0, span.start, override.start);
-      const end = Math.min(span.end, override.end);
-      return end > start ? { start, end } : null;
-    }
-    const start = Math.max(0, span.start, event.timestamp - pre);
-    const end = Math.min(span.end, Math.max(event.end, event.timestamp) + post);
-    return end > start ? { start, end } : null;
-  };
-
-  interface Group {
-    positions: number[];
-    score: number;
-    matchIndex: number;
-    start: number;
-    end: number;
-  }
-  const groups: Group[] = [];
-  const covered = new Set<number>();
-
-  for (const highlight of highlights) {
-    const raw = highlight.event_positions.filter((position) => {
-      const event = byPosition.get(position);
-      return event !== undefined && valid(event);
-    });
-    if (raw.length === 0) continue;
-    // 明示区間を含むハイライトは束ねない (CLI plan_highlight_clips と同じ)。
-    if (raw.some((position) => overrideWindowFor(byPosition.get(position)!) !== null)) {
-      continue;
-    }
-    const byMatch = new Map<number, number[]>();
-    for (const position of raw) {
-      const matchIndex = byPosition.get(position)!.match_index as number;
-      const bucket = byMatch.get(matchIndex);
-      if (bucket) bucket.push(position);
-      else byMatch.set(matchIndex, [position]);
-    }
-    for (const [matchIndex, positions] of byMatch) {
-      const span = spans.get(matchIndex)!;
-      const startEvent = Math.min(...positions.map((p) => byPosition.get(p)!.timestamp));
-      const endEvent = Math.max(
-        ...positions.map((p) =>
-          Math.max(byPosition.get(p)!.end, byPosition.get(p)!.timestamp),
-        ),
-      );
-      const start = Math.max(0, span.start, startEvent - pre);
-      const end = Math.min(span.end, endEvent + post);
-      if (!(end > start)) continue;
-      const score = Math.max(0, ...positions.map((p) => scores.get(p)?.score ?? 0));
-      groups.push({ positions, score, matchIndex, start, end });
-      for (const position of positions) covered.add(position);
-    }
-  }
-
-  for (const [position, event] of byPosition) {
-    if (covered.has(position) || !valid(event)) continue;
-    const window = windowOf(event);
-    if (window === null) continue;
-    groups.push({
-      positions: [position],
-      score: scores.get(position)?.score ?? 0,
-      matchIndex: event.match_index as number,
-      start: window.start,
-      end: window.end,
-    });
-  }
-
-  const ordered = groups
-    .sort(
-      (a, b) =>
-        b.score - a.score ||
-        a.matchIndex - b.matchIndex ||
-        a.start - b.start ||
-        a.end - b.end,
-    )
-    .slice(0, top);
-  const out = new Set<number>();
-  for (const group of ordered) {
-    for (const position of group.positions) out.add(position);
-  }
-  return out;
-}
 
 /**
  * `metadata.events` から切り抜き候補を作る。
@@ -539,17 +416,8 @@ export function ClipsScreen() {
       ? '上位 N 件は 1 以上の整数で指定してください'
       : null;
   const topPositions = useMemo(
-    () =>
-      positionsForTopClips(
-        allEvents,
-        metadata?.matches ?? [],
-        clipMargins.pre,
-        clipMargins.post,
-        clipMargins.gap,
-        highlights,
-        topCount,
-      ),
-    [allEvents, metadata, clipMargins, highlights, topCount],
+    () => positionsForTopHighlights(highlights, topCount),
+    [highlights, topCount],
   );
   const visibleCandidates = useMemo(() => {
     if (topPositions === null) return candidates;
