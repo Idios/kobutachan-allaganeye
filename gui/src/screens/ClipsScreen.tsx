@@ -39,6 +39,7 @@ import {
   overrideWindowFor,
   planClipBaseline,
   planClipWindows,
+  planClipWindowsDetailed,
 } from '../utils/clipWindow';
 import { splitPath } from '../utils/path';
 import { signalLabel } from '../utils/signals';
@@ -483,15 +484,36 @@ export function ClipsScreen() {
 
   // 実際に書き出される区間 (CLI の `plan_clips` + クランプの鏡)。
   // pre / post / gap を編集したら再計算するので、表示とプレビューが常に一致する。
-  const windows = useMemo(() => {
-    return planClipWindows(
-      allEvents,
-      metadata?.matches ?? [],
-      clipMargins.pre,
-      clipMargins.post,
-      clipMargins.gap,
-    );
-  }, [allEvents, metadata, clipMargins]);
+  const clipPlan = useMemo(
+    () =>
+      planClipWindowsDetailed(
+        allEvents,
+        metadata?.matches ?? [],
+        clipMargins.pre,
+        clipMargins.post,
+        clipMargins.gap,
+      ),
+    [allEvents, metadata, clipMargins],
+  );
+  const windows = clipPlan.windows;
+  const bundled = clipPlan.bundled;
+  // #1229 R6: 同じクリップを共有する行の先頭を求める。先頭以外は [切り抜く] を
+  // 無効にする (先頭以外を切り抜くと、同じファイル名で exit 5 になる)。
+  const representative = useMemo(() => {
+    const firstByWindow = new Map<string, number>();
+    const out = new Map<number, number>();
+    for (const [position, window] of clipPlan.windows) {
+      const key = `${window.start}:${window.end}`;
+      const first = firstByWindow.get(key);
+      if (first === undefined) {
+        firstByWindow.set(key, position);
+        out.set(position, position);
+      } else {
+        out.set(position, first);
+      }
+    }
+    return out;
+  }, [clipPlan]);
 
   /** 行の「実際の区間」。クランプの結果 0 幅なら null (クリップにならない)。 */
   function windowFor(position: number): { start: number; end: number } | null {
@@ -803,7 +825,7 @@ export function ClipsScreen() {
             <span className={styles.note} data-testid="clips-cut-top-reason">
               {topCount === null
                 ? '上位 N 件を入力すると、その件数をまとめて切り抜けます。'
-                : '一覧と同じスコア順で、重複しない見せ場をまとめて切り抜きます。'}
+                : `スコア上位 ${topCount} 件の見せ場（1 ハイライト = 1 クリップ）を、スコア順に切り抜きます。`}
             </span>
           </div>
         )}
@@ -995,6 +1017,13 @@ export function ClipsScreen() {
                     const score = highlightScores.get(position);
                     const duration =
                       range === null ? 0 : Math.max(0, range.end - range.start);
+                    // #1229 R6: 同じクリップを共有する 2 行目以降は [切り抜く] を
+                    // 無効にする (先頭以外を切り抜くと、同じファイル名で exit 5 になる)。
+                    const bundledCount = bundled.get(position) ?? 1;
+                    const isSecondary =
+                      bundledCount > 1 &&
+                      representative.get(position) !== undefined &&
+                      representative.get(position) !== position;
                     return (
                       <li
                         key={`${event.signal_id}-${event.timestamp}-${position}`}
@@ -1010,7 +1039,7 @@ export function ClipsScreen() {
                         {score !== undefined && (
                           <span
                             className={styles.scoreBadge}
-                            title={`ハイライトスコア ${score.score.toFixed(3)} / 順位 ${score.rank}`}
+                            title={`ハイライトスコア ${score.score.toFixed(3)} / 書き出し順 (ファイル番号) ${score.rank}`}
                             data-testid={`clips-score-${position}`}
                           >
                             score {score.score.toFixed(3)} ・ #{score.rank}
@@ -1030,6 +1059,11 @@ export function ClipsScreen() {
                             手動
                           </span>
                         )}
+                        {isSecondary && (
+                          <span className={styles.note} data-testid={`clips-shared-${position}`}>
+                            同じクリップに含まれます（先頭の行で切り抜けます）
+                          </span>
+                        )}
                         <button
                           type="button"
                           className={styles.secondaryButton}
@@ -1044,8 +1078,13 @@ export function ClipsScreen() {
                           type="button"
                           className={styles.cutButton}
                           onClick={() => void cutOne(position, false)}
-                          disabled={runDisabled || range === null}
+                          disabled={runDisabled || range === null || isSecondary}
                           aria-label={`${kindLabel} ${fmtClockTime(event.timestamp)} を切り抜く`}
+                          title={
+                            isSecondary
+                              ? '同じクリップの先頭の行で切り抜けます'
+                              : undefined
+                          }
                           data-testid={`clips-cut-${position}`}
                         >
                           ⬦ 切り抜く

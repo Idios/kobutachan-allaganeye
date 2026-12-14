@@ -577,7 +577,7 @@ describe('ClipsScreen idle', () => {
   });
 
   it('shows the written window (merged neighbours share one range)', () => {
-    // 512.1 と 515.5 の ASSIST は gap 5 秒以内なので 1 本のクリップになる。
+    // 512.1 と 515.5 の ASSIST は前後マージン (10+10) 込みで重なるので 1 本になる。
     const events: HighlightEvent[] = [
       { ...EVENTS[0], signal_id: 'assist_indicator', timestamp: 512.1, end: 513.6 },
       { ...EVENTS[3], signal_id: 'assist_indicator', timestamp: 515.5, end: 517.0 },
@@ -588,6 +588,19 @@ describe('ClipsScreen idle', () => {
     // 束ねた区間 (502.1 - 527.0) を両方の行が同じように見せる
     expect(within(first).getByText(/範囲 00:08:22 - 00:08:47/)).toBeInTheDocument();
     expect(within(second).getByText(/範囲 00:08:22 - 00:08:47/)).toBeInTheDocument();
+  });
+
+  it('disables 切り抜く on the 2nd row of a shared clip (#1229 R6)', () => {
+    // 同じクリップを共有する 2 行目以降で [切り抜く] を押すと、同じファイル名で
+    // exit 5 になる。先頭以外は無効にし、理由を出す。
+    const events: HighlightEvent[] = [
+      { ...EVENTS[0], signal_id: 'assist_indicator', timestamp: 512.1, end: 513.6 },
+      { ...EVENTS[3], signal_id: 'assist_indicator', timestamp: 515.5, end: 517.0 },
+    ];
+    renderClips({}, { events });
+    expect(screen.getByTestId('clips-cut-1')).toBeEnabled();
+    expect(screen.getByTestId('clips-cut-2')).toBeDisabled();
+    expect(screen.getByTestId('clips-shared-2')).toBeInTheDocument();
   });
 
   it('shows 範囲外 and disables the row when the clip would be empty', () => {
@@ -1167,7 +1180,7 @@ describe('ClipsScreen L6 scores (#135)', () => {
     const score = screen.getByTestId('clips-score-1');
     expect(score).toHaveTextContent('score 0.900');
     expect(score).toHaveTextContent('#1');
-    expect(score).toHaveAttribute('title', 'ハイライトスコア 0.900 / 順位 1');
+    expect(score).toHaveAttribute('title', 'ハイライトスコア 0.900 / 書き出し順 (ファイル番号) 1');
     expect(screen.getByTestId('clips-score-4')).toHaveTextContent('score 0.500');
     // 既定値 (上位 N 空) ではエラーも「スコア無し」注記も出さない。
     expect(screen.queryByTestId('clips-top-error')).not.toBeInTheDocument();
@@ -1228,7 +1241,7 @@ describe('ClipsScreen L6 scores (#135)', () => {
     const button = screen.getByTestId('clips-cut-top');
     expect(button).toHaveTextContent('⬦ 上位 2 件を切り抜く');
     expect(screen.getByTestId('clips-cut-top-reason')).toHaveTextContent(
-      '一覧と同じスコア順',
+      '1 ハイライト = 1 クリップ',
     );
     await user.click(button);
     expect(mockInvoke).toHaveBeenCalledWith(

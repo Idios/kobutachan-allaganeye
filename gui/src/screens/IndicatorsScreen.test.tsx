@@ -469,6 +469,24 @@ describe('IndicatorsScreen complete', () => {
     expect(range?.position).toBe(1);
   });
 
+  it('opens the planned (merged) window even without an override (#1229 R6)', async () => {
+    const user = userEvent.setup();
+    renderIndicators(completePatch());
+    const base = useMetadataStore.getState().metadata!;
+    useMetadataStore.setState({
+      metadata: { ...base, events: [{ ...EVENTS[1] }, { ...EVENTS[2] }] },
+    });
+
+    // 一覧は時刻順なので 1 行目が 5.05 秒のイベント (EVENTS[2])。
+    await user.click(screen.getByTestId('indicators-event-1-0'));
+
+    const range = useAppStateStore.getState().clipRange;
+    // 単独前後 (0 - 15.6) ではなく、12.3 秒のイベントと束ねた区間で開く。
+    expect(range?.start).toBeCloseTo(0, 6);
+    expect(range?.end).toBeCloseTo(23, 6);
+    expect(range?.position).toBe(2);
+  });
+
   it('activates a row from the keyboard (Enter) as well', async () => {
     const user = userEvent.setup();
     renderIndicators(completePatch());

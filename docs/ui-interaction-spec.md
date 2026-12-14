@@ -1638,8 +1638,8 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 | 項目 | 内容 |
 | --- | --- |
-| 種類 | `match_index` ごとのグループ (`data-testid="clips-group-<index>"`) + `<li data-testid="clips-candidate-<position>">`。行内は badge (`KO` / `ASSIST`) + イベントの時刻範囲 (`hh:mm:ss - hh:mm:ss`) + L6 スコア / 順位バッジ (`data-testid="clips-score-<position>"`、`highlights[]` がある行だけ) + 切り抜き範囲 (`範囲 hh:mm:ss - hh:mm:ss ・ N 秒`) + [この範囲を確認] (secondary) + [⬦ 切り抜く] (primary) |
-| 状態 | 候補が 1 件以上のとき常時描画。走行中は [⬦ 切り抜く] のみ disabled (別行の実行中に別の run を重ねない)。`planClipWindows()` が区間を返さない行 (クランプで 0 幅) は範囲を `範囲外` とし、両ボタンを disabled にする。`events[].clip_start` / `clip_end` を持つ行は範囲の隣に `手動` バッジを出す (#1139) |
+| 種類 | `match_index` ごとのグループ (`data-testid="clips-group-<index>"`) + `<li data-testid="clips-candidate-<position>">`。行内は badge (`KO` / `ASSIST`) + イベントの時刻範囲 (`hh:mm:ss - hh:mm:ss`) + L6 スコア / 書き出し順 (ファイル番号) バッジ (`data-testid="clips-score-<position>"`、`highlights[]` がある行だけ) + 切り抜き範囲 (`範囲 hh:mm:ss - hh:mm:ss ・ N 秒`) + [この範囲を確認] (secondary) + [⬦ 切り抜く] (primary) |
+| 状態 | 候補が 1 件以上のとき常時描画。走行中は [⬦ 切り抜く] のみ disabled (別行の実行中に別の run を重ねない)。`planClipWindows()` が区間を返さない行 (クランプで 0 幅) は範囲を `範囲外` とし、両ボタンを disabled にする。`events[].clip_start` / `clip_end` を持つ行は範囲の隣に `手動` バッジを出す (#1139)。同じクリップを共有する 2 行目以降は [⬦ 切り抜く] を disabled にし、「同じクリップに含まれます（先頭の行で切り抜けます）」を出す (#1229 R6) |
 | 遷移トリガー | [この範囲を確認] → `planClipWindows()` の区間と `planClipBaseline()` の「自動範囲」(束ね件数込み) を `appStateStore.clipRange` (`{start, end, matchIndex, position, baseline}`) に入れ、`pendingSeekSeconds = range.start` → `openPreviewFor(match_index)`。 [⬦ 切り抜く] → `cutOne(position, overwrite=false)` |
 | store mutation | `appStateStore.setClipRange` / `setPendingSeekSeconds` / `openPreviewFor`、または `clipsStore.start()` |
 | 例外 / edge case | 時刻は両方とも `hh:mm:ss` (1 秒切り捨て、出所は `utils/time.ts` の `fmtClockTime`)。`clipRange` の終端は `start` より前にならず、`start` は 0 秒でクランプする。試合区間へのクランプと近接イベントの束ねは `planClipWindows()` が担う (§2.8 ヘッダ)。**`clipRange.baseline` は `planClipBaseline()` の「自動範囲」(束ね件数込み)** で、クリップ範囲の調整画面の差分表示と [自動範囲に戻す] の基準になる (#1156)。`clipRange.matchIndex` はクリップ範囲の調整画面 (§2.4.18) のスコープキーで、別の試合を開くと試合境界のエディタに戻る。ボタンの可視名は `KO 00:08:13 の範囲をプレビューで確認` / `KO 00:08:13 を切り抜く` |

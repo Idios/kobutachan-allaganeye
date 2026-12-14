@@ -4631,8 +4631,8 @@ pub struct ClipsResult {
 ///
 /// - exit 6 (metadata.json の read-time CAS 不一致 = 読み取り前に外部変更) →
 ///   `state.mtime_conflict` (GUI は候補を読み直して再クリックを促す)
-/// - exit 5 (オプション値不正 / 既存出力があり `--overwrite` 未指定) →
-///   `validation.range_invalid` (message に CLI の理由文がそのまま入る)
+/// - exit 5 (オプション値不正) → `validation.range_invalid` (message に CLI の理由文がそのまま入る)
+/// - exit 5 で既存出力の拒否 (`already exist`) → `io.already_exists` + 上書き/出力先変更の日本語 hint (#1229 R6 / 2-4)
 /// - exit 130 (Ctrl+C / kill による中断) → `subprocess.cancelled`
 /// - exit 2 (metadata 不在 / `events` 無し / source 不在) とその他 →
 ///   `subprocess.exit_failed` (CLI の `{"type":"error"}` 行の message を
@@ -4655,6 +4655,12 @@ fn clips_exit_error(code: Option<i32>, cli_error: Option<&str>, stderr_tail: &[u
     match code {
         // 読み取り前に metadata.json が外部変更された (--expected-mtime CAS)。
         Some(6) => AppError::new("state.mtime_conflict", detail).with_default_hint(),
+        // #1229 R6 / 2-4: 既存出力の拒否 (exit 5) は「数値が範囲外」ではないので、
+        // 専用 code + 日本語 hint に写す (英語の already exist をそのまま出さない)。
+        Some(5) if detail.contains("already exist") => AppError::new("io.already_exists", detail)
+            .with_hint(
+                "既存のクリップがあります。[⬦ 上書きして切り抜く] で置き換えるか、出力先を変えてください",
+            ),
         Some(5) => AppError::new("validation.range_invalid", detail).with_default_hint(),
         Some(130) => AppError::new("subprocess.cancelled", detail).with_default_hint(),
         _ => AppError::new("subprocess.exit_failed", detail).with_default_hint(),
@@ -8487,14 +8493,22 @@ mod start_clips_tests {
 
     #[test]
     fn exit_5_maps_to_validation_range_invalid() {
+        let err = clips_exit_error(Some(5), Some("--pre must be >= 0, got -1"), b"");
+        assert_eq!(err.code, "validation.range_invalid");
+        assert!(err.message.contains("--pre"));
+        assert!(err.hint.is_some());
+    }
+
+    #[test]
+    fn exit_5_already_exists_maps_to_io_already_exists() {
+        // #1229 R6 / 2-4: 既存出力の拒否を「数値が範囲外」と誤案内しない。
         let err = clips_exit_error(
             Some(5),
             Some("1 clip output(s) already exist; pass --overwrite"),
             b"",
         );
-        assert_eq!(err.code, "validation.range_invalid");
-        assert!(err.message.contains("--overwrite"));
-        assert!(err.hint.is_some());
+        assert_eq!(err.code, "io.already_exists");
+        assert!(err.hint.as_deref().unwrap_or("").contains("上書き"));
     }
 
     /// exit 2 (metadata 不在 / `events` 無し) は専用 code がないため
