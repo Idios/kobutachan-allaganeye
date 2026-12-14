@@ -420,10 +420,24 @@ export function ClipsScreen() {
     () => positionsForTopHighlights(highlights, topCount),
     [highlights, topCount],
   );
+  // #1229 R5 / D-C(a): 上位 N のときは **1 行 = 1 クリップ**。同じハイライトの
+  // 2 件目以降は行にせず、代表 (最小 position) の 1 行にまとめる。表示の番号は
+  // ハイライトのスコア順 = 書き出しファイル番号に一致する。
+  const topFirstPositions = useMemo(() => {
+    if (topPositions === null) return null;
+    const first = new Set<number>();
+    for (const highlight of highlights ?? []) {
+      const positions = highlight.event_positions.filter((p) => topPositions.has(p));
+      if (positions.length > 0) first.add(Math.min(...positions));
+    }
+    return first;
+  }, [highlights, topPositions]);
   const visibleCandidates = useMemo(() => {
     if (topPositions === null) return candidates;
-    return candidates.filter((candidate) => topPositions.has(candidate.position));
-  }, [candidates, topPositions]);
+    const top = candidates.filter((candidate) => topPositions.has(candidate.position));
+    if (topFirstPositions === null) return top;
+    return top.filter((candidate) => topFirstPositions.has(candidate.position));
+  }, [candidates, topPositions, topFirstPositions]);
   const groups = useMemo(
     () =>
       groupClipCandidates(

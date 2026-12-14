@@ -1212,6 +1212,33 @@ describe('ClipsScreen L6 scores (#135)', () => {
     expect(screen.queryByTestId('clips-candidate-4')).not.toBeInTheDocument();
   });
 
+  it('shows one row per clip in the top N view (#1229 R5 / D-C(a))', async () => {
+    // 1 つのハイライトが 2 イベントを含む = 1 クリップ。上位 N 表示では 1 行。
+    const events: HighlightEvent[] = [
+      { ...EVENTS[0], signal_id: 'ko_indicator', timestamp: 200, end: 201, match_index: 1 },
+      { ...EVENTS[0], signal_id: 'ko_indicator', timestamp: 205, end: 206, match_index: 1 },
+    ];
+    const highlights: Highlight[] = [
+      {
+        index: 1,
+        match_index: 1,
+        start: 200,
+        end: 206,
+        score: 0.9,
+        event_positions: [1, 2],
+        signal_ids: ['ko_indicator'],
+      },
+    ];
+    renderClips({}, { events, metadataPatch: { highlights } });
+    const top = screen.getByTestId('clips-top');
+    await userEvent.clear(top);
+    await userEvent.type(top, '1');
+
+    expect(
+      screen.getAllByTestId(/clips-candidate-/).map((row) => row.getAttribute('data-testid')),
+    ).toEqual(['clips-candidate-1']);
+  });
+
   it('treats whitespace-only top N as no filter', async () => {
     renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });
     const top = screen.getByTestId('clips-top');
