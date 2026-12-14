@@ -670,9 +670,9 @@ allaganeye clips <metadata.json> [-o DIR] [--pre SEC] [--post SEC] [--gap SEC]
 | `--codec MODE` | `copy` | `copy` = 無劣化（キーフレーム丸め）/ `h264` = 再エンコード（NVENC・QSV・AMF・libx264 を自動選択し、失敗時は libx264 へ fallback）。`copy` / `h264` 以外は **exit 5** |
 | `--name-pattern PATTERN` | `clip_{idx:03}_{type}_{start}.mp4` | 出力名。トークンは `{idx}` / `{idx:03}` / `{type}` / `{start}` / `{date}`。`output-dir` の外へ抜ける名前は **exit 5** |
 | `--concurrency N` | (なし = 全スロット) | `--codec h264` の並列数（1 以上。`copy` は常に 1） |
-| `--event-index N` | (なし = 全クリップ) | `events[]` の **1 始まりの位置**を指定し、そのイベントを含むクリップだけ書き出す（繰り返し指定可。GUI の「選択した 1 件だけ切り抜く」用）。1 未満は **exit 5**。どのクリップにも含まれない索引だけを指定すると 0 件（**exit 0**） |
-| `--rank` | `false` | L6 のハイライトスコア降順にクリップを並べ替え、1 から振り直す。**1 ハイライト = 1 クリップ**で計画する（前後秒数を短くしても同じ見せ場が上位 N を 2 本食わない）。`metadata.highlights[]` があればそれを使い、無い / 壊れている場合は `events[]` から既定窓 ±10 秒で計算する。`--event-index` とは排他（**exit 5**） |
-| `--top N` | (なし) | `--rank` 後の先頭 N 件だけ書き出す（`--rank` を含意）。N は 1 以上。ハイライト数が N 未満なら N 件未満になる |
+| `--event-index N` | (なし = 全クリップ) | `events[]` の **1 始まりの位置**を指定し、そのイベントを含むクリップだけ書き出す（繰り返し指定可。GUI の「選択した 1 件だけ切り抜く」用）。`--rank` と併用すると、そのイベントを含む**ハイライト単位のクリップ**を rank の番号を保って書き出す（`--top` / `--window` とは併用不可、**exit 5**）。1 未満は **exit 5**。どのクリップにも含まれない索引だけを指定すると 0 件（**exit 0**） |
+| `--rank` | `false` | **1 ハイライト = 1 クリップ**で計画し（前後秒数を短くしても同じ見せ場が上位 N を 2 本食わない）、L6 のハイライトスコア降順に並べ替えて 1 から振り直す。並べ替えだけでなく計画も変わり、**`--gap` は使わない**。手動範囲（`clip_start` / `clip_end`）のイベントがそのハイライトにあれば、クリップを手動範囲（複数なら和集合）に置き換えて残りのイベントを含める。同じ試合で重なるクリップは重なり部分の中点で分ける。`metadata.highlights[]` があればそれを使い、無い / 壊れている場合は `events[]` から既定窓 ±10 秒で計算する。`--event-index` と併用可（`--top` / `--window` とは排他、**exit 5**） |
+| `--top N` | (なし) | `--rank` 後の先頭 N 件だけ書き出す（`--rank` を含意）。N は 1 以上。書き出せるクリップが N 未満なら N 件未満になり、その旨を note で出す（使えるイベントが無いハイライトは飛ばす） |
 | `--window SEC` | `10` | `events[]` からスコアを再計算するストリーク窓（0 以上の有限値、`--rank` を含意）。省略時は `metadata.highlights[]`、無ければ既定 ±10 秒 |
 | `--expected-mtime MS` | (なし = 照合しない) | metadata.json の mtime (ms) を指定し、**読み取りの前後**で一致することを検証する read-time CAS。不一致なら計画せず **exit 6**（CLI は読み取り専用だが、`--event-index` が `events[]` の並び位置なので、表示後に外部で並びが変わると別のイベントを切り抜き得るため。GUI が `loadedMtimeMs` を渡す） |
 | `--overwrite` | `false` | 既存の出力を置き換える。**既定は拒否**（既存ファイルがあれば **exit 5**）。共有 runner は ffmpeg `-y` で開いた瞬間に truncate するため、途中で失敗すると前回のクリップが壊れたまま残る |
@@ -685,7 +685,7 @@ allaganeye clips <metadata.json> [-o DIR] [--pre SEC] [--post SEC] [--gap SEC]
 
 ```text
 warning: 2 event(s) fall outside every match and were skipped (a clip range cannot be clamped to a match)
-3 event(s) were merged into a neighbouring clip
+3 event(s) share a clip with other events
 [OK] clip 001 00:03:10-00:03:34 assist_ko 24.5s -> C:\out\clips\clip_001_assist_ko_03-10.mp4 (copy)
 ```
 

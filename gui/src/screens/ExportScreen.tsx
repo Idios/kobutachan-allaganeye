@@ -165,6 +165,8 @@ export function ExportScreen() {
   // #1182: 開始失敗 (reject) の理由。summary 経路の失敗は per-match の
   // listError に出るのでここには持たない。
   const [startError, setStartError] = useState<ErrorState | null>(null);
+  /** 中断時に .part.mp4 の後始末を案内する (CLI は消さないと掃除しない)。 */
+  const [cancelNotice, setCancelNotice] = useState(false);
 
   // 1 秒間隔の wall-clock tick (running 中のみ)。完了 / 中断 / idle に
   // なれば clearInterval。
@@ -408,6 +410,7 @@ export function ExportScreen() {
     setNowMs(startMs);
     // #893 R2: record the export output dir so MinimapScreen can default to it.
     setLastExportOutputDir(outDir);
+    setCancelNotice(false);
     dispatch({ type: 'START_CLICKED' });
 
     // #761 -- single invoke: hand entire metadata + settings to Python
@@ -425,6 +428,7 @@ export function ExportScreen() {
         },
       });
       if (summary.cancelled) {
+        setCancelNotice(true);
         dispatch({ type: 'CANCEL_CONFIRMED' });
       } else if (summary.success === 0 && summary.failure > 0) {
         // Zero matches finished -- surface the error phase. If at least one
@@ -705,6 +709,12 @@ export function ExportScreen() {
           </div>
 
           <div className={styles.bottomActions}>
+            {cancelNotice && (
+              <div className={styles.cancelNote} role="status" data-testid="export-cancel-note">
+                書き出しを中断しました。出力フォルダに .part.mp4 が残っている場合は
+                削除して構いません（古い残骸は次回の書き出し時に自動で掃除されます）。
+              </div>
+            )}
             {startError && startError.code === 'validation.path_not_absolute' && !isAbsoluteWindowsPath(outDir) && (
               <div className={styles.errorMessage} role="alert">
                 {startError.message}
@@ -1084,8 +1094,8 @@ export function ExportScreen() {
                     </div>
                   )}
                   {s.status === 'error' && s.error && (
-                    <span className={styles.listError} role="alert">
-                      {s.error.slice(0, 120)}
+                    <span className={styles.listError} role="alert" title={s.error}>
+                      {s.error}
                     </span>
                   )}
                   {/* #932: 旧実装は `--ae-accent` を参照していたが tokens.css に

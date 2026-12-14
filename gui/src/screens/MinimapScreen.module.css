@@ -550,3 +550,12 @@
   font-size: 11px;
   cursor: pointer;
 }
+
+.cancelNote {
+  padding: 8px;
+  background: rgba(var(--ae-bg-rgb), 0.4);
+  border: 1px solid rgba(var(--ae-gold-rgb), 0.18);
+  color: var(--ae-text-dim);
+  font-family: var(--ae-font-body);
+  font-size: 12px;
+}

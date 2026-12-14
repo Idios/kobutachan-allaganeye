@@ -58,15 +58,16 @@ export interface ClipsRequest {
   pre?: number | null;
   /** CLI `--post` (イベント終端の何秒後まで切り抜くか)。 */
   post?: number | null;
-  /** CLI `--gap` (この秒数以内に始まるイベントを同じクリップへ束ねる)。 */
+  /** CLI `--gap` (束ね幅は `max(gap, pre + post)`。既定 0 で前後が重なる分だけ束ねる)。 */
   gap?: number | null;
   /** CLI `--codec`。既定は `copy` (無劣化・キーフレーム丸め)。 */
   codec?: 'copy' | 'h264' | null;
   /** CLI `--name-pattern` (トークン: `{idx}` / `{idx:03}` / `{type}` / `{start}` / `{date}`)。 */
   namePattern?: string | null;
   /**
-   * CLI `--rank`。上位 N **場面**をスコア順に選ぶ (#1229 review 1-2)。
-   * `eventIndexes` とは排他。
+   * CLI `--rank`。1 ハイライト = 1 クリップで計画し、スコア順に並べる
+   * (#1229 review 1-2 / ae-eval3 M2/M3)。`top` とは併用可、
+   * `eventIndexes` と併用すると 1 場面だけを rank 番号のまま切る。
    */
   rank?: boolean;
   /** CLI `--top N` (`rank` を含意)。上位 N 場面を 1 回で切り抜く。 */

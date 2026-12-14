@@ -7,6 +7,7 @@ is_gpu_encoder_failure coverage, see #591/#761). Heavy mocking around subprocess
 from __future__ import annotations
 
 import os
+import stat
 import subprocess
 import sys
 import threading
@@ -994,17 +995,21 @@ def test_name_pattern_subfolder_is_created(mock_popen: MagicMock, tmp_path: Path
 def test_stale_partial_for_the_same_output_is_removed(
     mock_popen: MagicMock, tmp_path: Path
 ):
-    """#1229 review 1-4b + codex P1: 自分の命名規則の古い残骸だけを消す。"""
+    """#1229 review 1-4b + codex P1 + R2 (判断点 4 (a)): 固有接頭辞の古い残骸だけを消す。"""
     output = tmp_path / "out.mp4"
-    stale = tmp_path / ".out.deadbeef1234.part.mp4"
+    stale = tmp_path / ".allaganeye-part.out.deadbeef1234.part.mp4"
     stale.write_bytes(b"orphan")
     old = time.time() - 7200
     os.utime(stale, (old, old))
 
-    # 無関係な file (hex token ではない) と、直前の別 process が使っている temp は残す。
+    # 無関係な file (固有接頭辞が無い) と、直前の別 process が使っている temp は残す。
     decoy = tmp_path / ".out.backup.part.mp4"
     decoy.write_bytes(b"other")
-    recent = tmp_path / ".out.cafebabe1234.part.mp4"
+    # ae-eval3 R2: 同じ形に見える利用者のファイル (接頭辞無し) も消さない。
+    user_file = tmp_path / ".my holiday video.0a1b2c3d4e5f.part.mp4"
+    user_file.write_bytes(b"keep")
+    os.utime(user_file, (old, old))
+    recent = tmp_path / ".allaganeye-part.out.cafebabe1234.part.mp4"
     recent.write_bytes(b"live")
 
     def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
@@ -1026,6 +1031,9 @@ def test_stale_partial_for_the_same_output_is_removed(
     )
     assert not stale.exists(), "stale temp for this output must be removed"
     assert decoy.read_bytes() == b"other", "unrelated files are untouched"
+    assert user_file.read_bytes() == b"keep", (
+        "user files without our prefix are untouched"
+    )
     assert recent.read_bytes() == b"live", "live temp files are untouched"
     assert output.read_bytes() == b"new"
 
@@ -1036,7 +1044,7 @@ def test_stale_partial_for_a_renamed_output_is_removed(
 ):
     """#1229 R2: 別名で再実行しても、前の名前の残骸を掃除する。"""
     output = tmp_path / "new-name.mp4"
-    orphan = tmp_path / ".old-name.deadbeef1234.part.mp4"
+    orphan = tmp_path / ".allaganeye-part.old-name.deadbeef1234.part.mp4"
     orphan.write_bytes(b"orphan")
     old = time.time() - 7200
     os.utime(orphan, (old, old))
@@ -1083,6 +1091,9 @@ def test_locked_output_fails_before_ffmpeg(mock_popen: MagicMock, tmp_path: Path
         "time.sleep(60)\n",
         encoding="utf-8",
     )
+    # 事前検査が壊れたら ffmpeg を起動せず即失敗させる (MagicMock のままだと
+    # readline が終わらずハングする)。
+    mock_popen.side_effect = AssertionError("ffmpeg must not run when output is locked")
     child = _REAL_POPEN([sys.executable, str(holder), str(output), str(ready)])
     try:
         deadline = time.time() + 20
@@ -1115,6 +1126,45 @@ def test_unlocked_output_passes_precheck(tmp_path: Path):
     output = tmp_path / "out.mp4"
     output.write_bytes(b"x")
     _fr._assert_output_replaceable(output)
+
+
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+@pytest.mark.skipif(os.name != "nt", reason="Windows read-only attribute")
+def test_readonly_output_fails_before_ffmpeg(mock_popen: MagicMock, tmp_path: Path):
+    """#1229 R1 回帰 (ae-eval3): 読み取り専用の既存出力はエンコード前に止まる。"""
+    output = tmp_path / "out.mp4"
+    output.write_bytes(b"prior")
+    os.chmod(output, stat.S_IREAD)
+    mock_popen.side_effect = AssertionError(
+        "ffmpeg must not run when output is read-only"
+    )
+    try:
+        with pytest.raises(ExportError) as exc_info:
+            run_export_attempt(
+                video=tmp_path / "in.mp4",
+                start=0.0,
+                end=10.0,
+                output=output,
+                codec="copy",
+                encoder=H264Encoder.LIBX264,
+                progress_cb=lambda p, s: None,
+                fallback_cb=None,
+                cancel_event=threading.Event(),
+            )
+        assert exc_info.value.kind == "output.locked"
+        mock_popen.assert_not_called()
+    finally:
+        os.chmod(output, stat.S_IWRITE | stat.S_IREAD)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX O_WRONLY on a directory fails")
+def test_posix_directory_output_fails_precheck(tmp_path: Path):
+    """POSIX 分岐: ディレクトリは O_WRONLY で開けず output.locked になる。"""
+    output = tmp_path / "out.mp4"
+    output.mkdir()
+    with pytest.raises(ExportError) as exc_info:
+        _fr._assert_output_replaceable(output)
+    assert exc_info.value.kind == "output.locked"
 
 
 # --- run_export_attempt: ownership-safe cleanup (Finding 1) ---

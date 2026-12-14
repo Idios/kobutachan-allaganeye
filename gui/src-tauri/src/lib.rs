@@ -1959,6 +1959,13 @@ fn validate_open_folder_request(path: &str) -> Result<(), AppError> {
 ///
 /// Windows のみ対応 (AGENTS.md に「対応プラットフォーム: Windows のみ」と
 /// 明記)。将来 Linux / macOS 対応する際は `xdg-open` / `open` で分岐する。
+/// `explorer.exe` に渡すパスを Windows の区切り (`\`) に正規化する。
+/// `/` 区切りのまま渡すと explorer が別の場所 (例: ドキュメント) を開くことがある。
+/// エラーにならないので気付きにくい (ae-eval3 M4)。
+fn explorer_path(path: &str) -> String {
+    path.replace('/', "\\")
+}
+
 #[tauri::command]
 async fn open_folder_in_explorer(path: String) -> Result<(), AppError> {
     validate_open_folder_request(&path)?;
@@ -1974,7 +1981,7 @@ async fn open_folder_in_explorer(path: String) -> Result<(), AppError> {
         // outlive this Tauri app; Windows has no zombie process model so
         // the drop is safe.
         tokio::process::Command::new("explorer.exe")
-            .arg(&path)
+            .arg(explorer_path(&path))
             .spawn()
             .map_err(|e| {
                 AppError::new(
@@ -4632,7 +4639,7 @@ pub struct ClipsResult {
 /// - exit 6 (metadata.json の read-time CAS 不一致 = 読み取り前に外部変更) →
 ///   `state.mtime_conflict` (GUI は候補を読み直して再クリックを促す)
 /// - exit 5 (オプション値不正) → `validation.range_invalid` (message に CLI の理由文がそのまま入る)
-/// - exit 5 で既存出力の拒否 (`already exist`) → `io.already_exists` + 上書き/出力先変更の日本語 hint (#1229 R6 / 2-4)
+/// - exit 5 で既存出力の拒否 (`clip output(s) already exist`) → `io.already_exists` + 上書き/出力先変更の日本語 hint (#1229 R6 / 2-4)
 /// - exit 130 (Ctrl+C / kill による中断) → `subprocess.cancelled`
 /// - exit 2 (metadata 不在 / `events` 無し / source 不在) とその他 →
 ///   `subprocess.exit_failed` (CLI の `{"type":"error"}` 行の message を
@@ -4656,15 +4663,33 @@ fn clips_exit_error(code: Option<i32>, cli_error: Option<&str>, stderr_tail: &[u
         // 読み取り前に metadata.json が外部変更された (--expected-mtime CAS)。
         Some(6) => AppError::new("state.mtime_conflict", detail).with_default_hint(),
         // #1229 R6 / 2-4: 既存出力の拒否 (exit 5) は「数値が範囲外」ではないので、
-        // 専用 code + 日本語 hint に写す (英語の already exist をそのまま出さない)。
-        Some(5) if detail.contains("already exist") => AppError::new("io.already_exists", detail)
-            .with_hint(
-                "既存のクリップがあります。[⬦ 上書きして切り抜く] で置き換えるか、出力先を変えてください",
-            ),
+        // 専用 code + 日本語 hint に写す (CLI 自身の文言で判定する。OS の
+        // "Cannot create a file when that file already exists." を拾わない)。
+        Some(5) if detail.contains("clip output(s) already exist") => AppError::new(
+            "io.already_exists",
+            detail,
+        )
+        .with_hint(
+            "既存のクリップがあります。[上書きして切り抜く] で置き換えるか、出力先を変えてください",
+        ),
         Some(5) => AppError::new("validation.range_invalid", detail).with_default_hint(),
         Some(130) => AppError::new("subprocess.cancelled", detail).with_default_hint(),
         _ => AppError::new("subprocess.exit_failed", detail).with_default_hint(),
     }
+}
+
+/// CLI も exit 5 で拒否するが、spawn 前に返したほうが理由がそのまま届く。
+/// 判断点 2 (a): `--event-index` は `--rank` と併用可 (ハイライト単位の
+/// クリップを rank 番号で切る)。`--top` とは併用不可。
+fn validate_start_clips_request(req: &StartClipsRequest) -> Result<(), AppError> {
+    if req.top.is_some() && !req.event_indexes.is_empty() {
+        return Err(AppError::new(
+            "validation.range_invalid",
+            "--event-index cannot be combined with --top",
+        )
+        .with_default_hint());
+    }
+    Ok(())
 }
 
 /// #1131 -- Launch `allaganeye clips <path> --json ...` and stream
@@ -4679,14 +4704,7 @@ async fn start_clips(
     app: tauri::AppHandle,
     req: StartClipsRequest,
 ) -> Result<ClipsResult, AppError> {
-    // CLI も exit 5 で拒否するが、spawn 前に返したほうが理由がそのまま届く。
-    if (req.rank == Some(true) || req.top.is_some()) && !req.event_indexes.is_empty() {
-        return Err(AppError::new(
-            "validation.range_invalid",
-            "--event-index cannot be combined with --rank / --top",
-        )
-        .with_default_hint());
-    }
+    validate_start_clips_request(&req)?;
     let cmd_spec = resolve_allaganeye_command(&app);
     let mut cmd = tokio::process::Command::new(&cmd_spec.program);
     for arg in &cmd_spec.prefix_args {
@@ -6563,6 +6581,14 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let err = validate_open_folder_request(&tmp.path().to_string_lossy()).unwrap_err();
         assert!(err.message.contains("Windows"), "got: {}", err);
+    }
+
+    /// ae-eval3 M4: `explorer.exe` に `/` 区切りのパスを渡すと別の場所
+    /// (ドキュメント) が開く。Windows 区切りへ正規化する。
+    #[test]
+    fn explorer_path_converts_forward_slashes() {
+        assert_eq!(explorer_path("E:/tmp/out/clips"), "E:\\tmp\\out\\clips");
+        assert_eq!(explorer_path("E:\\tmp\\out"), "E:\\tmp\\out");
     }
 
     /// #545 mystifying-ptolemy-d112b5 review (2026-04-25): track_child →
@@ -8509,6 +8535,36 @@ mod start_clips_tests {
         );
         assert_eq!(err.code, "io.already_exists");
         assert!(err.hint.as_deref().unwrap_or("").contains("上書き"));
+        assert!(!err.hint.as_deref().unwrap_or("").contains('⬦'));
+    }
+
+    /// ae-eval3 2-4: OS の "... already exists." を CLI の既存出力拒否と
+    /// 取り違えない (英語版 Windows で上書き再実行を繰り返す経路を閉じる)。
+    #[test]
+    fn exit_5_os_file_exists_message_is_not_io_already_exists() {
+        let err = clips_exit_error(
+            Some(5),
+            Some("Cannot create a file when that file already exists."),
+            b"",
+        );
+        assert_eq!(err.code, "validation.range_invalid");
+    }
+
+    #[test]
+    fn start_clips_validation_allows_rank_with_event_index() {
+        let mut req = base_request();
+        req.rank = Some(true);
+        req.event_indexes = vec![3];
+        validate_start_clips_request(&req).unwrap();
+    }
+
+    #[test]
+    fn start_clips_validation_rejects_top_with_event_index() {
+        let mut req = base_request();
+        req.top = Some(2);
+        req.event_indexes = vec![3];
+        let err = validate_start_clips_request(&req).unwrap_err();
+        assert_eq!(err.code, "validation.range_invalid");
     }
 
     /// exit 2 (metadata 不在 / `events` 無し) は専用 code がないため

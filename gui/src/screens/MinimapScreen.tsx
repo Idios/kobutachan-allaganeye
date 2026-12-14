@@ -136,6 +136,8 @@ export function MinimapScreen() {
   // #1182: 開始失敗 (reject) の理由。summary 経路の失敗は per-match の
   // listError に出るのでここには持たない。
   const [startError, setStartError] = useState<ErrorState | null>(null);
+  /** 中断時に .part.mp4 の後始末を案内する (CLI は消さないと掃除しない)。 */
+  const [cancelNotice, setCancelNotice] = useState(false);
 
   const running = phase === 'running';
   const completed = phase === 'completed';
@@ -382,6 +384,7 @@ export function MinimapScreen() {
   }
 
   function toggleMatchExclusion(matchIndex: number) {
+    setDetectNotice(null);
     setExcluded((prev) => {
       const next = new Set(prev);
       if (next.has(matchIndex)) {
@@ -395,6 +398,7 @@ export function MinimapScreen() {
 
   function toggleSelectAll(selectAll: boolean) {
     if (!metadata) return;
+    setDetectNotice(null);
     setExcluded((prev) => {
       const next = new Set(prev);
       for (const m of metadata.matches) {
@@ -448,6 +452,7 @@ export function MinimapScreen() {
       return;
     }
 
+    setCancelNotice(false);
     dispatch({ type: 'START_CLICKED' });
 
     // Initialize per-match states
@@ -487,6 +492,7 @@ export function MinimapScreen() {
         },
       );
       if (summary.cancelled) {
+        setCancelNotice(true);
         dispatch({ type: 'CANCEL_CONFIRMED' });
       } else if (summary.success === 0 && summary.failure > 0) {
         dispatch({ type: 'EXPORT_ERROR' });
@@ -867,6 +873,12 @@ export function MinimapScreen() {
 
       {/* ── Execute + progress ───────────────────────────────────────────── */}
       <div className={styles.executeSection}>
+        {cancelNotice && (
+          <div className={styles.cancelNote} role="status" data-testid="minimap-cancel-note">
+            切り抜きを中断しました。出力フォルダに .part.mp4 が残っている場合は
+            削除して構いません（古い残骸は次回の書き出し時に自動で掃除されます）。
+          </div>
+        )}
         {startError && startError.code === 'validation.path_not_absolute' && !isAbsoluteWindowsPath(outDir) && (
           <div className={styles.errorMessage} role="alert">
             {startError.message}

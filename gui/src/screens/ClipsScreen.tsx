@@ -15,11 +15,14 @@
  * - [この範囲を確認] — `clipRange` と `pendingSeekSeconds` を appStateStore に積んで
  *   preview へ遷移する (PreviewScreen が範囲バナーと先頭 / 末尾シークを出す)
  * - [切り抜く] — `useClipsStore.start()` で `start_clips` を invoke する
- *   (`--event-index` に `metadata.events` の 1 始まり位置を渡す = 1 件ずつ)。
+ *   （通常表示は `--event-index` に `metadata.events` の 1 始まり位置、上位 N 表示は
+ *   `--rank --event-index` で一括と同じハイライト単位クリップを切る）。
  *   [⬦ 上位 N 件を切り抜く] は `--rank --top N` でまとめて書き出す。
  *
  * 実行は直列 (store が走行中の再入を拒否する)。既存出力があると CLI が exit 5 で
  * 拒否するので、そのときだけ [上書きして切り抜く] を出す (#1132 の緩和)。
+ * 判定は Rust が返す code (`io.already_exists`) か CLI 自身の文言
+ * (`clip output(s) already exist`) で行い、OS の "already exists." は拾わない。
  */
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useMemo, useState } from 'react';
@@ -40,6 +43,8 @@ import {
   planClipBaseline,
   planClipWindows,
   planClipWindowsDetailed,
+  planHighlightClipBaseline,
+  planRankedHighlightClips,
 } from '../utils/clipWindow';
 import { splitPath } from '../utils/path';
 import { signalLabel } from '../utils/signals';
@@ -53,8 +58,22 @@ export { DEFAULT_GAP_SECONDS, DEFAULT_MARGIN_SECONDS, planClipWindows };
 
 const SECONDS_RE = /^\d+(\.\d+)?$/;
 
+/** 上位 N は 10 進の整数だけを受ける (`1e1` / `0x3` を数値として受け入れない)。 */
+const TOP_COUNT_RE = /^\d+$/;
+
 /** CLI が既存出力を拒否したときの文言 (allaganeye/commands/clips.py)。 */
-const ALREADY_EXISTS_MARKER = 'already exist';
+const ALREADY_EXISTS_MARKER = 'clip output(s) already exist';
+
+interface CutParams {
+  pre: number;
+  post: number;
+  gap: number;
+  codec: 'copy' | 'h264';
+}
+
+type LastAction =
+  | { type: 'one'; position: number; rank: boolean; params: CutParams }
+  | { type: 'top'; count: number; params: CutParams };
 
 /** 切り抜き候補が 0 件のときの理由 (#1141)。 */
 export type ClipEmptyReason =
@@ -182,25 +201,6 @@ export function buildHighlightScoreMap(
   return out;
 }
 
-/**
- * 上位 `top` 件のハイライトに含まれる `events[]` 位置を返す。
- *
- * `top` が null / 0 以下 / ハイライト無しなら null (= 絞り込まない)。
- */
-export function positionsForTopHighlights(
-  highlights: readonly Highlight[] | undefined,
-  top: number | null,
-): Set<number> | null {
-  if (!highlights || highlights.length === 0 || top === null || top < 1) return null;
-  const ordered = [...highlights].sort((a, b) => a.index - b.index).slice(0, top);
-  const out = new Set<number>();
-  for (const highlight of ordered) {
-    for (const position of highlight.event_positions) {
-      out.add(position);
-    }
-  }
-  return out;
-}
 
 
 /**
@@ -267,27 +267,6 @@ export function groupClipCandidates(
 }
 
 /**
- * CLI (`allaganeye/export/clips.py` の `plan_clips` + `filter_clips`) と同じ規則で
- * **実際に書き出される区間** を求める。
- *
- * 規則の正は Python 側で、ここはその鏡。プレビューや行の表示が「書かれるクリップと
- * 違う範囲」を見せないために必要 (codex review 2026-11-17):
- *
- * 1. 試合内のイベントを `timestamp` 昇順に並べ、`次の start - 現在の end <= gap`
- *    なら同じグループへ束ねる (未知の `signal_id` も CLI は束ね対象に含む)
- * 2. グループの区間を `[イベント開始 - pre, イベント終端 + post]` にして
- *    `[0, 試合開始, 試合終了]` でクランプする
- * 3. クランプ後に `end <= start` になるグループはクリップにならない
- *
- * **四捨五入はしない**代わりに、**0.01 秒未満の区間はクリップにしない**。CLI は
- * argv / `-ss` の精度のために `round(..., 2)` してから 0 幅を判定する。JS の
- * half-up と Python の half-even を完全に再現するより、「丸めたら潰れる幅」を
- * 先に落とすほうが単純で、CLI が書かないクリップを GUI が提供しないことを保証できる
- * (codex review 2026-11-17)。0.01 秒以上の区間では表示 (秒切り捨て) が変わらない。
- *
- * 戻り値は **`metadata.events` の 1 始まり位置 -> 区間**。
- */
-/**
  * 前後秒数フォームの client-side 検証。CLI は 0 以上の有限値しか受け付けない
  * (負値 / nan / inf は exit 5)。問題なければ null。
  */
@@ -335,8 +314,15 @@ function parseMarginsSafe(
   return { pre: read(preText), post: read(postText) };
 }
 
-function isAlreadyExistsError(message: string | undefined): boolean {
-  return typeof message === 'string' && message.includes(ALREADY_EXISTS_MARKER);
+function isAlreadyExistsError(
+  error: { message?: string; code?: string | null } | null | undefined,
+): boolean {
+  if (error === null || error === undefined) return false;
+  if (error.code === 'io.already_exists') return true;
+  return (
+    typeof error.message === 'string' &&
+    error.message.includes(ALREADY_EXISTS_MARKER)
+  );
 }
 
 // ── Component ───────────────────────────────────────────────────────────────
@@ -361,7 +347,7 @@ export function ClipsScreen() {
   // 2-2: 書き出し先 (実際に書いた file の親) を結果に出す。
   const clipsOutputDir =
     result !== null && result.output_paths.length > 0
-      ? splitPath(result.output_paths[0]).parentDir
+      ? splitPath(result.output_paths[0]).parentDir.replace(/\//g, '\\')
       : null;
   const start = useClipsStore((s) => s.start);
   const cancel = useClipsStore((s) => s.cancel);
@@ -388,12 +374,13 @@ export function ClipsScreen() {
   }, [preText, postText, gapText, setClipMargins]);
   const [codec, setCodec] = useState<'copy' | 'h264'>('copy');
   const [marginsError, setMarginsError] = useState<string | null>(null);
-  /** 直近の実行対象 (上書き再実行のために覚えておく)。 */
-  const [lastAction, setLastAction] = useState<
-    { type: 'one'; position: number } | { type: 'top' } | null
-  >(null);
+  /** 直近の実行対象 (上書き再実行のために覚えておく)。
+   * 拒否された実行の内容（前後 / 束ね / 形式 / N）をそのまま再実行する。 */
+  const [lastAction, setLastAction] = useState<LastAction | null>(null);
   /** 実行直前に metadata.json の外部変更を検知して読み直したときの通知。 */
   const [staleNote, setStaleNote] = useState<string | null>(null);
+  /** [フォルダを開く] に失敗したときの表示 (#1229 ae-eval3 P3)。 */
+  const [folderOpenError, setFolderOpenError] = useState<string | null>(null);
 
   const videoSource = selectedVideoPath ?? metadata?.source ?? null;
   const isSample = filePath === null;
@@ -414,31 +401,48 @@ export function ClipsScreen() {
   );
 
   const trimmedTop = topText.trim();
-  const parsedTop = Number(trimmedTop);
+  const parsedTop = TOP_COUNT_RE.test(trimmedTop) ? Number(trimmedTop) : Number.NaN;
+  const maxTop = highlights?.length ?? Number.MAX_SAFE_INTEGER;
   const topCount =
-    Number.isInteger(parsedTop) && parsedTop >= 1 ? parsedTop : null;
+    Number.isInteger(parsedTop) && parsedTop >= 1 && parsedTop <= maxTop
+      ? parsedTop
+      : null;
   const topError =
     trimmedTop !== '' && topCount === null
-      ? '上位 N 件は 1 以上の整数で指定してください'
+      ? `上位 N 件は 1 以上${highlights && highlights.length > 0 ? ` ${highlights.length} 以下` : ''}の整数で指定してください`
       : null;
-  const topPositions = useMemo(
-    () => positionsForTopHighlights(highlights, topCount),
-    [highlights, topCount],
-  );
-  // #1229 R5 / D-C(a): 上位 N のときは **1 行 = 1 クリップ**。上位に入った
-  // ハイライトは代表 (最小 position) の 1 行だけ残し、同じハイライトの 2 件目
-  // 以降は畳む。表示の番号はハイライトのスコア順 = 書き出しファイル番号に一致する。
-  const visibleCandidates = useMemo(() => {
-    if (topPositions === null) return candidates;
-    const reps = new Set<number>();
-    for (const highlight of highlights ?? []) {
-      // 上位のハイライトは event_positions が全部 topPositions に入るので、
-      // 先頭 1 つの所属で判定できる。
-      const positions = highlight.event_positions;
-      if (topPositions.has(positions[0])) reps.add(Math.min(...positions));
+  // #1229 R5 / D-C(a) + ae-eval3 M2/M3: 上位 N 表示は **1 行 = 1 ハイライト
+  // 単位クリップ**。CLI `plan_highlight_clips` + `rank_clips` の鏡で区間と
+  // 番号 (ファイル番号) を決めるので、表示・プレビュー・一括の書き出しが一致し、
+  // 行から切り抜いたときも同じクリップを書く (`--rank --event-index`)。
+  const topView = useMemo(() => {
+    if (topCount === null) return null;
+    const clips = planRankedHighlightClips(
+      allEvents,
+      metadata?.matches ?? [],
+      highlights,
+      clipMargins.pre,
+      clipMargins.post,
+    ).slice(0, topCount);
+    const rows: ClipCandidate[] = [];
+    const rankByPosition = new Map<number, number>();
+    const scoreByPosition = new Map<number, number>();
+    const windowByPosition = new Map<number, { start: number; end: number }>();
+    for (const clip of clips) {
+      const position = clip.positions[0];
+      const event = (allEvents ?? [])[position - 1];
+      if (event === undefined) continue;
+      rows.push({ event, position });
+      rankByPosition.set(position, clip.rank);
+      scoreByPosition.set(position, clip.score);
+      windowByPosition.set(position, { start: clip.start, end: clip.end });
     }
-    return candidates.filter((candidate) => reps.has(candidate.position));
-  }, [candidates, highlights, topPositions]);
+    return { rows, rankByPosition, scoreByPosition, windowByPosition };
+  }, [allEvents, metadata, highlights, clipMargins, topCount]);
+  const visibleCandidates = useMemo(
+    () => (topView === null ? candidates : topView.rows),
+    [candidates, topView],
+  );
   const groups = useMemo(
     () =>
       groupClipCandidates(
@@ -484,7 +488,7 @@ export function ClipsScreen() {
   // 「既存出力あり」で止まったときだけ上書き再実行を出す (それ以外の exit 5 は
   // 秒数の入力ミス等なので、勝手に overwrite を立てない)。
   const canOverwriteRetry =
-    displayedStatus === 'error' && isAlreadyExistsError(error?.message);
+    displayedStatus === 'error' && isAlreadyExistsError(error);
 
   const formError =
     validateMargins(preText, postText) ?? validateGap(gapText);
@@ -495,7 +499,8 @@ export function ClipsScreen() {
       : runningElsewhere
         ? '別の動画の切り抜きが進行中です。完了を待つか [中断] で停止してください'
         : formError;
-  const runDisabled = runDisabledReason !== null && displayedStatus !== 'running';
+  const runningHere = displayedStatus === 'running';
+  const runDisabled = runDisabledReason !== null && !runningHere;
 
   // 実際に書き出される区間 (CLI の `plan_clips` + クランプの鏡)。
   // pre / post / gap を編集したら再計算するので、表示とプレビューが常に一致する。
@@ -511,18 +516,30 @@ export function ClipsScreen() {
     [allEvents, metadata, clipMargins],
   );
   const windows = clipPlan.windows;
-  // #1229 R6: 同じクリップを共有する行の先頭を求める。先頭以外は [切り抜く] を
-  // 無効にする (先頭以外を切り抜くと、同じファイル名で exit 5 になる)。
-  const clipFirst = new Map<string, number>();
-  const representative = new Map<number, number>();
-  for (const [position, window] of windows) {
-    const key = `${window.start}:${window.end}`;
-    if (!clipFirst.has(key)) clipFirst.set(key, position);
-    representative.set(position, clipFirst.get(key)!);
-  }
+  // #1229 R6 + ae-eval3: 同じクリップを共有する行の先頭を求める。先頭以外は
+  // [切り抜く] を無効にする (先頭以外を切り抜くと、同じファイル名で exit 5 になる)。
+  // 代表は**画面に出ている候補だけ**から選ぶ (未知 signal の非表示イベントが
+  // 代表になると、見えている行がすべて無効になる)。共有は区間の一致ではなく
+  // 計画のグループで判定する (同じ手動範囲の 2 行は CLI でも別クリップ)。
+  const representative = useMemo(() => {
+    const keyToFirst = new Map<number, number>();
+    for (const candidate of candidates) {
+      if (!windows.has(candidate.position)) continue;
+      const key = clipPlan.groups.get(candidate.position) ?? candidate.position;
+      if (!keyToFirst.has(key)) keyToFirst.set(key, candidate.position);
+    }
+    const map = new Map<number, number>();
+    for (const candidate of candidates) {
+      if (!windows.has(candidate.position)) continue;
+      const key = clipPlan.groups.get(candidate.position) ?? candidate.position;
+      map.set(candidate.position, keyToFirst.get(key)!);
+    }
+    return map;
+  }, [candidates, windows, clipPlan]);
 
   /** 行の「実際の区間」。クランプの結果 0 幅なら null (クリップにならない)。 */
   function windowFor(position: number): { start: number; end: number } | null {
+    if (topView !== null) return topView.windowByPosition.get(position) ?? null;
     return windows.get(position) ?? null;
   }
 
@@ -538,35 +555,45 @@ export function ClipsScreen() {
    * 指し、上書き再実行では無関係のクリップを潰し得る (codex review 2026-11-17)。
    * 変わっていたら reload して 1 度止め、ユーザーに再クリックさせる。
    */
-  async function cutOne(position: number, overwrite: boolean): Promise<void> {
+  /** 直近の実行内容（上書き再実行で同じ要求を再送する）。 */
+  async function executeCut(action: LastAction, overwrite: boolean): Promise<void> {
     const path = filePath;
     if (path === null || dirty) {
       // ボタンは disabled だが、再実行ボタン経由の呼び出しもここで止める。
       return;
     }
-    const message =
-      validateMargins(preText, postText) ?? validateGap(gapText);
-    setMarginsError(message);
-    if (message !== null) return;
-
+    if (useClipsStore.getState().status === 'running') return;
     setStaleNote(null);
     const knownMtime = await freshMtimeOrNull(path);
     if (knownMtime === null) return;
 
-    const { pre, post, gap } = clipMargins;
-    setLastAction({ type: 'one', position });
-    const request: ClipsRequest = {
+    const { pre, post, gap, codec: actionCodec } = action.params;
+    const base = {
       metadataPath: path,
       pre,
       post,
       gap,
-      codec,
-      eventIndexes: [position],
-      overwrite,
-      // read-time CAS: 読み取り直前に CLI が同じ mtime を見ることを強制する
-      // (上の mtime 照合と spawn の間に外部変更が入っても、CLI 側で exit 6 になる)。
-      expectedMtime: knownMtime,
+      codec: actionCodec,
     };
+    const request: ClipsRequest =
+      action.type === 'one'
+        ? {
+            ...base,
+            ...(action.rank ? { rank: true } : {}),
+            eventIndexes: [action.position],
+            overwrite,
+            // read-time CAS: 読み取り直前に CLI が同じ mtime を見ることを強制する
+            // (上の mtime 照合と spawn の間に外部変更が入っても、CLI 側で exit 6 になる)。
+            expectedMtime: knownMtime,
+          }
+        : {
+            ...base,
+            rank: true,
+            top: action.count,
+            overwrite,
+            expectedMtime: knownMtime,
+          };
+    setLastAction(action);
     try {
       await start(request);
     } catch {
@@ -574,37 +601,36 @@ export function ClipsScreen() {
     }
   }
 
+  async function cutOne(position: number, rank: boolean): Promise<void> {
+    const message =
+      validateMargins(preText, postText) ?? validateGap(gapText);
+    setMarginsError(message);
+    if (message !== null) return;
+    await executeCut(
+      {
+        type: 'one',
+        position,
+        rank,
+        params: { ...clipMargins, codec },
+      },
+      false,
+    );
+  }
+
   /**
    * 上位 N 件をまとめて切り抜く (#1229 review 1-2)。CLI の `--rank --top N` に
    * 委ねるので、GUI の一覧と同じハイライトが同じ順で選ばれる (T1.9)。
    */
-  async function cutTop(overwrite: boolean): Promise<void> {
-    const path = filePath;
-    if (path === null || dirty || topCount === null) return;
-    // 前後 / 束ねの検証はボタンの disabled 条件 (`runDisabled`) に含まれるので、
-    // ここに到達する時点で妥当。
-    setStaleNote(null);
-    const knownMtime = await freshMtimeOrNull(path);
-    if (knownMtime === null) return;
-
-    const { pre, post, gap } = clipMargins;
-    setLastAction({ type: 'top' });
-    const request: ClipsRequest = {
-      metadataPath: path,
-      pre,
-      post,
-      gap,
-      codec,
-      rank: true,
-      top: topCount,
-      overwrite,
-      expectedMtime: knownMtime,
-    };
-    try {
-      await start(request);
-    } catch {
-      // store が error を保持する。
-    }
+  async function cutTop(): Promise<void> {
+    if (topCount === null) return;
+    await executeCut(
+      {
+        type: 'top',
+        count: topCount,
+        params: { ...clipMargins, codec },
+      },
+      false,
+    );
   }
 
   /**
@@ -647,14 +673,25 @@ export function ClipsScreen() {
     if (range === null || matchIndex === null) return;
     // #1156: 「自動範囲」= 手動上書きを消したときの実効区間 (束ね + クランプ込み)。
     // クリップ範囲エディタの結果ブロックと [自動範囲に戻す] の基準になる。
-    const baseline = planClipBaseline(
-      allEvents,
-      metadata?.matches ?? [],
-      clipMargins.pre,
-      clipMargins.post,
-      clipMargins.gap,
-      candidate.position,
-    );
+    // 上位 N 表示ではハイライト単位の計画の自動区間を使う (ae-eval3 M2)。
+    const baseline =
+      topView !== null
+        ? planHighlightClipBaseline(
+            allEvents,
+            metadata?.matches ?? [],
+            highlights,
+            clipMargins.pre,
+            clipMargins.post,
+            candidate.position,
+          )
+        : planClipBaseline(
+            allEvents,
+            metadata?.matches ?? [],
+            clipMargins.pre,
+            clipMargins.post,
+            clipMargins.gap,
+            candidate.position,
+          );
     // #1229 review 1-3: openPreviewFor は clipRange を落として境界エディタを
     // 開くため、クリップ範囲指定はその後に載せる (順序を逆にすると消える)。
     openPreviewFor(matchIndex);
@@ -713,7 +750,7 @@ export function ClipsScreen() {
           <div className={styles.purpose}>
             KO / ASSIST が表示された時刻の前後を秒数で指定して、元録画から
             クリップを切り出します。1 件ずつ範囲を確認して切り抜けます。
-            スコア上位 N 件はまとめて切り抜けます。
+            スコア上位 N 件は見せ場（1 ハイライト = 1 クリップ）ごとにまとめて切り抜けます。
           </div>
         </div>
       </div>
@@ -820,8 +857,8 @@ export function ClipsScreen() {
             <button
               type="button"
               className={styles.secondaryButton}
-              onClick={() => void cutTop(false)}
-              disabled={runDisabled || topCount === null}
+              onClick={() => void cutTop()}
+              disabled={runDisabled || runningHere || topCount === null}
               data-testid="clips-cut-top"
             >
               {topCount === null
@@ -831,7 +868,7 @@ export function ClipsScreen() {
             <span className={styles.note} data-testid="clips-cut-top-reason">
               {topCount === null
                 ? '上位 N 件を入力すると、その件数をまとめて切り抜けます。'
-                : `スコア上位 ${topCount} 件の見せ場（1 ハイライト = 1 クリップ）を、スコア順に切り抜きます。`}
+                : `スコア上位 ${topCount} 件の見せ場を、1 ハイライト = 1 クリップとして切ります（ファイル番号はスコア順）。`}
             </span>
           </div>
         )}
@@ -929,16 +966,28 @@ export function ClipsScreen() {
                   type="button"
                   className={styles.secondaryButton}
                   onClick={() => {
+                    setFolderOpenError(null);
                     void invoke('open_folder_in_explorer', {
                       path: clipsOutputDir,
-                    }).catch(() => {
-                      // best-effort: 開けない場合も結果は消さない
+                    }).catch((e: unknown) => {
+                      setFolderOpenError(
+                        `フォルダを開けませんでした: ${toErrorState(e).message}`,
+                      );
                     });
                   }}
                   data-testid="clips-open-folder"
                 >
                   フォルダを開く
                 </button>
+                {folderOpenError !== null && (
+                  <span
+                    className={styles.note}
+                    role="alert"
+                    data-testid="clips-open-folder-error"
+                  >
+                    {folderOpenError}
+                  </span>
+                )}
               </div>
             )}
           </div>
@@ -963,8 +1012,8 @@ export function ClipsScreen() {
           <div className={styles.stateBlock} data-testid="clips-error">
             {cancelled ? (
               <div className={styles.note} role="status" data-testid="clips-cancelled">
-                切り抜きを中断しました。出力フォルダに `.part.mp4` が残っている場合は削除して構いません
-                （次回同じフォルダで切り抜くと、1 時間より古い残骸は自動で掃除されます）。
+                切り抜きを中断しました。出力フォルダに .part.mp4 が残っている場合は
+                削除して構いません（古い残骸は次回の書き出し時に自動で掃除されます）。
               </div>
             ) : (
               <div className={styles.errorMessage} role="alert">
@@ -976,13 +1025,7 @@ export function ClipsScreen() {
                   <button
                     type="button"
                     className={styles.secondaryButton}
-                    onClick={() => {
-                      if (lastAction.type === 'one') {
-                        void cutOne(lastAction.position, true);
-                      } else {
-                        void cutTop(true);
-                      }
-                    }}
+                    onClick={() => void executeCut(lastAction, true)}
                     disabled={runDisabled}
                     data-testid="clips-overwrite-retry"
                   >
@@ -1042,14 +1085,26 @@ export function ClipsScreen() {
                     // 実際に書き出される区間 (束ね + 試合区間クランプ済)。
                     const range = windowFor(position);
                     const manual = overrideWindowFor(event) !== null;
-                    const score = highlightScores.get(position);
+                    const score =
+                      topView !== null
+                        ? (() => {
+                            const rank = topView.rankByPosition.get(position);
+                            const value = topView.scoreByPosition.get(position);
+                            return rank === undefined || value === undefined
+                              ? undefined
+                              : { score: value, rank };
+                          })()
+                        : highlightScores.get(position);
                     const duration =
                       range === null ? 0 : Math.max(0, range.end - range.start);
-                    // #1229 R6: 同じクリップを共有する 2 行目以降は [切り抜く] を
-                    // 無効にする (先頭以外を切り抜くと、同じファイル名で exit 5 になる)。
+                    // #1229 R6 + ae-eval3: 同じクリップを共有する 2 行目以降は
+                    // [切り抜く] を無効にする (先頭以外を切り抜くと、同じファイル名で exit 5 になる)。
+                    // 上位 N 表示は 1 行 = 1 クリップなので共有しない。
                     const firstOfClip = representative.get(position);
                     const isSecondary =
-                      firstOfClip !== undefined && firstOfClip !== position;
+                      topView === null &&
+                      firstOfClip !== undefined &&
+                      firstOfClip !== position;
                     return (
                       <li
                         key={`${event.signal_id}-${event.timestamp}-${position}`}
@@ -1065,7 +1120,11 @@ export function ClipsScreen() {
                         {score !== undefined && (
                           <span
                             className={styles.scoreBadge}
-                            title={`ハイライトスコア ${score.score.toFixed(3)} / 書き出し順 (ファイル番号) ${score.rank}`}
+                            title={
+                              topView !== null
+                                ? `ハイライトスコア ${score.score.toFixed(3)} / 書き出し順 (ファイル番号) ${score.rank}`
+                                : `ハイライトスコア ${score.score.toFixed(3)} / ハイライト順位 #${score.rank}`
+                            }
                             data-testid={`clips-score-${position}`}
                           >
                             score {score.score.toFixed(3)} ・ #{score.rank}
@@ -1103,8 +1162,13 @@ export function ClipsScreen() {
                         <button
                           type="button"
                           className={styles.cutButton}
-                          onClick={() => void cutOne(position, false)}
-                          disabled={runDisabled || range === null || isSecondary}
+                          onClick={() => void cutOne(position, topView !== null)}
+                          disabled={
+                            runDisabled ||
+                            runningHere ||
+                            range === null ||
+                            isSecondary
+                          }
                           aria-label={`${kindLabel} ${fmtClockTime(event.timestamp)} を切り抜く`}
                           title={
                             isSecondary

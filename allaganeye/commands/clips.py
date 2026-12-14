@@ -11,7 +11,10 @@
   付けた区間が重なるイベントは自動で 1 本になる。``--gap`` は、それより広く
   まとめたいときだけ使う (既定 0、#1229 R4)
 - ``--rank`` は **1 ハイライト = 1 クリップ**で計画する。前後秒数を短くしても同じ
-  見せ場が上位 N を 2 本食わない (#1229 R3)
+  見せ場が上位 N を 2 本食わない (#1229 R3)。手動範囲があるハイライトはその範囲
+  （複数なら和集合）に置き換え、同じ試合で重なるクリップは重なりの中点で分ける。
+  ``--rank`` は ``--gap`` を使わない (``--rank --event-index N`` は便利だが
+  ``--top`` / ``--window`` とは組み合わせられない)
 - 前後マージンは `--pre` / `--post` (既定 10 秒ずつ)
 - 範囲は試合区間にクランプする
 """
@@ -119,8 +122,9 @@ def load_clip_plan(
     """metadata.json を読み、クリップ計画まで作る (ffmpeg は起動しない)。
 
     ``rank`` / ``top`` / ``window`` は #135 のスコア駆動選択。``top`` と
-    ``window`` は ``rank`` を含意する。``event_indexes`` (手動 1 件) とは
-    排他 (exit 5)。
+    ``window`` は ``rank`` を含意する。``event_indexes`` (手動 1 件) は
+    ``--rank`` と併用すると「そのイベントを含むハイライト単位のクリップ」を
+    rank の番号を保って 1 本だけ計画する (``--top`` / ``--window`` とは排他、exit 5)。
     """
     _require_non_negative("--pre", pre)
     _require_non_negative("--post", post)
@@ -129,9 +133,9 @@ def load_clip_plan(
         raise ConfigValidationError(f"--top must be >= 1, got {top}")
     if window is not None:
         _require_non_negative("--window", window)
-    if event_indexes and (rank or top is not None or window is not None):
+    if event_indexes and (top is not None or window is not None):
         raise ConfigValidationError(
-            "--event-index cannot be combined with --rank / --top / --window"
+            "--event-index cannot be combined with --top / --window"
         )
     if top is not None or window is not None:
         rank = True
@@ -176,6 +180,10 @@ def load_clip_plan(
         # 前後秒数を短くしても同じ見せ場が上位 N を 2 本食わないようにする。
         plan = plan_highlight_clips(events, matches, highlights, pre=pre, post=post)
         plan = rank_clips(plan, highlights, top=top)
+        if event_indexes:
+            # 2 (a): 上位 N 表示の行の［切り抜く］は、一括と同じハイライト単位の
+            # クリップを rank の番号 (ファイル名) を保って 1 本だけ書き出す。
+            plan = filter_clips(plan, event_indexes)
     else:
         plan = plan_clips(events, matches, pre=pre, post=post, gap=gap)
         if event_indexes:
@@ -238,7 +246,7 @@ def run_clip_plan(
             "and were skipped (a clip range cannot be clamped to a match)"
         )
     if plan.merged_events:
-        progress(f"{plan.merged_events} event(s) were merged into a neighbouring clip")
+        progress(f"{plan.merged_events} event(s) share a clip with other events")
     if not plan.clips:
         progress("no clips to write (no events inside match intervals)")
         summary = ExportSummary()
@@ -342,8 +350,9 @@ def register(app: typer.Typer) -> None:
             typer.Option(
                 "--gap",
                 help=(
-                    "Extra seconds beyond pre+post to merge. Default 0: events "
-                    "whose margined windows overlap already become one clip."
+                    "Effective merge threshold is max(gap, pre + post): events "
+                    "whose margined windows overlap already become one clip. "
+                    "Raise this to merge even farther apart. Ignored with --rank."
                 ),
             ),
         ] = DEFAULT_GAP_SECONDS,
@@ -377,7 +386,8 @@ def register(app: typer.Typer) -> None:
                 "--event-index",
                 help=(
                     "Cut only the clip that contains this 1-based events[] position "
-                    "(repeatable). Omit to cut every clip."
+                    "(repeatable). Omit to cut every clip. With --rank, cuts the "
+                    "highlight-unit clip containing that event (keeps its rank number)."
                 ),
             ),
         ] = None,
@@ -386,8 +396,11 @@ def register(app: typer.Typer) -> None:
             typer.Option(
                 "--rank",
                 help=(
-                    "Order clips by their L6 highlight score (descending) and "
-                    "renumber them from 1. Cannot be combined with --event-index."
+                    "Plan one clip per L6 highlight (manual ranges replace the "
+                    "highlight's clip; overlapping clips split at the midpoint), "
+                    "order by highlight score (descending) and renumber from 1. "
+                    "Changes the clip plan, not just the order; --gap is ignored. "
+                    "Can be combined with --event-index (not with --top / --window)."
                 ),
             ),
         ] = False,
@@ -522,6 +535,11 @@ def register(app: typer.Typer) -> None:
                 top=top,
                 window=window,
             )
+            if top is not None and len(plan.clips) < top:
+                progress(
+                    f"note: --top {top} requested, but only {len(plan.clips)} "
+                    "clip(s) are available (highlights without usable events are skipped)"
+                )
             by_index.update({clip.index: clip for clip in plan.clips})
             summary = run_clip_plan(
                 plan,

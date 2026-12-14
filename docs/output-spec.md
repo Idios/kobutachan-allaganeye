@@ -315,8 +315,8 @@ metadata write-back より後に公開するので、CAS 衝突 (exit 6) のと�
 | `--codec copy` (既定) | 無劣化 | キーフレームに丸められる（指定秒数は最大 ~2 秒ずれる） |
 | `--codec h264` | H.264 再エンコード | NVENC / QSV / AMF / libx264 を自動選択。失敗時は libx264 fallback（`fallback` 行） |
 | `--overwrite` | — | 既存の出力を置き換える。**既定は既存ファイルがあれば exit 5**（truncate 済みの壊れたクリップを残さないため） |
-| `--rank` | — | L6 ハイライトスコア降順に並べ替え、1 から振り直す。人間向け result 行に `score=` / `rank=` が付く（`--json` の wire 形状は変わらない） |
-| `--top N` | — | `--rank` 後の先頭 N 件だけ書き出す（`--rank` を含意、N >= 1） |
+| `--rank` | — | **1 ハイライト = 1 クリップ**で計画し（手動範囲はそのハイライトのクリップを置き換え、同じ試合の重なりは中点で分割）、L6 ハイライトスコア降順に並べ替えて 1 から振り直す。計画も変わり `--gap` は使わない。人間向け result 行に `score=` / `rank=` が付く（`--json` の wire 形状は変わらない） |
+| `--top N` | — | `--rank` 後の先頭 N 件だけ書き出す（`--rank` を含意、N >= 1）。書き出せるクリップが N 未満ならその旨を note で出す |
 | `--window SEC` | — | `events[]` からスコアを再計算する窓（`--rank` を含意）。省略時は `metadata.highlights[]`、無ければ既定 ±10 秒 |
 
 クリップ範囲は metadata の `events[]`（`timestamp` / `end` / `match_index`）から決まり、
@@ -324,8 +324,10 @@ metadata write-back より後に公開するので、CAS 衝突 (exit 6) のと�
 件数を stderr の warning に出す（metadata は変更しない）。
 
 `--rank` / `--top` / `--window` を指定すると、`metadata.highlights[]`（L6 のスコア付き
-ストリーク）を使ってクリップを並べ替える。`highlights[]` が無い旧 metadata では
-`events[]` から既定窓 ±10 秒で再計算する。`--event-index`（手動 1 件）とは排他。
+ストリーク）を使って 1 ハイライト = 1 クリップの計画を作り、スコア順に並べ替える。
+`highlights[]` が無い旧 metadata では `events[]` から既定窓 ±10 秒で再計算する。
+`--event-index`（手動 1 件）は `--rank` と併用できる（そのイベントを含むハイライト
+単位のクリップを rank 番号のまま 1 本書く）。`--top` / `--window` とは併用不可。
 
 ### `--json` モード出力行 (crop モード)
 

@@ -969,7 +969,3 @@ Iron Law Red Flags と呼応。以下の合理化が浮かんだら LGTM 寸前�
 - `docs/issue-policy.md` — issue ラベル・ライフサイクル
 - #367 — レビュープロセス改善の経緯
 - #511 — 本 skill への #475 memory 由来 3 観点 + [mizchi empirical-prompt-tuning](https://github.com/mizchi/chezmoi-dotfiles/blob/main/dot_claude/skills/empirical-prompt-tuning/SKILL.md) 参考ブラッシュアップ
-
-## 収束ゲート
-
-正は `AGENTS.md` §レビュー収束の定義。手順は **Step 5.2（変更の差分検証）** に統合してあり、末尾の別節には置かない。実施・記録義務（PR 本文の 1 行）は同 Step と Step 6 の 1 行記録に従う。

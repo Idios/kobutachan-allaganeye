@@ -318,7 +318,7 @@ KO / ASSIST の検出は `detect` / `split` が既定で実行します。画面
 | `export` | `metadata.json` から並列で書き出す (H.264 再エンコード可) |
 | `minimap` | エリアマップ (ミニマップ) 領域の提案と切り抜き |
 | `indicators` | KO / ASSIST インジケータの発生時刻を検出する (`detect` / `split` は既定で実行済み) |
-| `clips` | L4 イベントの前後を切り抜く (既定は無劣化 copy)。`--rank --top N` でスコア上位 N 場面をまとめて切り抜く |
+| `clips` | L4 イベントの前後を切り抜く (既定は無劣化 copy)。`--rank --top N` で 1 ハイライト = 1 クリップのスコア上位 N 場面をまとめて切り抜く |
 | `debug-brightness` | フレーム輝度を CSV 出力 (しきい値の調整用) |
 
 ```bash
@@ -346,7 +346,7 @@ allaganeye clips "C:\out\metadata.json" --pre 5 --post 15 -o "C:\out\clips"
 # 秒数を厳密に守りたいときは再エンコード (既定の copy はキーフレームに丸められる)
 allaganeye clips "C:\out\metadata.json" --codec h264
 
-# スコア上位 5 場面をまとめて切り抜く (KO / ASSIST の連続を 1 場面として数える)
+# スコア上位 5 場面をまとめて切り抜く (KO / ASSIST の連続 = 1 ハイライト = 1 クリップ)
 allaganeye clips "C:\out\metadata.json" --rank --top 5
 
 # フレーム輝度を CSV 出力する

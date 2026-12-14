@@ -378,9 +378,9 @@ PR 作成後は `iterate-review` skill (<PR#>) で review-fix ループを自走
 5. **最終差分の Codex adversarial-review**: 修正群の後、最終 diff に `codex review --base <base>` を回す（差分が大きく複数ファイルに跨る場合は省略しない）。
 6. **最終 HEAD の証拠**: PR 本文の数値・チェックは**最終 HEAD で再計測**する。未実施に `[x]` を付けない。deferred は issue # 必須。全指摘 ID（P3 含む）の対応表を置く。
 
-- **発火点**: `review-pr` Step 5.2（変更の差分検証） / `iterate-review` Step 2.4（3 に続く差分検証）と Step 3.1（収束判定） / ユーザーに見える挙動変更を含む PR の Pre-flight Step 5 後
+- **発火点**: `.agents/skills/review-pr/SKILL.md` §Step 5.2「変更の差分検証」 / `.agents/skills/iterate-review/SKILL.md` §Step 2.4 と §Step 3.1「差分検証ゲート」（要求 ID `R-I11`、`tests/scripts/test_skill_record_verification.py` が発火行を pin。living doc の行番号は `check_declarations.py` の line-refs 規約で書けないため Step 名 + pin test で特定する） / ユーザーに見える挙動変更を含む PR の Pre-flight Step 5 後
 - **非実施時の記録義務**: PR 本文に 1 行 `収束ゲート: 再現 <実測> / 差分検証 <旧vs新・層間一致・OS境界> / docs <更新先> / ID トリアージ <fixed|deferred(#)|won't-fix(理由)>` を置く（空欄・無記載は未実施扱い）
-- **red 実証**: 本節は PR #1229 の 2 巡（Codex 0 件でも R1–R7 残存）と ae-eval3 の再検証（修正が新たな退行を生んだ）を根拠に新設・更新（2026-12-14）
+- **red 実証**: 本節は PR #1229 の 2 巡（Codex 0 件でも R1–R7 残存）と ae-eval3 の再検証（修正が新たな退行を生んだ）を根拠に新設・更新（2026-12-14）。旧手順では R1–R7 の ID 表・差分検証・層間一致が欠けて 2 巡しても収束しなかった（Red）。`tests/scripts/test_skill_record_verification.py` が R-I11 の発火行を要求し、AGENTS.md と skill の両方から発火行を外すと red になる（発火側の pin）。宣言台帳は `docs/declaration-catalog.md` の `convergence-gate` 行。
 
 #### Red Flags（収束の誤認）
 

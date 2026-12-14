@@ -306,7 +306,7 @@ def test_clips_reports_merged_events(
     metadata = _metadata(tmp_path)
     result = runner.invoke(app, ["clips", str(metadata)])
     assert result.exit_code == 0, result.output
-    assert "merged into a neighbouring clip" in result.output
+    assert "share a clip with other events" in result.output
 
 
 def test_clips_no_clip_runs_summary_without_export(
@@ -756,18 +756,34 @@ def test_clips_window_recomputes_scores(
 @pytest.mark.parametrize(
     "flags",
     [
-        ["--event-index", "1", "--rank"],
         ["--event-index", "1", "--top", "1"],
         ["--event-index", "1", "--window", "10"],
     ],
 )
-def test_clips_rank_rejects_event_index_combination(
+def test_clips_rank_rejects_event_index_with_top_or_window(
     app: typer.Typer, tmp_path: Path, export_stub: _Call, flags: list[str]
 ) -> None:
     metadata = _metadata(tmp_path, events=_ranked_events())
     result = runner.invoke(app, ["clips", str(metadata), *flags])
     assert result.exit_code == 5
     assert export_stub.matches == []
+
+
+def test_clips_rank_event_index_cuts_the_highlight_unit_clip(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """判断点 2 (a): --rank --event-index はハイライト単位のクリップを rank 番号で切る。"""
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(
+        app, ["clips", str(metadata), "--rank", "--event-index", "2"]
+    )
+    assert result.exit_code == 0, result.output
+    assert len(export_stub.matches) == 1
+    match = export_stub.matches[0]
+    # 700/703 のハイライトが rank 1（最高スコア）。event-index 2 はその片方。
+    assert match.index == 1
+    assert match.start == pytest.approx(690.0)
+    assert match.end == pytest.approx(714.5)
 
 
 def test_clips_top_rejects_zero(

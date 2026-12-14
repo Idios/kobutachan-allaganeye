@@ -10,6 +10,7 @@ import queue as _queue
 import os
 import re
 import secrets
+import stat
 import subprocess
 import threading
 import time
@@ -141,15 +142,16 @@ def _cleanup_stale_partials(output: Path) -> None:
     """出力先ディレクトリの**自分の命名規則の**古い残骸を消す (#1132 / #1229 review 1-4b, R2, codex P1)。
 
     GUI の [中断] は Python の後始末を待たずにプロセスを死なせるため、前回の一時ファイルが残る。
-    wildcard で削ると `.foo.backup.part.mp4` のような無関係な file まで消すので、
-    **``.<stem>.<12 hex>.part<suffix>`` の形だけ**を対象にする。
+    消すのは**ツール固有の接頭辞を持つ自分たちの temp だけ** (判断点 4 (a)):
+    **``.allaganeye-part.<stem>.<12 hex>.part<suffix>``**。無関係な file
+    (例: ``.my holiday video.0a1b2c3d4e5f.part.mp4``) は絶対に消さない。
 
     #1229 R2: 対象を **同じ最終名に限らない** (別名で再実行すると古い名前の残骸が
     永久に残るため)。``_STALE_PARTIAL_MIN_AGE_SECONDS`` より古いものに限ることで、
     実行中の別 process の temp (新しい) は消さない。
     """
     suffix = _partial_suffix(output)
-    name_re = re.compile(rf"^\..+\.[0-9a-f]{{12}}{re.escape(suffix)}$")
+    name_re = re.compile(rf"^\.allaganeye-part\..+\.[0-9a-f]{{12}}{re.escape(suffix)}$")
     try:
         candidates = list(output.parent.iterdir())
     except OSError:
@@ -198,7 +200,9 @@ def _partial_output_path(output: Path) -> Path:
         ) from exc
     _cleanup_stale_partials(output)
     for _ in range(8):
-        candidate = parent / f".{output.stem}.{secrets.token_hex(6)}{suffix}"
+        candidate = (
+            parent / f".allaganeye-part.{output.stem}.{secrets.token_hex(6)}{suffix}"
+        )
         try:
             fd = os.open(candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
@@ -285,6 +289,23 @@ def _assert_output_replaceable(output: Path) -> None:
     if not output.exists():
         return
     if os.name == "nt":
+        try:
+            mode = output.stat().st_mode
+        except OSError as exc:
+            raise ExportError(
+                kind="output.locked",
+                message=f"cannot replace {output.name}: {exc}",
+                hint="Close the file in other applications and retry.",
+            ) from exc
+        if not (mode & stat.S_IWRITE):
+            # 読み取り専用属性は DELETE アクセスでは検出できない (ae-eval3 R1 回帰)。
+            raise ExportError(
+                kind="output.locked",
+                message=f"cannot replace {output.name}: file is read-only",
+                hint=(
+                    "Clear the read-only attribute in the file properties and retry."
+                ),
+            )
         blocked = _windows_replace_blocked(output)
         if blocked is not None:
             raise ExportError(
@@ -539,7 +560,7 @@ def run_export_attempt(
             match_index=-1,  # caller (pool.py) overwrites
             output_path=output,
             duration_ms=int((time.monotonic() - started) * 1000),
-            encoder_used=encoder.value,
+            encoder_used="copy" if codec == "copy" else encoder.value,
             fallback_from=None,
         )
 
@@ -574,7 +595,7 @@ def run_export_attempt(
                 match_index=-1,
                 output_path=output,
                 duration_ms=int((time.monotonic() - started) * 1000),
-                encoder_used=encoder.value,
+                encoder_used="copy" if codec == "copy" else encoder.value,
                 fallback_from=None,
             )
         # tier2 も失敗 -> outcome は tier2 の失敗。下の libx264 ブロックが拾う。

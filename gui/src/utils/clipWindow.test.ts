@@ -11,8 +11,11 @@ import {
   planClipBaseline,
   planClipWindows,
   planClipWindowsDetailed,
+  planHighlightClipBaseline,
+  planRankedHighlightClips,
 } from './clipWindow';
-import type { HighlightEvent } from '../types/metadata.generated';
+import type { Highlight, HighlightEvent } from '../types/metadata.generated';
+import parityFixture from '../../../tests/fixtures/clip_plan_parity.json';
 
 const MATCHES = [{ index: 1, start_time: 100, end_time: 400 }];
 
@@ -89,6 +92,64 @@ describe('planClipWindowsDetailed (#1156)', () => {
 
     expect(windows.size).toBe(plan.windows.size);
     expect(windows.get(1)).toEqual(plan.windows.get(1));
+  });
+});
+
+describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡)', () => {
+  // 期待値は Python (`tests/test_clips.py` の同じフィクスチャのテスト) が
+  // plan_highlight_clips + rank_clips で検証する。層間一致の共有フィクスチャ。
+  const matches = parityFixture.matches;
+  const events = parityFixture.events as unknown as HighlightEvent[];
+  const highlights = parityFixture.highlights.map((entry) => ({
+    ...entry,
+    match_index: 1,
+    start: 0,
+    end: 0,
+    signal_ids: [],
+  })) as unknown as Highlight[];
+
+  for (const testCase of parityFixture.cases) {
+    it(`matches the CLI plan for case ${testCase.name}`, () => {
+      const plan = planRankedHighlightClips(
+        events,
+        matches,
+        highlights,
+        testCase.pre,
+        testCase.post,
+      ).slice(0, testCase.top ?? undefined);
+      expect(
+        plan.map((clip) => ({
+          match_index: clip.matchIndex,
+          start: clip.start,
+          end: clip.end,
+          event_indexes: clip.positions,
+          score: clip.score,
+          rank: clip.rank,
+        })),
+      ).toEqual(
+        testCase.expected.map((clip) => ({
+          match_index: clip.match_index,
+          start: clip.start,
+          end: clip.end,
+          event_indexes: clip.event_indexes,
+          score: clip.score,
+          rank: clip.rank,
+        })),
+      );
+    });
+  }
+
+  it('returns the automatic window for a manual-range event (baseline)', () => {
+    const baseline = planHighlightClipBaseline(
+      events,
+      matches,
+      highlights,
+      10,
+      10,
+      4,
+    );
+    // 隣のハイライト (350-351) と重なり [340, 356] の中点 348 で分かれる。
+    expect(baseline).toEqual({ start: 335, end: 348, bundled: 1 });
   });
 });
 

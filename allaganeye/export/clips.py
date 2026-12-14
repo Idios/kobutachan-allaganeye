@@ -307,6 +307,29 @@ def plan_clips(
     return ClipPlan(clips=plan, outside_events=outside, merged_events=merged)
 
 
+def _split_overlaps(
+    units: list[tuple[int, float, float, tuple[str, ...], tuple[int, ...]]],
+) -> list[tuple[int, float, float, tuple[str, ...], tuple[int, ...]]]:
+    """同じ試合の中で重なるクリップを、重なり部分の中点で分ける。
+
+    #1229 ae-eval3 (判断点 3 (b)): rank でも N 場面を保ったまま、同じ映像を
+    2 回書かない。時間順の隣り合うペアの重なり [b.start, min(a.end, b.end)] を
+    中点で分割し、a.end と b.start を同じ境界にする。
+    """
+    out = list(units)
+    for index in range(len(out) - 1):
+        a = out[index]
+        b = out[index + 1]
+        if a[0] != b[0] or a[2] <= b[1]:
+            continue
+        overlap_end = min(a[2], b[2])
+        mid = round((b[1] + overlap_end) / 2.0, 2)
+        if a[1] < mid < b[2]:
+            out[index] = (a[0], a[1], mid, a[3], a[4])
+            out[index + 1] = (b[0], mid, b[2], b[3], b[4])
+    return out
+
+
 def plan_highlight_clips(
     events: Iterable[object],
     matches: Iterable[object],
@@ -315,15 +338,17 @@ def plan_highlight_clips(
     pre: float = DEFAULT_PRE_SECONDS,
     post: float = DEFAULT_POST_SECONDS,
 ) -> ClipPlan:
-    """``--rank`` 用のクリップ計画 (D-A(a) / #1229 R3)。
+    """``--rank`` 用のクリップ計画 (D-A(a) / #1229 R3、ae-eval3 の M1 と重なり対応込み)。
 
     1 ハイライト = 1 クリップにする。``plan_clips`` の ``max(gap, pre + post)``
     束ねを使わないので、前後秒数を短くしても **1 つの見せ場が複数クリップへ
     割れない** (上位 N 件が同じ見せ場の断片で埋まらない)。
 
-    - 明示区間 (``clip_start`` / ``clip_end``) のイベントは #1139 を守り独立させる。
-      ハイライトに明示区間が混ざる場合は束ねず、そのハイライトのイベントを
-      個別に扱う (明示クリップと束ねクリップが同じスコアで二重に上位へ入るのを避ける)。
+    - **手動範囲 (判断点 1 (a))**: ハイライトに ``clip_start`` / ``clip_end`` の
+      イベントが 1 件でもあれば、そのハイライトのクリップを手動範囲（複数なら
+      和集合）に置き換え、残りのイベントはそのクリップに含まれる扱いにする。
+    - **重なりの分割 (判断点 3 (b))**: 同じ試合で時間が重なるクリップは、重なり
+      部分の中点で分ける（N 場面を保ちつつ同じ映像を 2 回書かない）。
     - どのハイライトにも属さないイベントは個別クリップにする (スコア 0)。
     """
     spans = _match_spans(matches)
@@ -394,23 +419,36 @@ def plan_highlight_clips(
             for p in getattr(highlight, "event_positions", ())
             if isinstance(p, int) and p in records
         ]
-        if any(records[p][4] for p in raw_positions):
-            # 明示区間を含むハイライトは束ねない (下で個別に拾う)。
+        if not raw_positions:
             continue
         by_match: dict[int, list[int]] = {}
         for position in raw_positions:
             by_match.setdefault(records[position][0], []).append(position)
         for match_index, positions in by_match.items():
-            start_s = min(records[p][1] for p in positions)
-            end_s = max(records[p][2] for p in positions)
-            unit = _unit(
-                match_index,
-                start_s,
-                end_s,
-                [records[p][3] for p in positions],
-                positions,
-                explicit=False,
-            )
+            explicit_positions = [p for p in positions if records[p][4]]
+            if explicit_positions:
+                # 判断点 1 (a): 手動範囲で場面のクリップを置き換え、残りは含まれる扱い。
+                start_s = min(records[p][1] for p in explicit_positions)
+                end_s = max(records[p][2] for p in explicit_positions)
+                unit = _unit(
+                    match_index,
+                    start_s,
+                    end_s,
+                    [records[p][3] for p in positions],
+                    positions,
+                    explicit=True,
+                )
+            else:
+                start_s = min(records[p][1] for p in positions)
+                end_s = max(records[p][2] for p in positions)
+                unit = _unit(
+                    match_index,
+                    start_s,
+                    end_s,
+                    [records[p][3] for p in positions],
+                    positions,
+                    explicit=False,
+                )
             if unit is not None:
                 units.append(unit)
                 covered.update(positions)
@@ -430,6 +468,7 @@ def plan_highlight_clips(
             units.append(unit)
 
     units.sort(key=lambda item: (item[0], item[1], item[2]))
+    units = _split_overlaps(units)
     plan = tuple(
         Clip(
             index=index,

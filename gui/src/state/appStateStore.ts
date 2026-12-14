@@ -13,7 +13,7 @@ export interface ClipMargins {
   pre: number;
   /** イベント終端の何秒後まで切り抜くか (CLI `--post`)。 */
   post: number;
-  /** この秒数以内に始まるイベントを同じクリップへ束ねる (CLI `--gap`)。 */
+  /** CLI `--gap` (束ね幅は `max(gap, pre + post)`。既定 0 で前後が重なる分だけ束ねる)。 */
   gap: number;
 }
 

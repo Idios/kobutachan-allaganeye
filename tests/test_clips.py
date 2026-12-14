@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -19,6 +21,8 @@ from allaganeye.export.clips import (
     plan_clips,
     plan_highlight_clips,
 )
+from allaganeye.highlights.scoring import Highlight
+from allaganeye.highlights.selection import rank_clips
 
 MATCHES = [
     {"index": 1, "start_time": 100.0, "end_time": 400.0},
@@ -410,6 +414,51 @@ def test_filter_clips_recounts_merged_events_within_the_selection() -> None:
     assert filter_clips(plan_with_outside, [1]).outside_events == 1
 
 
+def test_highlight_clip_parity_fixture_matches_gui_mirror() -> None:
+    """GUI (`gui/src/utils/clipWindow.ts`) と共有するフィクスチャの期待値を守る。
+
+    同じ JSON を `gui/src/utils/clipWindow.test.ts` が読み、GUI の
+    `planRankedHighlightClips` がこちらと同じクリップを返すことを確かめる
+    (ae-eval3 M2/M3: CLI と GUI の層間一致)。
+    """
+    fixture_path = Path(__file__).parent / "fixtures" / "clip_plan_parity.json"
+    data = json.loads(fixture_path.read_text(encoding="utf-8"))
+    highlights = tuple(
+        Highlight(
+            index=entry["index"],
+            match_index=None,
+            start=0.0,
+            end=0.0,
+            score=entry["score"],
+            event_positions=tuple(entry["event_positions"]),
+            signal_ids=(),
+        )
+        for entry in data["highlights"]
+    )
+    for case in data["cases"]:
+        plan = plan_highlight_clips(
+            data["events"],
+            data["matches"],
+            highlights,
+            pre=case["pre"],
+            post=case["post"],
+        )
+        ranked = rank_clips(plan, highlights, top=case["top"])
+        actual = [
+            {
+                "match_index": clip.match_index,
+                "start": clip.start,
+                "end": clip.end,
+                "event_indexes": list(clip.event_indexes),
+                "signal_ids": list(clip.signal_ids),
+                "score": clip.score,
+                "rank": clip.rank,
+            }
+            for clip in ranked.clips
+        ]
+        assert actual == case["expected"], case["name"]
+
+
 def test_rank_groups_a_highlight_even_with_short_margins() -> None:
     """#1229 R3 (D-A(a)): 短い前後秒数でも 1 つの見せ場は 1 本にまとめる。
 
@@ -431,17 +480,83 @@ def test_rank_groups_a_highlight_even_with_short_margins() -> None:
     assert len(legacy.clips) == 2
 
 
-def test_rank_keeps_explicit_ranges_separate() -> None:
-    """明示区間を含むハイライトは束ねず、明示区間は独立クリップのまま (#1139)。"""
+def test_rank_uses_manual_range_for_the_whole_highlight() -> None:
+    """判断点 1 (a): 手動範囲で場面のクリップを置き換え、残りは含まれる扱い。"""
     explicit = {**_event(200.0), "clip_start": 195.0, "clip_end": 205.0}
-    events = [explicit, _event(200.0)]
+    events = [explicit, _event(210.0)]
     highlight = SimpleNamespace(event_positions=(1, 2))
 
     plan = plan_highlight_clips(events, MATCHES, [highlight], pre=10.0, post=10.0)
+    assert len(plan.clips) == 1
+    clip = plan.clips[0]
+    assert clip.event_indexes == (1, 2)
+    assert clip.start == pytest.approx(195.0)
+    assert clip.end == pytest.approx(205.0)
+
+
+def test_rank_splits_overlapping_clips_at_the_midpoint() -> None:
+    """判断点 3 (b): 重なるクリップは重なり部分の中点で分ける。"""
+    events = [_event(200.0), _event(215.0)]
+    highlights = [
+        SimpleNamespace(event_positions=(1,), score=0.9),
+        SimpleNamespace(event_positions=(2,), score=0.5),
+    ]
+
+    plan = plan_highlight_clips(events, MATCHES, highlights, pre=10.0, post=10.0)
     assert len(plan.clips) == 2
-    explicit_clip = next(c for c in plan.clips if c.event_indexes == (1,))
-    assert explicit_clip.start == pytest.approx(195.0)
-    assert explicit_clip.end == pytest.approx(205.0)
+    first, second = plan.clips
+    # clip1 = 190..211.5, clip2 = 205..226.5, overlap [205, 211.5] -> mid 208.25
+    assert first.start == pytest.approx(190.0)
+    assert second.end == pytest.approx(226.5)
+    assert first.end == pytest.approx(208.25)
+    assert second.start == pytest.approx(208.25)
+
+
+def test_rank_top_with_manual_range_counts_distinct_scenes() -> None:
+    """判断点 1 (a) + R3: 手動範囲があっても top N は同じ場面を重複させない。"""
+    from allaganeye.highlights.scoring import Highlight
+    from allaganeye.highlights.selection import rank_clips
+
+    events = [
+        {**_event(200.0), "clip_start": 195.0, "clip_end": 205.0},
+        _event(205.0),
+        _event(320.0),
+        _event(360.0),
+    ]
+    highlights = [
+        Highlight(
+            index=1,
+            match_index=1,
+            start=195.0,
+            end=205.0,
+            score=0.9,
+            event_positions=(1, 2),
+            signal_ids=("ko_indicator",),
+        ),
+        Highlight(
+            index=2,
+            match_index=1,
+            start=320.0,
+            end=321.5,
+            score=0.5,
+            event_positions=(3,),
+            signal_ids=("ko_indicator",),
+        ),
+        Highlight(
+            index=3,
+            match_index=1,
+            start=360.0,
+            end=361.5,
+            score=0.2,
+            event_positions=(4,),
+            signal_ids=("ko_indicator",),
+        ),
+    ]
+
+    plan = plan_highlight_clips(events, MATCHES, highlights, pre=10.0, post=10.0)
+    ranked = rank_clips(plan, highlights, top=3)
+
+    assert [c.event_indexes for c in ranked.clips] == [(1, 2), (3,), (4,)]
 
 
 def test_rank_keeps_events_outside_highlights() -> None:
@@ -451,6 +566,52 @@ def test_rank_keeps_events_outside_highlights() -> None:
 
     plan = plan_highlight_clips(events, MATCHES, [highlight], pre=10.0, post=10.0)
     assert {c.event_indexes for c in plan.clips} == {(1,), (2,)}
+
+
+def test_highlight_plan_skips_invalid_events_and_empty_highlights() -> None:
+    """壊れた events / highlights では不正な位置を飛ばし、外れた件数を数える。"""
+    events = [
+        _event(200.0),
+        {**_event(210.0), "match_index": None},
+        {**_event(220.0), "signal_id": ""},
+        "junk",
+    ]
+    # 位置 2 / 3 / 99 は有効なイベントに解決できないので、このハイライトは
+    # クリップを作らない (位置 1 は未所属として個別クリップになる)。
+    highlight = SimpleNamespace(event_positions=(2, 3, 99))
+
+    plan = plan_highlight_clips(events, MATCHES, [highlight], pre=10.0, post=10.0)
+    assert [clip.event_indexes for clip in plan.clips] == [(1,)]
+    assert plan.outside_events == 3
+
+
+def test_highlight_plan_ignores_invalid_manual_range() -> None:
+    """clip_end <= clip_start の壊れた手動範囲は無視して自動前後を使う。"""
+    events = [{**_event(200.0), "clip_start": 205.0, "clip_end": 195.0}]
+    highlight = SimpleNamespace(event_positions=(1,))
+
+    plan = plan_highlight_clips(events, MATCHES, [highlight], pre=10.0, post=10.0)
+    assert len(plan.clips) == 1
+    assert plan.clips[0].start == pytest.approx(190.0)
+    assert plan.clips[0].end == pytest.approx(211.5)
+
+
+def test_highlight_plan_without_highlights_keeps_individual_clips() -> None:
+    events = [_event(200.0), _event(350.0)]
+
+    plan = plan_highlight_clips(events, MATCHES, None, pre=10.0, post=10.0)
+    assert [clip.event_indexes for clip in plan.clips] == [(1,), (2,)]
+
+
+def test_highlight_plan_splits_a_highlight_across_matches() -> None:
+    events = [_event(200.0, match_index=1), _event(600.0, match_index=2)]
+    highlight = SimpleNamespace(event_positions=(1, 2))
+
+    plan = plan_highlight_clips(events, MATCHES, [highlight], pre=10.0, post=10.0)
+    assert [(clip.match_index, clip.event_indexes) for clip in plan.clips] == [
+        (1, (1,)),
+        (2, (2,)),
+    ]
 
 
 def test_rank_top_counts_distinct_scenes() -> None:

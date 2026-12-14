@@ -17,7 +17,7 @@
  * 食い違い、GUI だけが「範囲外」と判定する差になる (codex review 2026-11-17)。
  */
 
-import type { HighlightEvent } from '../types/metadata.generated';
+import type { Highlight, HighlightEvent } from '../types/metadata.generated';
 
 /** CLI `clips` の `--pre` / `--post` 既定値。 */
 export const DEFAULT_MARGIN_SECONDS = 10;
@@ -82,6 +82,12 @@ function windowSurvives(start: number, end: number, explicit: boolean): boolean 
   return Math.round(end * 100) > Math.round(start * 100);
 }
 
+function round2(value: number): number {
+  // CLI (`allaganeye/export/clips.py`) は区間を round(..., 2) してから 0 幅を
+  // 判定する。表示・並びを CLI と一致させるため、境界値も同じ桁で丸める。
+  return Number(value.toFixed(2));
+}
+
 /** 実際に書き出される区間を `metadata.events` の 1 始まり位置で引く map を作る。 */
 export function planClipWindows(
   events: readonly HighlightEvent[] | undefined,
@@ -98,6 +104,12 @@ export interface ClipPlan {
   windows: Map<number, ClipWindow>;
   /** `position` -> その区間を共有するイベント数 (ユーザー指定区間は常に 1)。 */
   bundled: Map<number, number>;
+  /**
+   * `position` -> 同じクリップになるグループの識別子 (自動束ねは先頭位置、
+   * ユーザー指定区間は常に自分自身)。同じ区間でも明示区間同士は別クリップに
+   * なるため、区間の一致ではなくこのキーで共有を判定する。
+   */
+  groups: Map<number, number>;
 }
 
 /**
@@ -114,7 +126,11 @@ export function planClipWindowsDetailed(
 ): ClipPlan {
   const spans = new Map<number, { start: number; end: number }>();
   for (const match of matches) {
-    if (Number.isFinite(match.start_time) && Number.isFinite(match.end_time)) {
+    if (
+      Number.isFinite(match.start_time) &&
+      Number.isFinite(match.end_time) &&
+      match.end_time > match.start_time
+    ) {
       spans.set(match.index, { start: match.start_time, end: match.end_time });
     }
   }
@@ -155,6 +171,7 @@ export function planClipWindowsDetailed(
 
   const windows = new Map<number, ClipWindow>();
   const bundled = new Map<number, number>();
+  const groups = new Map<number, number>();
   // CLI と同じく、前後マージン込みの区間が重なるイベントは束ねる (#1229 review 1-1)。
   const mergeThreshold = Math.max(gap, pre + post);
 
@@ -168,6 +185,7 @@ export function planClipWindowsDetailed(
       if (end - start >= MIN_WINDOW_SECONDS) {
         windows.set(position, { start, end });
         bundled.set(position, group.positions.length);
+        groups.set(position, group.positions[0]);
       }
     }
     group = null;
@@ -194,9 +212,10 @@ export function planClipWindowsDetailed(
     if (windowSurvives(start, end, true)) {
       windows.set(item.position, { start, end });
       bundled.set(item.position, 1);
+      groups.set(item.position, item.position);
     }
   }
-  return { windows, bundled };
+  return { windows, bundled, groups };
 }
 
 /** 「自動範囲」= 手動上書きを消したときに `planClipWindows` が返す区間 (#1156)。 */
@@ -237,5 +256,250 @@ export function planClipBaseline(
     start: window.start,
     end: window.end,
     bundled: plan.bundled.get(position) ?? 1,
+  };
+}
+
+/**
+ * `--rank` の 1 クリップ分 (ハイライト単位の計画 + rank_clips の順位)。
+ * CLI (`plan_highlight_clips` + `rank_clips`) の鏡 (#1229 ae-eval3 M2/M3)。
+ */
+export interface HighlightUnitClip extends ClipWindow {
+  matchIndex: number;
+  /** このクリップに含まれる `events[]` の 1 始まり位置 (昇順)。 */
+  positions: number[];
+  explicit: boolean;
+  score: number;
+  /** スコア降順の 1 始まり順位 = `--rank` のファイル番号。 */
+  rank: number;
+}
+
+/**
+ * `allaganeye clips --rank` が実際に書き出すクリップを、CLI と同じ規則で求める。
+ *
+ * 1. ハイライトごと・試合ごとに 1 クリップ。手動範囲 (`clip_start` /
+ *    `clip_end`) のイベントが 1 件でもあれば、そのハイライトのクリップを手動範囲
+ *    の和集合に置き換え、残りのイベントは含まれる扱い (M1 / 判断点 1 (a))。
+ * 2. どのハイライトにも属さないイベントは個別クリップ (スコア 0)。
+ * 3. 同じ試合で重なるクリップは、重なり部分の中点で分ける (判断点 3 (b))。
+ * 4. クリップをスコア降順 (同点は試合・開始時刻順) に並べ、rank を 1 から振る。
+ *
+ * 試合区間の外・不正なイベントは CLI と同じく対象外にする。
+ */
+export function planRankedHighlightClips(
+  events: readonly HighlightEvent[] | undefined,
+  matches: readonly { index: number; start_time: number; end_time: number }[],
+  highlights: readonly Highlight[] | undefined,
+  pre: number,
+  post: number,
+): HighlightUnitClip[] {
+  const spans = new Map<number, { start: number; end: number }>();
+  for (const match of matches) {
+    if (
+      Number.isFinite(match.start_time) &&
+      Number.isFinite(match.end_time) &&
+      match.end_time > match.start_time
+    ) {
+      spans.set(match.index, { start: match.start_time, end: match.end_time });
+    }
+  }
+
+  interface Record {
+    matchIndex: number;
+    start: number;
+    end: number;
+    explicit: boolean;
+  }
+  const records = new Map<number, Record>();
+  (events ?? []).forEach((event, index) => {
+    const position = index + 1;
+    if (typeof event.signal_id !== 'string' || event.signal_id.length === 0) return;
+    if (!Number.isFinite(event.timestamp) || !Number.isFinite(event.end)) return;
+    const matchIndex = event.match_index;
+    if (
+      matchIndex === null ||
+      !Number.isInteger(matchIndex) ||
+      !spans.has(matchIndex)
+    ) {
+      return;
+    }
+    let start = event.timestamp;
+    let end = Math.max(event.end, start);
+    let explicit = false;
+    const override = overrideWindowFor(event);
+    if (override !== null) {
+      start = override.start;
+      end = override.end;
+      explicit = true;
+    }
+    records.set(position, { matchIndex, start, end, explicit });
+  });
+
+  interface Unit {
+    matchIndex: number;
+    start: number;
+    end: number;
+    positions: number[];
+    explicit: boolean;
+  }
+  const makeUnit = (
+    matchIndex: number,
+    startS: number,
+    endS: number,
+    positions: number[],
+    explicit: boolean,
+  ): Unit | null => {
+    const span = spans.get(matchIndex)!;
+    const start = round2(
+      explicit
+        ? Math.max(0, span.start, startS)
+        : Math.max(0, span.start, startS - pre),
+    );
+    const end = round2(
+      explicit ? Math.min(span.end, endS) : Math.min(span.end, endS + post),
+    );
+    if (end <= start) return null;
+    return {
+      matchIndex,
+      start,
+      end,
+      positions: [...positions].sort((a, b) => a - b),
+      explicit,
+    };
+  };
+
+  const units: Unit[] = [];
+  const covered = new Set<number>();
+  for (const highlight of highlights ?? []) {
+    const rawPositions: number[] = [];
+    for (const position of highlight.event_positions ?? []) {
+      if (Number.isInteger(position) && records.has(position)) {
+        rawPositions.push(position);
+      }
+    }
+    if (rawPositions.length === 0) continue;
+    const byMatch = new Map<number, number[]>();
+    for (const position of rawPositions) {
+      const matchIndex = records.get(position)!.matchIndex;
+      const bucket = byMatch.get(matchIndex);
+      if (bucket) bucket.push(position);
+      else byMatch.set(matchIndex, [position]);
+    }
+    for (const [matchIndex, positions] of byMatch) {
+      const explicitPositions = positions.filter(
+        (p) => records.get(p)!.explicit,
+      );
+      const basis = explicitPositions.length > 0 ? explicitPositions : positions;
+      const startS = Math.min(...basis.map((p) => records.get(p)!.start));
+      const endS = Math.max(...basis.map((p) => records.get(p)!.end));
+      const unit = makeUnit(
+        matchIndex,
+        startS,
+        endS,
+        positions,
+        explicitPositions.length > 0,
+      );
+      if (unit !== null) {
+        units.push(unit);
+        for (const position of positions) covered.add(position);
+      }
+    }
+  }
+  for (const [position, record] of records) {
+    if (covered.has(position)) continue;
+    const unit = makeUnit(
+      record.matchIndex,
+      record.start,
+      record.end,
+      [position],
+      record.explicit,
+    );
+    if (unit !== null) units.push(unit);
+  }
+
+  units.sort((a, b) =>
+    a.matchIndex !== b.matchIndex
+      ? a.matchIndex - b.matchIndex
+      : a.start !== b.start
+        ? a.start - b.start
+        : a.end - b.end,
+  );
+
+  // 重なりを中点で分ける (判断点 3 (b))。
+  for (let index = 0; index < units.length - 1; index += 1) {
+    const a = units[index];
+    const b = units[index + 1];
+    if (a.matchIndex !== b.matchIndex || a.end <= b.start) continue;
+    const overlapEnd = Math.min(a.end, b.end);
+    const mid = round2((b.start + overlapEnd) / 2);
+    if (a.start < mid && mid < b.end) {
+      a.end = mid;
+      b.start = mid;
+    }
+  }
+
+  const bestByPosition = new Map<number, number>();
+  for (const highlight of highlights ?? []) {
+    if (!Number.isFinite(highlight.score)) continue;
+    for (const position of highlight.event_positions ?? []) {
+      const previous = bestByPosition.get(position);
+      if (previous === undefined || highlight.score > previous) {
+        bestByPosition.set(position, highlight.score);
+      }
+    }
+  }
+  const scored = units.map((unit, order) => ({
+    unit,
+    order,
+    score: unit.positions.reduce(
+      (best, position) => Math.max(best, bestByPosition.get(position) ?? 0),
+      0,
+    ),
+  }));
+  scored.sort((a, b) => {
+    if (a.score !== b.score) return b.score - a.score;
+    if (a.unit.matchIndex !== b.unit.matchIndex) {
+      return a.unit.matchIndex - b.unit.matchIndex;
+    }
+    if (a.unit.start !== b.unit.start) return a.unit.start - b.unit.start;
+    if (a.unit.end !== b.unit.end) return a.unit.end - b.unit.end;
+    return a.order - b.order;
+  });
+  return scored.map((entry, index) => ({
+    matchIndex: entry.unit.matchIndex,
+    start: entry.unit.start,
+    end: entry.unit.end,
+    positions: entry.unit.positions,
+    explicit: entry.unit.explicit,
+    score: entry.score,
+    rank: index + 1,
+  }));
+}
+
+/**
+ * `--rank` 表示での「自動範囲」= そのイベントの手動上書きを消したときの
+ * ハイライト単位クリップ (#1229 ae-eval3 M2)。クリップにならなければ null。
+ */
+export function planHighlightClipBaseline(
+  events: readonly HighlightEvent[] | undefined,
+  matches: readonly { index: number; start_time: number; end_time: number }[],
+  highlights: readonly Highlight[] | undefined,
+  pre: number,
+  post: number,
+  position: number,
+): ClipBaseline | null {
+  const cleared = (events ?? []).map((event, index) => {
+    if (index !== position - 1) return event;
+    const next: Record<string, unknown> = { ...event };
+    delete next.clip_start;
+    delete next.clip_end;
+    return next as HighlightEvent;
+  });
+  const plan = planRankedHighlightClips(cleared, matches, highlights, pre, post);
+  const unit = plan.find((item) => item.positions.includes(position));
+  if (unit === undefined) return null;
+  return {
+    start: unit.start,
+    end: unit.end,
+    bundled: unit.positions.length,
   };
 }

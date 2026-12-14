@@ -326,9 +326,12 @@ def register(app: typer.Typer) -> None:
                         # get the platform's own separators so the line can be
                         # pasted back into a shell / explorer as-is.
                         shown = Path(str(ev.payload["output_path"]))
+                        encoder_label = (
+                            "copy" if codec == "copy" else ev.payload["encoder_used"]
+                        )
                         typer.echo(
                             f"[OK] match {ev.payload['match_index']:03d} "
-                            f"-> {shown} ({ev.payload['encoder_used']})"
+                            f"-> {shown} ({encoder_label})"
                         )
                     elif ev.payload["type"] == "error":
                         typer.echo(
