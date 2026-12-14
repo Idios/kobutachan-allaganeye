@@ -62,6 +62,7 @@ EXPECTED_IDS = {
     "layer-model",
     "mutation-gate-scope",
     "pages-site",
+    "convergence-gate",
 }
 
 

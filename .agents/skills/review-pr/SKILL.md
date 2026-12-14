@@ -261,6 +261,17 @@ spawn_agent による subagent に code quality 観点 (logic correctness / arch
 
 **diff 外 doc の確認ができない場合の処置**: 関連 doc の整合性確認がレビューセッションで完結しない (ファイルが session context 外 / アクセス不可 / 判断に専門領域知識が必要) 場合、「確認不要」と自己判断して省略せず、**(A) PR コメントで PR 作成セッションに整合性確認を依頼** する。Iron Law 3 / 5 に従い、曖昧な判断は独断で skip しない。
 
+#### 5.2 変更の差分検証（壊さないための必須確認）
+
+修正差分を「新しいテストが通った」だけで収束にしない。以下を実測する（正は AGENTS.md §レビュー収束の定義、2026-12-14）。
+
+- **不変条件の維持**: 過去レビュー修正が守った性質（例: 使用中/読み取り専用の出力は事前停止、クリップ同士が重ならない、表示区間 = 書き出し区間、1 行 = 1 クリップ、上位 N は異なる N 場面）を列挙し、対応する回帰テストが **CI で走る**ことを確認する。守るテストを消す・弱めるときは同じ PR で代替を置く。
+- **旧 vs 新の差分実測**: 変更した振る舞いを、同じ入力（実ファイル / 実 metadata / 実 CLI）で旧と新の両方を回し、差分が意図したものだけか（退行 0）を確かめる。
+- **層間一致**: CLI と GUI の鏡（`plan_clips` / `plan_highlight_clips` と `clipWindow.ts` 等）を、同じ metadata × パラメータ格子（既定 / 短い / 長い / 手動範囲 / 複数試合）で突き合わせ、選択と範囲が一致するテストにする。
+- **OS 境界の実挙動**: パス区切り（explorer に渡す `/` と `\`）、ファイル属性（読み取り専用）、ロックの共有モードは mock ではなく実 OS の挙動で確認する。
+- **最終差分の Codex adversarial-review**: 修正群の後、最終 diff に `codex review --base <base>` を回す。差分が複数ファイルに跨る場合は省略しない。
+- **最終 HEAD の証拠**: PR 本文の数値・チェックは最終 HEAD で再計測し、未実施に `[x]` を付けない。deferred は issue # 必須。全指摘 ID（P3 含む）の対応表を置く。
+
 ### 5a. ギャップ分析 (明示指示不要で自動実施)
 
 Step 3 (受け入れ条件) / Step 5 (ロジック・ドキュメント) が拾いきれない未テスト分岐・未考慮観点を洗い出す。`review-pr` 呼び出し時は指示の有無に関わらず標準業務として実施する (#511)。
@@ -959,17 +970,6 @@ Iron Law Red Flags と呼応。以下の合理化が浮かんだら LGTM 寸前�
 - #367 — レビュープロセス改善の経緯
 - #511 — 本 skill への #475 memory 由来 3 観点 + [mizchi empirical-prompt-tuning](https://github.com/mizchi/chezmoi-dotfiles/blob/main/dot_claude/skills/empirical-prompt-tuning/SKILL.md) 参考ブラッシュアップ
 
-## 収束ゲート (AGENTS.md §レビュー収束の定義、2026-12-14)
+## 収束ゲート
 
-この skill は「指摘を出す」で終わらない。LGTM 候補 / 修正依頼本文を出す前に、**対象修正が収束ゲートを満たすか**を 1 項目ずつ実測する。満たさない項目は findings として扱う（コメントで流さない）。
-
-- **再現条件の再現 (repro-fidelity)**: 対象変更が「元の再現手順」で `fail → pass` を実測しているか。代理物（mock だけ / ディレクトリでロック代用 等）のテストは未実証として finding にする。根拠コマンドを report に書く。
-- **副作用列挙**: ユーザーに見える挙動変更（束ね規則・既定値・表示順など）について、既定以外の入力辺（`--pre/--post/--gap/--window`、手動 `clip_start/end`、複数試合、GUI の短い/長い値）を列挙し、テスト有無を確認する。
-- **docs / help / CHANGELOG 同期**: `--help` docstring / `docs/cli-spec.md` / `docs/output-spec.md` / README / quickstart / 同梱 README / `docs/ui-interaction-spec.md` / `CHANGELOG.md` / `docs/tauri-commands.md` / `docs/system-architecture.md` の該当行が実装と一致しているか。drift check がコマンド名しか見ない場合は手動で引数まで確認する。
-- **ID トリアージ**: 全 finding ID が fixed / deferred(#) / won't-fix(理由) に振られているか。行の消失は finding。
-- **boundary audit**: 新設の削除・掃除・上書きコードが `destructive write boundary audit` の 4 問に答えているか。
-
-### 記録
-
-review report の末尾に必ず 1 行:
-`収束ゲート: 再現 <実測> / 副作用 <列挙> / docs <更新先> / ID トリアージ <fixed|deferred(#)|won't-fix(理由)>`
+正は `AGENTS.md` §レビュー収束の定義。手順は **Step 5.2（変更の差分検証）** に統合してあり、末尾の別節には置かない。実施・記録義務（PR 本文の 1 行）は同 Step と Step 6 の 1 行記録に従う。
