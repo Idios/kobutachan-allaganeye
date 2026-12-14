@@ -261,6 +261,25 @@ PR #1229 を別セッションでユーザー目線評価した結果（評価�
 | gui-rust ビルド失敗 | `gui-rust` job の `cargo test --lib --no-default-features` が落ちた（`StartClipsRequest` の `rank`/`top` 未指定） | 1-2 で struct にフィールドを追加した際、`#[cfg(test)]` の fixture 2 箇所を更新せず、検証を **`cargo check` だけで済ませた**。`cargo check` は `cfg(test)` をコンパイルしないため CI の `cargo test --lib` だけが落ちる。さらに PR 本文は「argv の契約は既存テストで担保」と、**存在しないテストを前提に書いていた** | fixture を更新し、`--rank` / `--top` / `--top` が `--rank` を含意 / `rank: false` 単独では出さない の 3 テストを追加。以後 `gui/src-tauri/**` 変更時は `cargo test --lib --no-default-features` を回す | `argv_emits_rank_and_top` / `argv_top_implies_rank` / `argv_rank_false_alone_omits_rank` |
 | Codex 再々レビュー（f754033c に対し）P2 | GUI 上位 N が **同じ区間の明示クリップを 1 本にまとめ**、CLI の別クリップ書き出しと件数がずれる | `positionsForTopClips` のグループ鍵を **window 範囲**にしたため、`plan_clips` が別クリップにする明示区間（`clip_start`/`clip_end`）まで同じ区間なら畳んでいた。**CLI のグループ規則（明示区間は束ねない）を鍵に反映していなかった**（P2 修正時に束ね規則だけを見て、明示区間の例外を見落とした） | 明示区間は `explicit:<pos>` で別グループにし、タイブレークを `rank_clips`（score↓ → match → start → end → 発生順）にそろえた | `keeps identical explicit clips separate (#1229 codex P2)` |
 
+### 第 2 回レビュー（2026-12-14, ae-eval2）と判断
+
+別セッションの再評価（`E:\tmp\ae-eval2\report\summary.md`、70 件 → 重複統合で R1–R7）を事実確認した。**収束しなかった原因と再発防止は §開発ワークフロー §レビュー収束の定義 に記録し、AGENTS.md + `review-pr` / `iterate-review` skill に収束ゲートを新設**（`8f8817c7`）。
+
+| ID | 判定 | 対応 |
+| --- | --- | --- |
+| R1 1-4d の事前検査が効かない（`O_WRONLY` では `FILE_SHARE_DELETE` 無しを検出できない） | 効いていない | **修正済み**（`546b678e`）: Windows は `CreateFileW(DELETE)`。回帰テストは別プロセスの実 `open(rb)` で保持（代理物ではない） |
+| R2 中断の残骸が消えない / 名前変更で永久に残る / CHANGELOG 未記載 | 一部 | 未着手。Python が temp パスを JSON 行通知 → Rust 中断で削除。CHANGELOG + 中断表示 |
+| R3 短い前後秒数・手動範囲・`--window` で上位 N が重複 | 一部 | 未着手。**D-A(a) 承認**: `--rank` はハイライト単位でまとめてから前後 |
+| R4 束ね規則の変更が未説明（`--gap` が既定で無効化） | 一部 | 未着手。**D-B(a) 承認**: 既定 gap 0 + 新規則を docs/help/CHANGELOG に |
+| R5 一括ボタンの説明文・番号がファイルと不整合 | 一部 | 未着手。**D-C(a) 承認**: 1 行 = 1 クリップ + ファイル番号 |
+| R6 束ね拡大で exit5 頻発 / KO-ASSIST 初期区間が食い違う | 一部 | 未着手。共有行の明示 + ［切り抜く］無効化、初期区間を `planClipWindows` に一致。**D-D(a)**: 2-4 / 2-2 を 0.4.0 前倒し |
+| R7 docs / 記録の食い違い（CHANGELOG/README/tauri-commands/system-architecture/plan §7/boundary audit/未振り分け ID） | — | 未着手。まとめて同期 + 未振り分け ID を本表へ |
+| P3（操作・表示・境界ケース） | 磨き込み | 未着手。ID 単位で 0.4.0 / 別 issue に振り分け |
+
+未振り分けだった ID（R7）: 2-2 / 2-10 残 / gui-clips#4 / compat-scale#8,#9 を本表に含め、D-D(a) に従い 2-2 と 2-4 を 0.4.0 に前倒し、残りは別 issue 起票。
+
+メモ（memory 相当）: Windows で置き換え先が使用中かは `O_WRONLY` で開いても検出できない（`FILE_SHARE_DELETE` の有無が条件）。
+
 ### 別 issue に切り出すもの（本 PR のスコープ外）
 
 評価の §2-1 / 2-4 / 2-5 / 2-6 / 2-7 / 2-8 と §3 は、いずれも既存画面・既存 CLI の設計変更を含むため、本 PR では直さない。事実確認済みのものは証跡付きで起票する（起票は Idios 承認後）。
