@@ -508,6 +508,7 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
       ['signal_ids not array', () => ({ ...baseInvalid(), signal_ids: null })],
       ['signal_ids empty string', () => ({ ...baseInvalid(), signal_ids: [''] })],
       ['signal_ids number', () => ({ ...baseInvalid(), signal_ids: [1] })],
+      ['signal_ids non-string with length', () => ({ ...baseInvalid(), signal_ids: [['x']] })],
     ];
 
     it.each(cases)('drops an invalid highlight: %s', (_name, makeInvalid) => {
@@ -552,6 +553,19 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
       10,
     );
     expect(plan[0].positions).toEqual([1, 2, 3]);
+  });
+
+  it('does not report excluded events for a non-explicit highlight', () => {
+    const events = [event(200, 201), event(500, 501)];
+    const plan = planRankedHighlightClips(
+      events,
+      MATCHES,
+      [highlight(1, 0.9, [1, 2])],
+      10,
+      10,
+    );
+    expect(plan).toHaveLength(1);
+    expect(plan[0].excludedEvents).toEqual([]);
   });
 
   it('excludes only non-explicit events strictly outside the envelope', () => {

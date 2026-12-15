@@ -355,8 +355,7 @@ export function ClipsScreen() {
     result !== null && result.output_paths.length > 0
       ? splitPath(result.output_paths[0]).parentDir.replace(/\//g, '\\')
       : null;
-  // 中断ノートは filePath があるときだけ出す (sample mode は実行不可)。
-  const defaultClipsOutputDir = `${splitPath(filePath ?? '').parentDir.replace(/\//g, '\\')}\\clips`;
+
   const start = useClipsStore((s) => s.start);
   const cancel = useClipsStore((s) => s.cancel);
 
@@ -700,8 +699,8 @@ export function ClipsScreen() {
 
   /** イベントに保存済みの手動範囲 (試合区間へクランプ)。無効なら null。 */
   function savedManualRange(position: number): { start: number; end: number } | null {
-    // position は events から作った候補の位置なので必ず存在する。
-    const event = (allEvents ?? [])[position - 1]!;
+    // position は events から作った候補の位置なので allEvents は存在する。
+    const event = allEvents![position - 1]!;
     const raw = overrideWindowFor(event);
     if (raw === null) return null;
     const match = metadata?.matches.find((m) => m.index === event.match_index);
@@ -722,16 +721,17 @@ export function ClipsScreen() {
     const planned = windowFor(candidate.position);
     const matchIndex = candidate.event.match_index;
     if (planned === null || matchIndex === null) return;
+    let savePosition = candidate.position;
     const rowPositions =
-      topView === null
-        ? [candidate.position]
-        : topView.positionsByPosition.get(candidate.position)!;
-    const savePosition =
       topView !== null
-        ? (rowPositions.find(
-            (p) => overrideWindowFor((allEvents ?? [])[p - 1]!) !== null,
-          ) ?? candidate.position)
-        : candidate.position;
+        ? topView.positionsByPosition.get(candidate.position)!
+        : null;
+    if (rowPositions !== null) {
+      savePosition =
+        rowPositions.find(
+          (p) => overrideWindowFor(allEvents![p - 1]!) !== null,
+        ) ?? candidate.position;
+    }
     const saved = savedManualRange(savePosition);
     const range = saved ?? planned;
     // #1156: 「自動範囲」= 手動上書きを消したときの実効区間 (束ね + クランプ込み)。
@@ -745,7 +745,7 @@ export function ClipsScreen() {
             clipMargins.pre,
             clipMargins.post,
             savePosition,
-            { clearPositions: rowPositions, top: topCount },
+            { clearPositions: rowPositions!, top: topCount },
           )
         : planClipBaseline(
             allEvents,
@@ -1087,7 +1087,7 @@ export function ClipsScreen() {
             {cancelled ? (
               <div className={styles.note} role="status" data-testid="clips-cancelled">
                 切り抜きを中断しました。
-                {`保存先（${defaultClipsOutputDir}）`}
+                {`保存先（${splitPath(filePath!).parentDir.replace(/\//g, '\\')}\\clips）`}
                 に .part.mp4（書きかけ）が残っている場合は削除して構いません。
                 同じフォルダで次回書き出すと、1 時間より古い残骸は自動で掃除されます。
               </div>
