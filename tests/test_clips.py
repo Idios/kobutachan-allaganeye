@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import itertools
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -545,8 +544,8 @@ def test_rank_splits_overlapping_clips_at_the_midpoint() -> None:
     assert second.start == pytest.approx(208.25)
 
 
-def test_rank_splits_nested_manual_ranges_without_inverting_order() -> None:
-    """Codex review (2026-12-15): 入れ子の手動範囲でも正幅・順序・非重複を保つ。"""
+def test_rank_keeps_nested_manual_ranges_without_losing_video() -> None:
+    """ae-eval4 N1: 守る区間が重なる手動範囲は分けずに重なったまま残す。"""
     events = [
         {**_event(200.0), "clip_start": 120.0, "clip_end": 300.0},
         {**_event(210.0), "clip_start": 130.0, "clip_end": 280.0},
@@ -560,13 +559,12 @@ def test_rank_splits_nested_manual_ranges_without_inverting_order() -> None:
 
     plan = plan_highlight_clips(events, MATCHES, highlights, pre=10.0, post=10.0)
     assert [(c.start, c.end) for c in plan.clips] == [
-        (120.0, 155.25),
-        (155.25, 180.5),
-        (180.5, 230.0),
+        (120.0, 300.0),
+        (130.0, 280.0),
+        (131.0, 230.0),
     ]
-    for left, right in itertools.pairwise(plan.clips):
-        assert left.start < left.end
-        assert left.end == right.start
+    for clip in plan.clips:
+        assert clip.start < clip.end
 
 
 def test_rank_split_preserves_events_when_margins_overlap() -> None:
@@ -602,7 +600,8 @@ def test_rank_split_keeps_positive_width_at_overlap_boundaries() -> None:
         (100.01, 100.03),
     ]
 
-    # 右クリップのコアが終端にあるので、中点分割で 105 まで動かすと 0 幅になる。
+    # 守る区間が端点 105 で重なる (手動範囲 [90,105] とイベント点 105) ので、
+    # 正幅を保てる分割境界が無く、分けずに重なったまま残す (N1)。
     matches = [{"index": 1, "start_time": 0.0, "end_time": 600.0}]
     events = [
         {**_event(140.0, end=141.0), "clip_start": 90.0, "clip_end": 105.0},
@@ -610,13 +609,13 @@ def test_rank_split_keeps_positive_width_at_overlap_boundaries() -> None:
     ]
     plan = plan_highlight_clips(events, matches, None, pre=10.0, post=0.0)
     assert [(c.start, c.end) for c in plan.clips] == [
-        (90.0, 100.0),
-        (100.0, 105.0),
+        (90.0, 105.0),
+        (95.0, 105.0),
     ]
 
 
-def test_rank_merges_identical_centisecond_manual_ranges() -> None:
-    """Codex review (2026-12-15): 丸めで同じ 0.01 秒になる手動範囲は 1 本にまとめる。"""
+def test_rank_keeps_identical_centisecond_manual_ranges_separate() -> None:
+    """ae-eval4 N1: 同じ 0.01 秒の手動範囲は分けも統合もせず両方残す。"""
     events = [
         {**_event(200.0), "clip_start": 100.001, "clip_end": 100.009},
         {**_event(210.0), "clip_start": 100.002, "clip_end": 100.008},
@@ -627,14 +626,14 @@ def test_rank_merges_identical_centisecond_manual_ranges() -> None:
     ]
 
     plan = plan_highlight_clips(events, MATCHES, highlights, pre=10.0, post=10.0)
-    assert len(plan.clips) == 1
-    clip = plan.clips[0]
-    assert (clip.start, clip.end) == (100.0, 100.01)
-    assert clip.event_indexes == (1, 2)
+    assert [(c.start, c.end, c.event_indexes) for c in plan.clips] == [
+        (100.0, 100.01, (1,)),
+        (100.0, 100.01, (2,)),
+    ]
 
 
-def test_rank_splits_centisecond_overlap_at_valid_centisecond_boundary() -> None:
-    """Codex review (2026-12-15): 中点が端点に潰れても正幅で分けられる境界を使う。"""
+def test_rank_keeps_overlapping_centisecond_manual_ranges_unsplit() -> None:
+    """ae-eval4 N1: 手動範囲同士が重なるなら正幅の分割をせず両方残す。"""
     events = [
         {**_event(200.0), "clip_start": 100.99, "clip_end": 101.01},
         {**_event(210.0), "clip_start": 101.0, "clip_end": 101.02},
@@ -646,13 +645,13 @@ def test_rank_splits_centisecond_overlap_at_valid_centisecond_boundary() -> None
 
     plan = plan_highlight_clips(events, MATCHES, highlights, pre=10.0, post=10.0)
     assert [(c.start, c.end) for c in plan.clips] == [
-        (100.99, 101.0),
+        (100.99, 101.01),
         (101.0, 101.02),
     ]
 
 
-def test_rank_splits_same_start_centisecond_overlap_with_ceil() -> None:
-    """Codex review (2026-12-15): 切り下げた中点が使えないときは切り上げた境界を使う。"""
+def test_rank_keeps_same_start_manual_ranges_unsplit() -> None:
+    """ae-eval4 N1: 包含する手動範囲も分けずに残す。"""
     events = [
         {**_event(200.0), "clip_start": 100.0, "clip_end": 100.01},
         {**_event(210.0), "clip_start": 100.0, "clip_end": 100.02},
@@ -665,12 +664,12 @@ def test_rank_splits_same_start_centisecond_overlap_with_ceil() -> None:
     plan = plan_highlight_clips(events, MATCHES, highlights, pre=10.0, post=10.0)
     assert [(c.start, c.end) for c in plan.clips] == [
         (100.0, 100.01),
-        (100.01, 100.02),
+        (100.0, 100.02),
     ]
 
 
-def test_rank_resolves_overlap_after_merging_identical_ranges() -> None:
-    """Codex review (2026-12-15): まとめたクリップが右隣と重なる場合は分割し直す。"""
+def test_rank_keeps_three_overlapping_manual_ranges() -> None:
+    """ae-eval4 N1: 3 重の重なりでも全部の手動範囲をそのまま残す。"""
     events = [
         {**_event(200.0), "clip_start": 100.0, "clip_end": 100.02},
         {**_event(210.0), "clip_start": 100.0, "clip_end": 100.02},
@@ -684,12 +683,93 @@ def test_rank_resolves_overlap_after_merging_identical_ranges() -> None:
 
     plan = plan_highlight_clips(events, MATCHES, highlights, pre=10.0, post=10.0)
     assert [(c.start, c.end, c.event_indexes) for c in plan.clips] == [
-        (100.0, 100.01, (1, 2)),
-        (100.01, 100.02, (3,)),
+        (100.0, 100.02, (1,)),
+        (100.0, 100.02, (2,)),
+        (100.0, 100.02, (3,)),
     ]
-    for left, right in itertools.pairwise(plan.clips):
-        assert left.start < left.end
-        assert left.end == right.start
+
+
+def test_rank_top_selects_before_splitting_overlaps() -> None:
+    """ae-eval4 N4 (判断点 2 (a)): 選んだ N 本の中だけで重なりを分ける。"""
+    events = [_event(200.0), _event(215.0)]
+    highlights = [
+        SimpleNamespace(event_positions=(1,), score=0.9),
+        SimpleNamespace(event_positions=(2,), score=0.5),
+    ]
+
+    all_plan = plan_highlight_clips(events, MATCHES, highlights, pre=10.0, post=10.0)
+    assert [(c.start, c.end) for c in all_plan.clips] == [
+        (190.0, 208.25),
+        (208.25, 226.5),
+    ]
+    top_plan = plan_highlight_clips(
+        events, MATCHES, highlights, pre=10.0, post=10.0, top=1
+    )
+    assert [(c.start, c.end, c.event_indexes) for c in top_plan.clips] == [
+        (190.0, 211.5, (1,)),
+    ]
+
+
+def test_rank_manual_range_reports_events_outside_the_envelope() -> None:
+    """ae-eval4 N5 (判断点 3 (a)): 包絡の外のイベントは書かず、件数と時刻を返す。"""
+    events = [
+        {**_event(200.0), "clip_start": 190.0, "clip_end": 200.0},
+        _event(201.0),
+        _event(206.4),
+    ]
+    highlights = [SimpleNamespace(event_positions=(1, 2, 3))]
+
+    plan = plan_highlight_clips(events, MATCHES, highlights, pre=10.0, post=10.0)
+    assert len(plan.clips) == 1
+    clip = plan.clips[0]
+    assert (clip.start, clip.end) == (190.0, 200.0)
+    assert clip.event_indexes == (1, 2, 3)
+    assert clip.excluded_events == ((2, 201.0), (3, 206.4))
+
+
+def test_rank_manual_range_envelope_preserves_contained_highlight() -> None:
+    """ae-eval4 N1: 包含する手動範囲と自動クリップは分けずに両方の中心を保つ。"""
+    matches = [{"index": 1, "start_time": 0.0, "end_time": 1200.0}]
+    events = [
+        {**_event(834.7, end=836.2), "clip_start": 800.0, "clip_end": 900.0},
+        _event(834.7, end=836.2),
+    ]
+    highlights = [
+        SimpleNamespace(event_positions=(1,)),
+        SimpleNamespace(event_positions=(2,)),
+    ]
+
+    plan = plan_highlight_clips(events, matches, highlights, pre=10.0, post=10.0)
+    assert len(plan.clips) == 2
+    manual, automatic = plan.clips
+    assert (manual.start, manual.end) == (800.0, 900.0)
+    assert automatic.start <= 834.7 and automatic.end >= 836.2
+
+
+def test_rank_ignores_manual_range_outside_match() -> None:
+    """ae-eval4 N17: 試合区間と交わらない手動範囲は無効 (自動範囲に戻す)。"""
+    events = [
+        {**_event(200.0), "clip_start": 800.0, "clip_end": 900.0},
+        _event(210.0),
+    ]
+    highlights = [SimpleNamespace(event_positions=(1, 2), score=0.9)]
+
+    plan = plan_highlight_clips(events, MATCHES, highlights, pre=10.0, post=10.0)
+    assert len(plan.clips) == 1
+    assert (plan.clips[0].start, plan.clips[0].end) == (190.0, 221.5)
+
+
+def test_rank_deduplicates_event_shared_by_two_highlights() -> None:
+    """ae-eval4 N21: 同じイベントを持つ複数ハイライトでも重複クリップを出さない。"""
+    events = [_event(200.0), _event(300.0)]
+    highlights = [
+        SimpleNamespace(event_positions=(1,), score=0.9),
+        SimpleNamespace(event_positions=(2,), score=0.5),
+        SimpleNamespace(event_positions=(1,), score=0.1),
+    ]
+
+    plan = plan_highlight_clips(events, MATCHES, highlights, pre=10.0, post=10.0)
+    assert [clip.event_indexes for clip in plan.clips] == [(1,), (2,)]
 
 
 def test_rank_top_with_manual_range_counts_distinct_scenes() -> None:

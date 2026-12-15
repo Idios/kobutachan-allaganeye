@@ -10,13 +10,15 @@
 - 束ね幅は ``max(gap, pre + post)`` 秒 (既定 ``max(0, 20) = 20``)。前後マージンを
   付けた区間が重なるイベントは自動で 1 本になる。``--gap`` は、それより広く
   まとめたいときだけ使う (既定 0、#1229 R4)
-- ``--rank`` は **1 ハイライト = 1 クリップ**で計画する。前後秒数を短くしても同じ
-  見せ場が上位 N を 2 本食わない (#1229 R3)。手動範囲があるハイライトはその範囲
-  （複数なら和集合）に置き換え、同じ試合で重なるクリップは重なりの中点で分ける
-  （前後マージン由来の重なりでは各クリップが元のイベント区間を保つ範囲。0.01 秒
-  まで丸めて正幅の 2 本に分けられない重なりは 1 本にまとめる）。
-  ``--rank`` は ``--gap`` を使わない (``--rank --event-index N`` は便利だが
-  ``--top`` / ``--window`` とは組み合わせられない)
+``--rank`` は **1 ハイライト = 1 クリップ**で計画する。前後秒数を短くしても同じ
+  見せ場が上位 N を 2 本食わない (#1229 R3)。手動範囲があるハイライトはその範囲の
+  包絡（最初の開始から最後の終了）に置き換え、包絡の外にある同じハイライトの
+  イベントは書かない（件数と時刻を警告する、ae-eval4 N5）。同じ試合で重なる
+  クリップは、双方の守る区間（イベント区間 / 手動範囲）を保てるときだけ重なりの中点で
+  分ける（保てない組は重なったまま残す、ae-eval4 N1）。``--top`` では選んだ N 本の
+  中だけで重なりを分ける（ae-eval4 N4）。
+  ``--rank`` は ``--gap`` を使わない (``--event-index`` は ``--top`` と併用可、
+  ``--window`` とは組み合わせられない)
 - 前後マージンは `--pre` / `--post` (既定 10 秒ずつ)
 - 範囲は試合区間にクランプする
 """
@@ -125,8 +127,8 @@ def load_clip_plan(
 
     ``rank`` / ``top`` / ``window`` は #135 のスコア駆動選択。``top`` と
     ``window`` は ``rank`` を含意する。``event_indexes`` (手動 1 件) は
-    ``--rank`` と併用すると「そのイベントを含むハイライト単位のクリップ」を
-    rank の番号を保って 1 本だけ計画する (``--top`` / ``--window`` とは排他、exit 5)。
+    ``--rank``（および ``--top``）と併用すると「そのイベントを含むハイライト単位の
+    クリップ」を rank の番号を保って 1 本だけ計画する (``--window`` とは排他、exit 5)。
     """
     _require_non_negative("--pre", pre)
     _require_non_negative("--post", post)
@@ -135,10 +137,8 @@ def load_clip_plan(
         raise ConfigValidationError(f"--top must be >= 1, got {top}")
     if window is not None:
         _require_non_negative("--window", window)
-    if event_indexes and (top is not None or window is not None):
-        raise ConfigValidationError(
-            "--event-index cannot be combined with --top / --window"
-        )
+    if event_indexes and window is not None:
+        raise ConfigValidationError("--event-index cannot be combined with --window")
     if top is not None or window is not None:
         rank = True
     for index in event_indexes or ():
@@ -180,11 +180,14 @@ def load_clip_plan(
             highlights = highlights_from_events(events)
         # #1229 R3 (D-A(a)): rank は「1 ハイライト = 1 クリップ」で計画し、
         # 前後秒数を短くしても同じ見せ場が上位 N を 2 本食わないようにする。
-        plan = plan_highlight_clips(events, matches, highlights, pre=pre, post=post)
-        plan = rank_clips(plan, highlights, top=top)
+        # ae-eval4 N4 (判断点 2 (a)): --top は分割前に上位 N 本を選び、選んだ
+        # N 本の中だけで重なりを分ける。--top + --event-index は同じ N の計画から
+        # 1 本だけ書き出す (rank 番号のファイル名を保つ)。
+        plan = plan_highlight_clips(
+            events, matches, highlights, pre=pre, post=post, top=top
+        )
+        plan = rank_clips(plan, highlights)
         if event_indexes:
-            # 2 (a): 上位 N 表示の行の［切り抜く］は、一括と同じハイライト単位の
-            # クリップを rank の番号 (ファイル名) を保って 1 本だけ書き出す。
             plan = filter_clips(plan, event_indexes)
     else:
         plan = plan_clips(events, matches, pre=pre, post=post, gap=gap)
@@ -232,6 +235,7 @@ def run_clip_plan(
     emit: Callable[[dict[str, Any]], None],
     progress: Callable[[str], None],
     cancel_event: threading.Event,
+    event_indexes: Sequence[int] | None = None,
 ) -> ExportSummary:
     """計画済みのクリップを書き出す。`AllaganEyeError` は呼び出し側が exit code に写す。"""
     if codec not in CLIP_CODECS:
@@ -249,8 +253,26 @@ def run_clip_plan(
         )
     if plan.merged_events:
         progress(f"{plan.merged_events} event(s) share a clip with other events")
+    for clip in plan.clips:
+        if not clip.excluded_events:
+            continue
+        times = ", ".join(
+            format_hms(timestamp) for _, timestamp in clip.excluded_events
+        )
+        progress(
+            f"note: {len(clip.excluded_events)} event(s) in the same highlight "
+            f"fall outside the manual range of clip {clip.index:03d} and are "
+            f"not written ({times})"
+        )
     if not plan.clips:
-        progress("no clips to write (no events inside match intervals)")
+        if event_indexes:
+            requested = ", ".join(str(index) for index in event_indexes)
+            progress(
+                f"no clips to write: --event-index ({requested}) did not match "
+                "any event inside a match interval (1-based positions in events[])"
+            )
+        else:
+            progress("no clips to write (no events inside match intervals)")
         summary = ExportSummary()
         emit(ProgressEvent.summary(summary).payload)
         return summary
@@ -399,12 +421,12 @@ def register(app: typer.Typer) -> None:
                 "--rank",
                 help=(
                     "Plan one clip per L6 highlight (manual ranges replace the "
-                    "highlight's clip; overlapping clips split at the midpoint "
-                    "while keeping each clip's event interval, 0.01s overlaps "
-                    "that cannot split merge), "
+                    "highlight's clip with their envelope; overlapping clips "
+                    "split at the midpoint only when both clips keep their "
+                    "event interval / manual range), "
                     "order by highlight score (descending) and renumber from 1. "
                     "Changes the clip plan, not just the order; --gap is ignored. "
-                    "Can be combined with --event-index (not with --top / --window)."
+                    "Can be combined with --event-index and --top (not with --window)."
                 ),
             ),
         ] = False,
@@ -414,7 +436,7 @@ def register(app: typer.Typer) -> None:
                 "--top",
                 help=(
                     "Keep only the top N clips by highlight score (implies --rank). "
-                    "N must be >= 1."
+                    "Overlaps are split only among the selected N. N must be >= 1."
                 ),
             ),
         ] = None,
@@ -539,7 +561,7 @@ def register(app: typer.Typer) -> None:
                 top=top,
                 window=window,
             )
-            if top is not None and len(plan.clips) < top:
+            if top is not None and not event_indexes and len(plan.clips) < top:
                 progress(
                     f"note: --top {top} requested, but only {len(plan.clips)} "
                     "clip(s) are available (highlights without usable events are skipped)"
@@ -557,6 +579,7 @@ def register(app: typer.Typer) -> None:
                 emit=emitter,
                 progress=progress,
                 cancel_event=cancel_event,
+                event_indexes=event_indexes,
             )
         except AllaganEyeError as e:
             if writer is not None:

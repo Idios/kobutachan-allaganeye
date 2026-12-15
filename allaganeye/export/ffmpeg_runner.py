@@ -153,7 +153,7 @@ def _cleanup_stale_partials(output: Path) -> None:
     suffix = _partial_suffix(output)
     name_re = re.compile(rf"^\.allaganeye-part\..+\.[0-9a-f]{{12}}{re.escape(suffix)}$")
     try:
-        candidates = list(output.parent.iterdir())
+        candidates = list(_os_path(output.parent).iterdir())
     except OSError:
         return
     now = time.time()
@@ -161,11 +161,30 @@ def _cleanup_stale_partials(output: Path) -> None:
         if not name_re.match(candidate.name):
             continue
         try:
-            if now - candidate.stat().st_mtime < _STALE_PARTIAL_MIN_AGE_SECONDS:
+            fs_candidate = _os_path(candidate)
+            if now - fs_candidate.stat().st_mtime < _STALE_PARTIAL_MIN_AGE_SECONDS:
                 continue
-            candidate.unlink()
+            fs_candidate.unlink()
         except OSError:
             continue
+
+
+def _os_path(path: Path) -> Path:
+    r"""長い Windows パスを `\\?\` 付き絶対パスに変換する (ae-eval4 N7 / 判断点 4 (a))。
+
+    短いパス / POSIX ではそのまま返す (テストの相対パスや通常の表示を変えない)。
+    """
+    if os.name != "nt":
+        return path
+    text = str(path)
+    if text.startswith("\\\\?\\"):
+        return path
+    absolute = os.path.abspath(text)
+    if len(absolute) < 240:
+        return path
+    if absolute.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + absolute[2:])
+    return Path("\\\\?\\" + absolute)
 
 
 def _partial_output_path(output: Path) -> Path:
@@ -190,10 +209,20 @@ def _partial_output_path(output: Path) -> Path:
     長い出力名 (例: 230 文字の stem) でも一時名が NTFS の 255 文字上限を
     超えないよう、stem は先頭 64 文字に切る (Codex review 2026-12-15)。
     """
+    if len(output.name) > 255:
+        raise ExportError(
+            kind="output.temp_create_failed",
+            message=(
+                f"output file name is too long ({len(output.name)} characters; "
+                "Windows allows at most 255 per file name)"
+            ),
+            hint="Shorten the output file name and retry.",
+        )
     suffix = _partial_suffix(output)
     parent = output.parent
+    parent_fs = _os_path(parent)
     try:
-        parent.mkdir(parents=True, exist_ok=True)
+        parent_fs.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         raise ExportError(
             kind="output.temp_create_failed",
@@ -208,7 +237,11 @@ def _partial_output_path(output: Path) -> Path:
             parent / f".allaganeye-part.{temp_stem}.{secrets.token_hex(6)}{suffix}"
         )
         try:
-            fd = os.open(candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            fd = os.open(
+                _os_path(candidate),
+                os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+                0o600,
+            )
         except FileExistsError:
             continue
         except OSError as exc:
@@ -266,7 +299,7 @@ def _windows_replace_blocked(output: Path) -> OSError | None:
     close.restype = wintypes.BOOL
 
     handle = create(
-        str(output),
+        str(_os_path(output)),
         delete_access,
         share_read_write,
         None,
@@ -290,17 +323,24 @@ def _assert_output_replaceable(output: Path) -> None:
     成功するため、書き込みオープンできることの確認で十分 (トランケートしないので
     中身は変わらない)。
     """
-    if not output.exists():
+    fs_output = _os_path(output)
+    if not fs_output.exists():
         return
     if os.name == "nt":
         try:
-            mode = output.stat().st_mode
+            mode = fs_output.stat().st_mode
         except OSError as exc:
             raise ExportError(
                 kind="output.locked",
                 message=f"cannot replace {output.name}: {exc}",
-                hint="Close the file in other applications and retry.",
+                hint="Check that the output file is accessible and retry.",
             ) from exc
+        if fs_output.is_dir():
+            raise ExportError(
+                kind="output.locked",
+                message=f"cannot replace {output.name}: target is a directory",
+                hint="Choose a different output name or remove the directory.",
+            )
         if not (mode & stat.S_IWRITE):
             # 読み取り専用属性は DELETE アクセスでは検出できない (ae-eval3 R1 回帰)。
             raise ExportError(
@@ -310,31 +350,48 @@ def _assert_output_replaceable(output: Path) -> None:
                     "Clear the read-only attribute in the file properties and retry."
                 ),
             )
-        blocked = _windows_replace_blocked(output)
+        blocked = _windows_replace_blocked(fs_output)
         if blocked is not None:
+            errno = getattr(blocked, "winerror", None) or blocked.errno
+            if errno == 32:
+                hint = (
+                    "Close the file in other applications (or stop playback) and retry."
+                )
+            else:
+                hint = (
+                    "Check that the output file and folder permissions allow "
+                    "replacing it, then retry."
+                )
             raise ExportError(
                 kind="output.locked",
                 message=f"cannot replace {output.name}: {blocked}",
-                hint="Close the file in other applications (or stop playback) and retry.",
+                hint=hint,
             )
         return
     try:
-        fd = os.open(output, os.O_WRONLY)
+        fd = os.open(fs_output, os.O_WRONLY)
     except OSError as exc:
         raise ExportError(
             kind="output.locked",
             message=f"cannot replace {output.name}: {exc}",
-            hint="Close the file in other applications and retry.",
+            hint="Check that the output file is accessible and retry.",
         ) from exc
     os.close(fd)
+
+
+def _unlink_partial(partial: Path) -> None:
+    try:
+        _os_path(partial).unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def _publish_output(partial: Path, output: Path) -> None:
     """成功した一時ファイルを最終名へ原子的に移す (#1132)。"""
     try:
-        os.replace(partial, output)
+        os.replace(_os_path(partial), _os_path(output))
     except OSError as exc:
-        partial.unlink(missing_ok=True)
+        _unlink_partial(partial)
         raise ExportError(
             kind="output.rename_failed",
             message=f"cannot move {partial.name} to {output.name}: {exc}",
@@ -497,7 +554,7 @@ def _build_ffmpeg_args(
             "-to",
             f"{end:.3f}",
             "-i",
-            str(video),
+            str(_os_path(video)),
         ]
     )
     if codec == "copy":
@@ -508,7 +565,7 @@ def _build_ffmpeg_args(
         args.extend(["-c:v", encoder.value])
         args.extend(list(encoder.quality_args()))
         args.extend(["-c:a", "copy"])
-    args.append(str(output))
+    args.append(str(_os_path(output)))
     return args
 
 
@@ -555,7 +612,7 @@ def run_export_attempt(
 
     if cancel_event.is_set():
         # #1132: 一時ファイルだけを消す。最終名は成功時にしか作られない。
-        partial.unlink(missing_ok=True)
+        _unlink_partial(partial)
         raise ExportError(kind="cancelled", message="export cancelled by user")
 
     if outcome.returncode == 0:
@@ -591,7 +648,7 @@ def run_export_attempt(
         )
         outcome = _run_single_attempt(tier2_args, duration, progress_cb, cancel_event)
         if cancel_event.is_set():
-            partial.unlink(missing_ok=True)
+            _unlink_partial(partial)
             raise ExportError(kind="cancelled", message="export cancelled by user")
         if outcome.returncode == 0:
             _publish_output(partial, output)
@@ -626,7 +683,7 @@ def run_export_attempt(
 
         if cancel_event.is_set():
             # #1132: 一時ファイルだけを消す。
-            partial.unlink(missing_ok=True)
+            _unlink_partial(partial)
             raise ExportError(kind="cancelled", message="export cancelled by user")
 
         if retry_outcome.returncode == 0:
@@ -639,7 +696,7 @@ def run_export_attempt(
                 fallback_from=encoder.value,
             )
         # #1132: final failure -> remove the partial (final never existed).
-        partial.unlink(missing_ok=True)
+        _unlink_partial(partial)
         raise ExportError(
             kind="ffmpeg.exit_failed",
             message=f"libx264 retry exited with {retry_outcome.returncode}: "
@@ -649,7 +706,7 @@ def run_export_attempt(
 
     # Other failures (libx264 1st attempt fail, codec=copy fail, etc.)
     # #1132: remove the partial; the final name was never created.
-    partial.unlink(missing_ok=True)
+    _unlink_partial(partial)
     raise ExportError(
         kind="ffmpeg.exit_failed",
         message=f"ffmpeg ({encoder.value}) exited with {outcome.returncode}: "

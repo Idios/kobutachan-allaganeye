@@ -270,7 +270,7 @@ PR #1229 を別セッションでユーザー目線評価した結果（評価�
 | Codex 再レビュー P1 | 残骸掃除が `.foo.backup.part.mp4` のような無関係ファイルまで消しうる | 1-4b の掃除を `<stem>*.part*` の広い glob で書き、**「自分の命名規則」に限定する制約を後から気付けなかった**。別プロセスが実行中の temp を消す危険も未考慮 | 命名規則を `.<stem>.<12 hex>.part<suffix>` に限定し、`_STALE_PARTIAL_MIN_AGE_SECONDS` (3600s) より古いものだけ削除 | `test_stale_partial_for_the_same_output_is_removed` に「無関係ファイル / 直前の temp は残す」断言を追加 |
 | Codex 再レビュー P2 | GUI の上位 N 件が raw highlights を数え、一括 export の束ね後クリップとずれる | 1-2 の GUI 上位 N を既存 `positionsForTopHighlights` の再利用で実装した。**1-1 で束ね規則を直したが、`--rank --top` の「単位」を GUI 側の選択に伝播させていなかった**。GUI と CLI の選択一致を突き合わせるテストが無かった | ae-eval3 M2/M3 で `planRankedHighlightClips()`（CLI `plan_highlight_clips` + `rank_clips` の鏡）へ置き換え、1 行 = 1 ハイライト単位クリップに統一した | `test_highlight_clip_parity_fixture_matches_gui_mirror`（CLI）/ `matches the CLI plan for case`（GUI、共有フィクスチャ）/ `shows the highlight-unit window and rank and keeps every top N row cuttable` |
 | gui-rust ビルド失敗 | `gui-rust` job の `cargo test --lib --no-default-features` が落ちた（`StartClipsRequest` の `rank`/`top` 未指定） | 1-2 で struct にフィールドを追加した際、`#[cfg(test)]` の fixture 2 箇所を更新せず、検証を **`cargo check` だけで済ませた**。`cargo check` は `cfg(test)` をコンパイルしないため CI の `cargo test --lib` だけが落ちる。さらに PR 本文は「argv の契約は既存テストで担保」と、**存在しないテストを前提に書いていた** | fixture を更新し、`--rank` / `--top` / `--top` が `--rank` を含意 / `rank: false` 単独では出さない の 3 テストを追加。以後 `gui/src-tauri/**` 変更時は `cargo test --lib --no-default-features` を回す | `argv_emits_rank_and_top` / `argv_top_implies_rank` / `argv_rank_false_alone_omits_rank` |
-| Codex 再々レビュー（f754033c に対し）P2 | GUI 上位 N が **同じ区間の明示クリップを 1 本にまとめ**、CLI の別クリップ書き出しと件数がずれる | `positionsForTopClips` のグループ鍵を **window 範囲**にしたため、`plan_clips` が別クリップにする明示区間（`clip_start`/`clip_end`）まで同じ区間なら畳んでいた。**CLI のグループ規則（明示区間は束ねない）を鍵に反映していなかった**（P2 修正時に束ね規則だけを見て、明示区間の例外を見落とした） | 明示区間は `explicit:<pos>` で別グループにし、タイブレークを `rank_clips`（score↓ → match → start → end → 発生順）にそろえた。その後 ae-eval3 M1 で通常表示は `planClipWindowsDetailed().groups`、上位 N 表示は `planRankedHighlightClips()` のハイライト単位に一本化した | `same manual range on two rows is not shared`（GUI）/ `test_rank_uses_manual_range_for_the_whole_highlight`（CLI） |
+| Codex 再々レビュー（f754033c に対し）P2 | GUI 上位 N が **同じ区間の明示クリップを 1 本にまとめ**、CLI の別クリップ書き出しと件数がずれる | （当時の GUI 上位 N のグループ鍵を window 範囲にしたため）`plan_clips` が別クリップにする明示区間（`clip_start`/`clip_end`）まで同じ区間なら畳んでいた。**CLI のグループ規則（明示区間は束ねない）を鍵に反映していなかった**（P2 修正時に束ね規則だけを見て、明示区間の例外を見落とした） | 明示区間を別グループにし、タイブレークを `rank_clips`（score↓ → match → start → end → 発生順）にそろえた。その後 ae-eval3 M1 で通常表示は `planClipWindowsDetailed().groups`、上位 N 表示は `planRankedHighlightClips()` のハイライト単位に一本化した | `does not treat two explicit clips with the same range as shared` / `orders tied clips by match, start, end, then input order`（GUI）/ `test_rank_uses_manual_range_for_the_whole_highlight`（CLI） |
 
 ### 第 2 回レビュー（2026-12-14, ae-eval2）と判断
 
@@ -301,7 +301,7 @@ PR #1229 を別セッションでユーザー目線評価した結果（評価�
 | M3 上位 N で画面外の先頭行を理由に無効化 | fixed | 判断点 2 (a): 上位 N は 1 行 = 1 クリップ。`shows the highlight-unit window and rank and keeps every top N row cuttable` |
 | M4 ［フォルダを開く］がドキュメントを開く | fixed | Rust `explorer_path` + `explorer_path_converts_forward_slashes`、表示は `\` 区切り、失敗表示 |
 | R1 読み取り専用の回帰 / CI 未実行 / ハング | fixed | `test_readonly_output_fails_before_ffmpeg`、`python-windows-path-sandbox` に対象追加、mock は即失敗 |
-| R2 残骸削除の述語 / 案内範囲 / 即時削除 | 述語・案内 fixed、即時削除 deferred | `.allaganeye-part.` 接頭辞 + `test_stale_partial_for_a_renamed_output_is_removed` / `user_file` 断言、export / minimap の中断ノート、CHANGELOG・cli-spec |
+| R2 残骸削除の述語 / 案内範囲 / 即時削除 | 述語・案内 fixed、即時削除 deferred (#1230) | `.allaganeye-part.` 接頭辞 + `test_stale_partial_for_a_renamed_output_is_removed` / `user_file` 断言、export / minimap の中断ノート、CHANGELOG・cli-spec |
 | R3 rank クリップの重なり / `--gap` 不使用 / help | fixed | 判断点 3 (b) 中点分割、`--help`・docs・CHANGELOG 同期、`test_rank_splits_overlapping_clips_at_the_midpoint` |
 | R4 旧規則の記述残存 | fixed | quickstart / ui-architecture / ui-interaction-spec / コメント・テスト名を同期 |
 | R5/R6 クリップにならないハイライト・未知 signal・同手動範囲 | fixed | GUI は CLI と同じレコード判定。未知 signal はトップ表示にも出し、共有代表は可視候補から選ぶ |
@@ -327,7 +327,7 @@ ae-eval3 対応後の差分に対する Codex レビューで P2 が 8 件出た
 | --- | --- | --- | --- |
 | P2-1 入れ子の手動範囲で中点分割が順序依存 | 左から順に分割すると、入れ子のクリップが親クリップと重なったまま残る | 重なり分割を右から左へ適用（`allaganeye/export/clips.py` / `gui/src/utils/clipWindow.ts`） | `test_rank_splits_nested_manual_ranges_without_inverting_order` / `splits nested manual ranges without inverting order (Codex review)` |
 | P2-2 プレビュー往復で上位 N の選択状態が消える | `clipSortMode` / `clipTopText` が画面ローカル state だった | `appStateStore` に永続化 | `preserves top N and sort mode across a preview round trip` / `starts with score order and an empty top-N input before any reset()` |
-| P2-3 一括の [切り抜く] が入力検証を飛ばす | 行単位の `cutOne` には検証があったが `cutTop` に無かった。ただしボタン自体が `formError` で無効なので防御的な検証（到達不能 mutant は accept 済み） | `cutTop` も `validateMargins` / `validateGap` を実行 | （UI からは到達不能。`gui/mutator.accepted.json` で理由付き記録） |
+| P2-3 一括の [切り抜く] が入力検証を飛ばす | ae-eval4 N24 で見直し: ボタンは `formError` / 実行中で無効なので `cutOne` / `cutTop` の検証は到達不能だった | 到達不能な防御検証を削除し、accepted mutant も削除 | 到達不能コードが残らないことを mutation で確認 |
 | P2-4 一時ファイル名が長い出力名で NTFS の 255 文字上限を超える | `_partial_output_path` が stem をそのまま埋め込んでいた | temp stem を先頭 64 文字に切る（短い名前は不変） | `test_partial_name_fits_ntfs_component_limit_for_long_stem` |
 | P2-5 0.01 秒まで丸めた重なりの分割が CLI と GUI で食い違う | 中点が端点に潰れる 0.01 秒の重なりで CLI は分割を諦め（重なりが残る）、GUI は無条件に中点を適用していた（0 幅クリップ）。整数センチ秒で境界を決めておらず、端の丸めを突き合わせていなかった | 整数センチ秒で中点と隣接境界を探す同じ規則を CLI / GUI に実装。正幅の 2 本に分けられない 0.01 秒の重なりは 1 本にまとめ、右隣と重なりを再確認する。docs / CHANGELOG / help を同期 | `test_rank_merges_identical_centisecond_manual_ranges` / `test_rank_splits_centisecond_overlap_at_valid_centisecond_boundary` / `test_rank_splits_same_start_centisecond_overlap_with_ceil` / `test_rank_resolves_overlap_after_merging_identical_ranges` と GUI 側の同名 4 テスト |
 | P2-6 非対称な前後マージンで重なると、分割がクリップ自身のイベントを切り落とす | 分割境界をクリップ全体（イベント + マージン）の中点だけで決めており、イベント区間（コア）を保つ制約を入れていなかった | 各クリップのコア区間（自動はイベント区間、手動は指定範囲）を保持し、境界をコアを失わない範囲 [max(overlap_start, a.start+0.01, a.coreEnd), min(overlap_end, b.end-0.01, b.coreStart)] に収める。制約を満たせない（コアが重なる / 入れ子の手動範囲）ときは中点フォールバック。CLI / GUI を同じ規則にし、共有フィクスチャの期待値と docs / CHANGELOG / help を同期 | `test_rank_split_preserves_events_when_margins_overlap` / `test_rank_split_keeps_positive_width_at_overlap_boundaries` / GUI 側の同名テスト / 共有フィクスチャ parity |
@@ -335,6 +335,52 @@ ae-eval3 対応後の差分に対する Codex レビューで P2 が 8 件出た
 | P2-8 Python `round(..., 2)` と JS `toFixed(2)` の丸め差 | `100.125` は Python で 100.12、JS では 100.13。0 マージンで 0.001 秒幅の区間が GUI では 0 幅になり消えるが CLI は残す | `round2` を IEEE 754 の仮数 / 指数を BigInt で分解し、厳密な二進値に十進 2 桁の偶数丸めを実装（Python と同じ）。共有フィクスチャ `clip_rounding_parity.json` を追加 | `matches Python round(2) on rounding ties (Codex review)` / `test_rounding_parity_fixture_matches_gui_mirror` / `round2 (Python round(..., 2) parity)` |
 
 修正後の最終差分にも `codex review --base develop-0.4.0` を再実行し、残指摘 0 を確認した（2026-12-15、P2-1〜P2-8 修正後）。
+
+### 第 5 回レビュー（2026-12-15, ae-eval4）と対応
+
+再検証（`E:\tmp\ae-eval4\report\summary.md`）の N1–N11 と P3 を事実確認し、判断点 1 (a) / 2 (a) / 3 (a) / 4 (a) で修正した。**作り込み要因**:
+
+- N1: 「重なりを中点で分ける」規則を、包含・守る区間の重なりに適用できるか検証していなかった（前回の判断 3 (b) の副作用）。
+- N4: `--top` の選抜と重なり分割の順序を決めていなかった（書き出さないクリップが上位クリップを削る）。
+- N5: 手動範囲を包絡にしたとき、外れたイベントを利用者に伝える経路がなかった。
+- N7/N8: 一時ファイル接頭辞でパスが長くなり、長いパスの扱いを実測せずに接頭辞を足した。
+- N9: explorer.exe の引数は「`/` → `\`」だけで足りると考え、カンマ区切り・引用符を実測しなかった。
+- N3/N11: skill 改修の EPT 記録と、収束ゲートの要求/pin の網羅（review-pr / AGENTS.md）を確認していなかった。
+
+再発防止は §変更時の差分検証（層間一致・旧 vs 新・OS 境界・最終 Codex レビュー・ID 単位トリアージ）と、`review-pr` / `iterate-review` の収束ゲート要求（R-P1 / R-I11）の pin 強化。
+
+| ID | 対応 | 根拠 / テスト |
+| --- | --- | --- |
+| N1 rank の重なり分割で内容が消える | fixed | 判断点 1 (a): 双方の守る区間を保てるときだけ中点分割、保てない組は重なったまま残す（`test_rank_keeps_nested_manual_ranges_without_losing_video` / `test_rank_keeps_identical_centisecond_manual_ranges_separate` / `planRankedHighlightClips` の同名テスト） |
+| N2 無編集保存で手動範囲が縮む | fixed | 保存済み範囲でエディタを開き、変更がなければ [保存] 無効（`marks an existing manual window and keeps it as the initial value` / `ignores a non-finite endpoint instead of corrupting the range` / `falls back to the clips list when no clip range is selected` の保存ボタン断言） |
+| N3 skill 改修の EPT 記録が無い | fixed | PR 本文に `### empirical prompt tuning` 節を追加（評価シナリオの実行結果を記録） |
+| N4 書き出さない隣のクリップに上位が削られる | fixed | 判断点 2 (a): `--top` は分割前に上位 N 本を選抜（`test_rank_top_selects_before_splitting_overlaps` / GUI 同名テスト / `uses the highlight-unit baseline when previewing a top N row`） |
+| N5 手動範囲外のイベントが無言で消える | fixed | 判断点 3 (a): 包絡外のイベントを `excluded_events` に記録し CLI note / GUI 注記で件数と時刻を表示（`test_rank_manual_range_reports_events_outside_the_envelope` / `test_clips_rank_reports_events_excluded_by_manual_range` / `notes events excluded by a manual range envelope (N5)`） |
+| N6 上位 N のエディタが別イベントの手動範囲を自動扱い | fixed | 手動範囲を持つイベントを保存先にし、baseline は全 position クリア + top で計算（`opens the saved manual range with the highlight scope and edits its owning event (N2/N6)` / `explains that a top-N save replaces the highlight clip (ae-eval4 N6)`） |
+| N7 書き出せるパス長の上限低下 / N8 260 文字超でエンコード後に失敗 | fixed | 判断点 4 (a): Python 側の一時ファイル作成・置換・掃除・ロック検査を `\\?\` パスに変換（`test_long_output_path_succeeds_with_extended_prefix` / `test_output_file_name_over_255_fails_before_ffmpeg`） |
+| N9 カンマを含む保存先で [フォルダを開く] がドキュメントを開く | fixed | `explorer_arg` で常に二重引用符（`explorer_arg_always_quotes_comma_paths`） |
+| N10 docs の食い違い（和集合・--overwrite・残骸） | fixed | cli-spec / output-spec / ui-interaction-spec / ui-architecture / README / quickstart / CHANGELOG を同期 |
+| N11 手続きと記録（収束ゲート節・pin・ID 振り分け・存在しないテスト名） | fixed | review-pr に `## 0. 要求` R-P1 / Step 5.2 収束ゲート、iterate-review R-I11 を拡張。`test_skill_record_verification.py` に review-pr・固定 ID・AGENTS.md 発火点の pin を追加 |
+| N12 2-4 の案内 / OS 既存エラー | fixed | CLI 文言を日本語化し、`cannot create output directory` を `io.write_failed` に写す（`exit_5_already_exists_message_is_japanese_with_count_and_example` / `exit_5_cannot_create_output_directory_maps_to_write_failed`） |
+| N13 中断ノートの条件 / 保存先 | fixed | clips / export / minimap のノートに「同じフォルダ」「1 時間より古い」、clips は既定保存先を表示 |
+| N14 ACL / ディレクトリを「閉じて」と案内 | fixed | `_assert_output_replaceable` でディレクトリは専用文言、WinError 32 のみ「他のアプリで閉じて」 |
+| N15 完了後ファイル一覧が `/` 区切り | fixed | `output_paths` 表示を `\` に正規化（`ClipsScreen.test.tsx` の出力パス断言） |
+| N16 代表行が無効行より下に出る | fixed | 代表行を表示順（`groups` の並び）で選ぶ（`representative`） |
+| N17 手動範囲が試合の完全外 | fixed | 試合区間と交わらない手動範囲は無効として自動範囲に戻す（`test_rank_ignores_manual_range_outside_match` / GUI 同名テスト） |
+| N18 上位 N 保存で通常表示が重複 | deferred (#1230) | 既存の通常表示の束ね規則（#1139）側の挙動。別 issue で扱う |
+| N19 `--event-index 31` の文言 | fixed | 一致しなかった索引を明示する note（`test_clips_event_index_out_of_range_explains_the_index`） |
+| N20 通常表示の round2 未適用 | deferred (#1230) | 既存の CLI/GUI 丸め差。別 issue で扱う |
+| N21 1 イベント複数ハイライトの重複 | fixed | 先に処理したハイライトがイベントを取得（`test_rank_deduplicates_event_shared_by_two_highlights` / GUI 同名テスト） |
+| N22 GUI に sanitize_highlights の鏡が無い | fixed | GUI 計画で CLI sanitizer と同じ条件の不正ハイライトを落とす（`drops highlights rejected by the CLI sanitizer mirror (ae-eval4 N22)`） |
+| N23 help の無条件文言 | fixed | `--rank` help を「双方の守る区間を保てるときだけ分割」に修正 |
+| N24 到達不能検証の accept | fixed | `cutOne` / `cutTop` の到達不能検証と対応 accepted mutant を削除 |
+| N25 殺せる accepted mutant | fixed | `1kctwc8wcpo` / `83b4p60fm4` を accepted から削除（旧分割コードの消滅で stale） |
+| N26 ui-interaction-spec の誤り 3 点 | fixed | 「ログイン後」→「中断後」、store mutation を `appStateStore` に修正、上書き再実行の記述を `executeCut()` に修正 |
+| N27 AGENTS.md の「鍵」 | fixed | 「鏡」に修正 |
+| N28 `--top` note / `clips-top-empty` のテスト | fixed | `test_clips_top_reports_when_fewer_clips_than_requested` / `shows clips-top-empty when no event falls in a valid match span (N28)` |
+| N29 docs に `--expected-mtime` が無い | fixed | tauri-commands / system-architecture の `start_clips` に追記 |
+
+未振り分けだった前回 ID の整理: `runner-02` = N8、`runner-08` / `runner-09` / `docs-checks-04` / `adversarial-03` = N7、`clip-plan-08` = N5/N21、`gui-flows-10` = N16、`gui-flows-12` = N17、`docs-process-13` / `docs-process-15` / `docs-process-16` / `checks-02` = N10/N11 として fixed。
 
 ### 別 issue に切り出すもの（本 PR のスコープ外）
 

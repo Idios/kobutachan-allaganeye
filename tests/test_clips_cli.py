@@ -753,20 +753,100 @@ def test_clips_window_recomputes_scores(
     ]
 
 
-@pytest.mark.parametrize(
-    "flags",
-    [
-        ["--event-index", "1", "--top", "1"],
-        ["--event-index", "1", "--window", "10"],
-    ],
-)
-def test_clips_rank_rejects_event_index_with_top_or_window(
-    app: typer.Typer, tmp_path: Path, export_stub: _Call, flags: list[str]
+def test_clips_rank_rejects_event_index_with_window(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
 ) -> None:
     metadata = _metadata(tmp_path, events=_ranked_events())
-    result = runner.invoke(app, ["clips", str(metadata), *flags])
+    result = runner.invoke(
+        app, ["clips", str(metadata), "--event-index", "1", "--window", "10"]
+    )
     assert result.exit_code == 5
     assert export_stub.matches == []
+
+
+def test_clips_top_reports_when_fewer_clips_than_requested(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval4 N28: --top が利用可能なクリップ数を上回る場合に note を出す。"""
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(app, ["clips", str(metadata), "--rank", "--top", "5"])
+    assert result.exit_code == 0, result.output
+    assert "--top 5 requested, but only 2 clip(s) are available" in result.output
+
+
+def test_clips_event_index_out_of_range_explains_the_index(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval4 N19: 範囲外の --event-index は原因が分かる文言で 0 件終了する。"""
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(app, ["clips", str(metadata), "--event-index", "99"])
+    assert result.exit_code == 0, result.output
+    assert "--event-index (99) did not match" in result.output
+
+
+def test_clips_rank_reports_events_excluded_by_manual_range(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval4 N5: 包絡の外のイベントは書かず、件数と時刻を note で知らせる。"""
+    events = [
+        {
+            "signal_id": "ko_indicator",
+            "timestamp": 200.0,
+            "end": 201.5,
+            "score": 0.9,
+            "evidence": {"samples": 15},
+            "match_index": 1,
+            "clip_start": 190.0,
+            "clip_end": 200.0,
+        },
+        {
+            "signal_id": "ko_indicator",
+            "timestamp": 206.4,
+            "end": 207.9,
+            "score": 0.9,
+            "evidence": {"samples": 15},
+            "match_index": 1,
+        },
+    ]
+    metadata = _metadata(tmp_path, events=events)
+    payload = json.loads(metadata.read_text(encoding="utf-8"))
+    payload["highlights"] = [
+        {
+            "index": 1,
+            "match_index": 1,
+            "start": 190.0,
+            "end": 200.0,
+            "score": 0.9,
+            "event_positions": [1, 2],
+            "signal_ids": ["ko_indicator"],
+        }
+    ]
+    metadata.write_text(json.dumps(payload), encoding="utf-8")
+    result = runner.invoke(app, ["clips", str(metadata), "--rank"])
+    assert result.exit_code == 0, result.output
+    assert "fall outside the manual range" in result.output
+    assert "00:03:26" in result.output
+
+
+def test_clips_rank_allows_event_index_with_top(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval4 N4 (判断点 2 (a)): --top と --event-index を併用できる。"""
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(
+        app,
+        [
+            "clips",
+            str(metadata),
+            "--rank",
+            "--top",
+            "1",
+            "--event-index",
+            "2",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert len(export_stub.matches) == 1
 
 
 def test_clips_rank_event_index_cuts_the_highlight_unit_clip(

@@ -32,6 +32,22 @@ description: PR をレビュー（base ブランチ同期確認 = 最新化 + �
 - (a) の数え方: Step 1.1 の M5 警告の件数 (= 同 issue の過去 merged PR 件数)
 - (b) の数え方: Step 5c の「**sweep root cause** 数 = grep コマンド数」原則 (裸の `root cause` で引用しない)
 
+## 0. 要求 (contract、#1188 と同型)
+
+本 skill が PR レビューの終了条件として**保証する**収束ゲートの要求。発火点の機械検査は
+`tests/scripts/test_skill_record_verification.py` が本表を読んで行う。
+
+| ID | 要求 | 発火行に含む語 |
+| --- | --- | --- |
+| R-P1 | 収束は収束ゲート（再現条件・副作用列挙・docs 同期・ID 単位トリアージ・記録行・差分検証）を満たす | `再現条件` / `副作用` / `docs 同期` / `ID 単位` / `記録行` / `差分検証` |
+
+### 保証しないこと (本 skill が決めないもの)
+
+| 本 skill が決めないこと | 扱い |
+| --- | --- |
+| 個別 finding の採否そのもの | §Step 5b の (A)/(B)/(C) と根拠付き反証で決まる |
+| 人間判断が必要な設計方針 | Iron Law 5 に従い AskUserQuestion で確認する |
+
 ## 手順
 
 ### 1. PR 概要取得
@@ -261,7 +277,7 @@ spawn_agent による subagent に code quality 観点 (logic correctness / arch
 
 **diff 外 doc の確認ができない場合の処置**: 関連 doc の整合性確認がレビューセッションで完結しない (ファイルが session context 外 / アクセス不可 / 判断に専門領域知識が必要) 場合、「確認不要」と自己判断して省略せず、**(A) PR コメントで PR 作成セッションに整合性確認を依頼** する。Iron Law 3 / 5 に従い、曖昧な判断は独断で skip しない。
 
-#### 5.2 変更の差分検証（壊さないための必須確認）
+#### 5.2 変更の差分検証 / 収束ゲート（壊さないための必須確認）
 
 修正差分を「新しいテストが通った」だけで収束にしない。以下を実測する（正は AGENTS.md §レビュー収束の定義、2026-12-14）。
 
@@ -270,7 +286,14 @@ spawn_agent による subagent に code quality 観点 (logic correctness / arch
 - **層間一致**: CLI と GUI の鏡（`plan_clips` / `plan_highlight_clips` と `clipWindow.ts` 等）を、同じ metadata × パラメータ格子（既定 / 短い / 長い / 手動範囲 / 複数試合）で突き合わせ、選択と範囲が一致するテストにする。
 - **OS 境界の実挙動**: パス区切り（explorer に渡す `/` と `\`）、ファイル属性（読み取り専用）、ロックの共有モードは mock ではなく実 OS の挙動で確認する。
 - **最終差分の Codex adversarial-review**: 修正群の後、最終 diff に `codex review --base <base>` を回す。差分が複数ファイルに跨る場合は省略しない。
+- **再現条件の再現**: 修正ごとに、レビューが示した元の再現手順で `修正前 fail / 修正後 pass` を実測する（代理物のテストは禁止）。
+- **挙動変更の副作用列挙**: 既定以外の入力（短い/長い前後秒数、手動範囲、`--window`、複数試合、GUI）で副作用を列挙して試す。
+- **docs 同期**: ユーザーに見える変化を help / `docs/cli-spec.md` / `docs/output-spec.md` / `docs/ui-interaction-spec.md` / README / quickstart / CHANGELOG に同じ PR で反映する。
+- **ID 単位のトリアージ**: 全 finding ID（P3 含む）を fixed / deferred(#) / won't-fix(理由) に振り分け、行を消さない。
+- **記録行**: PR 本文に `収束ゲート: 再現 <実測> / 差分検証 <旧vs新・層間一致・OS境界> / docs <更新先> / ID トリアージ <fixed|deferred(#)|won't-fix(理由)>` を置く。
 - **最終 HEAD の証拠**: PR 本文の数値・チェックは最終 HEAD で再計測し、未実施に `[x]` を付けない。deferred は issue # 必須。全指摘 ID（P3 含む）の対応表を置く。
+
+**再現条件・副作用・docs 同期・ID 単位・記録行・差分検証の全項目を満たすまで LGTM にしない。本行が発火点** [R-P1]。
 
 ### 5a. ギャップ分析 (明示指示不要で自動実施)
 
@@ -595,7 +618,7 @@ options: [
 - 受け入れ条件・PR 本文記載の目的に直結する課題 → **(A)**
 - PR 本文に記載ないが発見された欠陥・リスク・観点抜け → 既存 issue が該当すれば **(C)**、なければ **(B)**
 - 「スコープ対象外だから指摘不要」「軽微だから無視」「観察のみで OK」は**禁止** (Iron Law 3 違反 / #399 B 再発パターン)
-- 指摘の対象が**前ラウンドの修正で新しく書いた文そのもの**である場合、処置は reword ではなく **削除 / SSoT へのポインタ化** を第一候補にする ([`docs/l2-workflow.md` §(A) PR 内修正優先 規約](../../../docs/l2-workflow.md))。直した文は次のラウンドで新規の未レビュー文として審査されるため、reword は指摘を再生産する。reword を選んだ場合は **PR 本文の Self-Test Report「実機検証 (machine-unverifiable)」節に理由を 1 行** 残す (規約本文の要求)。**本行が発火点**で、`tests/scripts/test_skill_reword_rule_refs.py` が存在を pin する (#1112)
+- 指摘の対象が**前ラウンドの修正で新しく書いた文そのもの**である場合、処置は reword ではなく **削除 / SSoT へのポインタ化** を第一候補にする ([`docs/l2-workflow.md` §(A) PR 内修正優先 規約](../../../docs/l2-workflow.md))。直した文は次のラウンドで新規の未レビュー文として審査されるため、reword は指摘を再生産する。reword を選んだ場合は **PR 本文の Self-Test Report「実機検証 (machine-unverifiable)」節に理由を 1 行** 残す (規約本文の要求)。**この行が発火点**で、`tests/scripts/test_skill_reword_rule_refs.py` が存在を pin する (#1112)
 
 **判定に迷いがちな典型ケース (baseline 評価で抽出)**
 

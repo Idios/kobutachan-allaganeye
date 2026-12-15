@@ -991,7 +991,7 @@ describe('ClipsScreen actions', () => {
     renderClips();
     await user.click(screen.getByTestId('clips-cut-1'));
     expect(screen.getByTestId('clips-result')).toHaveTextContent('成功 1');
-    expect(screen.getByText('C:/x/clips/clip_001_ko_00-08-13.mp4')).toBeInTheDocument();
+    expect(screen.getByText('C:\\x\\clips\\clip_001_ko_00-08-13.mp4')).toBeInTheDocument();
     // 2-2: 保存先を出し、[フォルダを開く] で explorer を呼ぶ。
     expect(screen.getByTestId('clips-output-dir')).toHaveTextContent('C:\\x\\clips');
     await user.click(screen.getByTestId('clips-open-folder'));
@@ -1757,9 +1757,79 @@ describe('ClipsScreen L6 scores (#135)', () => {
     await user.type(screen.getByTestId('clips-top'), '1');
     await user.click(screen.getByTestId('clips-preview-1'));
     const range = useAppStateStore.getState().clipRange;
-    // 未所属の未知 signal (500-501) のクリップ (490-511) と重なるため、
-    // 重なり [490, 504.9] の中点 497.45 で分かれる。
-    expect(range?.baseline).toEqual({ start: 483.4, end: 497.45, bundled: 1 });
+    // ae-eval4 N4: 上位 1 本を選んだ後で分割するので、選ばれない未知 signal
+    // (500-501) のクリップに削られず、ハイライト単位の自動区間がそのまま残る。
+    expect(range?.baseline).toEqual({ start: 483.4, end: 504.9, bundled: 1 });
+  });
+
+  it('opens the saved manual range with the highlight scope and edits its owning event (N2/N6)', async () => {
+    const user = userEvent.setup();
+    const events: HighlightEvent[] = [
+      EVENTS[0],
+      { ...EVENTS[3], clip_start: 200, clip_end: 210 },
+    ];
+    const highlights: Highlight[] = [
+      {
+        index: 1,
+        match_index: 1,
+        start: 200,
+        end: 210,
+        score: 0.9,
+        event_positions: [1, 2],
+        signal_ids: ['ko_indicator', 'assist_indicator'],
+      },
+    ];
+    renderClips({}, { events, metadataPatch: { highlights } });
+    await user.type(screen.getByTestId('clips-top'), '1');
+    await user.click(screen.getByTestId('clips-preview-1'));
+    const range = useAppStateStore.getState().clipRange;
+    // 行の代表は先頭イベント (1) だが、手動範囲を持つ 2 番目が保存先になる。
+    expect(range?.position).toBe(2);
+    expect(range?.start).toBe(200);
+    expect(range?.end).toBe(210);
+    expect(range?.scope).toBe('highlight');
+    expect(range?.planned).toBeDefined();
+  });
+
+  it('notes events excluded by a manual range envelope (N5)', async () => {
+    const user = userEvent.setup();
+    const events: HighlightEvent[] = [
+      { ...EVENTS[0], clip_start: 480, clip_end: 495 },
+      EVENTS[3],
+    ];
+    const highlights: Highlight[] = [
+      {
+        index: 1,
+        match_index: 1,
+        start: 480,
+        end: 495,
+        score: 0.9,
+        event_positions: [1, 2],
+        signal_ids: ['ko_indicator', 'assist_indicator'],
+      },
+    ];
+    renderClips({}, { events, metadataPatch: { highlights } });
+    await user.type(screen.getByTestId('clips-top'), '1');
+    const note = screen.getByTestId('clips-excluded-1');
+    expect(note).toHaveTextContent('1 件');
+    expect(note).toHaveTextContent('00:03:26');
+  });
+
+  it('shows clips-top-empty when no event falls in a valid match span (N28)', async () => {
+    const user = userEvent.setup();
+    renderClips(
+      {},
+      {
+        metadataPatch: {
+          matches: [{ index: 1, start_time: 0, end_time: 0 }],
+          highlights: HIGHLIGHTS,
+        },
+      },
+    );
+    await user.type(screen.getByTestId('clips-top'), '1');
+    expect(screen.getByTestId('clips-top-empty')).toHaveTextContent(
+      '上位 1 件に切り抜けるイベントがありません',
+    );
   });
 
   it('cuts the highlight-unit clip from a top N row (M2/M3)', async () => {

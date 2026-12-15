@@ -35,16 +35,18 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CLOSE_ISSUE = REPO_ROOT / ".agents" / "skills" / "close-issue" / "SKILL.md"
 ITERATE_REVIEW = REPO_ROOT / ".agents" / "skills" / "iterate-review" / "SKILL.md"
-SKILLS = (CLOSE_ISSUE, ITERATE_REVIEW)
+REVIEW_PR = REPO_ROOT / ".agents" / "skills" / "review-pr" / "SKILL.md"
+AGENTS_MD = REPO_ROOT / "AGENTS.md"
+SKILLS = (CLOSE_ISSUE, ITERATE_REVIEW, REVIEW_PR)
 
 # 発火点の自己標識。これを欠く行は (旧本文の飾り行を含め) 発火点とみなさない。
 SELF_MARKER = "本行が発火点"
 
 # 要求表の 1 行: | R-C1 | 義務 | `語1` / `語2` |
 _REQUIREMENT_ROW = re.compile(
-    r"^\|\s*(R-[CI]\d+)\s*\|((?:[^|`]|`[^`]*`)*)\|((?:[^|`]|`[^`]*`)*)\|\s*$"
+    r"^\|\s*(R-[A-Z]\d+)\s*\|((?:[^|`]|`[^`]*`)*)\|((?:[^|`]|`[^`]*`)*)\|\s*$"
 )
-_REQUIREMENT_TAG = re.compile(r"\[(R-[CI]\d+)\]")
+_REQUIREMENT_TAG = re.compile(r"\[(R-[A-Z]\d+)\]")
 _KEYWORD = re.compile(r"`([^`]+)`")
 
 
@@ -334,3 +336,36 @@ def test_contaminated_scenario_text_is_detected() -> None:
     contaminated = "## 要件チェックリスト\n1. [critical] 発火点を持つ"
     leaked = [token for token in _EVALUATOR_ONLY_TOKENS if token in contaminated]
     assert leaked
+
+
+# --- 収束ゲートの pin 強化 (ae-eval4 N11) ------------------------------------
+
+
+def test_convergence_gate_requirements_are_pinned() -> None:
+    """要求表の行と発火行を同時に消す退行を検出する (固定 ID 集合)。"""
+    assert "R-I11" in requirement_table(ITERATE_REVIEW), (
+        "iterate-review の収束ゲート要求 R-I11 が消えた (ae-eval4 N11)"
+    )
+    assert "R-P1" in requirement_table(REVIEW_PR), (
+        "review-pr の収束ゲート要求 R-P1 が消えた (ae-eval4 N11)"
+    )
+    for skill, req_id in ((ITERATE_REVIEW, "R-I11"), (REVIEW_PR, "R-P1")):
+        tagged = [line for line in firing_lines(skill) if req_id in tags(line)]
+        assert len(tagged) == 1, (
+            f"{skill.parent.name}: {req_id} の発火行が {len(tagged)} 行 (ae-eval4 N11)"
+        )
+
+
+def test_agents_md_convergence_gate_firing_point_is_pinned() -> None:
+    """AGENTS.md の発火点 (review-pr / iterate-review の参照) の消失を検出する。"""
+    text = AGENTS_MD.read_text(encoding="utf-8")
+    assert "**発火点**" in text, "AGENTS.md の発火点の行が消えた (ae-eval4 N11)"
+    for needle in (
+        ".agents/skills/review-pr/SKILL.md",
+        ".agents/skills/iterate-review/SKILL.md",
+        "R-I11",
+        "収束ゲート",
+    ):
+        assert needle in text, (
+            f"AGENTS.md に収束ゲートの参照 {needle!r} が無い (ae-eval4 N11)"
+        )

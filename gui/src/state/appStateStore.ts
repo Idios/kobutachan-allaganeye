@@ -169,6 +169,11 @@ export interface AppState {
      * 計算して積む。引けない (クリップにならない等) 場合は `null` / 省略。
      */
     baseline?: ClipBaseline | null;
+    /** ae-eval4 N6: 上位 N 表示から開いたとき、保存はハイライトのクリップを
+     * 置き換える。注記の文言を切り替える。 */
+    scope?: 'highlight';
+    /** 切り抜き計画上の区間 (手動範囲で開いたときの参考表示)。 */
+    planned?: { start: number; end: number } | null;
   } | null;
 
   /**
@@ -215,6 +220,8 @@ export interface AppState {
       matchIndex: number;
       position: number | null;
       baseline?: ClipBaseline | null;
+      scope?: 'highlight';
+      planned?: { start: number; end: number } | null;
     } | null,
   ) => void;
   /** Patch the clip margins / gap (#1156). */

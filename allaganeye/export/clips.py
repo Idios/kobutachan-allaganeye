@@ -69,6 +69,9 @@ class Clip:
     """
     rank: int | None = None
     """スコア降順の 1 始まり順位。`--rank` でだけ入る。"""
+    excluded_events: tuple[tuple[int, float], ...] = ()
+    """同じハイライトのイベントのうち、手動範囲の外にあって書かれない
+    イベントの `(1 始まり位置, 時刻)` (ae-eval4 N5)。"""
 
     @property
     def duration(self) -> float:
@@ -307,7 +310,22 @@ def plan_clips(
     return ClipPlan(clips=plan, outside_events=outside, merged_events=merged)
 
 
-_Unit = tuple[int, float, float, tuple[str, ...], tuple[int, ...], float, float]
+@dataclass
+class _ClipUnit:
+    """rank 計画の 1 クリップ候補 (分割前)。
+
+    ``core_start`` / ``core_end`` は**守る区間** (イベント区間の包絡、または
+    手動範囲の包絡)。重なり分割はこの区間を削らないときだけ行う。
+    """
+
+    match_index: int
+    start: float
+    end: float
+    signal_ids: tuple[str, ...]
+    positions: tuple[int, ...]
+    core_start: float
+    core_end: float
+    excluded_events: tuple[tuple[int, float], ...] = ()
 
 
 def _clamp_core(
@@ -328,86 +346,44 @@ def _overlap_boundary(
 ) -> float | None:
     """重なり [b_start, min(a_end, b_end)] を分ける境界 (2 桁の秒)。
 
-    区間は 2 桁に丸め済みなので、整数のセンチ秒で中点を求めると CLI と GUI で
-    同じ境界になる。前後のマージンで重なった場合は、それぞれのクリップが
-    元のイベント区間 (コア) を失わない範囲に境界を収める (Codex review
-    2026-12-15)。コア区間が重なって制約を満たせないときは、正幅のクリップを
-    優先して重なりの中点に近いセンチ秒を使う。丸めで中点が端点に潰れた場合は
-    隣のセンチ秒を試し、正幅の 2 本に分けられないときは None を返す。
+    区間は 2 桁に丸め済みなので整数のセンチ秒で中点を求め、CLI と GUI で
+    同じ境界になる。両方のクリップが守る区間 (イベント区間 / 手動範囲) を
+    保てる境界が重なりの中に存在するときだけ返す。存在しない (区間が重なる /
+    包含する) ときは None を返し、呼び出し側は分割しない (ae-eval4 N1)。
     """
     a_start_c = round(a_start * 100)
     b_end_c = round(b_end * 100)
     overlap_start_c = round(b_start * 100)
     overlap_end_c = round(min(a_end, b_end) * 100)
-    # overlap は 0.01 秒以上あるので mid_c / mid_c + 1 は重なりの中に収まる。
     mid_c = (overlap_start_c + overlap_end_c) // 2
     valid_low = max(overlap_start_c, a_start_c + 1, round(a_core_end * 100))
     valid_high = min(overlap_end_c, b_end_c - 1, round(b_core_start * 100))
-    if valid_low <= valid_high:
-        return min(max(mid_c, valid_low), valid_high) / 100.0
-    for candidate_c in (mid_c, mid_c + 1):
-        if a_start_c < candidate_c < b_end_c:
-            return candidate_c / 100.0
-    return None
+    if valid_low > valid_high:
+        return None
+    return min(max(mid_c, valid_low), valid_high) / 100.0
 
 
-def _split_overlaps(units: list[_Unit]) -> list[_Unit]:
-    """同じ試合の中で重なるクリップを、重なり部分の中点で分ける。
+def _split_overlaps(units: list[_ClipUnit]) -> list[_ClipUnit]:
+    """守る区間を保てる重なりだけを中点で分ける。
 
-    #1229 ae-eval3 (判断点 3 (b)): rank でも N 場面を保ったまま、同じ映像を
-    2 回書かない。時間順の隣り合うペアの重なり [b.start, min(a.end, b.end)] を
-    中点で分割し、a.end と b.start を同じ境界にする。
-
-    入れ子の手動範囲 (例: [120,300] / [130,280] / [131,230]) でも順序が崩れない
-    よう、右から左へ処理する。右のペアで縮んだ b.end を使って左のペアを分割する
-    ので、全クリップが正幅・時間順・非重複のまま残る (Codex review 2026-12-15)。
-    丸めにより正幅の 2 本に分けられない 0.01 秒の重なりは、同じ映像を 2 回
-    書かないよう a にまとめ、右隣との重なりを再確認する (Codex review 2026-12-15)。
+    判断点 1 (a) (ae-eval4 N1): マージンだけの重なりは分けるが、守る区間
+    同士が重なる / 包含する組は分けずに重なったまま残す (映像・イベント・
+    手動範囲を失わない)。入れ子の手動範囲でも順序が崩れないよう右から左へ
+    処理する。
     """
     out = list(units)
-    index = len(out) - 2
-    while index >= 0:
+    for index in range(len(out) - 2, -1, -1):
         a = out[index]
         b = out[index + 1]
-        if a[0] != b[0] or a[2] <= b[1]:
-            index -= 1
+        if a.match_index != b.match_index or a.end <= b.start:
             continue
-        boundary = _overlap_boundary(a[1], a[2], a[6], b[1], b[2], b[5])
+        boundary = _overlap_boundary(
+            a.start, a.end, a.core_end, b.start, b.end, b.core_start
+        )
         if boundary is None:
-            out[index] = (
-                a[0],
-                a[1],
-                a[2],
-                tuple(sorted(set(a[3]) | set(b[3]))),
-                tuple(sorted(set(a[4]) | set(b[4]))),
-                min(a[5], b[5]),
-                max(a[6], b[6]),
-            )
-            del out[index + 1]
-            if index + 1 >= len(out):
-                index -= 1
             continue
-        a_core_start, a_core_end = _clamp_core(a[5], a[6], a[1], boundary)
-        b_core_start, b_core_end = _clamp_core(b[5], b[6], boundary, b[2])
-        out[index] = (
-            a[0],
-            a[1],
-            boundary,
-            a[3],
-            a[4],
-            a_core_start,
-            a_core_end,
-        )
-        out[index + 1] = (
-            b[0],
-            boundary,
-            b[2],
-            b[3],
-            b[4],
-            b_core_start,
-            b_core_end,
-        )
-        index -= 1
+        a.end = boundary
+        b.start = boundary
     return out
 
 
@@ -418,21 +394,27 @@ def plan_highlight_clips(
     *,
     pre: float = DEFAULT_PRE_SECONDS,
     post: float = DEFAULT_POST_SECONDS,
+    top: int | None = None,
 ) -> ClipPlan:
-    """``--rank`` 用のクリップ計画 (D-A(a) / #1229 R3、ae-eval3 の M1 と重なり対応込み)。
+    """``--rank`` 用のクリップ計画 (D-A(a) / #1229 R3、ae-eval4 N1/N4/N5)。
 
     1 ハイライト = 1 クリップにする。``plan_clips`` の ``max(gap, pre + post)``
     束ねを使わないので、前後秒数を短くしても **1 つの見せ場が複数クリップへ
     割れない** (上位 N 件が同じ見せ場の断片で埋まらない)。
 
     - **手動範囲 (判断点 1 (a))**: ハイライトに ``clip_start`` / ``clip_end`` の
-      イベントが 1 件でもあれば、そのハイライトのクリップを手動範囲（複数なら
-      和集合）に置き換え、残りのイベントはそのクリップに含まれる扱いにする。
-    - **重なりの分割 (判断点 3 (b))**: 同じ試合で時間が重なるクリップは、重なり
-      部分の中点で分ける（N 場面を保ちつつ同じ映像を 2 回書かない）。0.01 秒まで
-      丸めて正幅の 2 本に分けられない重なりは 1 本にまとめる。
+      イベントが 1 件でもあれば、そのハイライトのクリップを手動範囲の**包絡**
+      (最初の開始から最後の終了) に置き換える。包絡の外にある同じハイライトの
+      イベントは書かず、``excluded_events`` で返す (ae-eval4 N5)。
+    - **重なりの分割 (判断点 1 (a) / 3 (b))**: 守る区間を保てる重なりだけを
+      中点で分ける。区間が重なる / 包含する組は分けずに重なったまま残す
+      (ae-eval4 N1)。
+    - **上位 N の選択 (判断点 2 (a))**: ``top`` があれば分割の前に上位 N 本を
+      選び、選んだ N 本の中だけで重なりを分ける (ae-eval4 N4)。
     - どのハイライトにも属さないイベントは個別クリップにする (スコア 0)。
     """
+    if top is not None and top < 1:
+        raise ValueError("top must be >= 1")
     spans = _match_spans(matches)
     # position -> (match_index, start, end, signal_id, explicit)
     records: dict[int, tuple[int, float, float, str, bool]] = {}
@@ -463,8 +445,13 @@ def plan_highlight_clips(
         clip_start = _finite_seconds(event.get("clip_start"))
         clip_end = _finite_seconds(event.get("clip_end"))
         if clip_start is not None and clip_end is not None and clip_end > clip_start:
-            start_s, end_s = clip_start, clip_end
-            explicit = True
+            # ae-eval4 N17: 手動範囲が試合区間と交わらないなら無効として扱う
+            # (クランプで 0 幅になりクリップが作れず、同じ場面が個別クリップに
+            # 割れるのを防ぐ)。
+            span_start, span_end = spans[match_index]
+            if max(0.0, span_start, clip_start) < min(span_end, clip_end):
+                start_s, end_s = clip_start, clip_end
+                explicit = True
         records[position] = (match_index, start_s, end_s, signal_id, explicit)
 
     def _unit(
@@ -475,7 +462,7 @@ def plan_highlight_clips(
         positions: list[int],
         *,
         explicit: bool,
-    ) -> _Unit | None:
+    ) -> _ClipUnit | None:
         span_start, span_end = spans[match_index]
         core_start = round(max(0.0, span_start, start_s), 2)
         core_end = round(min(span_end, end_s), 2)
@@ -490,24 +477,32 @@ def plan_highlight_clips(
         clamped_core_start, clamped_core_end = _clamp_core(
             core_start, core_end, start, end
         )
-        return (
-            match_index,
-            start,
-            end,
-            tuple(sorted(set(signal_ids))),
-            tuple(sorted(int(p) for p in positions)),
-            clamped_core_start,
-            clamped_core_end,
+        return _ClipUnit(
+            match_index=match_index,
+            start=start,
+            end=end,
+            signal_ids=tuple(sorted(set(signal_ids))),
+            positions=tuple(sorted(int(p) for p in positions)),
+            core_start=clamped_core_start,
+            core_end=clamped_core_end,
         )
 
-    units: list[_Unit] = []
+    units: list[_ClipUnit] = []
     covered: set[int] = set()
     for highlight in highlights or ():
-        raw_positions = [
-            p
-            for p in getattr(highlight, "event_positions", ())
-            if isinstance(p, int) and p in records
-        ]
+        # ae-eval4 N21: 同じイベントが複数のハイライトに属する場合は、先に
+        # 処理したハイライトが取得し、重複クリップを出さない (GUI の鏡と一致)。
+        raw_positions = []
+        seen_positions: set[int] = set()
+        for p in getattr(highlight, "event_positions", ()):
+            if (
+                isinstance(p, int)
+                and p in records
+                and p not in covered
+                and p not in seen_positions
+            ):
+                seen_positions.add(p)
+                raw_positions.append(p)
         if not raw_positions:
             continue
         by_match: dict[int, list[int]] = {}
@@ -516,7 +511,7 @@ def plan_highlight_clips(
         for match_index, positions in by_match.items():
             explicit_positions = [p for p in positions if records[p][4]]
             if explicit_positions:
-                # 判断点 1 (a): 手動範囲で場面のクリップを置き換え、残りは含まれる扱い。
+                # 判断点 1 (a): 手動範囲の包絡で場面のクリップを置き換える。
                 start_s = min(records[p][1] for p in explicit_positions)
                 end_s = max(records[p][2] for p in explicit_positions)
                 unit = _unit(
@@ -527,6 +522,16 @@ def plan_highlight_clips(
                     positions,
                     explicit=True,
                 )
+                if unit is not None:
+                    explicit_set = set(explicit_positions)
+                    unit.excluded_events = tuple(
+                        sorted(
+                            (p, records[p][1])
+                            for p in positions
+                            if p not in explicit_set
+                            and (records[p][1] < unit.start or records[p][2] > unit.end)
+                        )
+                    )
             else:
                 start_s = min(records[p][1] for p in positions)
                 end_s = max(records[p][2] for p in positions)
@@ -556,26 +561,52 @@ def plan_highlight_clips(
         if unit is not None:
             units.append(unit)
 
-    units.sort(key=lambda item: (item[0], item[1], item[2]))
+    units.sort(key=lambda item: (item.match_index, item.start, item.end))
+
+    if top is not None:
+        # スコアは highlights[] から位置ごとの最大を引く (rank_clips と同じ)。
+        best_by_position: dict[int, float] = {}
+        for highlight in highlights or ():
+            for position in getattr(highlight, "event_positions", ()):
+                if not isinstance(position, int):
+                    continue
+                score_value = getattr(highlight, "score", 0.0)
+                previous = best_by_position.get(position)
+                if previous is None or score_value > previous:
+                    best_by_position[position] = score_value
+        unit_scores = [
+            max(
+                (best_by_position.get(position, 0.0) for position in unit.positions),
+                default=0.0,
+            )
+            for unit in units
+        ]
+        order = sorted(
+            range(len(units)),
+            key=lambda i: (
+                -unit_scores[i],
+                units[i].match_index,
+                units[i].start,
+                units[i].end,
+                i,
+            ),
+        )
+        chosen = sorted(order[:top])
+        units = [units[i] for i in chosen]
+
     units = _split_overlaps(units)
+    units.sort(key=lambda item: (item.match_index, item.start, item.end))
     plan = tuple(
         Clip(
             index=index,
-            match_index=match_index,
-            start=start,
-            end=end,
-            signal_ids=signal_ids,
-            event_indexes=event_indexes,
+            match_index=unit.match_index,
+            start=unit.start,
+            end=unit.end,
+            signal_ids=unit.signal_ids,
+            event_indexes=unit.positions,
+            excluded_events=unit.excluded_events,
         )
-        for index, (
-            match_index,
-            start,
-            end,
-            signal_ids,
-            event_indexes,
-            _core_start,
-            _core_end,
-        ) in enumerate(units, start=1)
+        for index, unit in enumerate(units, start=1)
     )
     return ClipPlan(
         clips=plan,

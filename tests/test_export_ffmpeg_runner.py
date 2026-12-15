@@ -1131,6 +1131,65 @@ def test_locked_output_fails_before_ffmpeg(mock_popen: MagicMock, tmp_path: Path
         child.wait()
 
 
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+def test_output_file_name_over_255_fails_before_ffmpeg(
+    mock_popen: MagicMock, tmp_path: Path
+):
+    """ae-eval4 N7/N8: 255 文字超のファイル名はエンコード前に理由付きで止まる。"""
+    output = tmp_path / ("a" * 256 + ".mp4")
+    with pytest.raises(ExportError) as exc_info:
+        run_export_attempt(
+            video=tmp_path / "in.mp4",
+            start=0.0,
+            end=10.0,
+            output=output,
+            codec="copy",
+            encoder=H264Encoder.LIBX264,
+            progress_cb=lambda p, s: None,
+            fallback_cb=None,
+            cancel_event=threading.Event(),
+        )
+    assert exc_info.value.kind == "output.temp_create_failed"
+    assert "too long" in exc_info.value.message
+    assert "Shorten" in (exc_info.value.hint or "")
+    mock_popen.assert_not_called()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows long paths")
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+def test_long_output_path_succeeds_with_extended_prefix(
+    mock_popen: MagicMock, tmp_path: Path
+):
+    """ae-eval4 N7/N8: 260 文字を超える出力パスも書き出せる。"""
+    root = tmp_path / ("d" * 50) / ("e" * 50) / ("f" * 50)
+    _fr._os_path(root).mkdir(parents=True, exist_ok=True)
+    output = root / ("o" * 60 + ".mp4")
+    assert len(str(output)) > 260
+
+    def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
+        Path(args[0][-1]).write_bytes(b"new")
+        return _make_proc(0, [b"progress=end\n"])
+
+    mock_popen.side_effect = popen_side
+    try:
+        run_export_attempt(
+            video=tmp_path / "in.mp4",
+            start=0.0,
+            end=10.0,
+            output=output,
+            codec="copy",
+            encoder=H264Encoder.LIBX264,
+            progress_cb=lambda p, s: None,
+            fallback_cb=None,
+            cancel_event=threading.Event(),
+        )
+        assert _fr._os_path(output).read_bytes() == b"new"
+    finally:
+        import shutil
+
+        shutil.rmtree(_fr._os_path(root), ignore_errors=True)
+
+
 def test_partial_name_fits_ntfs_component_limit_for_long_stem(tmp_path: Path):
     """Codex review (2026-12-15): 長い出力名でも一時名が 255 文字を超えない。"""
     output = tmp_path / ("a" * 230 + ".mp4")

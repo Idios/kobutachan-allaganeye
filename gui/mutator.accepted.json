@@ -47,10 +47,6 @@
     "reason": "masked: removing the clip-mode guard in handleKey has no observable effect. commitStart and commitEnd return early on clipMode, PreviewScreen's panes are unmounted so Space finds null video refs, and ClipRangeView's own window keydown handler preventDefaults the same keys.",
     "where": "src/screens/PreviewScreen.tsx:569:11 clipMode -> false"
   },
-  "1hku9nk85o7": {
-    "reason": "unreachable: cutOne is only invoked from enabled buttons, which already require valid margins/gap; validation is defensive",
-    "where": "src/screens/ClipsScreen.tsx:607:7 validateMargins(preText, postText) ?? validateGap(gapText) -> (validateMargins(preText, postText) && validateGap(gapText))"
-  },
   "1hsznnpha76": {
     "reason": "equivalent: any match span with end<=start yields clamped windows with end<=start and is dropped by the later end<=start / windowSurvives checks; invalid spans cannot produce output either way",
     "where": "src/utils/clipWindow.ts:132:7 match.end_time > match.start_time -> match.end_time >= match.start_time"
@@ -62,10 +58,6 @@
   "1jwm6afqide": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:239)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:282, :311)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:239-245, :282:9)",
     "where": "src/screens/MinimapScreen.tsx:282:9 frameW > 0 && frameH > 0 -> (frameW > 0 || frameH > 0)"
-  },
-  "1kctwc8wcpo": {
-    "reason": "equivalent/defensive: merged range stays a's; b.coreEnd <= overlapStart of any later right pair (b.end <= next.start), so max() is masked by overlapStart; b.coreStart < a.coreStart affects only contrived 4-unit chains after 0.01s-rounded merge and is not reachable in normal clip planning",
-    "where": "src/utils/clipWindow.ts:521:26 min -> max"
   },
   "1kj8wbubi3e": {
     "reason": "equivalent: openFolderErrorHint renders only inside `completed && openFolderError` (ExportScreen.tsx:813-827) and every catch writes error and hint together (:471-473); the RESTART path re-enters a fresh screen state either way.",
@@ -235,10 +227,6 @@
     "reason": "refreshFromDiskPreservingEdits: metadata が null のとき ['Stryker was here!'] を map すると key は undefined になり、数値 index の lookup にヒットしないためマージ結果は同じ (equivalent)",
     "where": "src/state/metadataStore.ts:681:37 [] -> [\"Stryker was here!\"]"
   },
-  "2bclwmmk128": {
-    "reason": "unreachable: cutTop is only invoked from the enabled bulk button, which requires valid margins/gap and non-running; validation is defensive",
-    "where": "src/screens/ClipsScreen.tsx:630:7 validateMargins(preText, postText) ?? validateGap(gapText) -> (validateMargins(preText, postText) && validateGap(gapText))"
-  },
   "2brb1zwvelh": {
     "reason": "equivalent: when a.end == b.start the overlap has zero width, splitOverlapBoundary returns b.start, so assigning a.end=b.start and b.start=mid leaves both clips unchanged",
     "where": "src/utils/clipWindow.ts:460:42 a.end <= b.start -> a.end < b.start"
@@ -266,10 +254,6 @@
   "2emt2i4x3a": {
     "reason": "equivalent: the empty-string base reason is only used while the bulk buttons are enabled, and DisabledTooltip drops reasons when disabled is false (DisabledTooltip.tsx:45-50).",
     "where": "src/screens/ExportScreen.tsx:912:23 '' -> 'Stryker was here!'"
-  },
-  "2f33psy9wsi": {
-    "reason": "unreachable: cutTop is only invoked from the enabled bulk button, which requires valid margins/gap and non-running; validation is defensive",
-    "where": "src/screens/ClipsScreen.tsx:632:9 message !== null -> false"
   },
   "2f7glc8f9yv": {
     "reason": "equivalent: exportNavReason is used only when exportNavDisabled (= isSample). When not sample the reason is unused; when sample the reason is sampleReason on both branches.",
@@ -302,14 +286,6 @@
   "6zipnh3arf": {
     "reason": "equivalent: 既定 prior の status を 'pending' から '' にしても表示は変わらない。未知 stage では status を代入する分岐が無く、mark は 'pending' でも '' でも done/running/error/skipped のどれにも当たらず既定の ○ に落ちる。既知の 4 段階 (encoding/done/error/fallback) では全分岐が status を代入するため既定値は残らない (MinimapScreen.tsx:173:58 / :190-201、mark 分岐は :1009-1019)",
     "where": "src/screens/MinimapScreen.tsx:173:58 'pending' -> ''"
-  },
-  "7okvpvubro": {
-    "reason": "unreachable: cutOne is only invoked from enabled buttons, which already require valid margins/gap; validation is defensive",
-    "where": "src/screens/ClipsScreen.tsx:608:5 setMarginsError(message); -> ;"
-  },
-  "83b4p60fm4": {
-    "reason": "equivalent/defensive: merged range stays a's; b.coreEnd <= overlapStart of any later right pair (b.end <= next.start), so max() is masked by overlapStart; b.coreStart < a.coreStart affects only contrived 4-unit chains after 0.01s-rounded merge and is not reachable in normal clip planning",
-    "where": "src/utils/clipWindow.ts:522:24 max -> min"
   },
   "8a89bjhsho": {
     "reason": "unreachable: the only caller is the start button, which is disabled when !videoSource (ExportScreen.tsx:746 and :769); React never dispatches onClick for a disabled button.",
@@ -354,14 +330,6 @@
   "ijnxjk8uh7": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:239)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:282, :311)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:239-245, :282:9)",
     "where": "src/screens/MinimapScreen.tsx:282:23 frameH > 0 -> frameH >= 0"
-  },
-  "ilx2s5er5e": {
-    "reason": "unreachable: cutOne is only invoked from enabled buttons, which already require valid margins/gap; validation is defensive",
-    "where": "src/screens/ClipsScreen.tsx:609:9 message !== null -> false"
-  },
-  "j7j0n7h93s": {
-    "reason": "unreachable: cutTop is only invoked from the enabled bulk button, which requires valid margins/gap and non-running; validation is defensive",
-    "where": "src/screens/ClipsScreen.tsx:631:5 setMarginsError(message); -> ;"
   },
   "k8fz3fb23n": {
     "reason": "equivalent: constant dependency on the error view's focus effect; a literal string never changes so the effect still runs once (DetectingScreen.tsx:957-959).",

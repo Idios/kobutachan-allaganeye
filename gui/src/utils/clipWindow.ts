@@ -173,15 +173,8 @@ function splitOverlapBoundary(
     bEndC - 1,
     Math.round(bCoreStart * 100),
   );
-  if (validLow <= validHigh) {
-    return Math.min(Math.max(midC, validLow), validHigh) / 100;
-  }
-  for (const candidateC of [midC, midC + 1]) {
-    if (aStartC < candidateC && candidateC < bEndC) {
-      return candidateC / 100;
-    }
-  }
-  return null;
+  if (validLow > validHigh) return null;
+  return Math.min(Math.max(midC, validLow), validHigh) / 100;
 }
 
 /** 実際に書き出される区間を `metadata.events` の 1 始まり位置で引く map を作る。 */
@@ -367,6 +360,8 @@ export interface HighlightUnitClip extends ClipWindow {
   score: number;
   /** スコア降順の 1 始まり順位 = `--rank` のファイル番号。 */
   rank: number;
+  /** 同じハイライトのうち手動範囲の外にあって書かれないイベント (ae-eval4 N5)。 */
+  excludedEvents: { position: number; timestamp: number }[];
 }
 
 /**
@@ -374,10 +369,14 @@ export interface HighlightUnitClip extends ClipWindow {
  *
  * 1. ハイライトごと・試合ごとに 1 クリップ。手動範囲 (`clip_start` /
  *    `clip_end`) のイベントが 1 件でもあれば、そのハイライトのクリップを手動範囲
- *    の和集合に置き換え、残りのイベントは含まれる扱い (M1 / 判断点 1 (a))。
+ *    の**包絡** (最初の開始から最後の終了) に置き換える。包絡の外にある同じ
+ *    ハイライトのイベントは書かず `excludedEvents` で返す (ae-eval4 N1/N5)。
  * 2. どのハイライトにも属さないイベントは個別クリップ (スコア 0)。
- * 3. 同じ試合で重なるクリップは、重なり部分の中点で分ける (判断点 3 (b))。
- * 4. クリップをスコア降順 (同点は試合・開始時刻順) に並べ、rank を 1 から振る。
+ * 3. `top` があれば分割前に上位 N 本を選び、選んだ N 本の中だけで重なりを分ける
+ *    (ae-eval4 N4)。
+ * 4. 同じ試合で重なるクリップは、双方の守る区間を保てる重なりだけ中点で分ける。
+ *    保てない組 (区間が重なる / 包含する) は分けずに重なったまま残す (N1)。
+ * 5. クリップをスコア降順 (同点は試合・開始時刻順) に並べ、rank を 1 から振る。
  *
  * 試合区間の外・不正なイベントは CLI と同じく対象外にする。
  */
@@ -387,6 +386,7 @@ export function planRankedHighlightClips(
   highlights: readonly Highlight[] | undefined,
   pre: number,
   post: number,
+  top: number | null = null,
 ): HighlightUnitClip[] {
   const spans = new Map<number, { start: number; end: number }>();
   for (const match of matches) {
@@ -406,6 +406,55 @@ export function planRankedHighlightClips(
     explicit: boolean;
   }
   if (events === undefined) return [];
+  // ae-eval4 N22 / differential-03: CLI `sanitize_highlights` の鏡。
+  // 壊れた highlight (範囲外・重複 position、end<start、不正な score 等) は
+  // 丸ごと落とし、表示・番号・書き出しを CLI と一致させる。
+  const eventCount = events.length;
+  const validHighlights = (highlights ?? []).filter((highlight) => {
+    if (highlight === null || typeof highlight !== 'object') return false;
+    if (!Number.isInteger(highlight.index) || highlight.index < 1) return false;
+    if (
+      highlight.match_index !== null &&
+      (!Number.isInteger(highlight.match_index) || highlight.match_index < 1)
+    ) {
+      return false;
+    }
+    if (!Number.isFinite(highlight.start) || highlight.start < 0) return false;
+    if (
+      !Number.isFinite(highlight.end) ||
+      highlight.end < 0 ||
+      highlight.end < highlight.start
+    ) {
+      return false;
+    }
+    if (
+      !Number.isFinite(highlight.score) ||
+      highlight.score < 0 ||
+      highlight.score > 1
+    ) {
+      return false;
+    }
+    const positions = highlight.event_positions;
+    if (!Array.isArray(positions) || positions.length === 0) return false;
+    if (
+      !positions.every(
+        (p) =>
+          Number.isInteger(p) && p >= 1 && p <= eventCount,
+      )
+    ) {
+      return false;
+    }
+    if (new Set(positions).size !== positions.length) return false;
+    if (
+      !Array.isArray(highlight.signal_ids) ||
+      !highlight.signal_ids.every(
+        (s) => typeof s === 'string' && s.length > 0,
+      )
+    ) {
+      return false;
+    }
+    return true;
+  });
   const records = new Map<number, Record>();
   events.forEach((event, index) => {
     const position = index + 1;
@@ -424,9 +473,16 @@ export function planRankedHighlightClips(
     let explicit = false;
     const override = overrideWindowFor(event);
     if (override !== null) {
-      start = override.start;
-      end = override.end;
-      explicit = true;
+      // ae-eval4 N17: 手動範囲が試合区間と交わらないなら無効 (自動範囲に戻す)。
+      const span = spans.get(matchIndex)!;
+      if (
+        Math.max(0, span.start, override.start) <
+        Math.min(span.end, override.end)
+      ) {
+        start = override.start;
+        end = override.end;
+        explicit = true;
+      }
     }
     records.set(position, { matchIndex, start, end, explicit });
   });
@@ -439,6 +495,7 @@ export function planRankedHighlightClips(
     explicit: boolean;
     coreStart: number;
     coreEnd: number;
+    excludedEvents: { position: number; timestamp: number }[];
   }
   const makeUnit = (
     matchIndex: number,
@@ -473,15 +530,25 @@ export function planRankedHighlightClips(
       explicit,
       coreStart: clampedCoreStart,
       coreEnd: clampedCoreEnd,
+      excludedEvents: [],
     };
   };
 
   const units: Unit[] = [];
   const covered = new Set<number>();
-  for (const highlight of highlights ?? []) {
+  for (const highlight of validHighlights) {
+    // ae-eval4 N21 / differential-02: 同じイベントを複数のハイライトが持つ
+    // 場合は先に処理したハイライトが取得し、重複行・重複ファイルを出さない。
     const rawPositions: number[] = [];
+    const seenPositions = new Set<number>();
     for (const position of highlight.event_positions) {
-      if (Number.isInteger(position) && records.has(position)) {
+      if (
+        Number.isInteger(position) &&
+        records.has(position) &&
+        !covered.has(position) &&
+        !seenPositions.has(position)
+      ) {
+        seenPositions.add(position);
         rawPositions.push(position);
       }
     }
@@ -503,10 +570,24 @@ export function planRankedHighlightClips(
         matchIndex,
         startS,
         endS,
-        positions,
+        [...new Set(positions)].sort((a, b) => a - b),
         explicitPositions.length > 0,
       );
       if (unit !== null) {
+        if (explicitPositions.length > 0) {
+          const explicitSet = new Set(explicitPositions);
+          unit.excludedEvents = positions
+            .filter((p) => {
+              if (explicitSet.has(p)) return false;
+              const record = records.get(p)!;
+              return record.start < unit.start || record.end > unit.end;
+            })
+            .sort((a, b) => a - b)
+            .map((position) => ({
+              position,
+              timestamp: records.get(position)!.start,
+            }));
+        }
         units.push(unit);
         for (const position of positions) covered.add(position);
       }
@@ -532,56 +613,8 @@ export function planRankedHighlightClips(
         : a.end - b.end,
   );
 
-  // 重なりを中点で分ける (判断点 3 (b))。入れ子の手動範囲でも順序が崩れない
-  // よう右から左へ処理する (右のペアで縮んだ b.end を左のペアが使う)。
-  let index = units.length - 2;
-  while (index >= 0) {
-    const a = units[index];
-    const b = units[index + 1];
-    if (a.matchIndex !== b.matchIndex || a.end <= b.start) {
-      index -= 1;
-      continue;
-    }
-    const boundary = splitOverlapBoundary(
-      a.start,
-      a.end,
-      a.coreEnd,
-      b.start,
-      b.end,
-      b.coreStart,
-    );
-    if (boundary === null) {
-      // 0.01 秒の重なりが丸めで正幅の 2 本に分けられない。同じ映像を 2 回
-      // 書かないよう a にまとめ、右隣との重なりを再確認する。
-      // 範囲は a のまま (b は a に含まれる) なので explicit も a のまま。
-      a.positions = [...new Set([...a.positions, ...b.positions])].sort(
-        (x, y) => x - y,
-      );
-      a.coreStart = Math.min(a.coreStart, b.coreStart);
-      a.coreEnd = Math.max(a.coreEnd, b.coreEnd);
-      units.splice(index + 1, 1);
-      if (index + 1 >= units.length) index -= 1;
-      continue;
-    }
-    a.end = boundary;
-    [a.coreStart, a.coreEnd] = clampCore(
-      a.coreStart,
-      a.coreEnd,
-      a.start,
-      a.end,
-    );
-    b.start = boundary;
-    [b.coreStart, b.coreEnd] = clampCore(
-      b.coreStart,
-      b.coreEnd,
-      b.start,
-      b.end,
-    );
-    index -= 1;
-  }
-
   const bestByPosition = new Map<number, number>();
-  for (const highlight of highlights ?? []) {
+  for (const highlight of validHighlights) {
     if (!Number.isFinite(highlight.score)) continue;
     for (const position of highlight.event_positions) {
       const previous = bestByPosition.get(position);
@@ -590,13 +623,59 @@ export function planRankedHighlightClips(
       }
     }
   }
-  const scored = units.map((unit) => ({
-    unit,
-    score: unit.positions.reduce(
+  const scoreOf = (unit: Unit): number =>
+    unit.positions.reduce(
       (best, position) => Math.max(best, bestByPosition.get(position) ?? 0),
       0,
-    ),
-  }));
+    );
+
+  if (top !== null) {
+    const order = units
+      .map((unit, index) => ({ unit, index, score: scoreOf(unit) }))
+      .sort((a, b) =>
+        b.score !== a.score
+          ? b.score - a.score
+          : a.unit.matchIndex !== b.unit.matchIndex
+            ? a.unit.matchIndex - b.unit.matchIndex
+            : a.unit.start !== b.unit.start
+              ? a.unit.start - b.unit.start
+              : a.unit.end !== b.unit.end
+                ? a.unit.end - b.unit.end
+                : a.index - b.index,
+      )
+      .slice(0, Math.max(0, top));
+    const chosen = new Set(order.map((entry) => entry.index));
+    const kept = units.filter((_, index) => chosen.has(index));
+    units.length = 0;
+    units.push(...kept);
+  }
+
+  // 重なりを分ける: 双方の守る区間を保てる境界があるときだけ中点で分ける
+  // (ae-eval4 N1 判断点 1 (a))。保てない組は重なったまま残す。
+  for (let index = units.length - 2; index >= 0; index -= 1) {
+    const a = units[index];
+    const b = units[index + 1];
+    if (a.matchIndex !== b.matchIndex || a.end <= b.start) continue;
+    const boundary = splitOverlapBoundary(
+      a.start,
+      a.end,
+      a.coreEnd,
+      b.start,
+      b.end,
+      b.coreStart,
+    );
+    if (boundary === null) continue;
+    a.end = boundary;
+    b.start = boundary;
+  }
+  units.sort((a, b) =>
+    a.matchIndex !== b.matchIndex
+      ? a.matchIndex - b.matchIndex
+      : a.start !== b.start
+        ? a.start - b.start
+        : a.end - b.end,
+  );
+  const scored = units.map((unit) => ({ unit, score: scoreOf(unit) }));
   // units は既に (match, start, end) 昇順。安定ソートなのでスコア同点は
   // その順 (CLI `rank_clips` の tie-break と同じ) が保たれる。
   scored.sort((a, b) => b.score - a.score);
@@ -608,6 +687,7 @@ export function planRankedHighlightClips(
     explicit: entry.unit.explicit,
     score: entry.score,
     rank: index + 1,
+    excludedEvents: entry.unit.excludedEvents,
   }));
 }
 
@@ -622,15 +702,30 @@ export function planHighlightClipBaseline(
   pre: number,
   post: number,
   position: number,
+  options: {
+    /** 手動範囲を外して自動範囲を求める位置 (省略時は position のみ)。
+     * 上位 N 表示ではハイライト全体の位置を渡す (ae-eval4 N6)。 */
+    clearPositions?: readonly number[];
+    /** 上位 N 表示のときは同じ top で計画する。 */
+    top?: number | null;
+  } = {},
 ): ClipBaseline | null {
+  const clearSet = new Set(options.clearPositions ?? [position]);
   const cleared = (events ?? []).map((event, index) => {
-    if (index !== position - 1) return event;
+    if (!clearSet.has(index + 1)) return event;
     const next: Record<string, unknown> = { ...event };
     delete next.clip_start;
     delete next.clip_end;
     return next as HighlightEvent;
   });
-  const plan = planRankedHighlightClips(cleared, matches, highlights, pre, post);
+  const plan = planRankedHighlightClips(
+    cleared,
+    matches,
+    highlights,
+    pre,
+    post,
+    options.top ?? null,
+  );
   const unit = plan.find((item) => item.positions.includes(position));
   if (unit === undefined) return null;
   return {

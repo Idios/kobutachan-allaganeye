@@ -339,14 +339,14 @@ allaganeye minimap "C:\out\metadata.json" --region 1520,780,380,380
 allaganeye indicators "C:\out\metadata.json"
 allaganeye indicators "C:\out\metadata.json" -o "C:\out\indicators.json" --json
 
-# L4 イベントの前後を切り抜く (既定は前後 10 秒。前後込みで重なるイベントは 1 本に束ねる)
+# L4 イベントの前後を切り抜く (既定は前後 10 秒。束ね幅は max(gap, pre+post) で、前後込みで重なるイベントは 1 本に束ねる)
 allaganeye clips "C:\out\metadata.json"
 allaganeye clips "C:\out\metadata.json" --pre 5 --post 15 -o "C:\out\clips"
 
 # 秒数を厳密に守りたいときは再エンコード (既定の copy はキーフレームに丸められる)
 allaganeye clips "C:\out\metadata.json" --codec h264
 
-# スコア上位 5 場面をまとめて切り抜く (KO / ASSIST の連続 = 1 ハイライト = 1 クリップ)
+# スコア上位 5 場面をまとめて切り抜く (1 ハイライト = 1 クリップ。--rank は --gap を使わない)
 allaganeye clips "C:\out\metadata.json" --rank --top 5
 
 # フレーム輝度を CSV 出力する

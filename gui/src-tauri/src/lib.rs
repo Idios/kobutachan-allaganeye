@@ -1966,6 +1966,13 @@ fn explorer_path(path: &str) -> String {
     path.replace('/', "\\")
 }
 
+/// `explorer.exe` に渡す引数 (常に二重引用符で囲む)。
+/// カンマを含み空白を含まないパス (`a,b`) は explorer が区切りと解釈して
+/// ドキュメントを開くため、/ 区切りだけでなく引用符も必要 (ae-eval4 N9)。
+fn explorer_arg(path: &str) -> String {
+    format!("\"{}\"", explorer_path(path))
+}
+
 #[tauri::command]
 async fn open_folder_in_explorer(path: String) -> Result<(), AppError> {
     validate_open_folder_request(&path)?;
@@ -1981,7 +1988,7 @@ async fn open_folder_in_explorer(path: String) -> Result<(), AppError> {
         // outlive this Tauri app; Windows has no zombie process model so
         // the drop is safe.
         tokio::process::Command::new("explorer.exe")
-            .arg(explorer_path(&path))
+            .raw_arg(explorer_arg(&path))
             .spawn()
             .map_err(|e| {
                 AppError::new(
@@ -4665,13 +4672,31 @@ fn clips_exit_error(code: Option<i32>, cli_error: Option<&str>, stderr_tail: &[u
         // #1229 R6 / 2-4: 既存出力の拒否 (exit 5) は「数値が範囲外」ではないので、
         // 専用 code + 日本語 hint に写す (CLI 自身の文言で判定する。OS の
         // "Cannot create a file when that file already exists." を拾わない)。
-        Some(5) if detail.contains("clip output(s) already exist") => AppError::new(
-            "io.already_exists",
-            detail,
+        Some(5) if detail.contains("clip output(s) already exist") => {
+            let count = detail
+                .split_whitespace()
+                .next()
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(0);
+            let example = detail
+                .split("(e.g. ")
+                .nth(1)
+                .and_then(|s| s.split(");").next())
+                .unwrap_or("");
+            let message = if example.is_empty() {
+                "既存のクリップがあります。".to_string()
+            } else {
+                format!("既存のクリップが {} 件あります（例: {}）。", count, example)
+            };
+            AppError::new("io.already_exists", message).with_hint(
+                "[上書きして切り抜く] で置き換えるか、既存のファイルを移動・削除してください",
+            )
+        }
+        Some(5) if detail.contains("cannot create output directory") => AppError::new(
+            "io.write_failed",
+            "出力フォルダを作成できませんでした。出力先に同名のファイルがあるか、書き込み権限を確認してください。",
         )
-        .with_hint(
-            "既存のクリップがあります。[上書きして切り抜く] で置き換えるか、出力先を変えてください",
-        ),
+        .with_hint("出力先に同名のファイルがないか、書き込み権限があるか確認してください"),
         Some(5) => AppError::new("validation.range_invalid", detail).with_default_hint(),
         Some(130) => AppError::new("subprocess.cancelled", detail).with_default_hint(),
         _ => AppError::new("subprocess.exit_failed", detail).with_default_hint(),
@@ -4679,16 +4704,10 @@ fn clips_exit_error(code: Option<i32>, cli_error: Option<&str>, stderr_tail: &[u
 }
 
 /// CLI も exit 5 で拒否するが、spawn 前に返したほうが理由がそのまま届く。
-/// 判断点 2 (a): `--event-index` は `--rank` と併用可 (ハイライト単位の
-/// クリップを rank 番号で切る)。`--top` とは併用不可。
+/// 判断点 2 (a): `--event-index` は `--rank` / `--top` と併用可 (同じ N の
+/// 計画から、そのイベントを含むクリップを rank 番号のまま 1 本切る)。
 fn validate_start_clips_request(req: &StartClipsRequest) -> Result<(), AppError> {
-    if req.top.is_some() && !req.event_indexes.is_empty() {
-        return Err(AppError::new(
-            "validation.range_invalid",
-            "--event-index cannot be combined with --top",
-        )
-        .with_default_hint());
-    }
+    let _ = req;
     Ok(())
 }
 
@@ -6589,6 +6608,11 @@ mod tests {
     fn explorer_path_converts_forward_slashes() {
         assert_eq!(explorer_path("E:/tmp/out/clips"), "E:\\tmp\\out\\clips");
         assert_eq!(explorer_path("E:\\tmp\\out"), "E:\\tmp\\out");
+    }
+
+    #[test]
+    fn explorer_arg_always_quotes_comma_paths() {
+        assert_eq!(explorer_arg("E:/tmp/a,b/clips"), "\"E:\\tmp\\a,b\\clips\"");
     }
 
     /// #545 mystifying-ptolemy-d112b5 review (2026-04-25): track_child →
@@ -8551,6 +8575,29 @@ mod start_clips_tests {
     }
 
     #[test]
+    fn exit_5_already_exists_message_is_japanese_with_count_and_example() {
+        let err = clips_exit_error(
+            Some(5),
+            Some("2 clip output(s) already exist (e.g. C:/out/clip_001.mp4); pass --overwrite"),
+            b"",
+        );
+        assert_eq!(err.code, "io.already_exists");
+        assert!(err.message.contains("2 件"));
+        assert!(err.message.contains("C:/out/clip_001.mp4"));
+    }
+
+    #[test]
+    fn exit_5_cannot_create_output_directory_maps_to_write_failed() {
+        let err = clips_exit_error(
+            Some(5),
+            Some("cannot create output directory C:/out: [WinError 183] Cannot create a file"),
+            b"",
+        );
+        assert_eq!(err.code, "io.write_failed");
+        assert!(err.message.contains("出力フォルダ"));
+    }
+
+    #[test]
     fn start_clips_validation_allows_rank_with_event_index() {
         let mut req = base_request();
         req.rank = Some(true);
@@ -8559,12 +8606,11 @@ mod start_clips_tests {
     }
 
     #[test]
-    fn start_clips_validation_rejects_top_with_event_index() {
+    fn start_clips_validation_allows_top_with_event_index() {
         let mut req = base_request();
         req.top = Some(2);
         req.event_indexes = vec![3];
-        let err = validate_start_clips_request(&req).unwrap_err();
-        assert_eq!(err.code, "validation.range_invalid");
+        validate_start_clips_request(&req).unwrap();
     }
 
     /// exit 2 (metadata 不在 / `events` 無し) は専用 code がないため

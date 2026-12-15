@@ -1091,7 +1091,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | 状態 | `idle` (running 中のみ render され activated) |
 | 遷移トリガー | `onClick` → `handleCancelClicked()` → `dispatch(CANCEL_CLICKED)` (running→cancelling) + `void invoke('kill_tracked_processes')` |
 | store mutation | なし |
-| 例外 / edge case | `kill_tracked_processes` は tracked process tree (Python + ffmpeg) を即時 kill (Windows は Job Object hard-kill、[#523](https://github.com/Idios/kobutachan-allaganeye/issues/523))。失敗は silent (`.catch(() => undefined)`)。`start_export` 完了が cancel を追い越した race では `PROGRESS_COMPLETE` で `cancelling → completed` ([#837](https://github.com/Idios/kobutachan-allaganeye/issues/837) / P2-14)、それ以外は `CANCEL_CONFIRMED` → idle 復帰。書き出し済み match は完了状態を保持。**中断時に書き出し中だった partial .mp4 はディスクに残置する** (hard-kill で Python の cleanup が走らないため、#837 / P3-b)。ログイン後に `data-testid="export-cancel-note"` で `.part.mp4` は削除してよいことと、古い残骸（`.allaganeye-part.` 接頭辞）は次回の書き出し時に自動で掃除されることを案内する |
+| 例外 / edge case | `kill_tracked_processes` は tracked process tree (Python + ffmpeg) を即時 kill (Windows は Job Object hard-kill、[#523](https://github.com/Idios/kobutachan-allaganeye/issues/523))。失敗は silent (`.catch(() => undefined)`)。`start_export` 完了が cancel を追い越した race では `PROGRESS_COMPLETE` で `cancelling → completed` ([#837](https://github.com/Idios/kobutachan-allaganeye/issues/837) / P2-14)、それ以外は `CANCEL_CONFIRMED` → idle 復帰。書き出し済み match は完了状態を保持。**中断時に書き出し中だった partial .mp4 はディスクに残置する** (hard-kill で Python の cleanup が走らないため、#837 / P3-b)。中断後に `data-testid="export-cancel-note"` で `.part.mp4` は削除してよいことと、同じフォルダで次回の書き出し時に 1 時間より古い残骸（`.allaganeye-part.` 接頭辞）が自動で掃除されることを案内する |
 
 #### §2.5.11 [✓ 完了 — フォルダを開く] + openFolderError
 
@@ -1237,7 +1237,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | 状態 | `running` のときのみ render。`cancelling` では disabled ではなく **非 render** になることで 2 度押しを防ぐ |
 | 遷移トリガー | `onClick` → `handleCancelCrop()` = `CANCEL_CLICKED` を dispatch (`running` → `cancelling`) し、Tauri `kill_tracked_processes` を invoke する (minimap 専用の cancel command はなく、追跡中の子プロセスを一括 kill する共通 command を使う。reject は握り潰す) |
 | store mutation | `start_minimap` が `summary.cancelled` で resolve すると `CANCEL_CONFIRMED` → `idle`。`reloadFromDisk()` は §2.6.4 の `finally` で共通に実行される |
-| 例外 / edge case | §1.3 dirty guard の対象外 (crop は match 編集を伴わない append-only 操作。中断時点で完了した match のみ `minimap_regions` に write-back 済み)。kill が間に合わず subprocess が完走した場合は `cancelling` → `completed` (`PROGRESS_COMPLETE`) に落ちる。中断後は `data-testid="minimap-cancel-note"` で `.part.mp4` の削除可と古い残骸の自動掃除を案内する |
+| 例外 / edge case | §1.3 dirty guard の対象外 (crop は match 編集を伴わない append-only 操作。中断時点で完了した match のみ `minimap_regions` に write-back 済み)。kill が間に合わず subprocess が完走した場合は `cancelling` → `completed` (`PROGRESS_COMPLETE`) に落ちる。中断後は `data-testid="minimap-cancel-note"` で `.part.mp4` の削除可と、同じフォルダの次回書き出しで 1 時間より古い残骸を自動掃除することを案内する |
 
 #### §2.6.6 progressBox
 
@@ -1550,7 +1550,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 **status**: `idle | running | complete | error`。画面ローカルの reducer ではなく [`clipsStore.ts`](../gui/src/state/clipsStore.ts) の `ClipsStatus` をそのまま表示する (§2.7 と同じ設計)。
 
-- `idle` → `running`: 行の [⬦ 切り抜く] (§2.8.3) が `start(req)` を呼ぶ
+- `idle` → `running`: 行の [⬦ 切り抜く] (§2.8.3) または一括の [⬦ 上位 N 件を切り抜く] が `start(req)` を呼ぶ
 - `running` → `complete`: `start_clips` が summary で resolve (`failure > 0` でも resolve し、結果ボックスで件数を見せる)
 - `running` → `error`: 非 0 exit で reject (`subprocess.exit_failed` / `validation.range_invalid` / `subprocess.cancelled` 等)
 - `complete` / `error` → `running`: 別の行の [⬦ 切り抜く] / §2.8.6 の [上書きして切り抜く] が再び `start(req)` を呼ぶ (`reset()` は挟まない)
@@ -1560,7 +1560,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 **候補の正は `metadata.events`**: `indicatorsStore.events` ではなく metadata.json を SSoT にする (再起動しても候補が残る)。`collectClipCandidates()` は 1. 未知の `signal_id` (§1.5 の前方互換 §4-3)、2. `match_index === null` (`試合区間へクランプできない`) を落とし、`position` は **元の `events[]` の 1 始まり位置** を保つ。
 
-**実行の単位 (Q2 C)**: 通常表示の行は `eventIndexes: [position]` を渡し、CLI は索引を含むクリップ全体 (束ねられた仲間を含む) を書き出し、クリップ番号は計画時のまま (振り直さない — 別のイベントが同じ `{idx}` を指して既存ファイルを潰さないため)。上位 N 表示の行は `rank: true` + `eventIndexes: [position]` で一括と同じハイライト単位のクリップを切る。一括は `--rank --top N` でまとめて書き出す。
+**実行の単位 (Q2 C)**: 通常表示の行は `eventIndexes: [position]` を渡し、CLI は索引を含むクリップ全体 (束ねられた仲間を含む) を書き出し、クリップ番号は計画時のまま (振り直さない — 別のイベントが同じ `{idx}` を指して既存ファイルを潰さないため)。上位 N 表示の行は `rank: true` + `top: N` + `eventIndexes: [position]` で、同じ N の一括計画から該当するハイライト単位のクリップを rank 番号のまま 1 本切る (CLI `--rank --top N --event-index`)。一括は `--rank --top N` でまとめて書き出す。
 
 **session-local config**: 前後秒数 (`pre` / `post`)・束ね幅 (`gap`)・形式 (`codec`)・並び順・上位 N の入力値は match 編集ではない一時設定なので `metadataStore` に commit しない (§3.4 の §1.1 例外と同じ扱い)。ただし前後秒数と束ね幅は **`appStateStore.clipMargins` に置く** (#1156)、並び順と上位 N の入力値も **`appStateStore.clipSortMode` / `clipTopText` に置く** (Codex review 2026-12-15): `ClipsScreen` の local state にすると preview へ遷移して戻る間に既定値へ戻り、クリップ範囲エディタが表示した「自動範囲」と実際に切り抜く区間が食い違う / 上位 N 表示の行から切り抜く要求が通常の `--event-index` に戻る。形式 (`codec`) は同画面に留まる設定なので local state のまま。
 
@@ -1570,7 +1570,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 **CLI 側の read-time CAS**: 上の照合と spawn の間にも外部変更は入り得るので、`start_clips` は `expectedMtime` (CLI `--expected-mtime`) を**常に**渡し、CLI が metadata.json の読み取り前後の mtime 一致を検証する。不一致は CLI exit 6 → `state.mtime_conflict` で、位置が古いまま別のイベントを切り抜く経路は閉じている。
 
-**表示する範囲 = 実際に書かれる範囲**: 行の「範囲」とプレビューの `clipRange` は、通常表示では `planClipWindowsDetailed()` の戻り値を使う（`events[].clip_start` / `clip_end` が両方あればその区間を優先し、束ねの対象外にする — #1139）。これは CLI (`allaganeye/export/clips.py` の `plan_clips`) の **近接束ね (束ね幅 `max(gap, pre + post)`、既定 20 秒。GUI の束ね入力で変更可。`--gap` は不足分を足す値) + 試合区間クランプ** を GUI 側で鏡にしたもの (codex review 2026-11-17)。**上位 N 表示**では `planRankedHighlightClips()`（CLI `plan_highlight_clips` + `rank_clips` の鏡）を使い、1 ハイライト = 1 クリップの区間と順位（ファイル番号）を表示する（#1229 ae-eval3 M2/M3）。単独イベントの前後だけを見せると「表示と違う長さのファイルが出る」ため。**四捨五入はしない** (通常表示。JS の half-up と Python の half-even が 0.005 秒の端で食い違い、GUI だけが範囲外と判定する差になる。rank 計画は CLI と同じ 0.01 秒丸め)。鏡にしている都合上、CLI 側の束ね / クランプ規則を変えたら本関数も同時に直す必要がある。
+**表示する範囲 = 実際に書かれる範囲**: 行の「範囲」とプレビューの `clipRange` は、通常表示では `planClipWindowsDetailed()` の戻り値を使う（`events[].clip_start` / `clip_end` が両方あればその区間を優先し、束ねの対象外にする — #1139）。これは CLI (`allaganeye/export/clips.py` の `plan_clips`) の **近接束ね (束ね幅 `max(gap, pre + post)`、既定 20 秒。GUI の束ね入力で変更可。`--gap` は不足分を足す値) + 試合区間クランプ** を GUI 側で鏡にしたもの (codex review 2026-11-17)。**上位 N 表示**では `planRankedHighlightClips()`（CLI `plan_highlight_clips` + `rank_clips` の鏡）を `top` 付きで使い、1 ハイライト = 1 クリップの区間と順位（ファイル番号）を表示する（#1229 ae-eval3 M2/M3 / ae-eval4 N4）。手動範囲はそのハイライトのクリップを**包絡**（最初の開始〜最後の終了）に置き換え、包絡の外のイベントは書かず行に件数と時刻を注記する（ae-eval4 N5）。重なりの分割は**選んだ N 本の中だけ**で、双方の守る区間（イベント区間 / 手動範囲）を保てるときだけ中点で分ける（保てない組は重なったまま残す、ae-eval4 N1/N4）。単独イベントの前後だけを見せると「表示と違う長さのファイルが出る」ため。**四捨五入はしない** (通常表示。JS の half-up と Python の half-even が 0.005 秒の端で食い違い、GUI だけが範囲外と判定する差になる。rank 計画は CLI と同じ 0.01 秒丸め)。鏡にしている都合上、CLI 側の束ね / クランプ規則を変えたら本関数も同時に直す必要がある。
 
 #### §2.8.0 画面を開く前提 / 開いた後の定常状態 (#1141)
 
@@ -1620,9 +1620,9 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | 種類 | セレクト (`aria-label="並び順"`、`data-testid="clips-sort"`) + 数値入力 (`aria-label="上位 N 件"`、`data-testid="clips-top"`)。`metadata.highlights[]` があるときだけ描画 |
 | 初期値 | 並び順 = スコア順、上位 N = 空 (すべて) |
 | 状態 | 常時 enabled。`highlights[]` が無い metadata では両方非表示 + `data-testid="clips-no-scores"` の注記を出す |
-| 遷移トリガー | 並び順: グループ内を「スコア降順 -> 時刻順」/「時刻順」に切替。上位 N: 1 以上の整数のとき、`planRankedHighlightClips()`（CLI `plan_highlight_clips` + `rank_clips` の鏡）で **1 ハイライト = 1 クリップ**の上位 N 場面を選び、1 行 = 1 クリップで表示する（空 = 全件）。範囲・バッジの番号（ファイル番号）はその計画の値を使う。不正値は `data-testid="clips-top-error"` に出す（10 進整数のみ。ハイライト数より大きい N、`1e1` / `0x3` は不可） |
-| store mutation | なし (画面ローカル) |
-| 例外 / edge case | スコアは CLI と同じくハイライトのスコアを使う。同じイベントが複数ハイライトに含まれる壊れた metadata では最大スコアを採る (`rank_clips` と同じ)。手動範囲があるハイライトはその範囲（複数なら和集合）に置き換え、同じ試合で重なるクリップは重なりの中点で分ける（前後マージンで重なった場合は各クリップが元のイベント区間を保つ範囲で分ける。0.01 秒まで丸めて正幅の 2 本に分けられない重なりは 1 本にまとめる）。試合区間の外など使えないイベントだけのハイライトは飛ばす（CLI と同じ。未知 signal のイベントだけのハイライトも CLI は切るので行が出る）。上位 N で 0 件になったときは `data-testid="clips-top-empty"` を出す。[⬦ 上位 N 件を切り抜く] は CLI の `--rank --top N` を呼び、1 回で N 本を書き出す。上位 N 表示の行の [⬦ 切り抜く] は `--rank --event-index` を呼び、一括と同じハイライト単位のクリップを同じ番号（ファイル名）で 1 本だけ書き出す。上位 N 表示の行同士はクリップを共有しない（先頭行が画面外になる共有判定は行わない） |
+| 遷移トリガー | 並び順: グループ内を「スコア降順 -> 時刻順」/「時刻順」に切替。上位 N: 1 以上の整数のとき、`planRankedHighlightClips(..., topCount)`（CLI `plan_highlight_clips(top=N)` + `rank_clips` の鏡）で **選んだ N 本の中だけで重なりを分けて** 1 ハイライト = 1 クリップの上位 N 場面を表示する（空 = 全件）。範囲・バッジの番号（ファイル番号）はその計画の値を使う。不正値は `data-testid="clips-top-error"` に出す（10 進整数のみ。ハイライト数より大きい N、`1e1` / `0x3` は不可） |
+| store mutation | `appStateStore.setClipSortMode` / `setClipTopText`（preview 往復で保持するため。画面ローカルではない） |
+| 例外 / edge case | スコアは CLI と同じくハイライトのスコアを使う。GUI にも CLI `sanitize_highlights` の鏡があり、範囲外・重複 position、`end < start`、不正な score / signal_ids のハイライトは丸ごと落とす。同じイベントが複数ハイライトに含まれる場合、先に処理したハイライトが取得し、最大スコアは `rank_clips` と同じく採る。手動範囲があるハイライトはその範囲の**包絡**（最初の開始〜最後の終了）に置き換え、包絡の外のイベントは書かず行に件数と時刻を注記する。同一ハイライトの残りイベントは含まれる扱い。同じ試合で重なるクリップは、双方の守る区間（イベント区間 / 手動範囲）を保てる重なりだけ中点で分割し、保てない組は重なったまま残す。試合区間の外など使えないイベントだけのハイライトは飛ばす（CLI と同じ。未知 signal のイベントだけのハイライトも CLI は切るので行が出る）。上位 N で 0 件になったときは `data-testid="clips-top-empty"` を出す。[⬦ 上位 N 件を切り抜く] は CLI の `--rank --top N` を呼び、1 回で N 本を書き出す。上位 N 表示の行の [⬦ 切り抜く] は `--rank --top N --event-index` を呼び、一括と同じハイライト単位のクリップを同じ番号（ファイル名）で 1 本だけ書き出す。上位 N 表示の行同士はクリップを共有しない |
 
 #### §2.8.2 実行不可ノート / 試合外ノート
 
@@ -1640,7 +1640,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | --- | --- |
 | 種類 | `match_index` ごとのグループ (`data-testid="clips-group-<index>"`) + `<li data-testid="clips-candidate-<position>">`。行内は badge (`KO` / `ASSIST`) + イベントの時刻範囲 (`hh:mm:ss - hh:mm:ss`) + L6 スコア / 順位バッジ (`data-testid="clips-score-<position>"`、`highlights[]` がある行だけ。通常表示はハイライト順位 `#k`、上位 N 表示は書き出し順（ファイル番号）) + 切り抜き範囲 (`範囲 hh:mm:ss - hh:mm:ss ・ N 秒`) + [この範囲を確認] (secondary) + [⬦ 切り抜く] (primary) |
 | 状態 | 候補が 1 件以上のとき常時描画。走行中は [⬦ 切り抜く] と [⬦ 上位 N 件を切り抜く] を disabled にする (別行の実行中に別の run を重ねず、上書き再実行の対象もすり替えない)。区間が返らない行 (クランプで 0 幅) は範囲を `範囲外` とし、両ボタンを disabled にする。`events[].clip_start` / `clip_end` を持つ行は範囲の隣に `手動` バッジを出す (#1139)。通常表示では同じクリップを共有する 2 行目以降は [⬦ 切り抜く] を disabled にし、「同じクリップに含まれます（先頭の行で切り抜けます）」を出す (#1229 R6)。共有の代表は画面に出ている候補だけから選び、同じ手動範囲の 2 行は CLI でも別クリップなので共有にしない。上位 N 表示は 1 行 = 1 クリップなので共有しない |
-| 遷移トリガー | [この範囲を確認] → `openPreviewFor(match_index)` → 表示と同じ計画の区間（通常表示は `planClipWindowsDetailed()`、上位 N 表示は `planRankedHighlightClips()`）と `planClipBaseline()` / `planHighlightClipBaseline()` の「自動範囲」(束ね件数込み) を `appStateStore.clipRange` (`{start, end, matchIndex, position, baseline}`) に設定 → `setPendingSeekSeconds(range.start)`（`openPreviewFor` は `clipRange` を落とすので後に設定する — #1229 review 1-3）。 [⬦ 切り抜く] → `cutOne(position, rank=上位 N 表示か)` |
+| 遷移トリガー | [この範囲を確認] → `openPreviewFor(match_index)` → 表示と同じ計画の区間（通常表示は `planClipWindowsDetailed()`、上位 N 表示は `planRankedHighlightClips()`）と `planClipBaseline()` / `planHighlightClipBaseline()` の「自動範囲」(束ね件数込み。上位 N 表示はハイライト全体の手動範囲を外し top 付きで計算) を `appStateStore.clipRange` (`{start, end, matchIndex, position, baseline, scope?, planned?}`) に設定 → `setPendingSeekSeconds(range.start)`（`openPreviewFor` は `clipRange` を落とすので後に設定する — #1229 review 1-3）。既に手動範囲があるイベントは保存済みの範囲で開き、何も変えずに保存できない（ae-eval4 N2）。上位 N 表示から開いたときは `scope: 'highlight'` と、計画区間 `planned` を参考表示する。上位 N 表示の行が同じハイライトに複数の手動範囲を持つ場合は、手動範囲を持つイベントを保存先 `position` にする（N6）。 [⬦ 切り抜く] → `cutOne(position, rank=上位 N 表示か, top=上位 N 表示の N)` |
 | store mutation | `appStateStore.setClipRange` / `setPendingSeekSeconds` / `openPreviewFor`、または `clipsStore.start()` |
 | 例外 / edge case | 時刻は両方とも `hh:mm:ss` (1 秒切り捨て、出所は `utils/time.ts` の `fmtClockTime`)。`clipRange` の終端は `start` より前にならず、`start` は 0 秒でクランプする。試合区間へのクランプと近接イベントの束ねは `planClipWindows()` が担う (§2.8 ヘッダ)。**`clipRange.baseline` は通常表示では `planClipBaseline()`、上位 N 表示では `planHighlightClipBaseline()` の「自動範囲」(束ね件数込み)** で、クリップ範囲の調整画面の差分表示と [自動範囲に戻す] の基準になる (#1156)。`clipRange.matchIndex` はクリップ範囲の調整画面 (§2.4.18) のスコープキーで、別の試合を開くと試合境界のエディタに戻る。ボタンの可視名は `KO 00:08:13 の範囲をプレビューで確認` / `KO 00:08:13 を切り抜く` |
 
@@ -1670,9 +1670,9 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | --- | --- |
 | 種類 | `role="alert"` のエラーボックス (`data-testid="clips-error"`、`error.message` + hint) + 条件付き [上書きして切り抜く] (`data-testid="clips-overwrite-retry"`)。中断は `role="status"` の中立ノート (`data-testid="clips-cancelled"`) |
 | 状態 | `status === 'error'` のとき。上書き再実行は Rust の `io.already_exists` または CLI 自身の文言 `clip output(s) already exist` のとき**だけ**出す（OS の `already exists.` は拾わない） |
-| 遷移トリガー | [上書きして切り抜く] → 直前に実行したアクション（通常の 1 件は `position`、上位 N 表示の行は `rank` + `position`、一括は `top`）を `overwrite: true` で再実行 |
+| 遷移トリガー | [上書きして切り抜く] → 直前に実行したアクション（通常の 1 件は `position`、上位 N 表示の行は `rank` + `top` + `position`、一括は `top`）を `overwrite: true` で `executeCut()` へ直接再送する |
 | store mutation | `clipsStore.start()` |
-| 例外 / edge case | CLI は既存出力を既定で拒否する (exit 5、無確認の truncate 防止)。exit 5 はオプション値不正と共用なので、`io.already_exists` / CLI 文言でのみ上書き導線を出す (秒数のミスで勝手に上書きしない)。上書き再実行も `cutOne()` / `cutTop()` を通るので、`dirty` / mtime 不一致 / sample mode では同じく止まる (§2.8 ヘッダ)。exit 6 (read-time CAS) は `state.mtime_conflict` として `error.message` に出る。中断ノートは `.part.mp4` を削除してよいことと、古い残骸（ツール固有の接頭辞 `.allaganeye-part.` を持つ一時ファイル）が次回の書き出し時に自動掃除されることを伝える（[#1132](https://github.com/Idios/kobutachan-allaganeye/issues/1132) / #1229 R2） |
+| 例外 / edge case | CLI は既存出力を既定で拒否する (exit 5、無確認の truncate 防止)。exit 5 はオプション値不正と共用なので、`io.already_exists` / CLI 文言でのみ上書き導線を出す (秒数のミスで勝手に上書きしない)。上書き再実行も `executeCut()` のガードを通るので、`dirty` / mtime 不一致 / sample mode では同じく止まる (§2.8 ヘッダ)。exit 6 (read-time CAS) は `state.mtime_conflict` として `error.message` に出る。中断ノートは `.part.mp4` を削除してよいこと、保存先（既定は metadata と同じフォルダの `clips`）と、同じフォルダで次回の書き出し時に 1 時間より古い残骸（ツール固有の接頭辞 `.allaganeye-part.` を持つ一時ファイル）が自動掃除されることを伝える（[#1132](https://github.com/Idios/kobutachan-allaganeye/issues/1132) / #1229 R2） |
 
 #### §2.8.7 [◀ 一覧へ] / [⬦ KO / ASSIST を検出] / header
 

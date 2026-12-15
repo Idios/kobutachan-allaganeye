@@ -278,6 +278,7 @@ export function ClipRangeView() {
     editable &&
     filePath !== null &&
     !applying &&
+    (changed || dirty) &&
     Number.isFinite(startT) &&
     Number.isFinite(endT) &&
     endT - startT >= 0.01;
@@ -483,7 +484,14 @@ export function ClipRangeView() {
 
             {baseline !== null && baseline.bundled > 1 && (
               <div className={styles.resultNote} data-testid="clip-range-bundled">
-                近接 {baseline.bundled} 件の共通範囲。手動で保存するとこのイベントは分離されます。
+                {clipRange.scope === 'highlight'
+                  ? 'このハイライトのクリップを置き換えます（手動範囲は包絡です）。'
+                  : `近接 ${baseline.bundled} 件の共通範囲。手動で保存するとこのイベントは分離されます。`}
+              </div>
+            )}
+            {clipRange.planned && (
+              <div className={styles.resultNote} data-testid="clip-range-planned">
+                {`切り抜き対象の計画区間: ${fmtPreciseTime(clipRange.planned.start, fps)} → ${fmtPreciseTime(clipRange.planned.end, fps)}`}
               </div>
             )}
 
