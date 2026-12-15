@@ -314,12 +314,31 @@ def _scenarios() -> list[dict[str, Any]]:
             },
             _event(300, 301, match_index=1.5),
             {**_event(400, 401), "signal_id": ""},
+            {
+                "signal_id": "ko_indicator",
+                "timestamp": 250,
+                "end": None,
+                "match_index": 1,
+                "score": 0.9,
+            },
+            _event(265, 266, signal_id=123),
         ],
         "highlights": [
             _highlight(1, 0.9, [1]),
             _highlight(2, 0.8, [2]),
             _highlight(3, 0.7, [3]),
             _highlight(4, 0.6, [4]),
+            _highlight(5, 0.55, [5]),
+            _highlight(6, 0.5, [6]),
+            {
+                # match_index キー欠損は Python / GUI とも null として受理する。
+                "index": 7,
+                "start": 0.0,
+                "end": 1.0,
+                "score": 0.45,
+                "event_positions": [1],
+                "signal_ids": ["ko_indicator"],
+            },
         ],
         "cases": [
             {"name": "malformed_default", "pre": 10, "post": 10, "top": None},
@@ -427,6 +446,9 @@ def _normal_scenarios() -> list[dict[str, Any]]:
             {**_event(500, 501), "match_index": None},
             _event(200, 201, match_index=2),
             _event(750, 751, match_index=3),
+            {**_event(250, 251), "end": None},
+            {**_event(265, 266), "signal_id": 123},
+            {**_event(280, 281), "timestamp": "200"},
         ],
         "cases": [
             {"name": "default", "pre": 10, "post": 10, "gap": 0},

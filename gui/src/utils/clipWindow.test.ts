@@ -711,6 +711,17 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
     expect(plan[0].excludedEvents).toEqual([]);
   });
 
+  it('accepts a missing match_index as null in the sanitizer mirror (CLI parity)', () => {
+    const events = [event(200, 201)];
+    const missing = {
+      ...highlight(1, 0.5, [1]),
+      match_index: undefined,
+    } as unknown as Highlight;
+    const kept = sanitizeHighlightsForPlan(events, [missing]);
+    expect(kept).toHaveLength(1);
+    expect(kept[0].match_index).toBeNull();
+  });
+
   it('rejects empty event_positions in the sanitizer mirror (ae-eval5 N22 mutation)', () => {
     const events = [event(200, 201), event(210, 211)];
     const kept = sanitizeHighlightsForPlan(events, [

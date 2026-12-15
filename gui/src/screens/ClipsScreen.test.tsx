@@ -1287,6 +1287,36 @@ describe('ClipsScreen running / result / error', () => {
     expect(range?.end).toBe(120);
   });
 
+  it('uses the last valid duplicate match span for a saved manual range (N20)', async () => {
+    const user = userEvent.setup();
+    const events: HighlightEvent[] = [
+      {
+        ...EVENTS[0],
+        timestamp: 205,
+        end: 206,
+        clip_start: 200,
+        clip_end: 210,
+      },
+    ];
+    renderClips(
+      {},
+      {
+        events,
+        metadataPatch: {
+          matches: [
+            { index: 1, start_time: 100, end_time: 400 },
+            { index: 1, start_time: 250, end_time: 250 },
+          ],
+        },
+      },
+    );
+    await user.click(screen.getByTestId('clips-preview-1'));
+    const range = useAppStateStore.getState().clipRange;
+    expect(range?.start).toBe(200);
+    expect(range?.end).toBe(210);
+    expect(range?.planned).toEqual({ start: 200, end: 210 });
+  });
+
   it('opens a saved manual range with CLI rounding (N20)', async () => {
     const user = userEvent.setup();
     const events: HighlightEvent[] = [
