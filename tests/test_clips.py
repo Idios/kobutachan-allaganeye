@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -531,7 +532,7 @@ def test_rank_splits_nested_manual_ranges_without_inverting_order() -> None:
         (155.25, 180.5),
         (180.5, 230.0),
     ]
-    for left, right in zip(plan.clips, plan.clips[1:], strict=True):
+    for left, right in itertools.pairwise(plan.clips):
         assert left.start < left.end
         assert left.end == right.start
 
