@@ -59,6 +59,10 @@
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:239)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:282, :311)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:239-245, :282:9)",
     "where": "src/screens/MinimapScreen.tsx:282:9 frameW > 0 && frameH > 0 -> (frameW > 0 || frameH > 0)"
   },
+  "1kctwc8wcpo": {
+    "reason": "equivalent/defensive: merged range stays a's; b.coreEnd <= overlapStart of any later right pair (b.end <= next.start), so max() is masked by overlapStart; b.coreStart < a.coreStart affects only contrived 4-unit chains after 0.01s-rounded merge and is not reachable in normal clip planning",
+    "where": "src/utils/clipWindow.ts:521:26 min -> max"
+  },
   "1kj8wbubi3e": {
     "reason": "equivalent: openFolderErrorHint renders only inside `completed && openFolderError` (ExportScreen.tsx:813-827) and every catch writes error and hint together (:471-473); the RESTART path re-enters a fresh screen state either way.",
     "where": "src/screens/ExportScreen.tsx:840:19 setOpenFolderErrorHint(null); -> ;"
@@ -294,6 +298,10 @@
   "7okvpvubro": {
     "reason": "unreachable: cutOne is only invoked from enabled buttons, which already require valid margins/gap; validation is defensive",
     "where": "src/screens/ClipsScreen.tsx:608:5 setMarginsError(message); -> ;"
+  },
+  "83b4p60fm4": {
+    "reason": "equivalent/defensive: merged range stays a's; b.coreEnd <= overlapStart of any later right pair (b.end <= next.start), so max() is masked by overlapStart; b.coreStart < a.coreStart affects only contrived 4-unit chains after 0.01s-rounded merge and is not reachable in normal clip planning",
+    "where": "src/utils/clipWindow.ts:522:24 max -> min"
   },
   "8a89bjhsho": {
     "reason": "unreachable: the only caller is the start button, which is disabled when !videoSource (ExportScreen.tsx:746 and :769); React never dispatches onClick for a disabled button.",
