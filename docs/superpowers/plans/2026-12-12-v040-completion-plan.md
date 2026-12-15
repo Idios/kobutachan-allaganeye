@@ -319,6 +319,19 @@ PR #1229 を別セッションでユーザー目線評価した結果（評価�
 
 メモ（memory 相当）: Windows で置き換え先が使用中かは `O_WRONLY` で開いても検出できない（`FILE_SHARE_DELETE` の有無が条件）。`explorer.exe` に `/` 区切りパスを渡すと「ドキュメント」が開く（エラーにならない）。
 
+### 第 4 回レビュー（2026-12-15, Codex adversarial-review）と対応
+
+ae-eval3 対応後の差分に対する Codex レビューで P2 が 4 件出た。**作り込み要因**は、共有フィクスチャで「代表的な条件」は突き合わせたが **分割の適用順（入れ子の手動範囲）・画面遷移をまたぐ状態・一括ボタン経由の入力検証・長いファイル名**という境界条件を実測していなかったこと。差分が 26 ファイル・+765/−338 行と大きくなり、`codex review --base develop-0.4.0` を再実行して初めて見つかった。
+
+| ID | 問題 | 修正 | テスト |
+| --- | --- | --- | --- |
+| P2-1 入れ子の手動範囲で中点分割が順序依存 | 左から順に分割すると、入れ子のクリップが親クリップと重なったまま残る | 重なり分割を右から左へ適用（`allaganeye/export/clips.py` / `gui/src/utils/clipWindow.ts`） | `test_rank_splits_nested_manual_ranges_without_inverting_order` / `splits nested manual ranges without inverting order (Codex review)` |
+| P2-2 プレビュー往復で上位 N の選択状態が消える | `clipSortMode` / `clipTopText` が画面ローカル state だった | `appStateStore` に永続化 | `preserves top N and sort mode across a preview round trip` / `starts with score order and an empty top-N input before any reset()` |
+| P2-3 一括の [切り抜く] が入力検証を飛ばす | 行単位の `cutOne` には検証があったが `cutTop` に無かった。ただしボタン自体が `formError` で無効なので防御的な検証（到達不能 mutant は accept 済み） | `cutTop` も `validateMargins` / `validateGap` を実行 | （UI からは到達不能。`gui/mutator.accepted.json` で理由付き記録） |
+| P2-4 一時ファイル名が長い出力名で NTFS の 255 文字上限を超える | `_partial_output_path` が stem をそのまま埋め込んでいた | temp stem を先頭 64 文字に切る（短い名前は不変） | `test_partial_name_fits_ntfs_component_limit_for_long_stem` |
+
+修正後の最終差分にも `codex review --base develop-0.4.0` を再実行し、残指摘 0 を確認した。
+
 ### 別 issue に切り出すもの（本 PR のスコープ外）
 
 評価の §2-1 / 2-5 / 2-6 / 2-7 / 2-8 と §3 は、いずれも既存画面・既存 CLI の設計変更を含むため、本 PR では直さない。事実確認済みのものは証跡付きで起票する（起票は Idios 承認後）。
