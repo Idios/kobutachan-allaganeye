@@ -320,12 +320,10 @@ def _overlap_boundary(
     b_end_c = round(b_end * 100)
     overlap_start_c = round(b_start * 100)
     overlap_end_c = round(min(a_end, b_end) * 100)
+    # overlap は 0.01 秒以上あるので mid_c / mid_c + 1 は重なりの中に収まる。
     mid_c = (overlap_start_c + overlap_end_c) // 2
     for candidate_c in (mid_c, mid_c + 1):
-        if (
-            overlap_start_c <= candidate_c <= overlap_end_c
-            and a_start_c < candidate_c < b_end_c
-        ):
+        if a_start_c < candidate_c < b_end_c:
             return candidate_c / 100.0
     return None
 

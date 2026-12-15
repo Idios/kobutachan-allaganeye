@@ -1,8 +1,4 @@
 {
-  "10wuwkc15bd": {
-    "reason": "equivalent: when a.end == b.start the overlap midpoint equals b.start, so assigning a.end=b.start and b.start=mid leaves both unchanged",
-    "where": "src/utils/clipWindow.ts:431:42 a.end <= b.start -> a.end < b.start"
-  },
   "11f12872gb": {
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (open / draft / restore, metadataStore.ts:337/530/628/674) require the field via SystemInfoSchema (types/metadata.schema.ts:83-86), and the only unparsed ingress (loadSample, metadataStore.ts:599) loads sampleMetadata, which carries no system_info, so ExportScreen.tsx:194 returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:201:64 [] -> [\"Stryker was here!\"]"
@@ -34,10 +30,6 @@
   "1d9302ddvib": {
     "reason": "unreachable: 早期 return 節に入るのは !v || !dragStart || !dragCur のときだけだが、dragStart / dragCur / dragRect は同時に設定され (:246-253) 同時にクリアされる (:289-291) ため 3 つとも既に null。setX(null) は no-op で return だけが効く。#1180 はこの箇所を「残す」に分類している（削除予定ではない。MinimapScreen.tsx:270-274）",
     "where": "src/screens/MinimapScreen.tsx:273:7 setDragRect(null); -> ;"
-  },
-  "1dj4h2fmagf": {
-    "reason": "equivalent: when highlight.score equals the previous score, writing the same value has no observable effect",
-    "where": "src/utils/clipWindow.ts:445:37 highlight.score > previous -> highlight.score >= previous"
   },
   "1e2ftysc7k6": {
     "reason": "equivalent: ErrorState.code is not rendered (only message and hint reach the diagnostic), and isAppError accepts an empty string code, so the UI output is unchanged.",

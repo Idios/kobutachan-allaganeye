@@ -310,6 +310,22 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
     ]);
   });
 
+  it('sorts merged positions ascending when highlights list them out of order', () => {
+    const events = [
+      event(200, 201, { clip_start: 100, clip_end: 100.01 }),
+      event(210, 211, { clip_start: 100, clip_end: 100.01 }),
+    ];
+    const plan = planRankedHighlightClips(
+      events,
+      MATCHES,
+      [highlight(1, 0.9, [2]), highlight(2, 0.8, [1])],
+      10,
+      10,
+    );
+    expect(plan).toHaveLength(1);
+    expect(plan[0].positions).toEqual([1, 2]);
+  });
+
   it('sorts units across matches before splitting overlaps', () => {
     const matches = [
       { index: 1, start_time: 0, end_time: 1000 },

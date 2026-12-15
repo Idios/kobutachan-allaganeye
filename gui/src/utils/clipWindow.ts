@@ -104,16 +104,11 @@ function splitOverlapBoundary(
 ): number | null {
   const aStartC = Math.round(aStart * 100);
   const bEndC = Math.round(bEnd * 100);
-  const overlapStartC = Math.round(bStart * 100);
   const overlapEndC = Math.round(Math.min(aEnd, bEnd) * 100);
-  const midC = Math.floor((overlapStartC + overlapEndC) / 2);
+  const midC = Math.floor((Math.round(bStart * 100) + overlapEndC) / 2);
+  // overlap は 0.01 秒以上あるので midC / midC + 1 は重なりの中に収まる。
   for (const candidateC of [midC, midC + 1]) {
-    if (
-      overlapStartC <= candidateC &&
-      candidateC <= overlapEndC &&
-      aStartC < candidateC &&
-      candidateC < bEndC
-    ) {
+    if (aStartC < candidateC && candidateC < bEndC) {
       return candidateC / 100;
     }
   }
@@ -459,7 +454,7 @@ export function planRankedHighlightClips(
   // 重なりを中点で分ける (判断点 3 (b))。入れ子の手動範囲でも順序が崩れない
   // よう右から左へ処理する (右のペアで縮んだ b.end を左のペアが使う)。
   let index = units.length - 2;
-  while (index >= 0 && index < units.length - 1) {
+  while (index >= 0) {
     const a = units[index];
     const b = units[index + 1];
     if (a.matchIndex !== b.matchIndex || a.end <= b.start) {
@@ -470,10 +465,10 @@ export function planRankedHighlightClips(
     if (boundary === null) {
       // 0.01 秒の重なりが丸めで正幅の 2 本に分けられない。同じ映像を 2 回
       // 書かないよう a にまとめ、右隣との重なりを再確認する。
+      // 範囲は a のまま (b は a に含まれる) なので explicit も a のまま。
       a.positions = [...new Set([...a.positions, ...b.positions])].sort(
         (x, y) => x - y,
       );
-      a.explicit = a.explicit || b.explicit;
       units.splice(index + 1, 1);
       if (index + 1 >= units.length) index -= 1;
       continue;
