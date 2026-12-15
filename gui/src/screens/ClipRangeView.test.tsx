@@ -249,6 +249,14 @@ describe('ClipRangeView', () => {
     expect(event.clip_end).toBeUndefined();
   });
 
+  it('disables save while metadata apply is in flight', () => {
+    useMetadataStore.setState({ applying: true });
+    render(<ClipRangeView />);
+    const save = screen.getByRole('button', { name: 'この範囲を保存' });
+    expect(save).toBeDisabled();
+    expect(save).toHaveTextContent('保存中…');
+  });
+
   it('disables editing when the event is not persisted (position: null)', () => {
     selectClipRange(null);
 
