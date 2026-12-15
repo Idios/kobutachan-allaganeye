@@ -1706,6 +1706,28 @@ describe('ClipsScreen L6 scores (#135)', () => {
     expect(screen.queryByTestId('clips-shared-3')).not.toBeInTheDocument();
   });
 
+  it('preserves top N and sort mode across a preview round trip', async () => {
+    const user = userEvent.setup();
+    renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });
+    await user.type(screen.getByTestId('clips-top'), '2');
+    await user.selectOptions(screen.getByTestId('clips-sort'), 'time');
+    await user.click(screen.getByTestId('clips-preview-1'));
+
+    // preview へ遷移して戻る = コンポーネントが unmount → remount される。
+    cleanup();
+    render(<ClipsScreen />);
+    expect(screen.getByTestId('clips-top')).toHaveValue('2');
+    expect(screen.getByTestId('clips-sort')).toHaveValue('time');
+    expect(screen.getByTestId('clips-candidate-1')).toBeInTheDocument();
+    await user.click(screen.getByTestId('clips-cut-1'));
+    expect(mockInvoke).toHaveBeenCalledWith(
+      'start_clips',
+      expect.objectContaining({
+        req: expect.objectContaining({ rank: true, eventIndexes: [1] }),
+      }),
+    );
+  });
+
   it('uses the highlight-unit baseline when previewing a top N row', async () => {
     const user = userEvent.setup();
     renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });

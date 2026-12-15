@@ -392,8 +392,10 @@ export function ClipsScreen() {
     () => buildHighlightScoreMap(highlights),
     [highlights],
   );
-  const [sortMode, setSortMode] = useState<'score' | 'time'>('score');
-  const [topText, setTopText] = useState('');
+  const sortMode = useAppStateStore((s) => s.clipSortMode);
+  const setSortMode = useAppStateStore((s) => s.setClipSortMode);
+  const topText = useAppStateStore((s) => s.clipTopText);
+  const setTopText = useAppStateStore((s) => s.setClipTopText);
 
   const candidates = useMemo(
     () => collectClipCandidates(allEvents),

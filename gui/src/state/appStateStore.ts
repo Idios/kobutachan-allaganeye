@@ -180,6 +180,17 @@ export interface AppState {
    */
   clipMargins: ClipMargins;
 
+  /**
+   * クリップ画面の並び順と上位 N の入力値。
+   *
+   * preview へ遷移して戻る間に local state が消えると、上位 N 表示の行から
+   * 切り抜く要求が通常の `--event-index` に戻り、プレビューで見た区間と違う
+   * クリップを書き出す (Codex review 2026-12-15)。`clipMargins` と同じく
+   * appStateStore に置いて往復で保持する。
+   */
+  clipSortMode: 'score' | 'time';
+  clipTopText: string;
+
   /** Switch to a different screen. */
   navigate: (screen: AppScreen) => void;
   /** Update the selected match index (null = none). */
@@ -208,6 +219,10 @@ export interface AppState {
   ) => void;
   /** Patch the clip margins / gap (#1156). */
   setClipMargins: (patch: Partial<ClipMargins>) => void;
+  /** Update the clip list sort mode (persisted across preview navigation). */
+  setClipSortMode: (mode: 'score' | 'time') => void;
+  /** Update the top-N input text (persisted across preview navigation). */
+  setClipTopText: (text: string) => void;
   /** Reset everything back to a freshly launched state (screen = 'drop'). */
   reset: () => void;
 }
@@ -221,6 +236,8 @@ export const useAppStateStore = create<AppState>((set) => ({
   pendingSeekSeconds: null,
   clipRange: null,
   clipMargins: { ...DEFAULT_CLIP_MARGINS },
+  clipSortMode: 'score',
+  clipTopText: '',
 
   navigate: (screen) => set({ screen }),
   selectMatch: (selectedMatchIndex) => set({ selectedMatchIndex }),
@@ -251,6 +268,8 @@ export const useAppStateStore = create<AppState>((set) => ({
   setClipRange: (clipRange) => set({ clipRange }),
   setClipMargins: (patch) =>
     set((s) => ({ clipMargins: { ...s.clipMargins, ...patch } })),
+  setClipSortMode: (clipSortMode) => set({ clipSortMode }),
+  setClipTopText: (clipTopText) => set({ clipTopText }),
   reset: () =>
     set({
       screen: 'drop',
@@ -261,5 +280,7 @@ export const useAppStateStore = create<AppState>((set) => ({
       pendingSeekSeconds: null,
       clipRange: null,
       clipMargins: { ...DEFAULT_CLIP_MARGINS },
+      clipSortMode: 'score',
+      clipTopText: '',
     }),
 }));

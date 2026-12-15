@@ -1562,7 +1562,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 **実行の単位 (Q2 C)**: 通常表示の行は `eventIndexes: [position]` を渡し、CLI は索引を含むクリップ全体 (束ねられた仲間を含む) を書き出し、クリップ番号は計画時のまま (振り直さない — 別のイベントが同じ `{idx}` を指して既存ファイルを潰さないため)。上位 N 表示の行は `rank: true` + `eventIndexes: [position]` で一括と同じハイライト単位のクリップを切る。一括は `--rank --top N` でまとめて書き出す。
 
-**session-local config**: 前後秒数 (`pre` / `post`)・束ね幅 (`gap`)・形式 (`codec`) は match 編集ではない一時設定なので `metadataStore` に commit しない (§3.4 の §1.1 例外と同じ扱い)。ただし前後秒数と束ね幅は **`appStateStore.clipMargins` に置く** (#1156): `ClipsScreen` の local state にすると preview へ遷移して戻る間に既定値へ戻り、クリップ範囲エディタが表示した「自動範囲」と実際に切り抜く区間が食い違う。形式 (`codec`) は同画面に留まる設定なので local state のまま。
+**session-local config**: 前後秒数 (`pre` / `post`)・束ね幅 (`gap`)・形式 (`codec`)・並び順・上位 N の入力値は match 編集ではない一時設定なので `metadataStore` に commit しない (§3.4 の §1.1 例外と同じ扱い)。ただし前後秒数と束ね幅は **`appStateStore.clipMargins` に置く** (#1156)、並び順と上位 N の入力値も **`appStateStore.clipSortMode` / `clipTopText` に置く** (Codex review 2026-12-15): `ClipsScreen` の local state にすると preview へ遷移して戻る間に既定値へ戻り、クリップ範囲エディタが表示した「自動範囲」と実際に切り抜く区間が食い違う / 上位 N 表示の行から切り抜く要求が通常の `--event-index` に戻る。形式 (`codec`) は同画面に留まる設定なので local state のまま。
 
 **dirty / sample mode**: [⬦ 切り抜く] は `filePath === null` (§1.4) または `dirty === true` で disabled。CLI は **disk の metadata.json** を読むため、未適用の編集があると in-memory の `events[]` と位置がずれて**別のイベントを切り抜き得る**。理由文は §2.8.2 のノートに出す。
 
