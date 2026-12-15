@@ -646,6 +646,12 @@ export function planRankedHighlightClips(
     coreEnd: number;
     excludedEvents: { position: number; timestamp: number }[];
   }
+  const compareUnits = (a: Unit, b: Unit): number =>
+    a.matchIndex !== b.matchIndex
+      ? a.matchIndex - b.matchIndex
+      : a.start !== b.start
+        ? a.start - b.start
+        : a.end - b.end;
   const makeUnit = (
     matchIndex: number,
     startS: number,
@@ -751,13 +757,7 @@ export function planRankedHighlightClips(
     if (unit !== null) units.push(unit);
   }
 
-  units.sort((a, b) =>
-    a.matchIndex !== b.matchIndex
-      ? a.matchIndex - b.matchIndex
-      : a.start !== b.start
-        ? a.start - b.start
-        : a.end - b.end,
-  );
+  units.sort(compareUnits);
 
   const bestByPosition = new Map<number, number>();
   for (const highlight of validHighlights) {
@@ -801,13 +801,7 @@ export function planRankedHighlightClips(
   while (split) {
     split = false;
     // 分割で start が後ろにずれると並びが逆転しうるので、毎回並べ直す。
-    units.sort((a, b) =>
-      a.matchIndex !== b.matchIndex
-        ? a.matchIndex - b.matchIndex
-        : a.start !== b.start
-          ? a.start - b.start
-          : a.end - b.end,
-    );
+    units.sort(compareUnits);
     for (let index = units.length - 2; index >= 0 && !split; index -= 1) {
       const a = units[index];
       for (let other = index + 1; other < units.length; other += 1) {
@@ -834,14 +828,8 @@ export function planRankedHighlightClips(
     }
   }
   // CLI は分割後に (match, start, end) で並べ直してからスコア順に並べる。
-  // 同点スコアの順位 (ファイル番号) を CLI と一致させる (ae-eval5 differential-01)。
-  units.sort((a, b) =>
-    a.matchIndex !== b.matchIndex
-      ? a.matchIndex - b.matchIndex
-      : a.start !== b.start
-        ? a.start - b.start
-        : a.end - b.end,
-  );
+  // ループ末尾の反復で必ず同じ並びに整うので、ここでの再ソートは不要
+  // (ae-eval5 differential-01 の同点順位を揃える)。
   const scored = units.map((unit) => ({ unit, score: scoreOf(unit) }));
   // units は既に (match, start, end) 昇順。安定ソートなのでスコア同点は
   // その順 (CLI `rank_clips` の tie-break と同じ) が保たれる。

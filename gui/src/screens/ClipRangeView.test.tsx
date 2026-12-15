@@ -551,6 +551,71 @@ describe('ClipRangeView', () => {
     );
   });
 
+  it('leaves planned unset after saving without a top-N plan (ae-eval5 M2)', async () => {
+    const user = userEvent.setup();
+    render(<ClipRangeView />);
+    await user.click(screen.getByRole('button', { name: 'clip in +1s' }));
+    await user.click(screen.getByRole('button', { name: 'この範囲を保存' }));
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(1));
+    expect(useAppStateStore.getState().clipRange?.planned).toBeUndefined();
+  });
+
+  it('explains why reset is disabled when the baseline is unavailable', () => {
+    useAppStateStore.getState().setClipRange({
+      start: CLIP_START,
+      end: CLIP_END,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: null,
+    });
+    render(<ClipRangeView />);
+    expect(
+      screen.getByRole('button', { name: '自動範囲に戻す' }).getAttribute('title'),
+    ).toContain('自動範囲を計算できません');
+  });
+
+  it('explains why reset is disabled at the automatic baseline', () => {
+    render(<ClipRangeView />);
+    expect(
+      screen.getByRole('button', { name: '自動範囲に戻す' }).getAttribute('title'),
+    ).toBe('すでに自動範囲です');
+  });
+
+  it('updates planned after saving a changed range (ae-eval5 M2)', async () => {
+    const user = userEvent.setup();
+    render(<ClipRangeView />);
+    useAppStateStore.getState().setClipRange({
+      start: CLIP_START,
+      end: CLIP_END,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      planned: { start: 3000, end: 3035 },
+    });
+    await user.click(screen.getByRole('button', { name: 'clip in +1s' }));
+    await user.click(screen.getByRole('button', { name: 'この範囲を保存' }));
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(1));
+    const current = useAppStateStore.getState().clipRange;
+    expect(current?.planned).toEqual({
+      start: CLIP_START + 1,
+      end: CLIP_END,
+    });
+  });
+
+  it('explains why reset is disabled for a null baseline in top-N scope (ae-eval5)', () => {
+    useAppStateStore.getState().setClipRange({
+      start: CLIP_START,
+      end: CLIP_END,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      scope: 'highlight',
+    });
+    render(<ClipRangeView />);
+    expect(screen.queryByTestId('clip-range-baseline')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '自動範囲に戻す' }).getAttribute('title'),
+    ).toContain('上位 N 件に入りません');
+  });
+
   it('explains that a top-N save replaces the highlight clip (ae-eval4 N6)', () => {
     useAppStateStore.getState().setClipRange({
       start: CLIP_START,
