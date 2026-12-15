@@ -555,6 +555,34 @@ def test_rank_split_preserves_events_when_margins_overlap() -> None:
     assert plan.clips[1].start <= 140.0 and plan.clips[1].end >= 141.0
 
 
+def test_rank_split_keeps_positive_width_at_overlap_boundaries() -> None:
+    """Codex review (2026-12-15): 境界が端に重なっても 0 幅のクリップにしない。"""
+    # 重なりの開始 = 左クリップの開始。左クリップのコアは [100, 100] の点だが、
+    # 右クリップのコアは 100.02 にあるので 100.01 で分けられる。
+    matches = [{"index": 1, "start_time": 100.0, "end_time": 400.0}]
+    events = [
+        {**_event(100.0), "end": 100.0},
+        {**_event(100.02), "end": 100.02},
+    ]
+    plan = plan_highlight_clips(events, matches, None, pre=0.03, post=0.01)
+    assert [(c.start, c.end) for c in plan.clips] == [
+        (100.0, 100.01),
+        (100.01, 100.03),
+    ]
+
+    # 右クリップのコアが終端にあるので、中点分割で 105 まで動かすと 0 幅になる。
+    matches = [{"index": 1, "start_time": 0.0, "end_time": 600.0}]
+    events = [
+        {**_event(140.0, end=141.0), "clip_start": 90.0, "clip_end": 105.0},
+        {**_event(105.0), "end": 105.0},
+    ]
+    plan = plan_highlight_clips(events, matches, None, pre=10.0, post=0.0)
+    assert [(c.start, c.end) for c in plan.clips] == [
+        (90.0, 100.0),
+        (100.0, 105.0),
+    ]
+
+
 def test_rank_merges_identical_centisecond_manual_ranges() -> None:
     """Codex review (2026-12-15): 丸めで同じ 0.01 秒になる手動範囲は 1 本にまとめる。"""
     events = [

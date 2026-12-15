@@ -254,6 +254,29 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
     ]);
   });
 
+  it('keeps the left clip non-zero when overlap start equals its start', () => {
+    const matches = [{ index: 1, start_time: 100, end_time: 400 }];
+    const events = [event(100, 100), event(100.02, 100.02)];
+    const plan = planRankedHighlightClips(events, matches, undefined, 0.03, 0.01);
+    expect(plan.map((clip) => [clip.start, clip.end])).toEqual([
+      [100, 100.01],
+      [100.01, 100.03],
+    ]);
+  });
+
+  it('keeps the right clip non-zero when the boundary would reach its end', () => {
+    const matches = [{ index: 1, start_time: 0, end_time: 600 }];
+    const events = [
+      event(140, 141, { clip_start: 90, clip_end: 105 }),
+      event(105, 105),
+    ];
+    const plan = planRankedHighlightClips(events, matches, undefined, 10, 0);
+    expect(plan.map((clip) => [clip.start, clip.end])).toEqual([
+      [90, 100],
+      [100, 105],
+    ]);
+  });
+
   it('merges identical centisecond manual ranges (Codex review)', () => {
     const events = [
       event(200, 201, { clip_start: 100.001, clip_end: 100.009 }),
