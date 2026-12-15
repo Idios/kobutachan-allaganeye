@@ -234,6 +234,21 @@ describe('ClipRangeView', () => {
     ).toBeDisabled();
   });
 
+  it('allows saving an unchanged override at the baseline to clear it (Codex P2)', async () => {
+    const user = userEvent.setup();
+    setupMetadata({ clip_start: CLIP_START, clip_end: CLIP_END });
+    selectClipRange();
+    render(<ClipRangeView />);
+
+    const save = screen.getByRole('button', { name: 'この範囲を保存' });
+    expect(save).toBeEnabled();
+    await user.click(save);
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(1));
+    const event = useMetadataStore.getState().metadata!.events![0];
+    expect(event.clip_start).toBeUndefined();
+    expect(event.clip_end).toBeUndefined();
+  });
+
   it('disables editing when the event is not persisted (position: null)', () => {
     selectClipRange(null);
 

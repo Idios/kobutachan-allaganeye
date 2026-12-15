@@ -278,7 +278,7 @@ export function ClipRangeView() {
     editable &&
     filePath !== null &&
     !applying &&
-    (changed || dirty) &&
+    (changed || dirty || (manual && isAtBaseline)) &&
     Number.isFinite(startT) &&
     Number.isFinite(endT) &&
     endT - startT >= 0.01;
