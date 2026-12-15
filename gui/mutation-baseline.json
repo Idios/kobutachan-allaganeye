@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-15T05:57:52.165Z",
-  "head": "28c764e878e702e03ba082299277347f7aea8d82",
+  "completedAt": "2026-12-15T06:08:50.111Z",
+  "head": "bf2b4db9166d71efd3ea54ec71e3107958a5917e",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 143,
-    "hash": "60776e9cffee90f60f8c75260448982218b035e418878e1b9d7f0b7cbdee214f"
+    "hash": "73166a245b6e4c5218933819bdf8d4b74bd8f8f4ed8a1c06eb1774608706061d"
   },
   "config": {
     "hash": "2e0b66aaa01ab0a8e96cdd4ca139d3e449de745f5b226e9cf536c7b37a8bdfe7"
@@ -14,7 +14,7 @@
   "entries": [
     {
       "path": "mutator.accepted.json",
-      "sha256": "b3a13d42363c46b53c4f591e9a6ed756a7447aa736b4a4deea18d17d7468931b"
+      "sha256": "17779b11f9810751d8091b9c5f1192814080396db0087dbac11d318bc9a273c1"
     },
     {
       "path": "mutator.config.ts",
@@ -658,11 +658,11 @@
     },
     {
       "path": "src/utils/clipWindow.test.ts",
-      "sha256": "300189389c7385097039e34787c75b2f265af7a351a14070ca284d39b1869442"
+      "sha256": "3516fbb80565a5d7ebb6c8660ee3d261a8223febe89d908da49c019ac11100a6"
     },
     {
       "path": "src/utils/clipWindow.ts",
-      "sha256": "f77983c5ee0d6731a9d33a3208ebda8f0740628f3d758bc08fb6f3742f3f8e49"
+      "sha256": "3fe2445e099f8f987daf574678ef2ad4617c6adebb29b8dd7098a7d62897acc1"
     },
     {
       "path": "src/utils/detectOutputDir.test.ts",
@@ -762,5 +762,5 @@
     "Timeout": 7,
     "RuntimeError": 4
   },
-  "carriedFrom": "2026-12-15T05:49:16.337Z"
+  "carriedFrom": "2026-12-15T05:57:52.165Z"
 }
