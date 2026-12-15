@@ -718,15 +718,18 @@ export function ClipsScreen() {
     const raw = overrideWindowFor(event);
     if (raw === null) return null;
     let span: { start: number; end: number } | null = null;
-    for (const match of metadata?.matches ?? []) {
-      if (
-        match.index === event.match_index &&
-        Number.isInteger(match.index) &&
-        Number.isFinite(match.start_time) &&
-        Number.isFinite(match.end_time) &&
-        match.end_time > match.start_time
-      ) {
-        span = { start: match.start_time, end: match.end_time };
+    const matches = metadata?.matches;
+    if (matches !== undefined) {
+      for (const match of matches) {
+        if (
+          match.index === event.match_index &&
+          Number.isInteger(match.index) &&
+          Number.isFinite(match.start_time) &&
+          Number.isFinite(match.end_time) &&
+          match.end_time > match.start_time
+        ) {
+          span = { start: match.start_time, end: match.end_time };
+        }
       }
     }
     const lo = Math.max(0, span?.start ?? 0);

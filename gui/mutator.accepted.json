@@ -51,10 +51,6 @@
     "reason": "masked: removing the clip-mode guard in handleKey has no observable effect. commitStart and commitEnd return early on clipMode, PreviewScreen's panes are unmounted so Space finds null video refs, and ClipRangeView's own window keydown handler preventDefaults the same keys.",
     "where": "src/screens/PreviewScreen.tsx:569:11 clipMode -> false"
   },
-  "1hsznnpha76": {
-    "reason": "equivalent: any match span with end<=start yields clamped windows with end<=start and is dropped by the later end<=start / windowSurvives checks; invalid spans cannot produce output either way",
-    "where": "src/utils/clipWindow.ts:132:7 match.end_time > match.start_time -> match.end_time >= match.start_time"
-  },
   "1jc2z5fazjp": {
     "reason": "unreachable: confirmRange only runs from the rendered screen, which requires non-null metadata with a defined matches array; the fallback is never evaluated",
     "where": "src/screens/ClipsScreen.tsx:759:34 [] -> [\"Stryker was here!\"]"
@@ -182,10 +178,6 @@
   "2731zmdo5ws": {
     "reason": "equivalent: sec step values are +/-1 or +/-10, never 0, so '> 0' and '>= 0' select the same keyHint.",
     "where": "src/screens/PreviewScreen.tsx:829:17 step.value > 0 -> step.value >= 0"
-  },
-  "27btyhsqu0t": {
-    "reason": "equivalent: any match span with end<=start yields clamped windows with end<=start and is dropped by the later end<=start / windowSurvives checks; invalid spans cannot produce output either way",
-    "where": "src/utils/clipWindow.ts:132:7 match.end_time > match.start_time -> true"
   },
   "27sg213xfdu": {
     "reason": "unreachable: 早期 return 節に入るのは !v || !dragStart || !dragCur のときだけだが、dragStart / dragCur / dragRect は同時に設定され (:246-253) 同時にクリアされる (:289-291) ため 3 つとも既に null。setX(null) は no-op で return だけが効く。#1180 はこの箇所を「残す」に分類している（削除予定ではない。MinimapScreen.tsx:270-274）",
