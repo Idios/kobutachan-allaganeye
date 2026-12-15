@@ -420,8 +420,7 @@ export function recomputeHighlightsFromEvents(
   scoring.sort((a, b) => {
     if (a.start !== b.start) return a.start - b.start;
     if (a.end !== b.end) return a.end - b.end;
-    if (a.kind !== b.kind) return kindRank(a.kind) - kindRank(b.kind);
-    return 0;
+    return kindRank(a.kind) - kindRank(b.kind);
   });
   const partitions = new Map<number | null, ScoringEvent[]>();
   for (const event of scoring) {
