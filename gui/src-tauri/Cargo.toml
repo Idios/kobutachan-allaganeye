@@ -53,6 +53,13 @@ sysinfo = "=0.39.1"
 [target.'cfg(windows)'.dependencies]
 windows = { version = "=0.61.3", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
+# #756 -- Unix counterpart of the Windows Job Object: children are spawned as
+# their own process group (`Command::process_group(0)`) and cancelled with
+# `kill(-pgid, SIGKILL)` so ffmpeg descendants are not orphaned. `libc` is
+# pinned to the version already resolved transitively in Cargo.lock.
+[target.'cfg(unix)'.dependencies]
+libc = "=0.2.185"
+
 [dev-dependencies]
 tempfile = "=3.27.0"
 

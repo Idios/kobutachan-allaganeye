@@ -1729,6 +1729,12 @@ pub struct TrackedChild {
     #[cfg(windows)]
     #[allow(dead_code)] // held purely for its Drop side effect
     pub job: Option<process_util::job_object::ProcessJob>,
+    /// Unix process group ID when the child was spawned via
+    /// `process_util::apply_process_group` (PGID == child PID). Cancelling
+    /// sends `kill(-pgid, SIGKILL)` to reap ffmpeg descendants, mirroring the
+    /// Windows Job Object above.
+    #[cfg(unix)]
+    pub process_group: Option<i32>,
 }
 
 impl TrackedChild {
@@ -1740,6 +1746,8 @@ impl TrackedChild {
             child,
             #[cfg(windows)]
             job: None,
+            #[cfg(unix)]
+            process_group: None,
         }
     }
 }
@@ -1772,6 +1780,16 @@ async fn is_process_running() -> bool {
     !guard.is_empty()
 }
 
+/// Signal the process group created by `process_util::apply_process_group`.
+/// Best-effort: an already-exited group (`ESRCH`) is ignored.
+#[cfg(unix)]
+fn kill_process_group(pgid: i32) {
+    // SAFETY: a negative pid directs kill(2) at the process group whose PGID
+    // is `pgid`. The group is created by the child at spawn time
+    // (`process_group(0)`), so it cannot alias the parent process group.
+    let _ = unsafe { libc::kill(-pgid, libc::SIGKILL) };
+}
+
 /// #523 -- kill every tracked child. Returns the number of processes that
 /// were alive at kill time. Best-effort -- already-dead children are silently
 /// skipped so partial kills don't block the exit flow.
@@ -1782,12 +1800,20 @@ async fn is_process_running() -> bool {
 /// iteration fires `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, terminating every
 /// ffmpeg descendant the Python CLI had spawned. Entries with `job =
 /// None` (export ffmpeg, etc.) behave exactly as before.
+///
+/// On Unix the counterpart is the process group: tracked CLI spawns call
+/// `process_util::apply_process_group`, so signalling `-pgid` before the
+/// direct kill reaps Python + ffmpeg descendants.
 #[tauri::command]
 async fn kill_tracked_processes() -> Result<u32, AppError> {
     let tracker = process_tracker();
     let mut guard = tracker.lock().await;
     let count = guard.len() as u32;
     for (_, mut tracked) in guard.drain() {
+        #[cfg(unix)]
+        if let Some(pgid) = tracked.process_group {
+            kill_process_group(pgid);
+        }
         // Kill the direct child first; the Job handle drop below (when
         // `tracked` goes out of scope at the end of this loop iteration)
         // reaps the descendant tree on Windows. Doing both is intentional
@@ -1906,7 +1932,7 @@ fn validate_output_parent_exists(output_path: &Path) -> Result<(), AppError> {
 /// 単体テスト用ヘルパ。
 ///
 /// - 存在しない path は明示エラー
-/// - 非 Windows 環境では unsupported エラー
+/// - Windows / Linux 以外では unsupported エラー
 /// - 上記をパスしたら Ok (caller は spawn を試みる)
 fn validate_open_folder_request(path: &str) -> Result<(), AppError> {
     if !Path::new(path).exists() {
@@ -1916,22 +1942,22 @@ fn validate_open_folder_request(path: &str) -> Result<(), AppError> {
         )
         .with_default_hint());
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
         return Err(AppError::new(
             "platform.unsupported",
-            "open_folder_in_explorer is only supported on Windows",
+            "open_folder_in_explorer is only supported on Windows and Linux",
         )
         .with_default_hint());
     }
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
     {
         Ok(())
     }
 }
 
-/// `path` をプラットフォーム固有のファイルマネージャ (Windows: explorer.exe)
-/// で開く。
+/// `path` をプラットフォーム固有のファイルマネージャ (Windows: explorer.exe /
+/// Linux: xdg-open) で開く。
 ///
 /// 旧実装は `tauri-plugin-shell` の `open` を使っていたが、`shell:allow-open`
 /// permission の default scope が URL (`mailto:` / `tel:` / `https?://`) しか
@@ -1957,8 +1983,8 @@ fn validate_open_folder_request(path: &str) -> Result<(), AppError> {
 /// であり、本 app が close されても残るべき。`track_child` を呼ばないことで
 /// `kill_tracked_processes` (CloseRequested flow #523) の影響を受けない。
 ///
-/// Windows のみ対応 (AGENTS.md に「対応プラットフォーム: Windows のみ」と
-/// 明記)。将来 Linux / macOS 対応する際は `xdg-open` / `open` で分岐する。
+/// Windows は explorer.exe、Linux は xdg-open (xdg-utils) で分岐する
+/// (macOS は未対応)。
 #[tauri::command]
 async fn open_folder_in_explorer(path: String) -> Result<(), AppError> {
     validate_open_folder_request(&path)?;
@@ -1983,6 +2009,28 @@ async fn open_folder_in_explorer(path: String) -> Result<(), AppError> {
                 )
                 .with_default_hint()
             })?;
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let mut child = tokio::process::Command::new("xdg-open")
+            .arg(&path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| {
+                AppError::new(
+                    "subprocess.spawn_failed",
+                    format!("failed to launch xdg-open (install xdg-utils): {}", e),
+                )
+                .with_default_hint()
+            })?;
+        // Reap the short-lived launcher in the background so it does not
+        // remain as a zombie under the Tauri process (Unix has zombies).
+        tokio::spawn(async move {
+            let _ = child.wait().await;
+        });
     }
 
     Ok(())
@@ -2345,13 +2393,20 @@ fn resolve_from_resource_dir(resource_dir: &Path) -> Option<AllaganeyeCommand> {
     }
 }
 
-/// Test helper: build the `python -m allaganeye` fallback command.
+/// Windows ships `python.exe`; Debian/Ubuntu only provide `python3`.
+#[cfg(target_os = "windows")]
+const PYTHON_FALLBACK_PROGRAM: &str = "python";
+#[cfg(not(target_os = "windows"))]
+const PYTHON_FALLBACK_PROGRAM: &str = "python3";
+
+/// Test helper: build the `python -m allaganeye` (Windows) /
+/// `python3 -m allaganeye` (Unix) fallback command.
 /// `cwd` is whatever the caller decided is the worktree root (or
 /// `None` if no anchor was found, in which case Python's import
 /// machinery still finds globally-installed packages).
 fn resolve_python_fallback(cwd: Option<PathBuf>) -> AllaganeyeCommand {
     AllaganeyeCommand {
-        program: "python".to_string(),
+        program: PYTHON_FALLBACK_PROGRAM.to_string(),
         prefix_args: vec!["-m".to_string(), "allaganeye".to_string()],
         cwd,
     }
@@ -2547,6 +2602,7 @@ async fn start_detect(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     process_util::apply_no_window(&mut cmd);
+    process_util::apply_process_group(&mut cmd);
 
     // #646 -- spawn failure messages need to surface the resolved
     // program (e.g. "python -m allaganeye") so the GUI error display
@@ -2606,10 +2662,14 @@ async fn start_detect(
             }
         }
     };
+    #[cfg(unix)]
+    let process_group = child.id().map(|id| id as i32);
     let tracked_id = track_child(TrackedChild {
         child,
         #[cfg(windows)]
         job,
+        #[cfg(unix)]
+        process_group,
     })
     .await;
 
@@ -3369,6 +3429,7 @@ async fn start_export(
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     process_util::apply_no_window(&mut cmd);
+    process_util::apply_process_group(&mut cmd);
 
     let mut child = cmd.spawn().map_err(|e| {
         AppError::new(
@@ -3457,10 +3518,14 @@ async fn start_export(
             }
         }
     };
+    #[cfg(unix)]
+    let process_group = child.id().map(|id| id as i32);
     let tracked = TrackedChild {
         child,
         #[cfg(windows)]
         job,
+        #[cfg(unix)]
+        process_group,
     };
     let tracked_id = track_child(tracked).await;
 
@@ -3681,6 +3746,7 @@ async fn start_minimap(
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     process_util::apply_no_window(&mut cmd);
+    process_util::apply_process_group(&mut cmd);
 
     let mut child = cmd.spawn().map_err(|e| {
         AppError::new(
@@ -3744,10 +3810,14 @@ async fn start_minimap(
             }
         }
     };
+    #[cfg(unix)]
+    let process_group = child.id().map(|id| id as i32);
     let tracked = TrackedChild {
         child,
         #[cfg(windows)]
         job,
+        #[cfg(unix)]
+        process_group,
     };
     let tracked_id = track_child(tracked).await;
 
@@ -3977,6 +4047,7 @@ async fn detect_minimap_regions(
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     process_util::apply_no_window(&mut cmd);
+    process_util::apply_process_group(&mut cmd);
 
     let mut child = cmd.spawn().map_err(|e| {
         AppError::new(
@@ -4026,10 +4097,14 @@ async fn detect_minimap_regions(
             }
         }
     };
+    #[cfg(unix)]
+    let process_group = child.id().map(|id| id as i32);
     let tracked = TrackedChild {
         child,
         #[cfg(windows)]
         job,
+        #[cfg(unix)]
+        process_group,
     };
     let tracked_id = track_child(tracked).await;
 
@@ -4352,6 +4427,7 @@ async fn start_indicators(
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     process_util::apply_no_window(&mut cmd);
+    process_util::apply_process_group(&mut cmd);
 
     let mut child = cmd.spawn().map_err(|e| {
         AppError::new(
@@ -4404,10 +4480,14 @@ async fn start_indicators(
             }
         }
     };
+    #[cfg(unix)]
+    let process_group = child.id().map(|id| id as i32);
     let tracked = TrackedChild {
         child,
         #[cfg(windows)]
         job,
+        #[cfg(unix)]
+        process_group,
     };
     let tracked_id = track_child(tracked).await;
 
@@ -4677,6 +4757,7 @@ async fn start_clips(
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     process_util::apply_no_window(&mut cmd);
+    process_util::apply_process_group(&mut cmd);
 
     let mut child = cmd.spawn().map_err(|e| {
         AppError::new(
@@ -4726,10 +4807,14 @@ async fn start_clips(
             }
         }
     };
+    #[cfg(unix)]
+    let process_group = child.id().map(|id| id as i32);
     let tracked = TrackedChild {
         child,
         #[cfg(windows)]
         job,
+        #[cfg(unix)]
+        process_group,
     };
     let tracked_id = track_child(tracked).await;
 
@@ -6529,11 +6614,18 @@ mod tests {
         validate_open_folder_request(&tmp.path().to_string_lossy()).unwrap();
     }
 
-    /// #545 review #6: 非 Windows 環境では path が存在しても unsupported
-    /// エラーを返す。CI (Linux) でも安定して走る回帰テスト。
+    /// Linux では xdg-open で開けるため、実在 path を accept する。
     #[test]
-    #[cfg(not(target_os = "windows"))]
-    fn validate_open_folder_request_returns_unsupported_on_non_windows() {
+    #[cfg(target_os = "linux")]
+    fn validate_open_folder_request_accepts_existing_dir_on_linux() {
+        let tmp = TempDir::new().unwrap();
+        validate_open_folder_request(&tmp.path().to_string_lossy()).unwrap();
+    }
+
+    /// Windows / Linux 以外では従来どおり unsupported エラーを返す。
+    #[test]
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    fn validate_open_folder_request_returns_unsupported_on_non_windows_non_linux() {
         let tmp = TempDir::new().unwrap();
         let err = validate_open_folder_request(&tmp.path().to_string_lossy()).unwrap_err();
         assert!(err.message.contains("Windows"), "got: {}", err);
@@ -6601,6 +6693,82 @@ mod tests {
         assert!(
             recovered.is_none(),
             "untrack_child should return None after kill_tracked_processes drained the tracker"
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    fn unix_process_is_alive(pid: i32) -> bool {
+        if unsafe { libc::kill(pid, 0) } != 0 {
+            return false;
+        }
+        match fs::read_to_string(format!("/proc/{pid}/stat")) {
+            Ok(stat) => {
+                let state = stat
+                    .rsplit_once(')')
+                    .and_then(|(_, rest)| rest.trim_start().chars().next());
+                state != Some('Z')
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// Cancelling must reap not only the direct child but also its descendants
+    /// (Python CLI -> ffmpeg), matching the Windows Job Object behavior.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn kill_tracked_processes_reaps_unix_descendants() {
+        let _ = kill_tracked_processes().await;
+        let tmp = TempDir::new().unwrap();
+        let pid_file = tmp.path().join("grandchild.pid");
+        let script = format!("sleep 60 & echo $! > '{}'; wait", pid_file.display());
+        let mut cmd = tokio::process::Command::new("sh");
+        cmd.arg("-c")
+            .arg(script)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        process_util::apply_process_group(&mut cmd);
+        let child = cmd.spawn().expect("spawn sh");
+        let pgid = child.id().expect("child id") as i32;
+        let mut grandchild_pid = None;
+        for _ in 0..100 {
+            if let Ok(raw) = fs::read_to_string(&pid_file) {
+                if let Ok(pid) = raw.trim().parse::<i32>() {
+                    grandchild_pid = Some(pid);
+                    break;
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        let grandchild = grandchild_pid.expect("grandchild pid file");
+        assert!(
+            unix_process_is_alive(grandchild),
+            "grandchild should start alive"
+        );
+        let tracked = TrackedChild {
+            child,
+            #[cfg(windows)]
+            job: None,
+            #[cfg(unix)]
+            process_group: Some(pgid),
+        };
+        let _id = track_child(tracked).await;
+        assert_eq!(kill_tracked_processes().await.unwrap(), 1);
+        let mut dead = false;
+        for _ in 0..100 {
+            if !unix_process_is_alive(grandchild) {
+                dead = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        if !dead {
+            let _ = unsafe { libc::kill(-pgid, libc::SIGKILL) };
+        }
+        assert!(
+            dead,
+            "grandchild {} should be reaped with the process group",
+            grandchild
         );
     }
 
@@ -7322,12 +7490,15 @@ mod tests {
         assert!(resolve_from_resource_dir(tmp.path()).is_none());
     }
 
-    /// Python fallback always builds `python -m allaganeye` regardless
-    /// of cwd.
+    /// Python fallback always builds `python/python3 -m allaganeye` regardless
+    /// of cwd. Windows ships `python.exe`; Debian/Ubuntu only has `python3`.
     #[test]
     fn resolve_python_fallback_uses_minus_m_allaganeye() {
         let cmd = resolve_python_fallback(None);
+        #[cfg(target_os = "windows")]
         assert_eq!(cmd.program, "python");
+        #[cfg(not(target_os = "windows"))]
+        assert_eq!(cmd.program, "python3");
         assert_eq!(
             cmd.prefix_args,
             vec!["-m".to_string(), "allaganeye".to_string()]
@@ -7575,14 +7746,26 @@ mod tests {
     fn probe_environment_info_disk_drive_strips_trailing_separator() {
         // Windows sysinfo の mount_point は "C:\\" 形式。disk_drive は trailing
         // separator なし ("C:") であること (bug_report.yml placeholder の "on E:" 形式)。
+        // Linux のルートマウント "/" はこれ以上 strip すると空文字列になるため
+        // そのまま "/" を表示ラベルとして残す。
         let probe = probe_environment_info_inner();
         if let Some(drive) = probe.disk_drive {
-            assert!(
-                !drive.ends_with('\\') && !drive.ends_with('/'),
-                "disk_drive should not end with separator, got '{}'",
-                drive
-            );
+            if drive != "/" {
+                assert!(
+                    !drive.ends_with('\\') && !drive.ends_with('/'),
+                    "disk_drive should not end with separator, got '{}'",
+                    drive
+                );
+            }
         }
+    }
+
+    #[test]
+    fn strip_trailing_separator_keeps_root_and_trims_windows_mounts() {
+        assert_eq!(strip_trailing_separator("/"), "/");
+        assert_eq!(strip_trailing_separator("C:\\"), "C:");
+        assert_eq!(strip_trailing_separator("/home"), "/home");
+        assert_eq!(strip_trailing_separator(""), "");
     }
 
     #[test]

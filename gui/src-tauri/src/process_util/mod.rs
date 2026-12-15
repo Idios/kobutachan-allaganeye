@@ -39,6 +39,26 @@ pub(crate) fn apply_no_window(cmd: &mut tokio::process::Command) -> &mut tokio::
     cmd
 }
 
+/// Put the child into its own process group on Unix so cancel can signal the
+/// whole tree (`kill(-pgid, SIGKILL)`), matching the Windows Job Object
+/// behavior. No-op on Windows (Job Objects are assigned after spawn instead).
+///
+/// Returns the mutable reference so the caller can chain, matching
+/// [`apply_no_window`].
+#[cfg(unix)]
+pub(crate) fn apply_process_group(
+    cmd: &mut tokio::process::Command,
+) -> &mut tokio::process::Command {
+    cmd.process_group(0)
+}
+
+#[cfg(not(unix))]
+pub(crate) fn apply_process_group(
+    cmd: &mut tokio::process::Command,
+) -> &mut tokio::process::Command {
+    cmd
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,6 +105,37 @@ mod tests {
     /// なので `pub async fn ...` で match する。
     /// #761 で `start_export` (Job Object + apply_no_window) と
     /// `enumerate_h264_encoders` (apply_no_window のみ) を追加。
+    #[test]
+    fn apply_process_group_does_not_panic_on_default_command() {
+        let mut cmd = tokio::process::Command::new("true");
+        apply_process_group(&mut cmd);
+    }
+
+    #[test]
+    fn lib_rs_applies_process_group_at_all_tracked_spawn_sites() {
+        let src = include_str!("../lib.rs");
+        for func in [
+            "async fn start_detect(",
+            "async fn start_export(",
+            "async fn start_minimap(",
+            "async fn detect_minimap_regions(",
+            "async fn start_indicators(",
+            "async fn start_clips(",
+        ] {
+            let pos = src
+                .find(func)
+                .unwrap_or_else(|| panic!("function `{}` not found in lib.rs", func));
+            let window_end = (pos + 5000).min(src.len());
+            let window = &src[pos..window_end];
+            assert!(
+                window.contains("apply_process_group"),
+                "function `{}` no longer calls apply_process_group within \
+                 its first 5000 chars. Unix process-tree kill has regressed.",
+                func
+            );
+        }
+    }
+
     #[test]
     fn lib_rs_applies_apply_no_window_at_all_spawn_sites() {
         // #756 -- after `process_util.rs` was promoted to a directory module

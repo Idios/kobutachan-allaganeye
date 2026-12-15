@@ -57,12 +57,34 @@ function pickFirstAcceptedPath(paths: readonly string[]): string | null {
   return null;
 }
 
+interface E2ESeamWindow extends Window {
+  __ALLAGANEYE_E2E_OPEN_DIALOG__?: () => Promise<string | null>;
+  __ALLAGANEYE_E2E_EMIT_DRAG__?: (event: TauriDragDropEvent) => void;
+}
+
+function e2eWindow(): E2ESeamWindow {
+  return window as E2ESeamWindow;
+}
+
 async function defaultDragSubscriber(
   cb: (e: TauriDragDropEvent) => void,
 ): Promise<UnlistenFn> {
-  return getCurrentWebview().onDragDropEvent((event) => {
+  // Keep the env check inline so production builds can drop the seam branch.
+  if (import.meta.env.VITE_E2E_SEAM === '1') {
+    e2eWindow().__ALLAGANEYE_E2E_EMIT_DRAG__ = cb;
+  }
+  const unlisten = await getCurrentWebview().onDragDropEvent((event) => {
     cb(event.payload as TauriDragDropEvent);
   });
+  return () => {
+    if (
+      import.meta.env.VITE_E2E_SEAM === '1' &&
+      e2eWindow().__ALLAGANEYE_E2E_EMIT_DRAG__ === cb
+    ) {
+      delete e2eWindow().__ALLAGANEYE_E2E_EMIT_DRAG__;
+    }
+    unlisten();
+  };
 }
 
 /** #571: format file size as GB with one decimal (mirrors SelectedCard). */
@@ -364,6 +386,7 @@ export function DropScreen({
                       className={styles.browseButton}
                       disabled={phase === 'selecting' || phase === 'probing'}
                       onClick={pickAndProbe}
+                      data-testid="browse-button"
                     >
                       参照…
                     </button>
@@ -453,6 +476,10 @@ export function DropScreen({
 }
 
 async function defaultOpenDialog(): Promise<string | null> {
+  if (import.meta.env.VITE_E2E_SEAM === '1') {
+    const override = e2eWindow().__ALLAGANEYE_E2E_OPEN_DIALOG__;
+    if (override) return await override();
+  }
   const result = await open({
     multiple: false,
     filters: [
@@ -517,10 +544,20 @@ function SelectedCard({ info, onConfirm, onCancel }: SelectedCardProps) {
       </div>
       <DetectionParamsPanel />
       <div className={styles.actions}>
-        <button type="button" className={styles.cancelButton} onClick={onCancel}>
+        <button
+          type="button"
+          className={styles.cancelButton}
+          onClick={onCancel}
+          data-testid="drop-cancel-button"
+        >
           キャンセル
         </button>
-        <button type="button" className={styles.okButton} onClick={onConfirm}>
+        <button
+          type="button"
+          className={styles.okButton}
+          onClick={onConfirm}
+          data-testid="drop-confirm-button"
+        >
           OK — 検知開始
         </button>
       </div>

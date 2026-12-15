@@ -115,6 +115,57 @@ describe('DropScreen', () => {
     expect(openDialog).toHaveBeenCalled();
   });
 
+  it('uses the E2E dialog seam when VITE_E2E_SEAM=1', async () => {
+    vi.stubEnv('VITE_E2E_SEAM', '1');
+    const win = window as unknown as {
+      __ALLAGANEYE_E2E_OPEN_DIALOG__?: () => Promise<string | null>;
+    };
+    const override = vi.fn().mockResolvedValue('C:/videos/x.mkv');
+    win.__ALLAGANEYE_E2E_OPEN_DIALOG__ = override;
+    try {
+      render(<DropScreen />);
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: /参照/ }));
+      await waitFor(() => {
+        expect(screen.getByTestId('drop-selected-card')).toBeInTheDocument();
+      });
+      expect(override).toHaveBeenCalledTimes(1);
+    } finally {
+      delete win.__ALLAGANEYE_E2E_OPEN_DIALOG__;
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('E2E drag seam delivers a drop event when VITE_E2E_SEAM=1', async () => {
+    vi.stubEnv('VITE_E2E_SEAM', '1');
+    const win = window as unknown as {
+      __ALLAGANEYE_E2E_EMIT_DRAG__?: (e: TauriDragDropEvent) => void;
+    };
+    const probeFn = vi.fn().mockResolvedValue(PROBE_FIXTURE);
+    try {
+      render(<DropScreen probeFn={probeFn} />);
+      await waitFor(() => {
+        expect(typeof win.__ALLAGANEYE_E2E_EMIT_DRAG__).toBe('function');
+      });
+      act(() => {
+        win.__ALLAGANEYE_E2E_EMIT_DRAG__?.({
+          type: 'drop',
+          paths: ['C:/videos/x.mkv'],
+          position: { x: 0, y: 0 },
+        });
+      });
+      await waitFor(() => {
+        expect(probeFn).toHaveBeenCalledWith('C:/videos/x.mkv');
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('drop-selected-card')).toBeInTheDocument();
+      });
+    } finally {
+      delete win.__ALLAGANEYE_E2E_EMIT_DRAG__;
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('returns to idle if dialog is cancelled', async () => {
     const openDialog = vi.fn().mockResolvedValue(null);
     render(<DropScreen openDialogFn={openDialog} />);

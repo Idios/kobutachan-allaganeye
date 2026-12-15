@@ -941,10 +941,11 @@ python scripts/compare-baseline.py tests/baselines/v0.3.0/<video>.metadata.json 
 - ffmpeg のパス自動検索: `ALLAGANEYE_FFMPEG` 環境変数で BtbN LGPLv3 shared (配布物と同一、libdav1d 入り) を指定する運用を推奨 (#508)。既存 winget (`Gyan.FFmpeg`, GPL) のインストール先も後方互換で自動検索される
 - GPU テスト: NVIDIA GPU + 最新ドライバが必要。GPU がない環境では自動的に CPU モードにフォールバックする
 
-### Linux（未検証）
+### Linux / WSL2（Windows 11 Home では WSL2 で検証）
 
-- GitHub Actions では `apt-get install ffmpeg` で lint/型チェック/ユニットテストを実行しているが、実動画での動作確認はしていない
-- GPU テストは CI 環境では実行しない（GPU なし）
+- GitHub Actions の `python` / `gui-frontend` に加え、`gui-rust-linux` が Linux の WebKitGTK 依存を入れて `cargo test --lib --no-default-features` を実行する
+- WSL2 (Ubuntu 24.04) + Xvfb + WebKitWebDriver で実 Tauri バイナリの GUI E2E スモークを回せる。手順・クリーンアップは [`docs/wsl-gui-test.md`](wsl-gui-test.md) を参照
+- 実動画での長時間処理・GPU テストは Linux では未検証（CI は GPU なし、WSL はソフトウェア描画）
 
 ### macOS（未検証）
 

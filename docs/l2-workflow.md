@@ -359,7 +359,7 @@ PR 作成前のローカル自動チェックは、変更ファイル path に�
 | --- | --- | --- |
 | **python-core** | `allaganeye/**/*.py`, `tests/**/*.py`, `pyproject.toml` | `ruff check .` / `ruff format --check .` / `pyright --pythonpath <repo root の .venv の python>` / `pytest` (slow 除外)。**`--pythonpath` を省略しないこと** — 素の `pyright` も `python -m pyright` も解析対象を PATH の `python` から解決するため false-red になる ([#974](https://github.com/Idios/kobutachan-allaganeye/issues/974)、copy-paste できる形は [docs/developer-setup.md](developer-setup.md) §4) |
 | **gui-frontend** | `gui/src/**`, `gui/package.json`, `gui/tsconfig.json`, `gui/vite.config.ts`, `gui/eslint.config.js` | `cd gui && npm run lint` / `npm run typecheck` / `npm test` / `npm run build` |
-| **gui-rust** | `gui/src-tauri/**` | `cargo check --manifest-path gui/src-tauri/Cargo.toml` |
+| **gui-rust** | `gui/src-tauri/**` | `cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml` (Linux は CI `gui-rust-linux` / WSL2。手順は [docs/wsl-gui-test.md](wsl-gui-test.md)) |
 | **installer-pester** | `scripts/**/*.ps1`, `scripts/tests/**` | `Invoke-Pester -Path scripts/tests/` (Windows 上で) |
 | **docs-only** | `docs/**/*.md`, `README.md`, `CHANGELOG.md`, `AGENTS.md` のみ。コードファイル 0 件 | `bash scripts/check-markdownlint.sh` (CI と同 version の markdownlint-cli2) + 本 doc §「doc 節参照健全性確認」: §「<旧名>」grep で残骸ゼロ確認 |
 
