@@ -20,6 +20,7 @@ from pathlib import Path
 from collections.abc import Callable
 
 from allaganeye.export.encoder import H264Encoder
+from allaganeye.export.paths import display_os_error, os_path as _os_path
 from allaganeye.export.schema import ExportError, ExportResult
 from allaganeye.ffmpeg_path import find_ffmpeg
 
@@ -170,24 +171,6 @@ def _cleanup_stale_partials(output: Path) -> None:
             continue
 
 
-def _os_path(path: Path) -> Path:
-    r"""長い Windows パスを `\\?\` 付き絶対パスに変換する (ae-eval4 N7 / 判断点 4 (a))。
-
-    短いパス / POSIX ではそのまま返す (テストの相対パスや通常の表示を変えない)。
-    """
-    if os.name != "nt":
-        return path
-    text = str(path)
-    if text.startswith("\\\\?\\"):
-        return path
-    absolute = os.path.abspath(text)
-    if len(absolute) < 240:
-        return path
-    if absolute.startswith("\\\\"):
-        return Path("\\\\?\\UNC\\" + absolute[2:])
-    return Path("\\\\?\\" + absolute)
-
-
 def _name_units(name: str) -> int:
     """Windows のファイル名上限 (255) を数える単位。
 
@@ -236,7 +219,9 @@ def _partial_output_path(output: Path) -> Path:
     except OSError as exc:
         raise ExportError(
             kind="output.temp_create_failed",
-            message=f"cannot create output directory {parent}: {exc}",
+            message=(
+                f"cannot create output directory {parent}: {display_os_error(exc)}"
+            ),
             hint="Check that the output directory is writable.",
         ) from exc
     _cleanup_stale_partials(output)
@@ -258,7 +243,10 @@ def _partial_output_path(output: Path) -> Path:
             # PermissionError (書き込み拒否) / FileNotFoundError (親ディレクトリ無) など。
             raise ExportError(
                 kind="output.temp_create_failed",
-                message=f"cannot create a temporary file in {parent}: {exc}",
+                message=(
+                    f"cannot create a temporary file in {parent}: "
+                    f"{display_os_error(exc)}"
+                ),
                 hint="Check that the output directory is writable.",
             ) from exc
         os.close(fd)
@@ -351,7 +339,7 @@ def _assert_output_replaceable(output: Path) -> None:
         except OSError as exc:
             raise ExportError(
                 kind="output.locked",
-                message=f"cannot replace {output.name}: {exc}",
+                message=f"cannot replace {output.name}: {display_os_error(exc)}",
                 hint="Check that the output file is accessible and retry.",
             ) from exc
         if fs_output.is_dir():
@@ -392,7 +380,7 @@ def _assert_output_replaceable(output: Path) -> None:
     except OSError as exc:
         raise ExportError(
             kind="output.locked",
-            message=f"cannot replace {output.name}: {exc}",
+            message=f"cannot replace {output.name}: {display_os_error(exc)}",
             hint="Check that the output file is accessible and retry.",
         ) from exc
     os.close(fd)

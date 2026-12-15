@@ -246,29 +246,44 @@ def test_body_edit_operational_steps_present() -> None:
     assert not missing, f"body-edit の運用ステップ {missing} が無い (#1188)"
 
 
-# --- 収束ゲートの箸条 (ae-eval5 docs-checks-06) -----------------------------
-# 発火行だけでなく、Step 5.2 / iterate-review の箸条そのものが消されたら落ちる。
+# --- 収束ゲートの箇条 (ae-eval5 docs-checks-06 / ae-eval6 docs-checks-05) ----
+# 発火行だけでなく、Step 5.2 / iterate-review の箇条そのものが消されたら落ちる。
+# 「語が section のどこかにある」だけでは要約行にも現れて no-op になるので、
+# **各項目が箇条（行頭 `- **...**` / `N. **...**`）として存在すること**を検査する。
 
-_REVIEW_PR_CONVERGENCE_STEPS = (
-    "不変条件の維持",
-    "旧 vs 新の差分実測",
-    "層間一致",
-    "OS 境界の実挙動",
-    "最終差分の Codex adversarial-review",
-    "再現条件の再現",
-    "挙動変更の副作用列挙",
-    "docs 同期",
-    "ID 単位のトリアージ",
-    "記録行",
-    "最終 HEAD の証拠",
+_REVIEW_PR_CONVERGENCE_BULLETS = (
+    "- **不変条件の維持**",
+    "- **旧 vs 新の差分実測**",
+    "- **層間一致**",
+    "- **OS 境界の実挙動**",
+    "- **最終差分の Codex adversarial-review**",
+    "- **再現条件の再現**",
+    "- **挙動変更の副作用列挙**",
+    "- **docs 同期**",
+    "- **ID 単位のトリアージ**",
+    "- **記録行**",
+    "- **最終 HEAD の証拠**",
 )
-_ITERATE_REVIEW_CONVERGENCE_STEPS = (
-    "再現条件の再現",
-    "挙動変更の副作用列挙",
-    "docs / help / CHANGELOG 同期",
-    "ID 単位のトリアージ",
-    "記録行",
-    "差分検証",
+_ITERATE_REVIEW_CONVERGENCE_BULLETS = (
+    "- **再現条件の再現**",
+    "- **挙動変更の副作用列挙**",
+    "- **docs / help / CHANGELOG 同期**",
+    "- **ID 単位のトリアージ**",
+    "- **記録行**",
+    "- **差分検証**",
+)
+_AGENTS_MD_CONVERGENCE_BULLETS = (
+    "1. **再現条件の再現 (repro-fidelity)**",
+    "2. **挙動変更の副作用列挙 (side-effect enumeration)**",
+    "3. **docs / help / CHANGELOG 同期**",
+    "4. **ID 単位のトリアージ**",
+    "1. **不変条件の維持**",
+    "2. **旧 vs 新の差分実測**",
+    "3. **層間一致**",
+    "4. **OS 境界の実挙動**",
+    "5. **最終差分の Codex adversarial-review**",
+    "6. **最終 HEAD の証拠**",
+    "- **非実施時の記録義務**",
 )
 
 
@@ -284,50 +299,87 @@ def _section(text: str, start_marker: str, end_marker: str) -> str:
     return "\n".join(lines[start + 1 : end])
 
 
-def _missing_convergence_steps(
-    text: str, start_marker: str, end_marker: str, steps: tuple[str, ...]
+def _missing_bullets(section: str, bullets: tuple[str, ...]) -> list[str]:
+    lines = [line.strip() for line in section.splitlines()]
+    return [
+        bullet
+        for bullet in bullets
+        if not any(line.startswith(bullet) for line in lines)
+    ]
+
+
+def _missing_convergence_bullets(
+    text: str, start_marker: str, end_marker: str, bullets: tuple[str, ...]
 ) -> list[str]:
-    section = _section(text, start_marker, end_marker)
-    return [step for step in steps if step not in section]
+    return _missing_bullets(_section(text, start_marker, end_marker), bullets)
 
 
 def test_review_pr_convergence_steps_present() -> None:
-    missing = _missing_convergence_steps(
+    missing = _missing_convergence_bullets(
         REVIEW_PR.read_text(encoding="utf-8"),
         "#### 5.2 変更の差分検証",
         "### 5a.",
-        _REVIEW_PR_CONVERGENCE_STEPS,
+        _REVIEW_PR_CONVERGENCE_BULLETS,
     )
-    assert not missing, f"review-pr Step 5.2 の収束ゲート箸条 {missing} が無い"
+    assert not missing, f"review-pr Step 5.2 の収束ゲート箇条 {missing} が無い"
 
 
 def test_iterate_review_convergence_steps_present() -> None:
-    missing = _missing_convergence_steps(
+    missing = _missing_convergence_bullets(
         ITERATE_REVIEW.read_text(encoding="utf-8"),
         "#### 収束ゲート",
         "#### Step 3.2",
-        _ITERATE_REVIEW_CONVERGENCE_STEPS,
+        _ITERATE_REVIEW_CONVERGENCE_BULLETS,
     )
-    assert not missing, f"iterate-review 収束ゲート箸条 {missing} が無い"
+    assert not missing, f"iterate-review 収束ゲート箇条 {missing} が無い"
+
+
+def test_agents_md_convergence_bullets_present() -> None:
+    missing = _missing_bullets(
+        AGENTS_MD.read_text(encoding="utf-8"), _AGENTS_MD_CONVERGENCE_BULLETS
+    )
+    assert not missing, f"AGENTS.md の収束ゲート箇条 {missing} が無い"
 
 
 def test_removing_convergence_bullets_is_detected() -> None:
-    """赤の実証: 箸条を消したら検出できる (発火行だけの pin では通っていた)。"""
+    """赤の実証: 箇条を 1 行消したら検出できる (section 内の語一致だけでは no-op)。"""
     text = REVIEW_PR.read_text(encoding="utf-8")
-    lines = [
-        line
-        for line in text.splitlines()
-        if not any(
-            step in line for step in ("不変条件の維持", "層間一致", "OS 境界の実挙動")
+    for bullet in _REVIEW_PR_CONVERGENCE_BULLETS:
+        lines = [
+            line for line in text.splitlines() if not line.strip().startswith(bullet)
+        ]
+        missing = _missing_convergence_bullets(
+            "\n".join(lines),
+            "#### 5.2 変更の差分検証",
+            "### 5a.",
+            _REVIEW_PR_CONVERGENCE_BULLETS,
         )
-    ]
-    missing = _missing_convergence_steps(
-        "\n".join(lines),
-        "#### 5.2 変更の差分検証",
-        "### 5a.",
-        _REVIEW_PR_CONVERGENCE_STEPS,
-    )
-    assert missing, "収束ゲート箸条を消しても検出できない"
+        assert missing == [bullet], f"{bullet} を消しても検出できない"
+
+    iterate_text = ITERATE_REVIEW.read_text(encoding="utf-8")
+    for bullet in _ITERATE_REVIEW_CONVERGENCE_BULLETS:
+        lines = [
+            line
+            for line in iterate_text.splitlines()
+            if not line.strip().startswith(bullet)
+        ]
+        missing = _missing_convergence_bullets(
+            "\n".join(lines),
+            "#### 収束ゲート",
+            "#### Step 3.2",
+            _ITERATE_REVIEW_CONVERGENCE_BULLETS,
+        )
+        assert missing == [bullet], f"iterate-review: {bullet} を消しても検出できない"
+
+    agents_text = AGENTS_MD.read_text(encoding="utf-8")
+    for bullet in _AGENTS_MD_CONVERGENCE_BULLETS:
+        lines = [
+            line
+            for line in agents_text.splitlines()
+            if not line.strip().startswith(bullet)
+        ]
+        missing = _missing_bullets("\n".join(lines), _AGENTS_MD_CONVERGENCE_BULLETS)
+        assert missing == [bullet], f"AGENTS.md: {bullet} を消しても検出できない"
 
 
 def test_removing_the_preparation_block_is_detected() -> None:

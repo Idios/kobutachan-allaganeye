@@ -601,6 +601,35 @@ describe('ClipRangeView', () => {
     });
   });
 
+  it('does not overwrite a reopened selection after a slow save (ae-eval6)', async () => {
+    const user = userEvent.setup();
+    let resolveApply: (() => void) | null = null;
+    applyMock.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveApply = resolve;
+        }),
+    );
+    render(<ClipRangeView />);
+    await user.click(screen.getByRole('button', { name: 'clip in +1s' }));
+    await user.click(screen.getByRole('button', { name: 'この範囲を保存' }));
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(1));
+    const reopened = {
+      start: CLIP_START,
+      end: CLIP_END,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      scope: 'highlight' as const,
+      planned: { start: 1, end: 2 },
+    };
+    useAppStateStore.getState().setClipRange(reopened);
+    await act(async () => {
+      resolveApply?.();
+      await Promise.resolve();
+    });
+    expect(useAppStateStore.getState().clipRange).toBe(reopened);
+  });
+
   it('explains why reset is disabled for a null baseline in top-N scope (ae-eval5)', () => {
     useAppStateStore.getState().setClipRange({
       start: CLIP_START,

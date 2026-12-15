@@ -1408,6 +1408,120 @@ def test_colon_stays_legal_off_windows(tmp_path: Path):
     assert got == [out_dir / "a:b", out_dir / "c:d"]
 
 
+def test_render_and_sandbox_resolves_via_shared_path_helper(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ae-eval6 X2: 出力先チェックの解決も書き込みと同じ変換 (`os_path`) を通る。
+
+    素の `Path.resolve()` は 260 文字超でジャンクションをたどらず、`-o` の外への
+    脱出と元動画の上書きを素通りさせる。3 つの解決すべてが `resolve_for_check` を
+    経由することを固定する (LongPathsEnabled=1 の CI でも退行を検出できる)。
+    """
+    from allaganeye.export import paths as paths_module
+
+    calls: list[Path] = []
+    original = paths_module.resolve_for_check
+
+    def spy(path: Path) -> Path:
+        calls.append(path)
+        return original(path)
+
+    monkeypatch.setattr(pool_module, "resolve_for_check", spy)
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    source = tmp_path / "in.mp4"
+    source.write_bytes(b"SRC")
+    resolve_output_paths(
+        make_pair("a", "b"),
+        "{type}",
+        output_dir=out_dir,
+        source_video=source,
+    )
+    assert calls == [
+        out_dir,
+        out_dir / "a",
+        source,
+        out_dir,
+        out_dir / "b",
+        source,
+    ]
+
+
+def test_display_path_helpers_strip_extended_prefix() -> None:
+    r"""ae-eval6 runner-02 / runner-03: 表示用ヘルパは `\\?\` を外す。"""
+    from allaganeye.export.paths import display_os_error, strip_extended_prefix
+
+    assert str(strip_extended_prefix(Path("\\\\?\\C:\\x\\y"))) == "C:\\x\\y"
+    assert (
+        str(strip_extended_prefix(Path("\\\\?\\UNC\\srv\\share\\x")))
+        == "\\\\srv\\share\\x"
+    )
+    err = OSError(13, "Permission denied", "\\\\?\\C:\\x\\out.mp4")
+    assert "\\\\?\\" not in display_os_error(err)
+    assert "Permission denied" in display_os_error(err)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows long paths")
+def test_os_path_uses_utf16_units_for_emoji_paths(tmp_path: Path) -> None:
+    """ae-eval6 runner-02: 絵文字で UTF-16 長が 240 を超えるパスに接頭辞を付ける。"""
+    from allaganeye.export.paths import os_path, strip_extended_prefix
+
+    target = tmp_path / (chr(0x1F600) * 110)
+    assert len(str(target)) < 240
+    assert len(str(target).encode("utf-16-le")) // 2 >= 240
+    extended = os_path(target)
+    assert str(extended).startswith("\\\\?\\")
+    assert os_path(extended) == extended
+    assert str(strip_extended_prefix(extended)) == str(target)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows junction")
+def test_resolver_rejects_junction_escape_from_long_output_dir(tmp_path: Path) -> None:
+    """ae-eval6 X2: 260 文字超の `-o` の中のジャンクションを通る出力を拒否する。
+
+    書き込みは `\\\\?\\` 付きでジャンクションをたどるため、確認だけが素の`
+    `resolve()` でジャンクションを見落とすと、元動画が exit 0 で上書きされる。
+    """
+    import subprocess
+
+    from allaganeye.export.paths import os_path
+
+    short_out = tmp_path / "out"
+    short_out.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    source = outside / "src.mp4"
+    source.write_bytes(b"ORIGINAL")
+    link = short_out / "esc"
+    made = subprocess.run(
+        ["cmd", "/c", "mklink", "/J", str(link), str(outside)],
+        capture_output=True,
+    )
+    if made.returncode != 0:
+        pytest.skip(f"junction creation failed: {made.stderr!r}")
+    long_parent = tmp_path / ("d" * 90) / ("e" * 90) / ("f" * 40)
+    long_out = long_parent / "out"
+    os_path(long_parent).mkdir(parents=True, exist_ok=True)
+    os_path(short_out).rename(os_path(long_out))
+    assert len(str(long_out)) > 260
+    try:
+        with pytest.raises(ConfigValidationError):
+            resolve_output_paths(
+                [_export_match()],
+                "esc/src.mp4",
+                output_dir=long_out,
+                source_video=source,
+            )
+        assert os_path(source).read_bytes() == b"ORIGINAL"
+    finally:
+        link_moved = long_out / "esc"
+        try:
+            os.rmdir(os_path(link_moved))
+        except OSError:
+            pass
+        shutil.rmtree(os_path(tmp_path / ("d" * 90)), ignore_errors=True)
+
+
 # ---------------------------------------------------------------------------
 # 集約そのものを守る guard (#934 P1-3)
 #

@@ -497,25 +497,37 @@ def test_clips_creates_output_dir_through_extended_path_conversion(
 def test_clips_refuses_to_overwrite_at_long_path(
     app: typer.Typer, tmp_path: Path, export_stub: _Call
 ) -> None:
-    """ae-eval5 M1: 最終パス 260 文字以上でも既存クリップを置き換えない。"""
-    from allaganeye.export.ffmpeg_runner import _os_path
+    """ae-eval5 M1 / ae-eval6 docs-checks-01: 最終パス 260 文字以上でも既存を置き換えない。
+
+    出力フォルダ自体は短くし、`--name-pattern` のサブフォルダで最終パスだけを
+    260〜280 文字にする。こうすると旧実装は mkdir で失敗せずに既存確認を素通りして
+    exit 0 になるため、「修正前 fail / 修正後 pass」が成立する (以前は長い `-o` の
+    mkdir 失敗で偶然 exit 5 になっていた)。
+    """
+    from allaganeye.export.paths import os_path
 
     metadata = _metadata(tmp_path)
-    root = tmp_path / ("d" * 60) / ("e" * 60) / ("f" * 60)
-    out = root / "clips"
-    target = out / "clip_001_assist_ko_03-10.mp4"
+    out = tmp_path / "clips"
+    sub = Path("d" * 80) / ("e" * 80) / ("f" * 80)
+    target = out / sub / "clip_001_assist_ko_03-10.mp4"
     assert len(str(target)) > 260
-    _os_path(out).mkdir(parents=True, exist_ok=True)
-    _os_path(target).write_bytes(b"previous run")
+    assert len(str(out)) < 200
+    os_path(out / sub).mkdir(parents=True, exist_ok=True)
+    os_path(target).write_bytes(b"previous run")
+    pattern = sub.as_posix() + "/clip_{idx:03}_assist_ko_03-10.mp4"
     try:
-        result = runner.invoke(app, ["clips", str(metadata), "-o", str(out)])
-        assert result.exit_code == 5
-        assert _os_path(target).read_bytes() == b"previous run"
+        result = runner.invoke(
+            app,
+            ["clips", str(metadata), "-o", str(out), "--name-pattern", pattern],
+        )
+        assert result.exit_code == 5, result.output
+        assert "already exist" in result.output
+        assert os_path(target).read_bytes() == b"previous run"
         assert export_stub.matches == []
     finally:
         import shutil
 
-        shutil.rmtree(_os_path(root), ignore_errors=True)
+        shutil.rmtree(os_path(out), ignore_errors=True)
 
 
 @pytest.mark.parametrize(
@@ -908,6 +920,42 @@ def test_clips_rank_event_index_excluded_by_manual_range_notes_reason(
     )
     assert result.exit_code == 0, result.output
     assert "--event-index (1) is outside the manual range" in result.output
+    assert "share a clip" not in result.output
+
+
+def test_clips_manual_range_outside_match_is_not_misreported_as_top(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval6 N19: 試合外の手動範囲は自動範囲に戻るので理由は top N 外。"""
+    events = _ranked_events()
+    events[0]["clip_start"] = 800.0
+    events[0]["clip_end"] = 900.0
+    metadata = _metadata(tmp_path, events=events)
+    result = runner.invoke(
+        app,
+        ["clips", str(metadata), "--rank", "--top", "1", "--event-index", "1"],
+    )
+    assert result.exit_code == 0, result.output
+    assert "is not among the top 1 clips" in result.output
+    assert "manual range outside" not in result.output
+
+
+def test_clips_invalid_event_is_not_misreported_as_top(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval6 N19: 空 signal_id / 文字列 timestamp は無効イベントとして案内する。"""
+    for override in ({"signal_id": ""}, {"timestamp": "200.0"}):
+        events = _ranked_events()
+        events[0].update(override)
+        metadata = _metadata(tmp_path, events=events)
+        result = runner.invoke(
+            app,
+            ["clips", str(metadata), "--rank", "--top", "1", "--event-index", "1"],
+        )
+        assert result.exit_code == 0, result.output
+        assert "does not point to a valid event" in result.output
+        assert "not among the top" not in result.output
+        metadata.unlink()
 
 
 def test_clips_rank_reports_events_excluded_by_manual_range(

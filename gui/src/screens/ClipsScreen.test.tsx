@@ -588,6 +588,16 @@ describe('ClipsScreen idle', () => {
     expect(screen.queryByTestId('clips-manual-4')).not.toBeInTheDocument();
   });
 
+  it('does not render the manual badge for a manual range outside the match (ae-eval6)', () => {
+    // 試合 1 は 0-915.5 秒。範囲が試合外なら planner は自動範囲に戻すのでバッジも出さない。
+    const events: HighlightEvent[] = [
+      { ...EVENTS[0], clip_start: 2000, clip_end: 2100 },
+      EVENTS[3],
+    ];
+    renderClips({}, { events });
+    expect(screen.queryByTestId('clips-manual-1')).not.toBeInTheDocument();
+  });
+
   it('does not treat two explicit clips with the same range as shared', () => {
     const events: HighlightEvent[] = [
       {

@@ -666,10 +666,11 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
       3,
     );
     expect(tiePlan.map((clip) => clip.positions)).toEqual([[1], [3], [2]]);
+    // ae-eval6 X1: 守る区間の順で隣り合う組だけを和集合が変わらない範囲で分ける。
     expect(tiePlan.map((clip) => [clip.start, clip.end])).toEqual([
-      [0, 22.5],
+      [0, 18],
       [18, 19],
-      [22.5, 45],
+      [19, 45],
     ]);
   });
 
@@ -753,7 +754,7 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
     ]);
   });
 
-  it('keeps equal-end containment whole (ae-eval5 M3 boundary)', () => {
+  it('splits equal-end containment at the inner start without losing video (ae-eval6 X1)', () => {
     const matches = [{ index: 1, start_time: 0, end_time: 600 }];
     const events = [
       event(110, 111),
@@ -767,12 +768,12 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
       89,
     );
     expect(plan.map((clip) => [clip.start, clip.end])).toEqual([
-      [100, 200],
+      [100, 150],
       [150, 200],
     ]);
   });
 
-  it('keeps identical clips whole (ae-eval5 contains boundary)', () => {
+  it('splits identical clip spans without losing video (ae-eval6 X1)', () => {
     const matches = [{ index: 1, start_time: 0, end_time: 30 }];
     const events = [event(5, 6), event(10, 11)];
     const plan = planRankedHighlightClips(
@@ -783,9 +784,39 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
       100,
     );
     expect(plan.map((clip) => [clip.start, clip.end])).toEqual([
-      [0, 30],
-      [0, 30],
+      [0, 10],
+      [10, 30],
     ]);
+  });
+
+  it('leaves no overlaps for ranked clips without manual ranges (ae-eval6 X1)', () => {
+    const matches = [{ index: 1, start_time: 0, end_time: 600 }];
+    const timestamps = [120, 124, 135, 148, 155, 220, 260];
+    const events = timestamps.map((ts) => event(ts, ts + 1.5));
+    for (const pre of [0, 5, 10, 15, 20, 30, 45, 60]) {
+      for (const post of [0, 5, 10, 15, 20, 30, 45, 60]) {
+        const plan = planRankedHighlightClips(events, matches, undefined, pre, post);
+        let overlap = 0;
+        for (let i = 0; i < plan.length; i += 1) {
+          for (let j = i + 1; j < plan.length; j += 1) {
+            overlap += Math.max(
+              0,
+              Math.min(plan[i].end, plan[j].end) -
+                Math.max(plan[i].start, plan[j].start),
+            );
+          }
+        }
+        expect(overlap).toBe(0);
+        for (const [position, ts] of timestamps.entries()) {
+          const owner = plan.find((clip) =>
+            clip.positions.includes(position + 1),
+          );
+          expect(owner).toBeDefined();
+          expect(owner!.start).toBeLessThanOrEqual(ts);
+          expect(owner!.end).toBeGreaterThanOrEqual(ts + 1.5);
+        }
+      }
+    }
   });
 
   it('orders clips by match, start and end before ranking (ae-eval5 loop)', () => {

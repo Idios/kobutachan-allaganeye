@@ -27,7 +27,7 @@ from allaganeye.exceptions import (
     InputFileError,
 )
 from allaganeye.export.encoder import enumerate_h264_encoders
-from allaganeye.export.ffmpeg_runner import _os_path
+from allaganeye.export.paths import display_os_error, os_path as _os_path
 from allaganeye.export.pool import (
     ExportMatch,
     export_matches,
@@ -383,9 +383,12 @@ def register(app: typer.Typer) -> None:
             try:
                 _os_path(output_dir).mkdir(parents=True, exist_ok=True)
             except OSError as exc:
-                detail = f"cannot create output directory {output_dir}: {exc}"
+                detail = (
+                    f"cannot create output directory {output_dir}: "
+                    f"{display_os_error(exc)}"
+                )
                 if (
-                    getattr(exc, "winerror", None) == 206
+                    getattr(exc, "winerror", None) in (123, 206)
                     or getattr(exc, "errno", None) == 36
                 ):
                     detail += " (path is too long; shorten the output directory path)"

@@ -26,7 +26,7 @@ from allaganeye.exceptions import (
     MetadataConflictError,
 )
 from allaganeye.export.encoder import enumerate_h264_encoders
-from allaganeye.export.ffmpeg_runner import _os_path
+from allaganeye.export.paths import display_os_error, os_path as _os_path
 from allaganeye.export.pool import (
     ExportMatch,
     export_matches,
@@ -456,14 +456,17 @@ def register(app: typer.Typer) -> None:
         # persist invariant: "encode 失敗でも座標は残す" applies equally to mkdir
         # failures). mkdir also runs after the CAS check so a conflict exit-6
         # never creates an empty output directory as a side-effect (F1 fix,
-        # Round 1). mkdir failure surfaces as exit 1 (same convention as
-        # export.py).
+        # Round 1). mkdir failure surfaces as exit 5 with a `--json` error line
+        # (same convention as export.py / clips, ae-eval6 runner-04).
         try:
             _os_path(eff_output_dir).mkdir(parents=True, exist_ok=True)
         except OSError as exc:
-            detail = f"cannot create output directory {eff_output_dir}: {exc}"
+            detail = (
+                f"cannot create output directory {eff_output_dir}: "
+                f"{display_os_error(exc)}"
+            )
             if (
-                getattr(exc, "winerror", None) == 206
+                getattr(exc, "winerror", None) in (123, 206)
                 or getattr(exc, "errno", None) == 36
             ):
                 detail += " (path is too long; shorten the output directory path)"
@@ -475,7 +478,7 @@ def register(app: typer.Typer) -> None:
                     + "\n"
                 )
             typer.echo(f"Error: {detail}", err=True)
-            raise typer.Exit(code=1) from None
+            raise typer.Exit(code=5) from None
 
         cancel_event = threading.Event()
 

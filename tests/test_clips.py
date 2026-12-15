@@ -24,6 +24,7 @@ from allaganeye.export.clips import (
     plan_clips,
     plan_highlight_clips,
 )
+from allaganeye.highlights.scoring import Highlight
 from allaganeye.highlights.selection import (
     highlights_from_events,
     load_highlights,
@@ -819,6 +820,35 @@ def test_rank_splits_non_adjacent_overlaps() -> None:
     ]
 
 
+def test_rank_clips_does_not_count_excluded_events_as_merged() -> None:
+    """ae-eval6 N5: 手動範囲の包絡から外れて書かれないイベントは共有件数に入れない。"""
+    events = [
+        {
+            **_event(195.0, end=196.0),
+            "clip_start": 190.0,
+            "clip_end": 200.0,
+        },
+        _event(206.4),
+    ]
+    highlights = [
+        Highlight(
+            index=1,
+            match_index=1,
+            start=195.0,
+            end=206.4,
+            score=0.9,
+            event_positions=(1, 2),
+            signal_ids=("ko_indicator",),
+        )
+    ]
+    plan = plan_highlight_clips(events, MATCHES, highlights, pre=10.0, post=10.0)
+    assert plan.clips[0].excluded_events == ((2, 206.4),)
+    assert plan.merged_events == 0
+    ranked = rank_clips(plan, highlights)
+    assert ranked.merged_events == 0
+    assert len(ranked.clips[0].excluded_events) == 1
+
+
 def _merged_union_cents(intervals: list[tuple[float, float]]) -> list[tuple[int, int]]:
     cents = sorted((round(a * 100), round(b * 100)) for a, b in intervals)
     merged: list[tuple[int, int]] = []
@@ -828,6 +858,95 @@ def _merged_union_cents(intervals: list[tuple[float, float]]) -> list[tuple[int,
         else:
             merged.append((a, b))
     return merged
+
+
+def _windows_overlap(intervals: list[tuple[float, float]]) -> float:
+    total = 0.0
+    for i, (a_start, a_end) in enumerate(intervals):
+        for b_start, b_end in intervals[i + 1 :]:
+            overlap = min(a_end, b_end) - max(a_start, b_start)
+            if overlap > 0:
+                total += overlap
+    return total
+
+
+def test_rank_split_grid_without_manual_ranges_has_no_overlaps() -> None:
+    """ae-eval6 X1: 手動範囲がなく守る区間が離れていれば重なりは残らない。
+
+    旧実装は分割のたびに開始時刻順で並べ直し、隣り合わない組まで分割していた。
+    その結果、前後 20 秒以上で順序が逆転して重なりが残った (run5 30/30 で 192 秒)。
+    実装非依存の不変条件として、重なり 0・イベント区間の保持・和集合の保持を
+    パラメータ格子で確かめる。
+    """
+    matches = [{"index": 1, "start_time": 0.0, "end_time": 600.0}]
+    timestamps = [120.0, 124.0, 135.0, 148.0, 155.0, 220.0, 260.0]
+    events = [_event(ts) for ts in timestamps]
+    for pre in (0.0, 5.0, 10.0, 15.0, 20.0, 30.0, 45.0, 60.0):
+        for post in (0.0, 5.0, 10.0, 15.0, 20.0, 30.0, 45.0, 60.0):
+            plan = plan_highlight_clips(events, matches, None, pre=pre, post=post)
+            intervals = [(c.start, c.end) for c in plan.clips]
+            assert _windows_overlap(intervals) == pytest.approx(0.0), (pre, post)
+            expected_union = _merged_union_cents(
+                [(max(0.0, ts - pre), min(600.0, ts + 1.5 + post)) for ts in timestamps]
+            )
+            assert _merged_union_cents(intervals) == expected_union, (pre, post)
+            for event_pos, ts in enumerate(timestamps, start=1):
+                owner = next(c for c in plan.clips if event_pos in c.event_indexes)
+                assert owner.start <= ts and ts + 1.5 <= owner.end, (pre, post, ts)
+
+
+def test_rank_split_x1_reproduction_pre30_post30() -> None:
+    """ae-eval6 X1 の再現 (run5 --rank --pre 30 --post 30 相当)。
+
+    旧実装では 44.5 秒の重なりが残った。新規則では重なり 0、全イベント保持。
+    """
+    matches = [{"index": 1, "start_time": 0.0, "end_time": 600.0}]
+    timestamps = [120.0, 124.0, 135.0, 148.0, 155.0]
+    events = [_event(ts) for ts in timestamps]
+    plan = plan_highlight_clips(events, matches, None, pre=30.0, post=30.0)
+    intervals = [(c.start, c.end) for c in plan.clips]
+    assert _windows_overlap(intervals) == pytest.approx(0.0)
+    for position, ts in enumerate(timestamps, start=1):
+        owner = next(c for c in plan.clips if position in c.event_indexes)
+        assert owner.start <= ts and ts + 1.5 <= owner.end
+
+
+def test_split_overlaps_random_manual_ranges_keep_union_and_cores() -> None:
+    """ae-eval6 X1: 包含・守る区間の重なりを含む乱数でも映像と守る区間を失わない。"""
+    import random
+
+    rnd = random.Random(1229)  # noqa: S311 - deterministic test fixture
+    for _ in range(400):
+        units: list[_ClipUnit] = []
+        count = rnd.randint(2, 7)
+        for i in range(count):
+            start = round(rnd.uniform(0.0, 200.0), 2)
+            end = round(start + rnd.uniform(1.0, 60.0), 2)
+            core_start = round(rnd.uniform(start, end), 2)
+            core_end = round(rnd.uniform(core_start, end), 2)
+            units.append(
+                _ClipUnit(
+                    match_index=1,
+                    start=start,
+                    end=end,
+                    signal_ids=("ko_indicator",),
+                    positions=(i + 1,),
+                    core_start=core_start,
+                    core_end=core_end,
+                )
+            )
+        before = _merged_union_cents([(u.start, u.end) for u in units])
+        out = _split_overlaps(units)
+        assert len(out) == len(units)
+        assert _merged_union_cents([(u.start, u.end) for u in out]) == before
+        for u in out:
+            assert u.end > u.start
+        for original in units:
+            assert any(
+                u.start <= original.core_start + 1e-9
+                and original.core_end <= u.end + 1e-9
+                for u in out
+            )
 
 
 def test_split_overlaps_preserves_union_and_cores() -> None:

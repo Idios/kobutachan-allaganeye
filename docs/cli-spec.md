@@ -382,7 +382,7 @@ echo '<metadata-json>' | allaganeye export --stdin [...]
 | `-o DIR` / `--output-dir DIR` | (必須) | 出力先ディレクトリ (省略不可) |
 | `--codec copy\|h264` | `copy` | `copy` (FFmpeg `-c copy`、無劣化分割) または `h264` (NVENC / QSV / AMF / libx264 で再エンコード) |
 | `--concurrency N` | SKU テーブル値 | 自動決定された同時 export スロット数を **N 以下に絞る** (上限のみ。実装は `slots[:N]` で、**スロット数を増やすことはできない**。SKU テーブル未収録の NVIDIA GPU など自動決定値が 1 の環境では `--concurrency 2` を指定しても 1 スロットのまま警告なく実行される。増やす場合は下記 §env override の `ALLAGANEYE_EXPORT_CONCURRENCY` を使う)。自動決定値のデフォルト (`enumerate_h264_encoders` が返す値: RTX 5090 → 3、RTX 4090/4080/4070 → 2、RTX 4060 / 不明 NVIDIA → 1、QSV / AMF / libx264 → 1)。**`--codec copy` 時は本フラグより先にスロットが 1 に切り詰められるため無効** — 再エンコードしない `-c copy` を並列化してもディスク I/O を奪い合うだけでスループットが上がらないため (`allaganeye/commands/export.py`) |
-| `--name-pattern PATTERN` | `{idx:03}_{type}_{start}.mp4` | 出力ファイル名テンプレート。使用可能トークン: `{idx}` / `{idx:03}` / `{type}` / `{start}` (MM-SS 形式。1 時間以上の場合は H-MM-SS、例: `1-23-41`) / `{date}`。**以下のいずれかに該当すると 1 件も書き出さずに ffmpeg 起動前に exit 5**: (a) 展開・解決後のパスが `--output-dir` の外 / `--output-dir` 自身を指す (b) 元動画 (`source`) に解決する (c) 2 つ以上の match が同一ファイルに解決する (d) **Windows で**解決後パスのファイル名/ディレクトリ名の成分に `:` が含まれる (ドライブ文字の `:` は対象外。POSIX では `:` は正当なファイル名文字なので拒否しない) (e) OS がパスとして解決できない (不正文字 / NUL / 存在しないドライブ等で `Path.resolve()` が `OSError` / `ValueError`)。(a)(b) の判定はパターン文字列ではなく解決後のパスで行うため、`..` / 絶対パス / ドライブ相対パスを含んでいても解決結果が `--output-dir` 内に収まるものは通る (#930)。(c) は `{idx}` / `{idx:03}` を含めれば回避でき、同一性は OS がファイルを開くときの規則に畳んで比較するので、文字列としては異なるのに同じファイルを指す名前 (Windows が無視する大文字小文字違い・末尾のドット/空白、および `..` を含むパス) も捕まる (#938)。(d) は NTFS 代替データストリーム指定と解釈され `:` より前のファイルに書き込まれるため。なお `{type}` は `metadata.json` の値をそのまま使う (GUI で編集可能) ため、CLI 引数だけでは防げない混入経路がある |
+| `--name-pattern PATTERN` | `{idx:03}_{type}_{start}.mp4` | 出力ファイル名テンプレート。使用可能トークン: `{idx}` / `{idx:03}` / `{type}` / `{start}` (MM-SS 形式。1 時間以上の場合は H-MM-SS、例: `1-23-41`) / `{date}`。**以下のいずれかに該当すると 1 件も書き出さずに ffmpeg 起動前に exit 5**: (a) 展開・解決後のパスが `--output-dir` の外 / `--output-dir` 自身を指す (b) 元動画 (`source`) に解決する (c) 2 つ以上の match が同一ファイルに解決する (d) **Windows で**解決後パスのファイル名/ディレクトリ名の成分に `:` が含まれる (ドライブ文字の `:` は対象外。POSIX では `:` は正当なファイル名文字なので拒否しない)、または `--name-pattern` の展開結果の成分が末尾のドット / 空白で終わる (Windows が開くときに取り除き別名と衝突するため。ae-eval5 runner-05) (e) OS がパスとして解決できない (不正文字 / NUL / 存在しないドライブ等で `Path.resolve()` が `OSError` / `ValueError`)。(a)(b) の判定はパターン文字列ではなく解決後のパスで行うため、`..` / 絶対パス / ドライブ相対パスを含んでいても解決結果が `--output-dir` 内に収まるものは通る (#930)。(c) は `{idx}` / `{idx:03}` を含めれば回避でき、同一性は OS がファイルを開くときの規則に畳んで比較するので、文字列としては異なるのに同じファイルを指す名前 (Windows が無視する大文字小文字違い・末尾のドット/空白、および `..` を含むパス) も捕まる (#938)。(d) は NTFS 代替データストリーム指定と解釈され `:` より前のファイルに書き込まれるため。なお `{type}` は `metadata.json` の値をそのまま使う (GUI で編集可能) ため、CLI 引数だけでは防げない混入経路がある |
 | `--include I,J,K` | (すべて対象) | metadata の `matches[].index` (**1 始まり**) と照合する match フィルタ (カンマ区切り)。`--exclude` との併用時は `include - exclude` が有効集合 |
 | `--exclude I,J,K` | (なし) | metadata の `matches[].index` (**1 始まり**) と照合する除外フィルタ (カンマ区切り)。`type_override == "skip"` の match は本フラグに関係なく常に除外。`post_match: true` の match も無条件除外 (`--include` 指定でも MP4 化されない、#805 Phase 1 契約) |
 | `--quiet` | `false` | 進捗出力を抑制 (success/error 行は stderr に出力される)。`--json` と排他 |
@@ -452,7 +452,8 @@ stdout の各行は JSON オブジェクト 1 件:
 - `{"type":"progress","match_index":N,"percent":P,"stage":"encoding"|"done"}`
 - `{"type":"fallback","match_index":N,"fallback_from":"h264_nvenc","fallback_to":"libx264","message":"..."}`
 - `{"type":"result","match_index":N,"output_path":"...","duration_ms":N,"encoder_used":"h264_nvenc"|"libx264"|...}`
-- `{"type":"error","match_index":N,"error_kind":"...","error_message":"...","error_hint":null|"..."}`
+- `{"type":"error","match_index":N,"error_kind":"...","error_message":"...","error_hint":null|"..."}` — 1 match 失敗
+- `{"type":"error","message":"..."}` — 計画段階の失敗（exit 2 / 5 の直前に 1 行だけ出す。`match_index` を持たない。`export` / `minimap` / `clips` の `--json` で共通、ae-eval6 runner-04）
 - `{"type":"summary","success":N,"failure":N,"skipped":N,"cancelled":bool}` (常に最終行)
 
 ## minimap コマンド
@@ -514,7 +515,7 @@ allaganeye minimap <metadata.json> --region X,Y,W,H [-o DIR] [--include I,J,K]
 | 1 | 1 件以上の match が encode 失敗（部分失敗含む）または予期せぬ例外 |
 | 2 | 入力エラー（`metadata.json` 読み込み失敗 / `source` フィールド欠落等） |
 | 4 | 提案モード正常終了（常に exit 4。crop なし） |
-| 5 | `--region` 値不正（非整数 / 負値 / `W` か `H` が 16 未満 / フレーム境界越え等 ConfigValidationError）。`--name-pattern` の拒否 5 条件（`-o` の外 / `-o` 自身 / 元動画 / 2 match が同一ファイルに解決 / 解決不能パス、Windows は `:` も）も同じ ConfigValidationError で exit 5 になる（判定は `minimap_regions` の write-back より前に行うため、拒否時は `metadata.json` も更新されない、#930 / #938） |
+| 5 | `--region` 値不正（非整数 / 負値 / `W` か `H` が 16 未満 / フレーム境界越え等 ConfigValidationError）。`--name-pattern` の拒否 5 条件（`-o` の外 / `-o` 自身 / 元動画 / 2 match が同一ファイルに解決 / 解決不能パス、Windows は `:`・末尾のドットや空白も）も同じ ConfigValidationError で exit 5 になる（判定は `minimap_regions` の write-back より前に行うため、拒否時は `metadata.json` も更新されない、#930 / #938）。出力フォルダを作成できない場合も **exit 5**（`--json` では `{"type":"error","message":"..."}` 行、ae-eval6 runner-04） |
 | 6 | metadata write-back の CAS 衝突（`--expected-mtime` と実 mtime の不一致）。GUI が ConflictModal を表示する |
 | 130 | SIGINT (Ctrl+C) によるキャンセル |
 
@@ -679,10 +680,10 @@ allaganeye clips <metadata.json> [-o DIR] [--pre SEC] [--post SEC] [--gap SEC]
 | `--post SEC` | `10` | イベント終端の何秒後まで切り抜くか（同上） |
 | `--gap SEC` | `0` | `max(gap, pre + post)` 秒を束ね幅にする。既定 0 では「前後マージン込みで重なる」イベントだけが束ねられるので、広くまとめたいときだけ上げる（0 以上の有限値） |
 | `--codec MODE` | `copy` | `copy` = 無劣化（キーフレーム丸め）/ `h264` = 再エンコード（NVENC・QSV・AMF・libx264 を自動選択し、失敗時は libx264 へ fallback）。`copy` / `h264` 以外は **exit 5** |
-| `--name-pattern PATTERN` | `clip_{idx:03}_{type}_{start}.mp4` | 出力名。トークンは `{idx}` / `{idx:03}` / `{type}` / `{start}` / `{date}`。`output-dir` の外へ抜ける名前は **exit 5** |
+| `--name-pattern PATTERN` | `clip_{idx:03}_{type}_{start}.mp4` | 出力名。トークンは `{idx}` / `{idx:03}` / `{type}` / `{start}` / `{date}`。`output-dir` の外へ抜ける名前 / 元動画と同じファイル / 衝突 / Windows の `:`・末尾のドットや空白は **exit 5** |
 | `--concurrency N` | (なし = 全スロット) | `--codec h264` の並列数（1 以上。`copy` は常に 1） |
-| `--event-index N` | (なし = 全クリップ) | `events[]` の **1 始まりの位置**を指定し、そのイベントを含むクリップだけ書き出す（繰り返し指定可。GUI の「選択した 1 件だけ切り抜く」用）。`--rank` / `--top` と併用すると、そのイベントを含む**ハイライト単位のクリップ**を rank の番号を保って書き出す（`--window` とは併用不可、**exit 5**）。1 未満は **exit 5**。どのクリップにも含まれない索引だけを指定すると 0 件（**exit 0**）で、原因（`events[]` の範囲外 / 試合外 / 上位 N に含まれない / 手動範囲の外）を区別して表示する |
-| `--rank` | `false` | **1 ハイライト = 1 クリップ**で計画し（前後秒数を短くしても同じ見せ場が上位 N を 2 本食わない）、L6 のハイライトスコア降順に並べ替えて 1 から振り直す。並べ替えだけでなく計画も変わり、**`--gap` は使わない**。手動範囲（`clip_start` / `clip_end`）のイベントがそのハイライトにあれば、クリップを手動範囲の**包絡**（最初の開始〜最後の終了。複数あれば間も含む 1 本）に置き換える。包絡の外にある同じハイライトのイベント（手動範囲を持つイベント自身のイベント区間を含む）は書かず、件数と時刻を note で知らせる。同じ試合で重なるクリップは、**双方の守る区間（イベント区間 / 手動範囲）を保てるときだけ**重なりの中点で分け、**先に並ぶ外側クリップが後ろの内側クリップを含む組**は外側の尾部が失われるため分けずに重なったまま残す（等開始で後ろが前を含む組は、双方の守る区間を保てる重なり終端で分割する）。隣り合わない組も含めて重なる全組を検査する。`metadata.highlights[]` があればそれを使い、無い / 壊れている場合は `events[]` から既定窓 ±10 秒で計算する。`--rank` は `--window` と併用可。`--event-index` は `--top` と併用可（`--window` とは排他、**exit 5**） |
+| `--event-index N` | (なし = 全クリップ) | `events[]` の **1 始まりの位置**を指定し、そのイベントを含むクリップだけ書き出す（繰り返し指定可。GUI の「選択した 1 件だけ切り抜く」用）。`--rank` / `--top` と併用すると、そのイベントを含む**ハイライト単位のクリップ**を rank の番号を保って書き出す（`--window` とは併用不可、**exit 5**）。1 未満は **exit 5**。どのクリップにも含まれない索引だけを指定すると 0 件（**exit 0**）で、原因（`events[]` の範囲外 / 無効なイベント / 試合外 / 上位 N に含まれない / 計画に含まれない）を区別して表示する |
+| `--rank` | `false` | **1 ハイライト = 1 クリップ**で計画し（前後秒数を短くしても同じ見せ場が上位 N を 2 本食わない）、L6 のハイライトスコア降順に並べ替えて 1 から振り直す。並べ替えだけでなく計画も変わり、**`--gap` は使わない**。手動範囲（`clip_start` / `clip_end`）のイベントがそのハイライトにあれば、クリップを手動範囲の**包絡**（最初の開始〜最後の終了。複数あれば間も含む 1 本）に置き換える。包絡の外にある同じハイライトのイベント（手動範囲を持つイベント自身のイベント区間を含む）は書かず、件数と時刻を note で知らせる。同じ試合で重なるクリップは、**守る区間（イベント区間 / 手動範囲）の順で隣り合う組だけ**を対象に、双方の守る区間を保てる境界（重なりの中点を守る区間で挟んだ秒数）で、分割前後の区間の和集合が変わらない（映像が失われない）ときだけ分ける。守る区間が重なる・包含する組と隣り合わない組は分けずに重なったまま残す（映像は失われない）。手動範囲がなく守る区間が離れていれば重なりは残らない。`metadata.highlights[]` があればそれを使い、無い / 壊れている場合は `events[]` から既定窓 ±10 秒で計算する。`--rank` は `--window` と併用可。`--event-index` は `--top` と併用可（`--window` とは排他、**exit 5**） |
 | `--top N` | (なし) | `--rank` 後の先頭 N 件だけ書き出す（`--rank` を含意）。N は 1 以上。**重なりを分けるのは選んだ N 本の中だけ**で、選ばないクリップのせいで上位クリップの前後や手動範囲は削られない。書き出せるクリップが N 未満なら N 件未満になり、その旨を note で出す（使えるイベントが無いハイライトは飛ばす） |
 | `--window SEC` | `10` | `events[]` からスコアを再計算するストリーク窓（0 以上の有限値、`--rank` を含意）。省略時は `metadata.highlights[]`、無ければ既定 ±10 秒 |
 | `--expected-mtime MS` | (なし = 照合しない) | metadata.json の mtime (ms) を指定し、**読み取りの前後**で一致することを検証する read-time CAS。不一致なら計画せず **exit 6**（CLI は読み取り専用だが、`--event-index` が `events[]` の並び位置なので、表示後に外部で並びが変わると別のイベントを切り抜き得るため。GUI が `loadedMtimeMs` を渡す） |
@@ -725,7 +726,7 @@ note: 1 event(s) in the same highlight fall outside the manual range of clip 001
 | 1 | 1 本以上のクリップの書き出しに失敗 |
 | 2 | 入力エラー（`metadata.json` 不在 / `source` 不在 / `events` が無い / `source` 動画が見つからない） |
 | 3 | ffmpeg / ffprobe エラー（全クリップが失敗した場合は 1） |
-| 5 | 設定値不正（`--pre` / `--post` / `--gap` が負値・非有限 / `--codec` が未知 / `--concurrency` < 1 / `--event-index` < 1 / `--name-pattern` が出力先の外を指す / 同一ファイルに衝突 / 既存出力があり `--overwrite` 未指定） |
+| 5 | 設定値不正（`--pre` / `--post` / `--gap` が負値・非有限 / `--codec` が未知 / `--concurrency` < 1 / `--event-index` < 1 / `--name-pattern` が出力先の外を指す / 同一ファイルに衝突 / 既存出力があり `--overwrite` 未指定 / 出力フォルダを作成できない） |
 | 6 | `--expected-mtime` と実 mtime の不一致（読み取り中に外部変更された場合も含む） |
 | 130 | SIGINT（Ctrl+C）によるキャンセル |
 

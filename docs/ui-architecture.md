@@ -430,7 +430,7 @@ stateDiagram-v2
 
 - 状態の正は [`clipsStore.ts`](../gui/src/state/clipsStore.ts) の `ClipsStatus` (`idle / running / complete / error`)。画面ローカルの reducer は持たず、実行状態は store に集約する (indicators と同じ設計)
 - 候補は `metadata.events` (#127) から復元する (`indicatorsStore` の結果ではない)。未知の `signal_id` と `match_index: null` は除外し、`position` は **元の `events[]` の 1 始まり位置** のまま保つ (CLI `--event-index` にそのまま渡す)
-- 行に出す「範囲」とプレビューの `clipRange` は `planClipWindows()` の戻り値（通常表示）。CLI の近接束ね（束ね幅 `max(gap, pre + post)`、既定 20 秒）+ 試合区間クランプを鏡にしており、「表示と違う長さのファイルが出る」ことを防ぐ。上位 N 表示は `planRankedHighlightClips()`（CLI `plan_highlight_clips` + `rank_clips` の鏡）を使い、1 ハイライト = 1 クリップの区間と番号（ファイル番号）を表示する
+- 行に出す「範囲」とプレビューの `clipRange` は `planClipWindows()` の戻り値（通常表示）。CLI の近接束ね（束ね幅 `max(gap, pre + post)`、既定 20 秒）+ 試合区間クランプを鏡にしており、「表示と違う長さのファイルが出る」ことを防ぐ。上位 N 表示は `planRankedHighlightClips()`（CLI `plan_highlight_clips` + `rank_clips` の鏡）を使い、1 ハイライト = 1 クリップの区間と番号（ファイル番号）を表示する。重なりの分割は守る区間の順で隣り合う組だけを和集合が変わらない範囲で中点分割し、包含・重なる組は残す（ae-eval6 X1）
 - 実行は通常表示の行なら 1 件ずつ、上位 N 表示なら `--rank --top N` の一括。store が走行中の再入を拒否するので、連続クリックで複数 CLI が重なることはない
 - `dirty` (未適用の編集) / sample mode の間は [⬦ 切り抜く] を disabled にする。CLI は **disk の metadata.json** を読むため、in-memory の `events[]` と位置がずれる可能性がある
 - spawn 直前にも `get_metadata_mtime` で disk の mtime を照合し、load 後に `events[]` が外部書き換えされていれば実行しない (候補を読み直して再クリックを促す。mtime 不明時も fail-closed)

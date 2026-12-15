@@ -533,7 +533,14 @@ export function MinimapScreen() {
     try {
       await invoke('open_folder_in_explorer', { path: outDir });
     } catch (e) {
-      setOpenFolderError(isAppError(e) ? e.message : String(e));
+      const state = toErrorState(e);
+      setOpenFolderError(
+        isAppError(e)
+          ? state.hint
+            ? `${state.message}（${state.hint}）`
+            : state.message
+          : String(e),
+      );
     }
   }
 

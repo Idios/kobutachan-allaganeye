@@ -85,6 +85,14 @@ describe('computeNamePatternIssues: invalid Windows filename', () => {
   it('accepts a reserved name with an extension (measured ordinary file)', () => {
     expect(issues('{type}', 'C:/videos/out', rows('NUL.mp4'))).toEqual([]);
   });
+
+  it('rejects a trailing dot or space component (ae-eval6 adversarial-07)', () => {
+    for (const bad of ['clip.', 'clip ', 'sub./clip.mp4']) {
+      const got = issues('{type}', 'C:/videos/out', rows(bad));
+      expect(got.map((i) => i.kind)).toEqual(['invalidWindowsName']);
+    }
+    expect(issues('match_{idx:03}.mp4', 'C:/videos/out', rows('match'))).toEqual([]);
+  });
 });
 
 describe('computeNamePatternIssues: duplicate identity', () => {
@@ -94,9 +102,9 @@ describe('computeNamePatternIssues: duplicate identity', () => {
     expect(got[0].message).toContain('{idx}');
   });
 
-  it('rejects two matches mapping to one file (trailing dot fold)', () => {
+  it('rejects a trailing dot component before collision (CLI precedence, ae-eval6)', () => {
     const got = issues('{type}', 'C:/videos/out', rows('clip.mp4', 'clip.mp4.'));
-    expect(got.map((i) => i.kind)).toEqual(['collision']);
+    expect(got.map((i) => i.kind)).toEqual(['invalidWindowsName']);
   });
 
   it('accepts the default patterns that carry {idx}', () => {

@@ -1342,7 +1342,7 @@
             {
               "match_index": 1,
               "start": 0.0,
-              "end": 22.5,
+              "end": 18.0,
               "event_indexes": [
                 1
               ],
@@ -1369,7 +1369,7 @@
             },
             {
               "match_index": 1,
-              "start": 22.5,
+              "start": 19.0,
               "end": 45.0,
               "event_indexes": [
                 2
@@ -1392,7 +1392,7 @@
             {
               "match_index": 1,
               "start": 0.0,
-              "end": 22.5,
+              "end": 18.0,
               "event_indexes": [
                 1
               ],
@@ -1419,7 +1419,7 @@
             },
             {
               "match_index": 1,
-              "start": 22.5,
+              "start": 19.0,
               "end": 45.0,
               "event_indexes": [
                 2

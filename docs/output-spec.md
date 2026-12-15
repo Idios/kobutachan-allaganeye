@@ -240,7 +240,7 @@ Metadata: <metadata.json path>
 
 **name-pattern sandbox 検証の層構造 (#930 + #937)**: CLI の出力パス検証は preflight の文字列・解決パス検査だけでは塞げない経路 (hardlink / 8.3 短縮名 / 予約デバイス名) があるため、**判定の置き場所**を 3 層に分けている。
 
-1. **preflight (書き込み前・文字列/解決パス)**: `resolve_output_paths` が ①出力ディレクトリ外への脱出 ②source video への上書き ③同一ファイルへの衝突 (大文字小文字・`..`・末尾 dot/space は `_identity_key` で fold) ④Windows 不正名 (`:` = NTFS ADS、`#930`) ⑤予約デバイス名 (`NUL`/`CON`/`PRN`/`AUX`/`COM1-9`/`LPT1-9`、`#937` (a)) を exit 5 で拒否。`allaganeye/export/pool.py` の `_render_and_sandbox` / `resolve_output_paths`
+1. **preflight (書き込み前・文字列/解決パス)**: `resolve_output_paths` が ①出力ディレクトリ外への脱出 ②source video への上書き ③同一ファイルへの衝突 (大文字小文字・`..`・末尾 dot/space は `_identity_key` で fold) ④Windows 不正名 (`:` = NTFS ADS、`#930`) ⑤`--name-pattern` の展開結果で成分が末尾のドット / 空白で終わる名前 (Windows が開くと取り除かれ別名と衝突するため、ae-eval5 runner-05) ⑥予約デバイス名 (`NUL`/`CON`/`PRN`/`AUX`/`COM1-9`/`LPT1-9`、`#937` (a)) を exit 5 で拒否。`allaganeye/export/pool.py` の `_render_and_sandbox` / `resolve_output_paths`
 2. **worker 再検証 + source hardlink ガード (書き込み直前)**: `export_matches` が per-match で層 1 を再検証 (preflight を通らない caller = GUI / in-process の最終防壁) し、さらに書き込み対象が **source video の hardlink alias** (`st_dev`/`st_ino` 一致) なら書き込み前に拒否 (#937 (b))。path 比較では見えない「出力名 = source の別名」による入力 truncate を防ぐ
 3. **post-write identity 検証 (書き込み後)**: `_verify_written_identity` が成功出力の実ファイルを (st_dev, st_ino) で突合し、**hardlink pair / NTFS 8.3 短縮名 alias** を exit 5 で報告 (#937 (b))。preflight は出力ファイルが未作成のため原理的に見えない経路の事後検出 (事前拒否ではなく「成功と誤報告しない」)
 
@@ -315,7 +315,7 @@ metadata write-back より後に公開するので、CAS 衝突 (exit 6) のと�
 | `--codec copy` (既定) | 無劣化 | キーフレームに丸められる（指定秒数は最大 ~2 秒ずれる） |
 | `--codec h264` | H.264 再エンコード | NVENC / QSV / AMF / libx264 を自動選択。失敗時は libx264 fallback（`fallback` 行） |
 | `--overwrite` | — | 既存の出力を置き換える。**既定は既存ファイルがあれば exit 5**。置き換えは一時ファイル `.allaganeye-part.<名前>.<12桁hex>.part<suffix>` に書いて成功時だけ `os.replace` するため、失敗・中断しても前回の完成品は壊れない。中断で残った一時ファイルは削除してよい（同じフォルダの次回書き出しで 1 時間より古い同接頭辞のものを自動掃除） |
-| `--rank` | — | **1 ハイライト = 1 クリップ**で計画し（手動範囲はそのハイライトのクリップを包絡（最初の開始〜最後の終了）に置き換え、包絡の外のイベントは書かず件数と時刻を note で出す。同じ試合の重なりは双方の守る区間（イベント区間 / 手動範囲）を保てるときだけ中点で分割し、保てない組は重なったまま残す）、L6 ハイライトスコア降順に並べ替えて 1 から振り直す。計画も変わり `--gap` は使わない。人間向け result 行に `score=` / `rank=` が付く（`--json` の wire 形状は変わらない） |
+| `--rank` | — | **1 ハイライト = 1 クリップ**で計画し（手動範囲はそのハイライトのクリップを包絡（最初の開始〜最後の終了）に置き換え、包絡の外のイベントは書かず件数と時刻を note で出す。同じ試合の重なりは守る区間（イベント区間 / 手動範囲）の順で隣り合う組だけを、双方の守る区間を保てる境界かつ分割前後の和集合が変わらないときだけ中点で分割し、包含・守る区間の重なり・隣り合わない組は重なったまま残す）、L6 ハイライトスコア降順に並べ替えて 1 から振り直す。計画も変わり `--gap` は使わない。人間向け result 行に `score=` / `rank=` が付く（`--json` の wire 形状は変わらない） |
 | `--top N` | — | `--rank` 後の先頭 N 件だけ書き出す（`--rank` を含意、N >= 1）。重なりを分けるのは選んだ N 本の中だけ。書き出せるクリップが N 未満ならその旨を note で出す |
 | `--window SEC` | — | `events[]` からスコアを再計算する窓（`--rank` を含意）。省略時は `metadata.highlights[]`、無ければ既定 ±10 秒 |
 
@@ -337,6 +337,7 @@ metadata write-back より後に公開するので、CAS 衝突 (exit 6) のと�
 - `{"type":"progress","match_index":N,"percent":P,"stage":"encoding"|"done"}` — encode 進捗。1 match につき複数行 emit される (`stage` は encode 中が `"encoding"`、完了時に `percent=100.0` で `"done"`)
 - `{"type":"result","match_index":N,"output_path":"...","duration_ms":N,"encoder_used":"h264_nvenc"|"libx264"|...}` — 1 match 成功
 - `{"type":"error","match_index":N,"error_kind":"...","error_message":"...","error_hint":null|"..."}` — 1 match 失敗
+- `{"type":"error","message":"..."}` — 計画段階の失敗（exit 2 / 5 の直前に 1 行だけ出す。`match_index` を持たない。`export` / `minimap` / `clips` 共通、ae-eval6 runner-04）
 - `{"type":"fallback","match_index":N,"fallback_from":"h264_nvenc","fallback_to":"libx264","message":"..."}` — GPU encoder 失敗 → libx264 fallback
 - `{"type":"summary","success":N,"failure":N,"skipped":N,"cancelled":bool}` — 常に最終行
 

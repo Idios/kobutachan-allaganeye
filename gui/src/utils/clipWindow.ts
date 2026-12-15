@@ -553,10 +553,10 @@ export function sanitizeHighlightsForPlan(
  * 2. どのハイライトにも属さないイベントは個別クリップ (スコア 0)。
  * 3. `top` があれば分割前に上位 N 本を選び、選んだ N 本の中だけで重なりを分ける
  *    (ae-eval4 N4)。
- * 4. 同じ試合で重なるクリップは、双方の守る区間を保てる重なりだけ中点で分ける。
- *    先に並ぶ外側クリップが後ろの内側クリップを含む組は外側の尾部が失われる
- *    ので分けずに残す。等開始で後ろが前を含む組は双方の守る区間を保てる
- *    重なり終端で分割する (判断点 2 (a)、ae-eval5 M3 / clip-plan-01)。
+ * 4. 重なりの分割 (ae-eval6 X1): 同じ試合のクリップを守る区間 (core) の順に
+ *    並べ、その順で隣り合う組だけを対象に、双方の守る区間を保てる境界かつ
+ *    分割前後で和集合が変わらない (映像が失われない) ときだけ中点で分ける。
+ *    包含・守る区間の重なりは分けずに重なったまま残す。
  * 5. クリップをスコア降順 (同点は試合・開始時刻順) に並べ、rank を 1 から振る。
  *
  * 試合区間の外・不正なイベントは CLI と同じく対象外にする。
@@ -795,33 +795,47 @@ export function planRankedHighlightClips(
     units.push(...kept);
   }
 
-  // 重なりを分ける: 双方の守る区間を保てる境界があるときだけ中点で分ける
-  // (ae-eval4 N1 判断点 1 (a))。保てない組は重なったまま残す。先に並ぶ外側
-  // クリップが後ろを含む組は外側の尾部が失われるので分けない (ae-eval5 M3)。
-  // 隣り合わない組も含め、同じ試合で重なる全組を収束するまで検査する
-  // (ae-eval5 clip-plan-01)。
-  const contains = (
-    aStart: number,
-    aEnd: number,
-    bStart: number,
-    bEnd: number,
-  ): boolean => aStart <= bStart && bEnd <= aEnd;
-  let split = true;
-  while (split) {
-    split = false;
-    // 分割で start が後ろにずれると並びが逆転しうるので、毎回並べ直す。
-    units.sort(compareUnits);
-    for (let index = units.length - 2; index >= 0 && !split; index -= 1) {
-      const a = units[index];
-      for (let other = index + 1; other < units.length; other += 1) {
-        const b = units[other];
-        if (b.matchIndex !== a.matchIndex) continue;
-        if (a.end <= b.start) break;
-        // 先頭側 a が b を含む組は a の尾部が失われるので分けない。
-        // 等開始で b が a を含む向きは終端で分けても守る区間と和集合を保てる。
-        if (contains(a.start, a.end, b.start, b.end)) {
-          continue;
-        }
+  // 重なりの分割 (ae-eval6 X1): 守る区間の順で隣り合う組だけを対象に、
+  // 双方の守る区間を保てる境界があり、分割前後で和集合が変わらず、両方の
+  // クリップが正幅のときだけ中点で分ける。和集合が減る組は重なったまま残す。
+  const unionCents = (group: readonly Unit[]): number => {
+    const cents = group
+      .map((u) => [Math.round(u.start * 100), Math.round(u.end * 100)])
+      .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    let total = 0;
+    let current: [number, number] | null = null;
+    for (const [a, b] of cents) {
+      if (current === null || a > current[1]) {
+        if (current !== null) total += current[1] - current[0];
+        current = [a, b];
+      } else if (b > current[1]) {
+        current[1] = b;
+      }
+    }
+    if (current !== null) total += current[1] - current[0];
+    return total;
+  };
+  const byMatch = new Map<number, Unit[]>();
+  for (const unit of units) {
+    const group = byMatch.get(unit.matchIndex);
+    if (group) group.push(unit);
+    else byMatch.set(unit.matchIndex, [unit]);
+  }
+  for (const group of byMatch.values()) {
+    group.sort(
+      (a, b) =>
+        a.coreStart - b.coreStart ||
+        a.coreEnd - b.coreEnd ||
+        a.start - b.start ||
+        a.end - b.end,
+    );
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (let index = group.length - 2; index >= 0; index -= 1) {
+        const a = group[index];
+        const b = group[index + 1];
+        if (a.end <= b.start) continue;
         const boundary = splitOverlapBoundary(
           a.start,
           a.end,
@@ -830,17 +844,28 @@ export function planRankedHighlightClips(
           b.end,
           b.coreStart,
         );
-        if (boundary === null) continue;
+        if (boundary === null || (a.end === boundary && b.start === boundary)) {
+          continue;
+        }
+        const before = unionCents(group);
+        const oldAEnd = a.end;
+        const oldBStart = b.start;
         a.end = boundary;
         b.start = boundary;
-        split = true;
-        break;
+        if (
+          !(a.end > a.start && b.end > b.start) ||
+          unionCents(group) !== before
+        ) {
+          a.end = oldAEnd;
+          b.start = oldBStart;
+          continue;
+        }
+        changed = true;
       }
     }
   }
   // CLI は分割後に (match, start, end) で並べ直してからスコア順に並べる。
-  // ループ末尾の反復で必ず同じ並びに整うので、ここでの再ソートは不要
-  // (ae-eval5 differential-01 の同点順位を揃える)。
+  units.sort(compareUnits);
   const scored = units.map((unit) => ({ unit, score: scoreOf(unit) }));
   // units は既に (match, start, end) 昇順。安定ソートなのでスコア同点は
   // その順 (CLI `rank_clips` の tie-break と同じ) が保たれる。

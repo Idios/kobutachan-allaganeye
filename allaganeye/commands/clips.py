@@ -15,10 +15,11 @@
   包絡（最初の開始から最後の終了）に置き換え、包絡の外にある同じハイライトの
   イベントは書かない（件数と時刻を警告する、ae-eval4 N5）。同じ試合で重なる
   クリップは、双方の守る区間（イベント区間 / 手動範囲）を保てる重なりの中点で
-  分ける（先に並ぶ外側クリップが後ろの内側クリップを含む組は外側の尾部が
-  失われるので分けずに残す。等開始で後ろが前を含む組は双方の守る区間を
-  保てる重なり終端で分割する、ae-eval4 N1 / ae-eval5 M3）。``--top`` では
-  選んだ N 本の中だけで重なりを分ける（ae-eval4 N4）。
+  分ける（守る区間の順で隣り合う組だけを対象に、双方の守る区間を保てる境界で、
+  分割前後の和集合が変わらないときだけ分割する。守る区間が重なる・包含する組と
+  隣り合わない組は分けずに重なったまま残す。ae-eval4 N1 / ae-eval5 M3 /
+  ae-eval6 X1）。``--top`` では選んだ N 本の中だけで重なりを分ける
+  （ae-eval4 N4）。
   ``--rank`` は ``--gap`` を使わない。``--rank`` は ``--window`` と併用でき、
   ``--event-index`` は ``--top`` と併用可（``--window`` とは組み合わせられない）
 - 前後マージンは `--pre` / `--post` (既定 10 秒ずつ)
@@ -51,12 +52,14 @@ from allaganeye.export.clips import (
     DEFAULT_PRE_SECONDS,
     Clip,
     ClipPlan,
+    _finite_seconds,
+    _match_index,
     filter_clips,
     plan_clips,
     plan_highlight_clips,
 )
 from allaganeye.export.encoder import enumerate_h264_encoders
-from allaganeye.export.ffmpeg_runner import _os_path
+from allaganeye.export.paths import display_os_error, os_path as _os_path
 from allaganeye.export.pool import ExportMatch, export_matches, resolve_output_paths
 from allaganeye.export.schema import ExportSummary, ProgressEvent
 from allaganeye.export.wire import WireWriter
@@ -240,16 +243,23 @@ def _event_missing_reason(
     event = events[index - 1]
     if not isinstance(event, Mapping):
         return f"--event-index ({index}) does not point to a valid event"
-    match_index = event.get("match_index")
-    if isinstance(match_index, float) and match_index.is_integer():
-        match_index = int(match_index)
+    # ae-eval6 N19: planner と同じ受理規則を先に判定する。壊れたイベントは
+    # --top を増やしても書かれることがないので、top N 外と案内しない。
+    signal_id = event.get("signal_id")
+    timestamp = _finite_seconds(event.get("timestamp"))
+    raw_end = event.get("end")
+    event_end = _finite_seconds(timestamp if raw_end is None else raw_end)
+    if (
+        not isinstance(signal_id, str)
+        or not signal_id
+        or timestamp is None
+        or event_end is None
+    ):
+        return f"--event-index ({index}) does not point to a valid event"
+    match_index = _match_index(event.get("match_index"))
     span: tuple[float, float] | None = None
     matches = payload.get("matches")
-    if (
-        isinstance(matches, list)
-        and isinstance(match_index, int)
-        and not isinstance(match_index, bool)
-    ):
+    if isinstance(matches, list) and match_index is not None:
         for match in matches:
             if not isinstance(match, Mapping) or match.get("index") != match_index:
                 continue
@@ -268,19 +278,8 @@ def _event_missing_reason(
                 break
     if span is None:
         return f"--event-index ({index}) is outside any match interval"
-    clip_start = event.get("clip_start")
-    clip_end = event.get("clip_end")
-    if (
-        isinstance(clip_start, (int, float))
-        and not isinstance(clip_start, bool)
-        and isinstance(clip_end, (int, float))
-        and not isinstance(clip_end, bool)
-        and math.isfinite(float(clip_start))
-        and math.isfinite(float(clip_end))
-        and float(clip_end) > float(clip_start)
-        and max(0.0, span[0], float(clip_start)) >= min(span[1], float(clip_end))
-    ):
-        return f"--event-index ({index}) has a manual range outside its match interval"
+    # 手動範囲が試合区間と交わらない場合は planner が無効として自動範囲に戻す
+    # (N17)。したがってここでは理由にしない。
     if rank and top is not None:
         return (
             f"--event-index ({index}) is not among the top {top} clips "
@@ -393,8 +392,11 @@ def run_clip_plan(
         # `-o` が既存ファイル / 祖先がファイル / 書込み不可などは CLI の入力エラーに
         # 写す。ここで OSError を漏らすと traceback + exit 1 になり、`--json` の
         # 呼び手 (GUI) には何も返らない。
-        detail = f"cannot create output directory {target_dir}: {exc}"
-        if getattr(exc, "winerror", None) == 206 or getattr(exc, "errno", None) == 36:
+        detail = f"cannot create output directory {target_dir}: {display_os_error(exc)}"
+        if (
+            getattr(exc, "winerror", None) in (123, 206)
+            or getattr(exc, "errno", None) == 36
+        ):
             detail += " (path is too long; shorten the output directory path)"
         raise ConfigValidationError(detail) from exc
 
@@ -499,9 +501,9 @@ def register(app: typer.Typer) -> None:
                 help=(
                     "Plan one clip per L6 highlight (manual ranges replace the "
                     "highlight's clip with their envelope; overlapping clips "
-                    "split at the midpoint only when both clips keep their "
-                    "event interval / manual range, and a leading clip that "
-                    "contains a later clip is left whole), "
+                    "split at a midpoint only for adjacent protected ranges "
+                    "(event interval / manual range), only when both keep their "
+                    "protected range and the union of windows is unchanged), "
                     "order by highlight score (descending) and renumber from 1. "
                     "Changes the clip plan, not just the order; --gap is ignored. "
                     "Can be combined with --top and --window; --event-index can "

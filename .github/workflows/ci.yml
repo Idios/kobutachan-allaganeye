@@ -185,7 +185,10 @@ jobs:
         shell: bash
         # tests/test_export_ffmpeg_runner.py contains Windows-only real-lock /
         # read-only precheck tests (ae-eval3 R1) that skip on ubuntu.
-        run: pytest tests/test_export_pool.py tests/test_export_ffmpeg_runner.py tests/test_path_schema_contracts.py tests/scripts/test_check_doc_code_refs.py -q -rs -k "not export_cli"
+        # tests/test_clips_cli.py has the long-output-path overwrite test
+        # (ae-eval5 M1 / ae-eval6 docs-checks-01) that skips on ubuntu and
+        # must run on Windows CI.
+        run: pytest tests/test_export_pool.py tests/test_export_ffmpeg_runner.py tests/test_clips_cli.py tests/test_path_schema_contracts.py tests/scripts/test_check_doc_code_refs.py -q -rs -k "not export_cli"
 
   hook-test:
     runs-on: ubuntu-latest

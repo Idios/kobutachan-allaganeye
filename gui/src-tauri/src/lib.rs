@@ -1912,9 +1912,9 @@ fn validate_open_folder_request(path: &str) -> Result<(), AppError> {
     if explorer_path_too_long(path) {
         return Err(AppError::new(
             "io.path_too_long",
-            format!("folder path is too long to open in Explorer: {}", path),
+            "フォルダのパスが長すぎてエクスプローラーで開けません。",
         )
-        .with_hint("Open the folder directly from Explorer."));
+        .with_hint("エクスプローラーで直接開くか、保存先を短いパスにしてください"));
     }
     if !Path::new(path).exists() {
         return Err(AppError::new(
@@ -3149,6 +3149,20 @@ fn parse_wire_event(line: &str) -> Option<WireEvent> {
     serde_json::from_str(trimmed).ok()
 }
 
+/// 計画段階の `{"type":"error","message":"..."}` 行 (match_index なし) を拾う。
+/// export / minimap / clips の `--json` は `AllaganEyeError` をこの形で 1 行出す
+/// (ae-eval6 runner-04)。per-clip の error 行 (match_index 付き) は対象外。
+fn parse_planning_error_message(line: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(line.trim()).ok()?;
+    if value.get("type")?.as_str()? != "error" {
+        return None;
+    }
+    if value.get("match_index").is_some() {
+        return None;
+    }
+    value.get("message")?.as_str().map(|s| s.to_string())
+}
+
 /// #761 -- Request shape for `start_export` Tauri command.
 #[derive(Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -3492,6 +3506,7 @@ async fn start_export(
     let tracked_id = track_child(tracked).await;
 
     let mut summary_capture: Option<ExportSummary> = None;
+    let mut planning_error: Option<String> = None;
     if let Some(stdout) = stdout {
         // #761 / #656 -- defensive byte-level read with lossy UTF-8 decode
         // to mirror start_detect's pattern. PYTHONIOENCODING=utf-8:replace
@@ -3509,6 +3524,9 @@ async fn start_export(
                         line_buf.pop();
                     }
                     let line = String::from_utf8_lossy(&line_buf);
+                    if planning_error.is_none() {
+                        planning_error = parse_planning_error_message(&line);
+                    }
                     match parse_wire_event(&line) {
                         Some(WireEvent::Progress {
                             match_index,
@@ -3660,22 +3678,15 @@ async fn start_export(
         });
     }
 
-    // Non-zero exit + no summary = Python crashed. Surface the stderr tail
-    // (#837 / P2-15) so the GUI shows the traceback instead of just a status code.
-    let tail = String::from_utf8_lossy(&stderr_tail).trim().to_string();
-    let detail = if tail.is_empty() {
-        format!(
-            "python export subprocess exited unexpectedly (status: {:?}) without emitting summary",
-            status.code()
-        )
-    } else {
-        format!(
-            "python export subprocess exited unexpectedly (status: {:?}) without emitting summary: {}",
-            status.code(),
-            tail
-        )
-    };
-    Err(AppError::new("subprocess.exit_failed", detail).with_default_hint())
+    // Non-zero exit + no summary = Python crashed (or planning error). Surface the
+    // CLI's error line / stderr tail so the GUI shows the reason and hint
+    // (ae-eval6 runner-04).
+    Err(cli_exit_error(
+        "export",
+        status.code(),
+        planning_error.as_deref(),
+        &stderr_tail,
+    ))
 }
 
 /// #893 -- Launch `allaganeye minimap <path> --json …` as a child process and
@@ -3779,6 +3790,7 @@ async fn start_minimap(
     let tracked_id = track_child(tracked).await;
 
     let mut summary_capture: Option<ExportSummary> = None;
+    let mut planning_error: Option<String> = None;
     if let Some(stdout) = stdout {
         // #761 / #656 -- defensive byte-level read with lossy UTF-8 decode
         // to mirror start_detect / start_export pattern. PYTHONIOENCODING=utf-8:replace
@@ -3796,6 +3808,9 @@ async fn start_minimap(
                         line_buf.pop();
                     }
                     let line = String::from_utf8_lossy(&line_buf);
+                    if planning_error.is_none() {
+                        planning_error = parse_planning_error_message(&line);
+                    }
                     match parse_wire_event(&line) {
                         Some(WireEvent::Progress {
                             match_index,
@@ -3953,22 +3968,15 @@ async fn start_minimap(
         });
     }
 
-    // Non-zero exit + no summary = Python crashed. Surface the stderr tail
-    // so the GUI shows the traceback instead of just a status code.
-    let tail = String::from_utf8_lossy(&stderr_tail).trim().to_string();
-    let detail = if tail.is_empty() {
-        format!(
-            "python minimap subprocess exited unexpectedly (status: {:?}) without emitting summary",
-            status.code()
-        )
-    } else {
-        format!(
-            "python minimap subprocess exited unexpectedly (status: {:?}) without emitting summary: {}",
-            status.code(),
-            tail
-        )
-    };
-    Err(AppError::new("subprocess.exit_failed", detail).with_default_hint())
+    // Non-zero exit + no summary = Python crashed (or planning error). Surface the
+    // CLI's error line / stderr tail so the GUI shows the reason and hint
+    // (ae-eval6 runner-04).
+    Err(cli_exit_error(
+        "minimap",
+        status.code(),
+        planning_error.as_deref(),
+        &stderr_tail,
+    ))
 }
 
 /// #893 -- Launch `allaganeye minimap <path> --json` in proposal mode (no
@@ -4665,18 +4673,23 @@ pub struct ClipsResult {
 ///   `subprocess.exit_failed` (CLI の `{"type":"error"}` 行の message を
 ///   detail に載せるので、`allaganeye indicators` を先に実行する等の
 ///   案内は GUI にそのまま届く)
-fn clips_exit_error(code: Option<i32>, cli_error: Option<&str>, stderr_tail: &[u8]) -> AppError {
+fn cli_exit_error(
+    program: &str,
+    code: Option<i32>,
+    cli_error: Option<&str>,
+    stderr_tail: &[u8],
+) -> AppError {
     let tail = String::from_utf8_lossy(stderr_tail).trim().to_string();
     let detail = match (cli_error, tail.is_empty()) {
         (Some(message), true) => message.to_string(),
         (Some(message), false) => format!("{}: {}", message, tail),
         (None, true) => format!(
-            "python clips subprocess exited unexpectedly (status: {:?})",
-            code
+            "python {} subprocess exited unexpectedly (status: {:?})",
+            program, code
         ),
         (None, false) => format!(
-            "python clips subprocess exited unexpectedly (status: {:?}): {}",
-            code, tail
+            "python {} subprocess exited unexpectedly (status: {:?}): {}",
+            program, code, tail
         ),
     };
     match code {
@@ -4725,6 +4738,10 @@ fn clips_exit_error(code: Option<i32>, cli_error: Option<&str>, stderr_tail: &[u
         Some(130) => AppError::new("subprocess.cancelled", detail).with_default_hint(),
         _ => AppError::new("subprocess.exit_failed", detail).with_default_hint(),
     }
+}
+
+fn clips_exit_error(code: Option<i32>, cli_error: Option<&str>, stderr_tail: &[u8]) -> AppError {
+    cli_exit_error("clips", code, cli_error, stderr_tail)
 }
 
 /// 判断点 2 (a): `--event-index` は `--rank` / `--top` と併用可 (同じ N の
@@ -6644,6 +6661,24 @@ mod tests {
     #[test]
     fn explorer_arg_always_quotes_comma_paths() {
         assert_eq!(explorer_arg("E:/tmp/a,b/clips"), "\"E:\\tmp\\a,b\\clips\"");
+    }
+
+    /// ae-eval6 gui-flows-04: 長すぎるパスの拒否は日本語で hint を返す。
+    #[test]
+    fn validate_open_folder_request_long_path_is_japanese_with_hint() {
+        let long = format!("C:\\{}", "a".repeat(300));
+        let err = validate_open_folder_request(&long).unwrap_err();
+        assert_eq!(err.code, "io.path_too_long");
+        assert!(
+            err.message.contains("パスが長すぎて"),
+            "got: {}",
+            err.message
+        );
+        assert!(err
+            .hint
+            .as_deref()
+            .unwrap_or("")
+            .contains("エクスプローラー"));
     }
 
     /// #545 mystifying-ptolemy-d112b5 review (2026-04-25): track_child →
@@ -8682,5 +8717,39 @@ mod start_clips_tests {
         assert_eq!(err.code, "subprocess.exit_failed");
         assert!(err.message.contains("status: Some(1)"));
         assert!(err.message.contains("ffmpeg: boom"));
+    }
+
+    /// ae-eval6 runner-04: export / minimap の計画段階 error 行を読む。
+    #[test]
+    fn parses_planning_error_message_without_match_index() {
+        let line = r#"{"type":"error","message":"cannot create output directory C:/out"}"#;
+        assert_eq!(
+            parse_planning_error_message(line).as_deref(),
+            Some("cannot create output directory C:/out")
+        );
+        // per-clip の error 行は対象外
+        let per_clip =
+            r#"{"type":"error","match_index":1,"error_kind":"x","error_message":"boom"}"#;
+        assert_eq!(parse_planning_error_message(per_clip), None);
+        assert_eq!(parse_planning_error_message("not json"), None);
+    }
+
+    #[test]
+    fn export_and_minimap_mkdir_error_is_japanese_write_failed() {
+        let cli_error = "cannot create output directory C:/out: [WinError 5] Access is denied";
+        for program in ["export", "minimap"] {
+            let err = cli_exit_error(program, Some(5), Some(cli_error), b"");
+            assert_eq!(err.code, "io.write_failed");
+            assert!(err.message.contains("出力フォルダを作成できませんでした"));
+            assert!(err.message.contains("C:/out"));
+            assert!(err.hint.as_deref().unwrap_or("").contains("確認"));
+        }
+    }
+
+    #[test]
+    fn export_failure_without_cli_error_names_export() {
+        let err = cli_exit_error("export", Some(1), None, b"boom");
+        assert_eq!(err.code, "subprocess.exit_failed");
+        assert!(err.message.contains("python export subprocess"));
     }
 }

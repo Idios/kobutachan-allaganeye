@@ -20,6 +20,7 @@ from queue import Empty, Queue
 from allaganeye.exceptions import ConfigValidationError
 from allaganeye.export.encoder import EncoderSlot, H264Encoder
 from allaganeye.export.ffmpeg_runner import run_export_attempt
+from allaganeye.export.paths import os_path, resolve_for_check
 from allaganeye.export.schema import (
     ExportError,
     ExportResult,
@@ -132,9 +133,11 @@ def _render_and_sandbox(
     rendered = _format_filename(m, pattern)
     candidate = output_dir / rendered
     try:
-        root = output_dir.resolve()
-        resolved = candidate.resolve()
-        source = source_video.resolve()
+        # ae-eval6 X2: 書き込み (os_path) と同じ変換で解決してから比べる。
+        # 素の resolve() は 260 文字超でジャンクションをたどらない。
+        root = resolve_for_check(output_dir)
+        resolved = resolve_for_check(candidate)
+        source = resolve_for_check(source_video)
     except (OSError, ValueError) as e:  # invalid chars / NUL byte / bad drive
         raise ConfigValidationError(
             f"--name-pattern produced an unusable output path {rendered!r}: {e}"
@@ -184,7 +187,7 @@ def _render_and_sandbox(
                     f"{rendered!r}: component {part!r} ends with a dot or space, "
                     "which Windows strips on open. Remove the trailing dot/space "
                     "from --name-pattern so the same name is used on every path "
-                    "length (ae-eval5 runner-05)"
+                    "length"
                 )
         for part in resolved.parts[1:]:
             if part.rstrip(". ").upper() in _WIN32_RESERVED_NAMES:
@@ -414,7 +417,7 @@ def _verify_written_identity(written: Sequence[Path]) -> None:
     by_identity: dict[tuple[int, int], Path] = {}
     for p in written:
         try:
-            st = os.stat(p)
+            st = os.stat(os_path(p))
         except OSError:
             continue  # not on disk -> nothing to alias
         key = (st.st_dev, st.st_ino)
@@ -478,10 +481,8 @@ def export_matches(
     # *real* identity before ffmpeg opens the file. Missing source (stubs /
     # tests) means nothing to protect -> no-op.
     try:
-        _source_identity = (
-            os.stat(source_video).st_dev,
-            os.stat(source_video).st_ino,
-        )
+        source_stat = os.stat(os_path(source_video))
+        _source_identity = (source_stat.st_dev, source_stat.st_ino)
     except OSError:
         _source_identity = None
 
@@ -519,7 +520,7 @@ def export_matches(
             # aborts instead of truncating the input through a hardlink alias.
             if _source_identity is not None:
                 try:
-                    out_stat = os.stat(output_path)
+                    out_stat = os.stat(os_path(output_path))
                 except OSError:
                     out_stat = None
                 if (

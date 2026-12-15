@@ -756,9 +756,8 @@ export function ClipsScreen() {
         : null;
     if (rowPositions !== null) {
       savePosition =
-        rowPositions.find(
-          (p) => overrideWindowFor(allEvents![p - 1]!) !== null,
-        ) ?? candidate.position;
+        rowPositions.find((p) => savedManualRange(p) !== null) ??
+        candidate.position;
     }
     const saved = savedManualRange(savePosition);
     // ae-eval5 M2: 上位 N 表示は行の書き出し区間 (手動範囲の包絡 = planned) で
@@ -1077,8 +1076,11 @@ export function ClipsScreen() {
                     void invoke('open_folder_in_explorer', {
                       path: clipsOutputDir,
                     }).catch((e: unknown) => {
+                      const state = toErrorState(e);
                       setFolderOpenError(
-                        `フォルダを開けませんでした: ${toErrorState(e).message}`,
+                        state.hint
+                          ? `フォルダを開けませんでした: ${state.message}（${state.hint}）`
+                          : `フォルダを開けませんでした: ${state.message}`,
                       );
                     });
                   }}
@@ -1190,7 +1192,9 @@ export function ClipsScreen() {
                     const kindLabel = signalLabel(event.signal_id) ?? event.signal_id;
                     // 実際に書き出される区間 (束ね + 試合区間クランプ済)。
                     const range = windowFor(position);
-                    const manual = overrideWindowFor(event) !== null;
+                    // ae-eval6 adversarial-02: 試合外の手動範囲は planner が無効として
+                    // 自動範囲に戻すので、バッジも有効な範囲のときだけ付ける。
+                    const manual = savedManualRange(position) !== null;
                     const score =
                       topView !== null
                         ? topView.infoByPosition.get(position)

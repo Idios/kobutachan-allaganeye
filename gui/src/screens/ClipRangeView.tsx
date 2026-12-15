@@ -325,15 +325,12 @@ export function ClipRangeView() {
     if (state.applyErrorState !== null || state.conflictErrorState !== null) {
       return;
     }
-    // codex review 2026-11-24 (P2): 保存の完了を待つ間にユーザーが別のイベント /
-    // 一覧へ移ることがある。その状態で古い選択を書き戻すと、表示中のイベントと
-    // 保存先 (`position`) がずれるので、選択が変わっていないときだけ更新する。
+    // codex review 2026-11-24 (P2) + ae-eval6 gui-flows-03: 保存の完了を待つ間に
+    // ユーザーが別のイベント / 一覧へ移る、または上位 N 表示で同じ行を別 scope で
+    // 開き直すことがある。選択オブジェクトの同一性 (`current === clipRange`) で
+    // 判定し、開き直された古い保存結果で計画区間や注記を上書きしない。
     const current = useAppStateStore.getState().clipRange;
-    if (
-      current === null ||
-      current.position !== position ||
-      current.matchIndex !== clipRange.matchIndex
-    ) {
+    if (current !== clipRange) {
       return;
     }
     // `baseline` を保持したまま新しい区間を積む。ここで組み立て直すと

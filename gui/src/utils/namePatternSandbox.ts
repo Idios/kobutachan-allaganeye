@@ -209,7 +209,21 @@ export function computeNamePatternIssues(opts: {
         },
       };
     }
-    // 3. Windows 不正名 (CLI: `:` は resolved component 内で禁止 / 予約デバイス名)
+    // 3. Windows 不正名 (CLI: `:` は resolved component 内で禁止 / 末尾のドット・空白 / 予約デバイス名)
+    // ae-eval6 adversarial-07: 末尾のドット・空白は CLI (`_render_and_sandbox`) が
+    // rendered の component に対して拒否する。GUI プレビューも同じ規則で警告する。
+    for (const part of rendered.replace(/\\/g, '/').split('/')) {
+      if (!part || !part.replace(/^[. ]+|[. ]+$/g, '')) continue;
+      if (part.endsWith('.') || part.endsWith(' ')) {
+        return {
+          issue: {
+            kind: 'invalidWindowsName',
+            sampleName: rendered,
+            message: `"${rendered}" は Windows で使えない名前です — フォルダ名・ファイル名の末尾にドットか空白があります (Windows が開くときに取り除くため、別名と衝突します)。書き出し時に拒否されます`,
+          },
+        };
+      }
+    }
     for (const part of candidate.parts) {
       if (part.includes(':')) {
         return {

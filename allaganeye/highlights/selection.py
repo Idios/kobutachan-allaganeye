@@ -255,5 +255,11 @@ def rank_clips(
     return ClipPlan(
         clips=clips,
         outside_events=plan.outside_events,
-        merged_events=sum(len(clip.event_indexes) - 1 for clip in clips),
+        # ae-eval6 N5: 手動範囲の包絡から外れて書かれないイベントは
+        # 「クリップを共有している」件数に含めない (plan_highlight_clips の
+        # 集計と同じ定義)。
+        merged_events=sum(
+            max(0, len(clip.event_indexes) - len(clip.excluded_events) - 1)
+            for clip in clips
+        ),
     )
