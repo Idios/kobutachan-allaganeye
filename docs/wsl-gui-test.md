@@ -104,7 +104,10 @@ wsl.exe -d Ubuntu -- bash -lc 'cd "$HOME/allaganeye-wsl" && bash scripts/wsl-gui
 ランナーは build を伴う実行時のみ、既存の `gui/dist` を同一 FS 上の
 `gui/.dist-e2e-backup.<pid>.<starttime>` へ atomic に退避し、終了時（成功・失敗・シグナル）に元の
 `gui/dist` を復元する（`--skip-build` 時は退避・復元しない）。退避先が既に存在する場合は上書きせず
-エラー停止する。復元は「現在の `gui/dist` を退避 → backup を `gui/dist` へ rename → 旧 dist を削除」
+エラー停止する。build 中は sibling marker `gui/.dist-e2e-active`
+（`<pid>.<starttime>`）を置き、SIGKILL 後の `scripts/wsl-gui-cleanup.sh` が
+「その実行が作った seam build の `gui/dist`」と「利用者が後から作った build」を区別できるようにする。
+復元は「現在の `gui/dist` を退避 → backup を `gui/dist` へ rename → 旧 dist を削除」
 の順で行い、途中で失敗したら旧 dist を戻して backup を残すので、`scripts/wsl-gui-cleanup.sh` で回収できる。
 
 バイナリは一時ディレクトリへコピーして実行し、実行時環境は `$RUN_DIR` 配下へ隔離する:
@@ -202,7 +205,10 @@ repo root を検証できないため repo 対象の掃除を無効化して警�
 `/proc/<pid>/environ` の `AE_E2E_RUN_ID` / `/proc/<pid>/cmdline` を照合してから停止し、
 `starttime` が無い・一致しない記録は fail-closed でスキップする。古いランナーが
 `SIGKILL` で残した `gui/.dist-e2e-backup.<pid>.<starttime>` は `gui/dist` が不在なら復元し、
-両方存在する場合は警告して残す。
+両方存在する場合は警告して残す。`gui/.dist-e2e-active` が残っていて backup があれば、
+その実行の seam build を退避して backup を復元してから marker を消す
+（backup が無い実行なら seam build の `gui/dist` と marker を削除する）。marker の所有者が
+実行中・内容不正・他 build と未接続な場合は fail-closed で残す。
 
 ### 自動テスト
 

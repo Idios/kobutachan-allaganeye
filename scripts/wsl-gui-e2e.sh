@@ -110,12 +110,14 @@ proc_starttime() {
 proc_environ_has() {
   local pid="$1" needle="$2" entry
   [[ "$pid" =~ ^[0-9]+$ ]] && (( pid > 1 )) || return 1
-  [[ -r "/proc/$pid/environ" ]] || return 1
-  while IFS= read -r -d '' entry; do
-    if [[ "$entry" == "$needle" ]]; then
-      return 0
-    fi
-  done < "/proc/$pid/environ" 2>/dev/null
+  [[ -O "/proc/$pid" && -r "/proc/$pid/environ" ]] || return 1
+  {
+    while IFS= read -r -d '' entry; do
+      if [[ "$entry" == "$needle" ]]; then
+        return 0
+      fi
+    done < "/proc/$pid/environ"
+  } 2>/dev/null
   return 1
 }
 
@@ -161,6 +163,8 @@ printf 'run_id=%s\nrunner_pid=%s\nrunner_starttime=%s\n' \
 
 DIST_DIR="$REPO_ROOT/gui/dist"
 DIST_BACKUP="$REPO_ROOT/gui/.dist-e2e-backup.$$.${RUNNER_STARTTIME}"
+DIST_MARKER="$REPO_ROOT/gui/.dist-e2e-active"
+DIST_OWNER="$$.${RUNNER_STARTTIME}"
 DIST_EXISTED=0
 DIST_BACKED_UP=0
 XVFB_PID=""
@@ -286,15 +290,28 @@ cleanup() {
     fi
   fi
 
+  dist_cleaned=0
   if (( DIST_BACKED_UP )); then
-    if ! restore_dist_backup; then
+    if restore_dist_backup; then
+      dist_cleaned=1
+    else
       printf '[wsl-gui-e2e] ERROR: gui/dist restore failed; backup kept at %s\n' \
         "$DIST_BACKUP" >&2
       status=1
     fi
   elif (( ! SKIP_BUILD )) && (( ! DIST_EXISTED )); then
-    if ! rm -rf -- "$DIST_DIR" 2>/dev/null; then
+    if rm -rf -- "$DIST_DIR" 2>/dev/null; then
+      dist_cleaned=1
+    else
       printf '[wsl-gui-e2e] warning: could not remove generated gui/dist\n' >&2
+    fi
+  else
+    dist_cleaned=1
+  fi
+  if (( dist_cleaned )) && [[ -f "$DIST_MARKER" && ! -L "$DIST_MARKER" ]]; then
+    marker_value="$(tr -d '[:space:]' < "$DIST_MARKER" 2>/dev/null || true)"
+    if [[ "$marker_value" == "$DIST_OWNER" ]]; then
+      rm -f -- "$DIST_MARKER" 2>/dev/null || true
     fi
   fi
 
@@ -330,8 +347,14 @@ if (( ! SKIP_BUILD )) && [[ -e "$DIST_DIR" || -L "$DIST_DIR" ]]; then
   DIST_BACKED_UP=1
 fi
 
+if (( ! SKIP_BUILD )); then
+  # Sibling marker lets wsl-gui-cleanup.sh tell a crashed E2E seam build
+  # apart from a user rebuild and restore/remove it safely after SIGKILL.
+  printf '%s\n' "$DIST_OWNER" > "$DIST_MARKER"
+fi
+
 start_xvfb() {
-  local d ready
+  local d ready attempt
   for (( d = 90; d <= 120; d++ )); do
     if [[ -e "/tmp/.X${d}-lock" || -e "/tmp/.X11-unix/X${d}" ]]; then
       continue
@@ -340,7 +363,7 @@ start_xvfb() {
       >"$RUN_DIR/xvfb.log" 2>&1 &
     XVFB_PID=$!
     ready=0
-    for (( _ = 0; _ < 50; _++ )); do
+    for (( attempt = 0; attempt < 50; attempt++ )); do
       if ! kill -0 "$XVFB_PID" 2>/dev/null; then
         break
       fi

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016 # check() takes expressions in single quotes and evals them.
 # Integration tests for scripts/wsl-gui-cleanup.sh safety contract.
 #
 # Runs entirely on Linux (CI ubuntu hook-test job) in an isolated temp root:
@@ -17,11 +18,15 @@ LIVE_PIDS=()
 cleanup() {
   local pid
   for pid in "${LIVE_PIDS[@]:-}"; do
-    [[ -n "$pid" ]] && kill -KILL "$pid" 2>/dev/null || true
+    [[ -n "$pid" ]] || continue
+    kill -KILL "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
   done
   local lock
   for lock in "${LOCK_FILES[@]:-}"; do
-    [[ -n "$lock" ]] && rm -f -- "$lock" 2>/dev/null || true
+    if [[ -n "$lock" ]]; then
+      rm -f -- "$lock" 2>/dev/null || true
+    fi
   done
   rm -rf -- "$WORK"
 }
@@ -36,7 +41,8 @@ printf '[project]\nname = "allaganeye"\n' > "$FAKE_REPO/pyproject.toml"
 cp "$ORIG_SCRIPT" "$FAKE_REPO/scripts/wsl-gui-cleanup.sh"
 REPO_SCRIPT="$FAKE_REPO/scripts/wsl-gui-cleanup.sh"
 
-COPY_DIR="$WORK/copy"
+COPY_ROOT="$WORK/outside"
+COPY_DIR="$COPY_ROOT/copy"
 mkdir -p "$COPY_DIR"
 cp "$ORIG_SCRIPT" "$COPY_DIR/wsl-gui-cleanup.sh"
 COPY_SCRIPT="$COPY_DIR/wsl-gui-cleanup.sh"
@@ -289,6 +295,65 @@ else
 fi
 rm -rf -- "$ACTIVE_BACKUP"
 
+# Crashed E2E run: marker + backup + seam-build dist -> restore original dist.
+MARKER="$FAKE_REPO/gui/.dist-e2e-active"
+CRASH_BACKUP="$FAKE_REPO/gui/.dist-e2e-backup.9999999.1"
+mkdir -p "$FAKE_REPO/gui/dist"
+echo seam-build > "$FAKE_REPO/gui/dist/seam"
+mkdir -p "$CRASH_BACKUP"
+echo original > "$CRASH_BACKUP/sentinel"
+printf '9999999.1\n' > "$MARKER"
+if bash "$REPO_SCRIPT" > "$OUT" 2>&1; then
+  check "crashed marker dry-run reports restore" 'grep -q "would restore dist backup for crashed run" "$OUT"'
+  check "crashed marker dry-run keeps marker/backup" '[[ -f "$MARKER" && -d "$CRASH_BACKUP" ]]'
+else
+  fail "crashed marker dry-run exited non-zero"
+fi
+if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
+  check "crashed marker restores original dist" '[[ -f "$FAKE_REPO/gui/dist/sentinel" && ! -e "$FAKE_REPO/gui/dist/seam" ]]'
+  check "crashed marker removes backup and marker" '[[ ! -d "$CRASH_BACKUP" && ! -e "$MARKER" ]]'
+else
+  fail "crashed marker apply exited non-zero"
+fi
+rm -rf -- "$FAKE_REPO/gui/dist"
+
+# Crashed E2E run with no pre-existing dist -> remove abandoned seam dist + marker.
+mkdir -p "$FAKE_REPO/gui/dist"
+echo seam-build > "$FAKE_REPO/gui/dist/seam"
+printf '9999999.1\n' > "$MARKER"
+if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
+  check "abandoned E2E dist removed" '[[ ! -e "$FAKE_REPO/gui/dist" ]]'
+  check "abandoned E2E marker removed" '[[ ! -e "$MARKER" ]]'
+else
+  fail "abandoned E2E dist apply exited non-zero"
+fi
+
+# Active runner marker must not touch dist/backup/marker.
+ACTIVE_MARKER_BACKUP="$FAKE_REPO/gui/.dist-e2e-backup.$RUNNER_PID.$RUNNER_START"
+mkdir -p "$FAKE_REPO/gui/dist" "$ACTIVE_MARKER_BACKUP"
+echo seam-build > "$FAKE_REPO/gui/dist/seam"
+echo original > "$ACTIVE_MARKER_BACKUP/sentinel"
+printf '%s.%s\n' "$RUNNER_PID" "$RUNNER_START" > "$MARKER"
+if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
+  check "active marker leaves dist intact" '[[ -f "$FAKE_REPO/gui/dist/seam" ]]'
+  check "active marker leaves backup intact" '[[ -d "$ACTIVE_MARKER_BACKUP" ]]'
+  check "active marker left in place" '[[ -f "$MARKER" ]]'
+  check "active marker skip reported" 'grep -q "owns dist marker" "$OUT"'
+else
+  fail "active marker apply exited non-zero"
+fi
+rm -rf -- "$ACTIVE_MARKER_BACKUP" "$FAKE_REPO/gui/dist" "$MARKER"
+
+# Invalid marker content is left in place with a warning.
+printf 'not-a-pair\n' > "$MARKER"
+if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
+  check "invalid marker left in place" '[[ -f "$MARKER" ]]'
+  check "invalid marker warning" 'grep -q "invalid content" "$OUT"'
+else
+  fail "invalid marker apply exited non-zero"
+fi
+rm -f -- "$MARKER"
+
 BAD_BACKUP="$FAKE_REPO/gui/.dist-e2e-backup.not-a-pair"
 mkdir -p "$BAD_BACKUP"
 if bash "$REPO_SCRIPT" > "$OUT" 2>&1; then
@@ -302,15 +367,15 @@ rm -rf -- "$BAD_BACKUP"
 # ---------------------------------------------------------------------------
 # 9. --build-cache fails closed when script is copied outside a checkout.
 # ---------------------------------------------------------------------------
-mkdir -p "$WORK/gui/dist"
-echo outside > "$WORK/gui/dist/sentinel"
+mkdir -p "$COPY_ROOT/gui/dist"
+echo outside > "$COPY_ROOT/gui/dist/sentinel"
 if bash "$COPY_SCRIPT" --build-cache --apply > "$OUT" 2>&1; then
   fail "--build-cache outside checkout should fail"
 else
   check "--build-cache outside checkout reports error" 'grep -q "requires running this script from inside" "$OUT"'
-  check "--build-cache outside checkout does not delete" '[[ -f "$WORK/gui/dist/sentinel" ]]'
+  check "--build-cache outside checkout does not delete" '[[ -f "$COPY_ROOT/gui/dist/sentinel" ]]'
 fi
-rm -rf -- "$WORK/gui"
+rm -rf -- "$COPY_ROOT/gui"
 
 # ---------------------------------------------------------------------------
 # 10. Workspace guards (using /tmp copy so REPO_ROOT is not the target).
@@ -381,7 +446,9 @@ else
 fi
 
 for pid in "${LIVE_PIDS[@]:-}"; do
-  [[ -n "$pid" ]] && kill -KILL "$pid" 2>/dev/null || true
+  [[ -n "$pid" ]] || continue
+  kill -KILL "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
 done
 
 printf 'wsl-gui-cleanup tests: %d passed, %d failed\n' "$PASS" "$FAIL"

@@ -100,12 +100,14 @@ pid_cmdline() {
 proc_environ_has() {
   local pid="$1" needle="$2" entry
   is_safe_pid "$pid" || return 1
-  [[ -r "/proc/$pid/environ" ]] || return 1
-  while IFS= read -r -d '' entry; do
-    if [[ "$entry" == "$needle" ]]; then
-      return 0
-    fi
-  done < "/proc/$pid/environ" 2>/dev/null
+  [[ -O "/proc/$pid" && -r "/proc/$pid/environ" ]] || return 1
+  {
+    while IFS= read -r -d '' entry; do
+      if [[ "$entry" == "$needle" ]]; then
+        return 0
+      fi
+    done < "/proc/$pid/environ"
+  } 2>/dev/null
   return 1
 }
 
@@ -353,8 +355,102 @@ for run_dir in "$TMP_ROOT"/allaganeye-wsl-e2e.*; do
   fi
 done
 
+restore_dist_from_backup() {
+  local backup="$1" dist="$2" failed
+  failed="${dist}.e2e-failed.$$.${RANDOM}"
+  if [[ -e "$dist" || -L "$dist" ]]; then
+    if [[ -e "$failed" || -L "$failed" ]]; then
+      printf 'ERROR: restore staging path exists: %s\n' "$failed" >&2
+      return 1
+    fi
+    if ! mv -- "$dist" "$failed"; then
+      printf 'ERROR: failed to move current gui/dist aside\n' >&2
+      return 1
+    fi
+    if ! mv -- "$backup" "$dist"; then
+      printf 'ERROR: failed to move backup into gui/dist; rolling back\n' >&2
+      if ! mv -- "$failed" "$dist"; then
+        printf 'ERROR: rollback failed; current dist kept at %s\n' "$failed" >&2
+      fi
+      return 1
+    fi
+    rm -rf -- "$failed" || printf 'warning: could not remove %s\n' "$failed"
+  else
+    if ! mv -- "$backup" "$dist"; then
+      printf 'ERROR: failed to move backup into gui/dist\n' >&2
+      return 1
+    fi
+  fi
+  return 0
+}
+
+handled_backup=""
 if (( REPO_VALID )); then
+  dist_marker="$REPO_ROOT/gui/.dist-e2e-active"
+  if [[ -e "$dist_marker" || -L "$dist_marker" ]]; then
+    if [[ -L "$dist_marker" || ! -f "$dist_marker" ]]; then
+      printf '[wsl-gui-cleanup] warning: skipped dist marker (not a regular file): %s\n' \
+        "$dist_marker"
+    else
+      marker_value="$(tr -d '[:space:]' < "$dist_marker" 2>/dev/null || true)"
+      if [[ "$marker_value" =~ ^([0-9]+)\.([0-9]+)$ ]]; then
+        marker_pid="${BASH_REMATCH[1]}"
+        marker_starttime="${BASH_REMATCH[2]}"
+        if is_safe_pid "$marker_pid" &&
+          pid_instance_matches "$marker_pid" "$marker_starttime" &&
+          pid_matches "$marker_pid" "wsl-gui-e2e.sh"; then
+          printf '[wsl-gui-cleanup] active runner %s owns dist marker; skipping\n' \
+            "$marker_pid"
+        else
+          marker_backup="$REPO_ROOT/gui/.dist-e2e-backup.${marker_pid}.${marker_starttime}"
+          if [[ -d "$marker_backup" && ! -L "$marker_backup" ]]; then
+            handled_backup="$marker_backup"
+            if (( APPLY )); then
+              if restore_dist_from_backup "$marker_backup" "$REPO_ROOT/gui/dist"; then
+                rm -f -- "$dist_marker" 2>/dev/null || true
+                printf '[wsl-gui-cleanup] restored dist backup for crashed run: %s -> gui/dist\n' \
+                  "$marker_backup"
+              else
+                printf 'ERROR: failed to restore dist backup for crashed run: %s\n' \
+                  "$marker_backup" >&2
+                had_error=1
+              fi
+            else
+              printf '[wsl-gui-cleanup] would restore dist backup for crashed run: %s -> gui/dist\n' \
+                "$marker_backup"
+            fi
+          elif [[ -e "$REPO_ROOT/gui/dist" || -L "$REPO_ROOT/gui/dist" ]]; then
+            if (( APPLY )); then
+              if rm -rf -- "$REPO_ROOT/gui/dist"; then
+                rm -f -- "$dist_marker" 2>/dev/null || true
+                printf '[wsl-gui-cleanup] removed abandoned E2E gui/dist and marker\n'
+              else
+                printf 'ERROR: failed to remove abandoned E2E gui/dist\n' >&2
+                had_error=1
+              fi
+            else
+              printf '[wsl-gui-cleanup] would remove abandoned E2E gui/dist and marker\n'
+            fi
+          else
+            if (( APPLY )); then
+              rm -f -- "$dist_marker" 2>/dev/null || true
+              printf '[wsl-gui-cleanup] removed stale dist marker\n'
+            else
+              printf '[wsl-gui-cleanup] would remove stale dist marker\n'
+            fi
+          fi
+        fi
+      else
+        printf '[wsl-gui-cleanup] warning: skipped dist marker with invalid content: %s\n' \
+          "$dist_marker"
+      fi
+    fi
+  fi
+
   for backup in "$REPO_ROOT/gui/.dist-e2e-backup."*; do
+    if [[ "$backup" == "$handled_backup" ]]; then
+      continue
+    fi
     if [[ -L "$backup" || ! -d "$backup" ]]; then
       continue
     fi
@@ -375,7 +471,7 @@ if (( REPO_VALID )); then
     fi
     if [[ ! -e "$REPO_ROOT/gui/dist" && ! -L "$REPO_ROOT/gui/dist" ]]; then
       if (( APPLY )); then
-        if mv -- "$backup" "$REPO_ROOT/gui/dist"; then
+        if restore_dist_from_backup "$backup" "$REPO_ROOT/gui/dist"; then
           printf '[wsl-gui-cleanup] restored dist backup: %s -> gui/dist\n' "$backup"
         else
           printf 'ERROR: failed to restore dist backup: %s\n' "$backup" >&2
