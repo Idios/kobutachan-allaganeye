@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-15T05:49:16.337Z",
-  "head": "0d0b38ac13a2a6dae771620b16b88ffc7862afed",
+  "completedAt": "2026-12-15T05:57:52.165Z",
+  "head": "28c764e878e702e03ba082299277347f7aea8d82",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 143,
-    "hash": "aa7942672236b98a0361a76b5797033f67adba0114f16cbf3598f0123abd0d01"
+    "hash": "60776e9cffee90f60f8c75260448982218b035e418878e1b9d7f0b7cbdee214f"
   },
   "config": {
     "hash": "2e0b66aaa01ab0a8e96cdd4ca139d3e449de745f5b226e9cf536c7b37a8bdfe7"
@@ -370,11 +370,11 @@
     },
     {
       "path": "src/screens/ClipRangeView.test.tsx",
-      "sha256": "cfc1975bdc1cf07ecf73692cda4a98d520cedb8663ab809adb7ee8bb3790c9d1"
+      "sha256": "b685f4269124e3d669e6736fb8356b86fb13e8a6ec78cfa96487f81dcacb7f5c"
     },
     {
       "path": "src/screens/ClipRangeView.tsx",
-      "sha256": "4984b308e6e393f749e37144a7d966347e621aa01bd1d08e12c3d06b277de821"
+      "sha256": "137dc1c726043d726500ae58c62e92f9563b499a4901c51ad700d949d669ba18"
     },
     {
       "path": "src/screens/ClipsScreen.module.css",
@@ -386,7 +386,7 @@
     },
     {
       "path": "src/screens/ClipsScreen.tsx",
-      "sha256": "e01b62baf7bc5f8e90ec2ee624fb13e9e5d46c2743cb19e5838ab9c65965ec29"
+      "sha256": "a481f8795dd72e097f84963587c15f3032ada58b6e41ef27db75e60410a1c793"
     },
     {
       "path": "src/screens/CompleteScreen.module.css",
@@ -550,7 +550,7 @@
     },
     {
       "path": "src/state/appStateStore.ts",
-      "sha256": "8715859ad284fb1eb988d73ec13e7349c92e27a962f98d63db6c9461304ae9ef"
+      "sha256": "b53d50142c830954c78788720bfab0e7d33ef03a5c9705763eaf68722c07ff12"
     },
     {
       "path": "src/state/clipsStore.test.ts",
@@ -762,5 +762,5 @@
     "Timeout": 7,
     "RuntimeError": 4
   },
-  "carriedFrom": "2026-12-15T05:28:56.360Z"
+  "carriedFrom": "2026-12-15T05:49:16.337Z"
 }
