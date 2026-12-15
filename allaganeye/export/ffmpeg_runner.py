@@ -187,6 +187,8 @@ def _partial_output_path(output: Path) -> Path:
 
     ``dir`` を出力先と同じにして同じ filesystem 上に置くので
     ``os.replace`` は atomic のまま。suffix は ffmpeg の format 推定に必要。
+    長い出力名 (例: 230 文字の stem) でも一時名が NTFS の 255 文字上限を
+    超えないよう、stem は先頭 64 文字に切る (Codex review 2026-12-15)。
     """
     suffix = _partial_suffix(output)
     parent = output.parent
@@ -199,9 +201,11 @@ def _partial_output_path(output: Path) -> Path:
             hint="Check that the output directory is writable.",
         ) from exc
     _cleanup_stale_partials(output)
+    # NTFS の 1 component 255 文字を超えないよう stem を切る。短い名前は不変。
+    temp_stem = output.stem[:64]
     for _ in range(8):
         candidate = (
-            parent / f".allaganeye-part.{output.stem}.{secrets.token_hex(6)}{suffix}"
+            parent / f".allaganeye-part.{temp_stem}.{secrets.token_hex(6)}{suffix}"
         )
         try:
             fd = os.open(candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)

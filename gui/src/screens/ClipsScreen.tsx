@@ -626,6 +626,10 @@ export function ClipsScreen() {
    */
   async function cutTop(): Promise<void> {
     if (topCount === null) return;
+    const message =
+      validateMargins(preText, postText) ?? validateGap(gapText);
+    setMarginsError(message);
+    if (message !== null) return;
     await executeCut(
       {
         type: 'top',

@@ -1121,6 +1121,18 @@ def test_locked_output_fails_before_ffmpeg(mock_popen: MagicMock, tmp_path: Path
         child.wait()
 
 
+def test_partial_name_fits_ntfs_component_limit_for_long_stem(tmp_path: Path):
+    """Codex review (2026-12-15): 長い出力名でも一時名が 255 文字を超えない。"""
+    output = tmp_path / ("a" * 230 + ".mp4")
+    partial = _fr._partial_output_path(output)
+    try:
+        assert len(partial.name) <= 255
+        assert partial.name.startswith(".allaganeye-part.")
+        assert partial.name.endswith(".part.mp4")
+    finally:
+        partial.unlink(missing_ok=True)
+
+
 def test_unlocked_output_passes_precheck(tmp_path: Path):
     """ロックされていない既存ファイルは事前検査を通る (#1229 R1 の偽陽性防止)。"""
     output = tmp_path / "out.mp4"
