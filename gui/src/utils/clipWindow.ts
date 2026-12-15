@@ -416,10 +416,11 @@ export function recomputeHighlightsFromEvents(
       matchIndex,
     });
   });
+  const kindRank = (kind: 'ko' | 'assist'): number => (kind === 'ko' ? 1 : 0);
   scoring.sort((a, b) => {
     if (a.start !== b.start) return a.start - b.start;
     if (a.end !== b.end) return a.end - b.end;
-    if (a.kind !== b.kind) return a.kind === 'assist' ? -1 : 1;
+    if (a.kind !== b.kind) return kindRank(a.kind) - kindRank(b.kind);
     return 0;
   });
   const partitions = new Map<number | null, ScoringEvent[]>();
