@@ -532,6 +532,100 @@ describe('DropScreen', () => {
       expect(screen.getByTestId('drop-zone').dataset.dragState).toBe('idle');
     });
 
+    async function reachSelected() {
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: /参照/ }));
+      await waitFor(() => {
+        expect(screen.getByTestId('drop-selected-card')).toBeInTheDocument();
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+    }
+
+    async function cancelToIdleAndReadDragState(): Promise<string> {
+      const user = userEvent.setup();
+      await user.click(screen.getByTestId('drop-cancel-button'));
+      await waitFor(() => {
+        expect(screen.getByTestId('drop-zone')).toBeInTheDocument();
+      });
+      return screen.getByTestId('drop-zone').dataset.dragState ?? '';
+    }
+
+    it('ignores a drag enter while phase is not idle', async () => {
+      const mock = createMockDragSubscriber();
+      render(
+        <DropScreen
+          dragSubscriber={mock.subscribe}
+          openDialogFn={vi.fn().mockResolvedValue('C:/videos/x.mkv')}
+          probeFn={vi.fn().mockResolvedValue(PROBE_FIXTURE)}
+        />,
+      );
+      await waitFor(() => expect(mock.isSubscribed()).toBe(true));
+      await reachSelected();
+      act(() =>
+        mock.fire({
+          type: 'enter',
+          paths: ['C:/videos/y.mkv'],
+          position: { x: 0, y: 0 },
+        }),
+      );
+      expect(await cancelToIdleAndReadDragState()).toBe('idle');
+    });
+
+    it('resets a stale drag highlight on leave while phase is not idle', async () => {
+      const mock = createMockDragSubscriber();
+      render(
+        <DropScreen
+          dragSubscriber={mock.subscribe}
+          openDialogFn={vi.fn().mockResolvedValue('C:/videos/x.mkv')}
+          probeFn={vi.fn().mockResolvedValue(PROBE_FIXTURE)}
+        />,
+      );
+      await waitFor(() => expect(mock.isSubscribed()).toBe(true));
+      act(() =>
+        mock.fire({
+          type: 'enter',
+          paths: ['C:/videos/x.mkv'],
+          position: { x: 0, y: 0 },
+        }),
+      );
+      expect(screen.getByTestId('drop-zone').dataset.dragState).toBe(
+        'over-valid',
+      );
+      await reachSelected();
+      act(() => mock.fire({ type: 'leave' }));
+      expect(await cancelToIdleAndReadDragState()).toBe('idle');
+    });
+
+    it('preserves the drag highlight on non-leave drag events while phase is not idle', async () => {
+      const mock = createMockDragSubscriber();
+      render(
+        <DropScreen
+          dragSubscriber={mock.subscribe}
+          openDialogFn={vi.fn().mockResolvedValue('C:/videos/x.mkv')}
+          probeFn={vi.fn().mockResolvedValue(PROBE_FIXTURE)}
+        />,
+      );
+      await waitFor(() => expect(mock.isSubscribed()).toBe(true));
+      act(() =>
+        mock.fire({
+          type: 'enter',
+          paths: ['C:/videos/x.mkv'],
+          position: { x: 0, y: 0 },
+        }),
+      );
+      await reachSelected();
+      act(() =>
+        mock.fire({
+          type: 'enter',
+          paths: ['C:/videos/y.mkv'],
+          position: { x: 0, y: 0 },
+        }),
+      );
+      expect(await cancelToIdleAndReadDragState()).toBe('over-valid');
+    });
+
     it('dispatches DND_DROPPED and calls probeFn on valid drop', async () => {
       const mock = createMockDragSubscriber();
       const probeFn = vi.fn().mockResolvedValue({
