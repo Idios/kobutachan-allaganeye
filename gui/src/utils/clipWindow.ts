@@ -92,25 +92,24 @@ function windowSurvives(start: number, end: number, explicit: boolean): boolean 
  * IEEE 754 の仮数と指数を分解し、整数 (BigInt) で正確に偶数丸めする。
  */
 export function round2(value: number): number {
-  if (!Number.isFinite(value) || value === 0) return value;
+  if (!Number.isFinite(value)) return value;
   const view = new DataView(new ArrayBuffer(8));
   view.setFloat64(0, value, false);
   const high = view.getUint32(0, false);
   const low = view.getUint32(4, false);
   const negative = high >>> 31 === 1;
   const exponentBits = (high >>> 20) & 0x7ff;
-  let mantissa = (BigInt(high & 0xfffff) << 32n) | BigInt(low);
-  let exponent: number;
-  if (exponentBits === 0) {
-    exponent = -1074;
-  } else {
-    mantissa |= 1n << 52n;
-    exponent = exponentBits - 1023 - 52;
-  }
+  // 0 / 非正規数 (|x| < 2^-1022) は 2 桁へ丸めると必ず 0 になるので、
+  // 隠しビットを足した近似値でも結果は変わらない。分岐を増やさない。
+  const mantissa =
+    ((BigInt(high & 0xfffff) << 32n) | BigInt(low)) | (1n << 52n);
+  const exponent = exponentBits - 1023 - 52;
   const scaled = mantissa * 100n;
   let rounded: bigint;
-  if (exponent >= 0) {
+  if (exponent > 0) {
     rounded = scaled << BigInt(exponent);
+  } else if (exponent === 0) {
+    rounded = scaled;
   } else {
     const denominator = 1n << BigInt(-exponent);
     const quotient = scaled / denominator;

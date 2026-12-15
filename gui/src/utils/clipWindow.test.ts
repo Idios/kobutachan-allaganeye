@@ -61,6 +61,9 @@ describe('round2 (Python round(..., 2) parity)', () => {
     expect(round2(100.165)).toBe(100.17);
     expect(round2(2.675)).toBe(2.67);
     expect(round2(0.125)).toBe(0.12);
+    expect(round2(0.375)).toBe(0.38);
+    expect(round2(0.625)).toBe(0.62);
+    expect(round2(0.875)).toBe(0.88);
     expect(round2(0.005)).toBe(0.01);
     expect(round2(0.015)).toBe(0.01);
     expect(round2(0.025)).toBe(0.03);
@@ -68,10 +71,15 @@ describe('round2 (Python round(..., 2) parity)', () => {
     expect(round2(-2.675)).toBe(-2.67);
   });
 
-  it('handles integers, non-finite values and large magnitudes', () => {
+  it('handles integers, subnormals, non-finite values and large magnitudes', () => {
+    expect(round2(0)).toBe(0);
     expect(round2(100)).toBe(100);
+    expect(round2(Number.MIN_VALUE)).toBe(0);
+    expect(round2(-Number.MIN_VALUE)).toBe(-0);
     expect(round2(4503599627370496)).toBe(4503599627370496);
+    expect(round2(9007199254740992)).toBe(9007199254740992);
     expect(round2(Number.POSITIVE_INFINITY)).toBe(Number.POSITIVE_INFINITY);
+    expect(round2(Number.NEGATIVE_INFINITY)).toBe(Number.NEGATIVE_INFINITY);
     expect(Number.isNaN(round2(Number.NaN))).toBe(true);
     expect(Object.is(round2(-0), -0)).toBe(true);
   });
