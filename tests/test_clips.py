@@ -460,6 +460,38 @@ def test_highlight_clip_parity_fixture_matches_gui_mirror() -> None:
         assert actual == case["expected"], case["name"]
 
 
+def test_rounding_parity_fixture_matches_gui_mirror() -> None:
+    """Python の round(..., 2) (偶数丸め) の境界を GUI と共有する。
+
+    Codex review (2026-12-15): `100.125` は Python で 100.12、JS の
+    `toFixed(2)` では 100.13 になり、クリップの有無が食い違っていた。
+    """
+    fixture_path = Path(__file__).parent / "fixtures" / "clip_rounding_parity.json"
+    data = json.loads(fixture_path.read_text(encoding="utf-8"))
+    for case in data["cases"]:
+        plan = plan_highlight_clips(
+            data["events"],
+            data["matches"],
+            (),
+            pre=case["pre"],
+            post=case["post"],
+        )
+        ranked = rank_clips(plan, (), top=case["top"])
+        actual = [
+            {
+                "match_index": clip.match_index,
+                "start": clip.start,
+                "end": clip.end,
+                "event_indexes": list(clip.event_indexes),
+                "signal_ids": list(clip.signal_ids),
+                "score": clip.score,
+                "rank": clip.rank,
+            }
+            for clip in ranked.clips
+        ]
+        assert actual == case["expected"], case["name"]
+
+
 def test_rank_groups_a_highlight_even_with_short_margins() -> None:
     """#1229 R3 (D-A(a)): 短い前後秒数でも 1 つの見せ場は 1 本にまとめる。
 

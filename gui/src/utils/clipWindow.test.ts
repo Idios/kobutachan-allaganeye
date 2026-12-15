@@ -13,9 +13,11 @@ import {
   planClipWindowsDetailed,
   planHighlightClipBaseline,
   planRankedHighlightClips,
+  round2,
 } from './clipWindow';
 import type { Highlight, HighlightEvent } from '../types/metadata.generated';
 import parityFixture from '../../../tests/fixtures/clip_plan_parity.json';
+import roundingFixture from '../../../tests/fixtures/clip_rounding_parity.json';
 
 const MATCHES = [{ index: 1, start_time: 100, end_time: 400 }];
 
@@ -50,6 +52,30 @@ function highlight(
     signal_ids: [],
   };
 }
+
+describe('round2 (Python round(..., 2) parity)', () => {
+  it('rounds ties to even like Python', () => {
+    expect(round2(100.125)).toBe(100.12);
+    expect(round2(100.135)).toBe(100.14);
+    expect(round2(100.145)).toBe(100.14);
+    expect(round2(100.165)).toBe(100.17);
+    expect(round2(2.675)).toBe(2.67);
+    expect(round2(0.125)).toBe(0.12);
+    expect(round2(0.005)).toBe(0.01);
+    expect(round2(0.015)).toBe(0.01);
+    expect(round2(0.025)).toBe(0.03);
+    expect(round2(-100.125)).toBe(-100.12);
+    expect(round2(-2.675)).toBe(-2.67);
+  });
+
+  it('handles integers, non-finite values and large magnitudes', () => {
+    expect(round2(100)).toBe(100);
+    expect(round2(4503599627370496)).toBe(4503599627370496);
+    expect(round2(Number.POSITIVE_INFINITY)).toBe(Number.POSITIVE_INFINITY);
+    expect(Number.isNaN(round2(Number.NaN))).toBe(true);
+    expect(Object.is(round2(-0), -0)).toBe(true);
+  });
+});
 
 describe('clip plan invalid matches and explicit groups', () => {
   it('skips matches with non-finite or non-positive spans', () => {
@@ -275,6 +301,31 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
       [90, 100],
       [100, 105],
     ]);
+  });
+
+  it('matches Python round(2) on rounding ties (Codex review)', () => {
+    const matches = roundingFixture.matches;
+    const events = roundingFixture.events as unknown as HighlightEvent[];
+    for (const testCase of roundingFixture.cases) {
+      const plan = planRankedHighlightClips(
+        events,
+        matches,
+        undefined,
+        testCase.pre,
+        testCase.post,
+      );
+      expect(
+        plan.map((clip) => ({
+          match_index: clip.matchIndex,
+          start: clip.start,
+          end: clip.end,
+          event_indexes: clip.positions,
+          signal_ids: [events[clip.positions[0] - 1]?.signal_id],
+          score: clip.score,
+          rank: clip.rank,
+        })),
+      ).toEqual(testCase.expected);
+    }
   });
 
   it('merges identical centisecond manual ranges (Codex review)', () => {

@@ -1,0 +1,61 @@
+{
+  "matches": [
+    {
+      "index": 1,
+      "start_time": 0,
+      "end_time": 1000
+    }
+  ],
+  "events": [
+    {
+      "signal_id": "ko_indicator",
+      "timestamp": 100.125,
+      "end": 100.126,
+      "match_index": 1
+    },
+    {
+      "signal_id": "assist_indicator",
+      "timestamp": 200.125,
+      "end": 200.126,
+      "match_index": 1,
+      "clip_start": 200.125,
+      "clip_end": 200.126
+    }
+  ],
+  "cases": [
+    {
+      "name": "tie_rounding",
+      "pre": 0,
+      "post": 0,
+      "top": null,
+      "expected": [
+        {
+          "match_index": 1,
+          "start": 100.12,
+          "end": 100.13,
+          "event_indexes": [
+            1
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ],
+          "score": 0.0,
+          "rank": 1
+        },
+        {
+          "match_index": 1,
+          "start": 200.12,
+          "end": 200.13,
+          "event_indexes": [
+            2
+          ],
+          "signal_ids": [
+            "assist_indicator"
+          ],
+          "score": 0.0,
+          "rank": 2
+        }
+      ]
+    }
+  ]
+}

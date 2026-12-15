@@ -13,8 +13,9 @@
  * 3. クランプ後に 0.01 秒未満になるグループはクリップにならない (CLI は
  *    `round(..., 2)` してから 0 幅を判定するため、丸めたら潰れる幅は書かれない)。
  *
- * **四捨五入はしない**。JS の half-up と Python の half-even は 0.005 秒の端で
- * 食い違い、GUI だけが「範囲外」と判定する差になる (codex review 2026-11-17)。
+ * 丸めは Python の `round(..., 2)` と同じ **偶数丸め** (`round2`)。JS の
+ * `toFixed(2)` は tie で切り上がるため、0.005 秒の端で GUI だけが「範囲外」と
+ * 判定する差になる (codex review 2026-11-17 / 2026-12-15)。
  */
 
 import type { Highlight, HighlightEvent } from '../types/metadata.generated';
@@ -82,10 +83,49 @@ function windowSurvives(start: number, end: number, explicit: boolean): boolean 
   return Math.round(end * 100) > Math.round(start * 100);
 }
 
-function round2(value: number): number {
-  // CLI (`allaganeye/export/clips.py`) は区間を round(..., 2) してから 0 幅を
-  // 判定する。表示・並びを CLI と一致させるため、境界値も同じ桁で丸める。
-  return Number(value.toFixed(2));
+/**
+ * CLI (`allaganeye/export/clips.py`) の `round(value, 2)` と同じ丸め。
+ *
+ * Python は厳密な二進値に対して十進 2 桁へ **偶数丸め** する。JS の
+ * `toFixed(2)` は tie で切り上げになるため、`100.125` が 100.13 に化けて
+ * CLI (100.12) とクリップの有無・並びが食い違う (Codex review 2026-12-15)。
+ * IEEE 754 の仮数と指数を分解し、整数 (BigInt) で正確に偶数丸めする。
+ */
+export function round2(value: number): number {
+  if (!Number.isFinite(value) || value === 0) return value;
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, value, false);
+  const high = view.getUint32(0, false);
+  const low = view.getUint32(4, false);
+  const negative = high >>> 31 === 1;
+  const exponentBits = (high >>> 20) & 0x7ff;
+  let mantissa = (BigInt(high & 0xfffff) << 32n) | BigInt(low);
+  let exponent: number;
+  if (exponentBits === 0) {
+    exponent = -1074;
+  } else {
+    mantissa |= 1n << 52n;
+    exponent = exponentBits - 1023 - 52;
+  }
+  const scaled = mantissa * 100n;
+  let rounded: bigint;
+  if (exponent >= 0) {
+    rounded = scaled << BigInt(exponent);
+  } else {
+    const denominator = 1n << BigInt(-exponent);
+    const quotient = scaled / denominator;
+    const remainder = scaled % denominator;
+    const twice = remainder * 2n;
+    if (twice > denominator) {
+      rounded = quotient + 1n;
+    } else if (twice < denominator) {
+      rounded = quotient;
+    } else {
+      rounded = quotient % 2n === 0n ? quotient : quotient + 1n;
+    }
+  }
+  const magnitude = Number(`${rounded}e-2`);
+  return negative ? -magnitude : magnitude;
 }
 
 function clampCore(
