@@ -404,15 +404,12 @@ export function ClipsScreen() {
 
   const trimmedTop = topText.trim();
   const parsedTop = TOP_COUNT_RE.test(trimmedTop) ? Number(trimmedTop) : Number.NaN;
+  // スコア情報の無い metadata では maxTop が 0 になるので上位 N は無効。
+  // 保存された clipTopText が残っていても入力欄は隠れるため、行の表示・番号・
+  // 書き出しが食い違わないよう topCount を null に戻す (Codex review 2026-12-15)。
   const maxTop = highlights?.length ?? 0;
-  // スコア情報の無い metadata では上位 N 表示を無効にする。保存された
-  // clipTopText が残っていても入力欄は隠れるので、行の表示・番号・書き出しが
-  // 食い違わないよう topCount を null に戻す (Codex review 2026-12-15)。
   const topCount =
-    hasHighlights &&
-    Number.isInteger(parsedTop) &&
-    parsedTop >= 1 &&
-    parsedTop <= maxTop
+    Number.isInteger(parsedTop) && parsedTop >= 1 && parsedTop <= maxTop
       ? parsedTop
       : null;
   const topError =
