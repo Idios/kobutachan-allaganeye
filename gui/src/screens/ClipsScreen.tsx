@@ -763,7 +763,9 @@ export function ClipsScreen() {
       matchIndex,
       position: savePosition,
       baseline,
-      ...(topView !== null ? { scope: 'highlight' as const } : {}),
+      ...(topView !== null
+        ? { scope: 'highlight' as const, scopePositions: rowPositions! }
+        : {}),
       ...(saved !== null ? { planned } : {}),
     });
     setPendingSeekSeconds(range.start);

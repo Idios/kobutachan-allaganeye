@@ -174,6 +174,9 @@ export interface AppState {
     scope?: 'highlight';
     /** 切り抜き計画上の区間 (手動範囲で開いたときの参考表示)。 */
     planned?: { start: number; end: number } | null;
+    /** 上位 N 表示から開いたとき、そのハイライトに属する events[] の位置。
+     * 保存/リセットで既存の手動範囲をまとめて付け替える。 */
+    scopePositions?: number[];
   } | null;
 
   /**
@@ -222,6 +225,7 @@ export interface AppState {
       baseline?: ClipBaseline | null;
       scope?: 'highlight';
       planned?: { start: number; end: number } | null;
+      scopePositions?: number[];
     } | null,
   ) => void;
   /** Patch the clip margins / gap (#1156). */

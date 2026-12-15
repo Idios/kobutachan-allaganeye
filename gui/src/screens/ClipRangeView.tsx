@@ -303,10 +303,25 @@ export function ClipRangeView() {
     if (!Number.isFinite(startT) || !Number.isFinite(endT)) return;
     setSavedNotice(null);
     // 自動範囲と同じ値なら上書きを残さない (一覧に無意味な「手動」バッジを残さない)。
-    setEventClipRange(
-      position,
-      isAtBaseline ? null : { start: startT, end: endT },
-    );
+    const nextRange = isAtBaseline ? null : { start: startT, end: endT };
+    if (clipRange.scope === 'highlight' && clipRange.scopePositions) {
+      // ハイライト単位の編集は、同じハイライトの既存の手動範囲もまとめて
+      // 付け替える/消す (残すと古い範囲が包絡に残り、表示と書き出しがずれる)。
+      const events = useMetadataStore.getState().metadata?.events ?? [];
+      const overridden = clipRange.scopePositions.filter((p) => {
+        const e = events[p - 1];
+        return (
+          e !== undefined &&
+          (e.clip_start !== undefined || e.clip_end !== undefined)
+        );
+      });
+      const targets = isAtBaseline
+        ? overridden
+        : Array.from(new Set([...overridden, position]));
+      for (const target of targets) setEventClipRange(target, nextRange);
+    } else {
+      setEventClipRange(position, nextRange);
+    }
     await apply();
     // `apply()` は失敗を catch して state に入れ、**例外を投げずに resolve する**
     // (`metadataStore.runApply`)。成否は store の状態で判定する。
