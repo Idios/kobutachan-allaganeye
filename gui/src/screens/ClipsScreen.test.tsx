@@ -1248,6 +1248,77 @@ describe('ClipsScreen running / result / error', () => {
     expect(screen.getByTestId('clips-cancelled')).toHaveTextContent(
       '切り抜きを中断しました',
     );
+    expect(screen.getByTestId('clips-cancelled')).toHaveTextContent(
+      '保存先（C:\\x\\clips）',
+    );
+  });
+
+
+  it('clamps the saved manual range to the match interval (N2)', async () => {
+    const user = userEvent.setup();
+    const events: HighlightEvent[] = [
+      {
+        ...EVENTS[0],
+        timestamp: 200,
+        end: 201,
+        match_index: 1,
+        clip_start: 50,
+        clip_end: 120,
+      },
+    ];
+    renderClips(
+      {},
+      {
+        events,
+        metadataPatch: {
+          matches: [{ index: 1, start_time: 100, end_time: 400 }],
+        },
+      },
+    );
+    await user.click(screen.getByTestId('clips-preview-1'));
+    const range = useAppStateStore.getState().clipRange;
+    expect(range?.start).toBe(100);
+    expect(range?.end).toBe(120);
+  });
+
+  it('falls back to the planned range when a manual range clamps to zero width (N17)', async () => {
+    const user = userEvent.setup();
+    const events: HighlightEvent[] = [
+      {
+        ...EVENTS[0],
+        timestamp: 200,
+        end: 201,
+        match_index: 1,
+        clip_start: 500,
+        clip_end: 600,
+      },
+    ];
+    const highlights: Highlight[] = [
+      {
+        index: 1,
+        match_index: 1,
+        start: 200,
+        end: 201,
+        score: 0.9,
+        event_positions: [1],
+        signal_ids: ['ko_indicator'],
+      },
+    ];
+    renderClips(
+      {},
+      {
+        events,
+        metadataPatch: {
+          matches: [{ index: 1, start_time: 100, end_time: 400 }],
+          highlights,
+        },
+      },
+    );
+    await user.type(screen.getByTestId('clips-top'), '1');
+    await user.click(screen.getByTestId('clips-preview-1'));
+    const range = useAppStateStore.getState().clipRange;
+    expect(range?.start).toBe(190);
+    expect(range?.end).toBe(211);
   });
 });
 
@@ -1796,6 +1867,12 @@ describe('ClipsScreen L6 scores (#135)', () => {
     const events: HighlightEvent[] = [
       { ...EVENTS[0], clip_start: 480, clip_end: 495 },
       EVENTS[3],
+      {
+        ...EVENTS[0],
+        signal_id: 'assist_indicator',
+        timestamp: 500,
+        end: 501,
+      },
     ];
     const highlights: Highlight[] = [
       {
@@ -1804,15 +1881,15 @@ describe('ClipsScreen L6 scores (#135)', () => {
         start: 480,
         end: 495,
         score: 0.9,
-        event_positions: [1, 2],
+        event_positions: [1, 2, 3],
         signal_ids: ['ko_indicator', 'assist_indicator'],
       },
     ];
     renderClips({}, { events, metadataPatch: { highlights } });
     await user.type(screen.getByTestId('clips-top'), '1');
     const note = screen.getByTestId('clips-excluded-1');
-    expect(note).toHaveTextContent('1 件');
-    expect(note).toHaveTextContent('00:03:26');
+    expect(note).toHaveTextContent('2 件');
+    expect(note).toHaveTextContent('00:03:26, 00:08:20');
   });
 
   it('shows clips-top-empty when no event falls in a valid match span (N28)', async () => {
@@ -1842,6 +1919,7 @@ describe('ClipsScreen L6 scores (#135)', () => {
       expect.objectContaining({
         req: expect.objectContaining({
           rank: true,
+          top: 2,
           eventIndexes: [1],
           overwrite: false,
         }),

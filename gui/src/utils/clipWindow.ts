@@ -410,51 +410,32 @@ export function planRankedHighlightClips(
   // 壊れた highlight (範囲外・重複 position、end<start、不正な score 等) は
   // 丸ごと落とし、表示・番号・書き出しを CLI と一致させる。
   const eventCount = events.length;
-  const validHighlights = (highlights ?? []).filter((highlight) => {
-    if (highlight === null || typeof highlight !== 'object') return false;
-    if (!Number.isInteger(highlight.index) || highlight.index < 1) return false;
-    if (
-      highlight.match_index !== null &&
-      (!Number.isInteger(highlight.match_index) || highlight.match_index < 1)
-    ) {
-      return false;
-    }
-    if (!Number.isFinite(highlight.start) || highlight.start < 0) return false;
-    if (
-      !Number.isFinite(highlight.end) ||
-      highlight.end < 0 ||
-      highlight.end < highlight.start
-    ) {
-      return false;
-    }
-    if (
-      !Number.isFinite(highlight.score) ||
-      highlight.score < 0 ||
-      highlight.score > 1
-    ) {
-      return false;
-    }
-    const positions = highlight.event_positions;
-    if (!Array.isArray(positions) || positions.length === 0) return false;
-    if (
-      !positions.every(
-        (p) =>
-          Number.isInteger(p) && p >= 1 && p <= eventCount,
-      )
-    ) {
-      return false;
-    }
-    if (new Set(positions).size !== positions.length) return false;
-    if (
-      !Array.isArray(highlight.signal_ids) ||
-      !highlight.signal_ids.every(
-        (s) => typeof s === 'string' && s.length > 0,
-      )
-    ) {
-      return false;
-    }
-    return true;
-  });
+  const isValidHighlight = (highlight: Highlight): boolean =>
+    highlight !== null &&
+    Number.isInteger(highlight.index) &&
+    highlight.index >= 1 &&
+    (highlight.match_index === null ||
+      (Number.isInteger(highlight.match_index) && highlight.match_index >= 1)) &&
+    Number.isFinite(highlight.start) &&
+    highlight.start >= 0 &&
+    Number.isFinite(highlight.end) &&
+    highlight.end >= 0 &&
+    highlight.end >= highlight.start &&
+    Number.isFinite(highlight.score) &&
+    highlight.score >= 0 &&
+    highlight.score <= 1 &&
+    Array.isArray(highlight.event_positions) &&
+    highlight.event_positions.length > 0 &&
+    highlight.event_positions.every(
+      (p) => Number.isInteger(p) && p >= 1 && p <= eventCount,
+    ) &&
+    new Set(highlight.event_positions).size ===
+      highlight.event_positions.length &&
+    Array.isArray(highlight.signal_ids) &&
+    highlight.signal_ids.every(
+      (s) => typeof s === 'string' && s.length > 0,
+    );
+  const validHighlights = (highlights ?? []).filter(isValidHighlight);
   const records = new Map<number, Record>();
   events.forEach((event, index) => {
     const position = index + 1;
@@ -540,15 +521,12 @@ export function planRankedHighlightClips(
     // ae-eval4 N21 / differential-02: 同じイベントを複数のハイライトが持つ
     // 場合は先に処理したハイライトが取得し、重複行・重複ファイルを出さない。
     const rawPositions: number[] = [];
-    const seenPositions = new Set<number>();
     for (const position of highlight.event_positions) {
       if (
         Number.isInteger(position) &&
         records.has(position) &&
-        !covered.has(position) &&
-        !seenPositions.has(position)
+        !covered.has(position)
       ) {
-        seenPositions.add(position);
         rawPositions.push(position);
       }
     }
@@ -570,7 +548,7 @@ export function planRankedHighlightClips(
         matchIndex,
         startS,
         endS,
-        [...new Set(positions)].sort((a, b) => a - b),
+        [...positions].sort((a, b) => a - b),
         explicitPositions.length > 0,
       );
       if (unit !== null) {
@@ -615,7 +593,6 @@ export function planRankedHighlightClips(
 
   const bestByPosition = new Map<number, number>();
   for (const highlight of validHighlights) {
-    if (!Number.isFinite(highlight.score)) continue;
     for (const position of highlight.event_positions) {
       const previous = bestByPosition.get(position);
       if (previous === undefined || highlight.score > previous) {

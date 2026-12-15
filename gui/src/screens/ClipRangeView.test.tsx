@@ -503,6 +503,27 @@ describe('ClipRangeView', () => {
     );
   });
 
+  it('does not show the planned range note unless one is supplied', () => {
+    setupMetadata({ clip_start: 3020, clip_end: 3030 });
+    render(<ClipRangeView />);
+    expect(screen.queryByTestId('clip-range-planned')).not.toBeInTheDocument();
+  });
+
+  it('shows the planned range note when supplied (ae-eval4 N6)', () => {
+    setupMetadata({ clip_start: 3020, clip_end: 3030 });
+    useAppStateStore.getState().setClipRange({
+      start: CLIP_START,
+      end: CLIP_END,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      planned: { start: 3000, end: 3035 },
+    });
+    render(<ClipRangeView />);
+    expect(screen.getByTestId('clip-range-planned')).toHaveTextContent(
+      '切り抜き対象の計画区間: 0:50:00.00',
+    );
+  });
+
   it('explains that a top-N save replaces the highlight clip (ae-eval4 N6)', () => {
     useAppStateStore.getState().setClipRange({
       start: CLIP_START,

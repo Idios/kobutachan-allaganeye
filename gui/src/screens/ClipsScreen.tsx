@@ -355,10 +355,8 @@ export function ClipsScreen() {
     result !== null && result.output_paths.length > 0
       ? splitPath(result.output_paths[0]).parentDir.replace(/\//g, '\\')
       : null;
-  const defaultClipsOutputDir =
-    filePath === null
-      ? null
-      : `${splitPath(filePath).parentDir.replace(/\//g, '\\')}\\clips`;
+  // 中断ノートは filePath があるときだけ出す (sample mode は実行不可)。
+  const defaultClipsOutputDir = `${splitPath(filePath ?? '').parentDir.replace(/\//g, '\\')}\\clips`;
   const start = useClipsStore((s) => s.start);
   const cancel = useClipsStore((s) => s.cancel);
 
@@ -702,8 +700,8 @@ export function ClipsScreen() {
 
   /** イベントに保存済みの手動範囲 (試合区間へクランプ)。無効なら null。 */
   function savedManualRange(position: number): { start: number; end: number } | null {
-    const event = (allEvents ?? [])[position - 1];
-    if (event === undefined) return null;
+    // position は events から作った候補の位置なので必ず存在する。
+    const event = (allEvents ?? [])[position - 1]!;
     const raw = overrideWindowFor(event);
     if (raw === null) return null;
     const match = metadata?.matches.find((m) => m.index === event.match_index);
@@ -725,13 +723,15 @@ export function ClipsScreen() {
     const matchIndex = candidate.event.match_index;
     if (planned === null || matchIndex === null) return;
     const rowPositions =
-      topView?.positionsByPosition.get(candidate.position) ?? [candidate.position];
-    const savePosition = topView
-      ? (rowPositions.find((p) => {
-          const event = (allEvents ?? [])[p - 1];
-          return event !== undefined && overrideWindowFor(event) !== null;
-        }) ?? candidate.position)
-      : candidate.position;
+      topView === null
+        ? [candidate.position]
+        : topView.positionsByPosition.get(candidate.position)!;
+    const savePosition =
+      topView !== null
+        ? (rowPositions.find(
+            (p) => overrideWindowFor((allEvents ?? [])[p - 1]!) !== null,
+          ) ?? candidate.position)
+        : candidate.position;
     const saved = savedManualRange(savePosition);
     const range = saved ?? planned;
     // #1156: 「自動範囲」= 手動上書きを消したときの実効区間 (束ね + クランプ込み)。
@@ -1087,9 +1087,7 @@ export function ClipsScreen() {
             {cancelled ? (
               <div className={styles.note} role="status" data-testid="clips-cancelled">
                 切り抜きを中断しました。
-                {defaultClipsOutputDir !== null
-                  ? `保存先（${defaultClipsOutputDir}）`
-                  : '出力フォルダ'}
+                {`保存先（${defaultClipsOutputDir}）`}
                 に .part.mp4（書きかけ）が残っている場合は削除して構いません。
                 同じフォルダで次回書き出すと、1 時間より古い残骸は自動で掃除されます。
               </div>
@@ -1251,7 +1249,7 @@ export function ClipsScreen() {
                             void cutOne(
                               position,
                               topView !== null,
-                              topView !== null ? topCount : null,
+                              topCount,
                             )
                           }
                           disabled={
