@@ -177,6 +177,20 @@ describe('useAppStateStore.clipRange (#1131 Phase B2)', () => {
   });
 });
 
+describe('useAppStateStore.clipSortMode / clipTopText', () => {
+  it('defaults to score order and an empty top-N input and persists updates', () => {
+    expect(useAppStateStore.getState().clipSortMode).toBe('score');
+    expect(useAppStateStore.getState().clipTopText).toBe('');
+    useAppStateStore.getState().setClipSortMode('time');
+    useAppStateStore.getState().setClipTopText('3');
+    expect(useAppStateStore.getState().clipSortMode).toBe('time');
+    expect(useAppStateStore.getState().clipTopText).toBe('3');
+    useAppStateStore.getState().reset();
+    expect(useAppStateStore.getState().clipSortMode).toBe('score');
+    expect(useAppStateStore.getState().clipTopText).toBe('');
+  });
+});
+
 describe('useAppStateStore.detectionParams', () => {
   it('starts at the default values', () => {
     expect(useAppStateStore.getState().detectionParams).toEqual(

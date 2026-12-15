@@ -31,10 +31,6 @@
     "reason": "equivalent: server is only read via .length>0 and rest.slice(0,idx) is non-empty whenever idx>0 (the only reachable case), same as rest",
     "where": "src/utils/path.ts:82:20 rest.slice(0, idx) -> rest"
   },
-  "1bha6nq30vs": {
-    "reason": "equivalent: when highlights are empty/undefined the top input is hidden and topText stays empty, so the upper-bound suffix branch is never rendered",
-    "where": "src/screens/ClipsScreen.tsx:412:38 highlights.length > 0 -> true"
-  },
   "1d9302ddvib": {
     "reason": "unreachable: 早期 return 節に入るのは !v || !dragStart || !dragCur のときだけだが、dragStart / dragCur / dragRect は同時に設定され (:246-253) 同時にクリアされる (:289-291) ため 3 つとも既に null。setX(null) は no-op で return だけが効く。#1180 はこの箇所を「残す」に分類している（削除予定ではない。MinimapScreen.tsx:270-274）",
     "where": "src/screens/MinimapScreen.tsx:273:7 setDragRect(null); -> ;"
@@ -263,10 +259,6 @@
     "reason": "equivalent: exportNavReason is used only when exportNavDisabled (= isSample). When not sample the reason is unused; when sample the reason is sampleReason on both branches.",
     "where": "src/screens/PreviewScreen.tsx:676:27 isSample -> true"
   },
-  "2fosulpigan": {
-    "reason": "equivalent: when highlights are empty/undefined the top input is hidden and topText stays empty, so the upper-bound suffix branch is never rendered",
-    "where": "src/screens/ClipsScreen.tsx:412:91 '' -> 'Stryker was here!'"
-  },
   "2frwk0urdwv": {
     "reason": "equivalent: with absPath empty the normalized string is empty, so the idx < 0 fallback still returns {fileName:'', parentDir:''}; skipping the guard is unobservable. Pre-existing line, unchanged by #1194.",
     "where": "src/utils/path.ts:48:7 !absPath -> false"
@@ -274,10 +266,6 @@
   "2m2fp8nr25": {
     "reason": "equivalent: in reachable states an error state with null error has no lastAction/retry button, and complete clears error; the overwrite button is additionally gated by lastAction",
     "where": "src/screens/ClipsScreen.tsx:320:53 false -> true"
-  },
-  "32et55y7gh": {
-    "reason": "equivalent: in reachable states an error state with null error has no lastAction/retry button, and complete clears error; the overwrite button is additionally gated by lastAction",
-    "where": "src/screens/ClipsScreen.tsx:492:5 displayedStatus === 'error' -> true"
   },
   "3er3d71q7b": {
     "reason": "unreachable: commitEnd has no caller in clip mode - the panes are unmounted and the window keydown handler returns at line 569 using the same render's clipMode. Defensive guard; not part of #1180.",
@@ -299,10 +287,6 @@
     "reason": "equivalent: 既定 prior の status を 'pending' から '' にしても表示は変わらない。未知 stage では status を代入する分岐が無く、mark は 'pending' でも '' でも done/running/error/skipped のどれにも当たらず既定の ○ に落ちる。既知の 4 段階 (encoding/done/error/fallback) では全分岐が status を代入するため既定値は残らない (MinimapScreen.tsx:173:58 / :190-201、mark 分岐は :1009-1019)",
     "where": "src/screens/MinimapScreen.tsx:173:58 'pending' -> ''"
   },
-  "706smgbj20": {
-    "reason": "equivalent: when highlights are empty/undefined the top input is hidden and topText stays empty, so the upper-bound suffix branch is never rendered",
-    "where": "src/screens/ClipsScreen.tsx:412:38 highlights.length > 0 -> highlights.length >= 0"
-  },
   "7okvpvubro": {
     "reason": "unreachable: cutOne is only invoked from enabled buttons, which already require valid margins/gap; validation is defensive",
     "where": "src/screens/ClipsScreen.tsx:608:5 setMarginsError(message); -> ;"
@@ -310,10 +294,6 @@
   "8a89bjhsho": {
     "reason": "unreachable: the only caller is the start button, which is disabled when !videoSource (ExportScreen.tsx:746 and :769); React never dispatches onClick for a disabled button.",
     "where": "src/screens/ExportScreen.tsx:379:9 !videoSource -> false"
-  },
-  "8w2vwsjyn3": {
-    "reason": "equivalent: sec step values are +/-1 or +/-10, never 0, so '> 0' and '>= 0' select the same label.",
-    "where": "src/screens/PreviewScreen.tsx:817:15 step.value > 0 -> step.value >= 0"
   },
   "argscejppv": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:239)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:282, :311)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:239-245, :282:9)",
