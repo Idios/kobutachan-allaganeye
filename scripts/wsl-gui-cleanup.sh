@@ -127,6 +127,14 @@ pid_instance_matches() {
   [[ -n "$current" && "$current" == "$expected_starttime" ]]
 }
 
+# Conservative runner-active check for marker/backup ownership: PID+starttime
+# match means the instance is the runner even if its cmdline looks unexpected,
+# so callers must skip (fail-closed) rather than treat it as a crashed run.
+pid_matches_runner_instance() {
+  local pid="$1" starttime="$2"
+  is_safe_pid "$pid" && pid_instance_matches "$pid" "$starttime"
+}
+
 pids_with_run_id() {
   local run_id="$1" proc_dir pid
   for proc_dir in /proc/[0-9]*; do
@@ -396,11 +404,14 @@ if (( REPO_VALID )); then
       if [[ "$marker_value" =~ ^([0-9]+)\.([0-9]+)$ ]]; then
         marker_pid="${BASH_REMATCH[1]}"
         marker_starttime="${BASH_REMATCH[2]}"
-        if is_safe_pid "$marker_pid" &&
-          pid_instance_matches "$marker_pid" "$marker_starttime" &&
-          pid_matches "$marker_pid" "wsl-gui-e2e.sh"; then
-          printf '[wsl-gui-cleanup] active runner %s owns dist marker; skipping\n' \
-            "$marker_pid"
+        if pid_matches_runner_instance "$marker_pid" "$marker_starttime"; then
+          if pid_matches "$marker_pid" "wsl-gui-e2e.sh"; then
+            printf '[wsl-gui-cleanup] active runner %s owns dist marker; skipping\n' \
+              "$marker_pid"
+          else
+            printf '[wsl-gui-cleanup] warning: skipped dist marker (pid %s matches recorded starttime but cmdline is unexpected)\n' \
+              "$marker_pid"
+          fi
         else
           marker_backup="$REPO_ROOT/gui/.dist-e2e-backup.${marker_pid}.${marker_starttime}"
           if [[ -d "$marker_backup" && ! -L "$marker_backup" ]]; then
@@ -462,11 +473,14 @@ if (( REPO_VALID )); then
     fi
     backup_pid="${BASH_REMATCH[1]}"
     backup_starttime="${BASH_REMATCH[2]}"
-    if is_safe_pid "$backup_pid" &&
-      pid_instance_matches "$backup_pid" "$backup_starttime" &&
-      pid_matches "$backup_pid" "wsl-gui-e2e.sh"; then
-      printf '[wsl-gui-cleanup] active runner %s owns dist backup; skipping: %s\n' \
-        "$backup_pid" "$backup"
+    if pid_matches_runner_instance "$backup_pid" "$backup_starttime"; then
+      if pid_matches "$backup_pid" "wsl-gui-e2e.sh"; then
+        printf '[wsl-gui-cleanup] active runner %s owns dist backup; skipping: %s\n' \
+          "$backup_pid" "$backup"
+      else
+        printf '[wsl-gui-cleanup] warning: skipped dist backup (pid %s matches recorded starttime but cmdline is unexpected): %s\n' \
+          "$backup_pid" "$backup"
+      fi
       continue
     fi
     if [[ ! -e "$REPO_ROOT/gui/dist" && ! -L "$REPO_ROOT/gui/dist" ]]; then
@@ -508,15 +522,31 @@ if (( BUILD_CACHE )); then
 fi
 
 if [[ -n "$WORKSPACE" ]]; then
-  if [[ -L "$WORKSPACE" ]]; then
-    printf 'ERROR: refusing to remove symlink workspace: %s\n' "$WORKSPACE" >&2
+  # Normalize trailing /. and / so `[[ -L ]]` cannot be bypassed by a
+  # symlink path written with a trailing slash (`link/` dereferences it).
+  workspace_norm="$WORKSPACE"
+  while :; do
+    while [[ "$workspace_norm" == */. ]]; do
+      workspace_norm="${workspace_norm%/.}"
+    done
+    if [[ "$workspace_norm" == */ && "$workspace_norm" != "/" ]]; then
+      workspace_norm="${workspace_norm%/}"
+      continue
+    fi
+    break
+  done
+  if [[ -z "$workspace_norm" ]]; then
+    workspace_norm="/"
+  fi
+  if [[ -L "$workspace_norm" ]]; then
+    printf 'ERROR: refusing to remove symlink workspace: %s\n' "$workspace_norm" >&2
     exit 1
   fi
-  if [[ ! -d "$WORKSPACE" ]]; then
-    printf 'ERROR: workspace directory not found: %s\n' "$WORKSPACE" >&2
+  if [[ ! -d "$workspace_norm" ]]; then
+    printf 'ERROR: workspace directory not found: %s\n' "$workspace_norm" >&2
     exit 1
   fi
-  resolved="$(cd "$WORKSPACE" && pwd -P)"
+  resolved="$(cd "$workspace_norm" && pwd -P)"
   if [[ "$resolved" == "/" || "$resolved" == "$HOME_REAL" || "$resolved" == "$REPO_ROOT" ]]; then
     printf 'ERROR: refusing to remove unsafe workspace path: %s\n' "$resolved" >&2
     exit 1

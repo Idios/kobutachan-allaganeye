@@ -85,10 +85,11 @@ def _option_arms(script: Path) -> set[str]:
 def test_wsl_gui_scripts_prerequisites_and_options_documented() -> None:
     doc = WSL_DOC.read_text(encoding="utf-8")
     e2e = E2E_SCRIPT.read_text(encoding="utf-8")
-    cleanup = CLEANUP_SCRIPT.read_text(encoding="utf-8")
 
     match = re.search(r"for cmd in ([^;]+); do", e2e)
-    assert match, "could not find `for cmd in ...; do` prerequisite list in wsl-gui-e2e.sh"
+    assert match, (
+        "could not find `for cmd in ...; do` prerequisite list in wsl-gui-e2e.sh"
+    )
     commands = match.group(1).split()
     assert commands, "prerequisite command list is empty"
     for cmd in commands:
@@ -102,16 +103,28 @@ def test_wsl_gui_scripts_prerequisites_and_options_documented() -> None:
             f"(expected token `{token}`)"
         )
 
-    for script, label in ((E2E_SCRIPT, "wsl-gui-e2e.sh"), (CLEANUP_SCRIPT, "wsl-gui-cleanup.sh")):
+    for script, label in (
+        (E2E_SCRIPT, "wsl-gui-e2e.sh"),
+        (CLEANUP_SCRIPT, "wsl-gui-cleanup.sh"),
+    ):
         for option in sorted(_option_arms(script)):
             assert option in doc, (
                 f"docs/wsl-gui-test.md does not document `{option}` from {label}"
             )
 
     # Isolation / ownership contract must stay documented alongside the code.
-    for token in ("AE_E2E_RUN_ID", "XDG_RUNTIME_DIR", ".dist-e2e-backup.", ".dist-e2e-active"):
-        assert token in doc, f"docs/wsl-gui-test.md is missing safety-contract token `{token}`"
-    assert "starttime" in doc, "docs/wsl-gui-test.md should document PID+starttime identity"
+    for token in (
+        "AE_E2E_RUN_ID",
+        "XDG_RUNTIME_DIR",
+        ".dist-e2e-backup.",
+        ".dist-e2e-active",
+    ):
+        assert token in doc, (
+            f"docs/wsl-gui-test.md is missing safety-contract token `{token}`"
+        )
+    assert "starttime" in doc, (
+        "docs/wsl-gui-test.md should document PID+starttime identity"
+    )
 
 
 if __name__ == "__main__":

@@ -31,6 +31,9 @@ if [[ ! -f "$REPO_ROOT/pyproject.toml" || ! -d "$REPO_ROOT/allaganeye" ||
   exit 1
 fi
 
+DIST_DIR="$REPO_ROOT/gui/dist"
+DIST_MARKER="$REPO_ROOT/gui/.dist-e2e-active"
+
 SKIP_BUILD=0
 KEEP_TEMP=0
 FIXTURE="$REPO_ROOT/tests/fixtures/smoke_3s.mp4"
@@ -58,6 +61,16 @@ while (( $# > 0 )); do
   esac
   shift
 done
+
+# The marker means a build run owns gui/dist (or a crashed run left state
+# behind). Fail closed before touching anything; the actual acquire below is
+# atomic with noclobber to close the concurrent-start race.
+if [[ -e "$DIST_MARKER" || -L "$DIST_MARKER" ]]; then
+  printf 'ERROR: %s exists: another E2E run is active or a crashed run needs cleanup.\n' \
+    "$DIST_MARKER" >&2
+  printf '       Run `bash scripts/wsl-gui-cleanup.sh --apply` before starting a new run.\n' >&2
+  exit 1
+fi
 
 if [[ -d "$HOME/.cargo/bin" ]]; then
   export PATH="$HOME/.cargo/bin:$PATH"
@@ -161,12 +174,11 @@ fi
 printf 'run_id=%s\nrunner_pid=%s\nrunner_starttime=%s\n' \
   "$RUN_ID" "$$" "$RUNNER_STARTTIME" > "$PID_FILE"
 
-DIST_DIR="$REPO_ROOT/gui/dist"
 DIST_BACKUP="$REPO_ROOT/gui/.dist-e2e-backup.$$.${RUNNER_STARTTIME}"
-DIST_MARKER="$REPO_ROOT/gui/.dist-e2e-active"
 DIST_OWNER="$$.${RUNNER_STARTTIME}"
-DIST_EXISTED=0
 DIST_BACKED_UP=0
+DIST_CREATED=0
+DIST_MARKER_OWNED=0
 XVFB_PID=""
 XVFB_STARTTIME=""
 DISPLAY_NUM=""
@@ -290,29 +302,41 @@ cleanup() {
     fi
   fi
 
-  dist_cleaned=0
+  # If a signal arrived between `mv dist backup` and setting DIST_BACKED_UP,
+  # the uniquely-named backup proves our ownership; recover it on exit.
+  if (( ! DIST_BACKED_UP && DIST_MARKER_OWNED )) &&
+    [[ -d "$DIST_BACKUP" && ! -L "$DIST_BACKUP" ]]; then
+    DIST_BACKED_UP=1
+  fi
+  dist_resolved=0
   if (( DIST_BACKED_UP )); then
     if restore_dist_backup; then
-      dist_cleaned=1
+      dist_resolved=1
     else
       printf '[wsl-gui-e2e] ERROR: gui/dist restore failed; backup kept at %s\n' \
         "$DIST_BACKUP" >&2
       status=1
     fi
-  elif (( ! SKIP_BUILD )) && (( ! DIST_EXISTED )); then
+  elif (( DIST_CREATED )); then
     if rm -rf -- "$DIST_DIR" 2>/dev/null; then
-      dist_cleaned=1
+      dist_resolved=1
     else
       printf '[wsl-gui-e2e] warning: could not remove generated gui/dist\n' >&2
+      status=1
     fi
   else
-    dist_cleaned=1
+    dist_resolved=1
   fi
-  if (( dist_cleaned )) && [[ -f "$DIST_MARKER" && ! -L "$DIST_MARKER" ]]; then
-    marker_value="$(tr -d '[:space:]' < "$DIST_MARKER" 2>/dev/null || true)"
-    if [[ "$marker_value" == "$DIST_OWNER" ]]; then
-      rm -f -- "$DIST_MARKER" 2>/dev/null || true
+  if (( DIST_MARKER_OWNED && dist_resolved )); then
+    if [[ -f "$DIST_MARKER" && ! -L "$DIST_MARKER" ]]; then
+      marker_value="$(tr -d '[:space:]' < "$DIST_MARKER" 2>/dev/null || true)"
+      if [[ "$marker_value" == "$DIST_OWNER" ]]; then
+        rm -f -- "$DIST_MARKER" 2>/dev/null || true
+      fi
     fi
+  elif (( DIST_MARKER_OWNED && ! dist_resolved )); then
+    printf '[wsl-gui-e2e] note: leaving dist marker for crash recovery: %s\n' \
+      "$DIST_MARKER" >&2
   fi
 
   if [[ -n "$RUN_DIR" && -d "$RUN_DIR" ]]; then
@@ -330,31 +354,37 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-if (( ! SKIP_BUILD )) && [[ -e "$DIST_DIR" || -L "$DIST_DIR" ]]; then
-  if [[ ! -d "$DIST_DIR" || -L "$DIST_DIR" ]]; then
-    printf 'ERROR: gui/dist exists but is not a regular directory: %s\n' "$DIST_DIR" >&2
-    exit 1
-  fi
-  if [[ -e "$DIST_BACKUP" || -L "$DIST_BACKUP" ]]; then
-    printf 'ERROR: dist backup path already exists: %s\n' "$DIST_BACKUP" >&2
-    exit 1
-  fi
-  DIST_EXISTED=1
-  if ! mv -- "$DIST_DIR" "$DIST_BACKUP"; then
-    printf 'ERROR: failed to back up gui/dist to %s\n' "$DIST_BACKUP" >&2
-    exit 1
-  fi
-  DIST_BACKED_UP=1
-fi
-
 if (( ! SKIP_BUILD )); then
-  # Sibling marker lets wsl-gui-cleanup.sh tell a crashed E2E seam build
-  # apart from a user rebuild and restore/remove it safely after SIGKILL.
-  printf '%s\n' "$DIST_OWNER" > "$DIST_MARKER"
+  # Acquire the dist ownership marker atomically (O_CREAT|O_EXCL via noclobber)
+  # BEFORE touching gui/dist. The early preflight gives a clear message for a
+  # stale marker; noclobber closes the race against a concurrent run.
+  if ! ( set -C; printf '%s\n' "$DIST_OWNER" > "$DIST_MARKER" ) 2>/dev/null; then
+    printf 'ERROR: could not acquire %s (another E2E run is active; run cleanup first)\n' \
+      "$DIST_MARKER" >&2
+    exit 1
+  fi
+  DIST_MARKER_OWNED=1
+
+  if [[ -e "$DIST_DIR" || -L "$DIST_DIR" ]]; then
+    if [[ ! -d "$DIST_DIR" || -L "$DIST_DIR" ]]; then
+      printf 'ERROR: gui/dist exists but is not a regular directory: %s\n' "$DIST_DIR" >&2
+      exit 1
+    fi
+    if [[ -e "$DIST_BACKUP" || -L "$DIST_BACKUP" ]]; then
+      printf 'ERROR: dist backup path already exists: %s\n' "$DIST_BACKUP" >&2
+      exit 1
+    fi
+    if ! mv -- "$DIST_DIR" "$DIST_BACKUP"; then
+      printf 'ERROR: failed to back up gui/dist to %s\n' "$DIST_BACKUP" >&2
+      exit 1
+    fi
+    DIST_BACKED_UP=1
+  fi
+  DIST_CREATED=1
 fi
 
 start_xvfb() {
-  local d ready attempt
+  local d ready attempt display_lock lock_owner
   for (( d = 90; d <= 120; d++ )); do
     if [[ -e "/tmp/.X${d}-lock" || -e "/tmp/.X11-unix/X${d}" ]]; then
       continue
@@ -368,7 +398,17 @@ start_xvfb() {
         break
       fi
       if xdpyinfo -display ":${d}" >/dev/null 2>&1; then
-        ready=1
+        display_lock="/tmp/.X${d}-lock"
+        if [[ -f "$display_lock" && ! -L "$display_lock" ]]; then
+          lock_owner="$(tr -d '[:space:]' < "$display_lock" 2>/dev/null || true)"
+          # Another concurrent runner may have won this display; never adopt
+          # its X server as ours. Only accept the display whose lock names us.
+          if [[ "$lock_owner" == "$XVFB_PID" ]]; then
+            ready=1
+          fi
+        else
+          ready=1
+        fi
         break
       fi
       sleep 0.1
@@ -389,6 +429,13 @@ start_xvfb() {
     fi
     kill "$XVFB_PID" 2>/dev/null || true
     wait "$XVFB_PID" 2>/dev/null || true
+    display_lock="/tmp/.X${d}-lock"
+    if [[ -f "$display_lock" && ! -L "$display_lock" ]]; then
+      lock_owner="$(tr -d '[:space:]' < "$display_lock" 2>/dev/null || true)"
+      if [[ "$lock_owner" == "$XVFB_PID" ]]; then
+        rm -f -- "$display_lock" "/tmp/.X11-unix/X${d}" 2>/dev/null || true
+      fi
+    fi
     XVFB_PID=""
   done
   printf 'ERROR: could not start Xvfb on displays 90-120\n' >&2

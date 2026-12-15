@@ -107,6 +107,10 @@ wsl.exe -d Ubuntu -- bash -lc 'cd "$HOME/allaganeye-wsl" && bash scripts/wsl-gui
 エラー停止する。build 中は sibling marker `gui/.dist-e2e-active`
 （`<pid>.<starttime>`）を置き、SIGKILL 後の `scripts/wsl-gui-cleanup.sh` が
 「その実行が作った seam build の `gui/dist`」と「利用者が後から作った build」を区別できるようにする。
+marker は build 開始前に noclobber（`O_CREAT|O_EXCL`）で原子的に取得し、既存 marker
+（実行中または未回収クラッシュ）があれば `gui/dist` に触る前にエラー停止する
+（その場合は先に `bash scripts/wsl-gui-cleanup.sh --apply` を実行する）。並行起動の
+2 本目も同じ原子取得で拒否される。
 復元は「現在の `gui/dist` を退避 → backup を `gui/dist` へ rename → 旧 dist を削除」
 の順で行い、途中で失敗したら旧 dist を戻して backup を残すので、`scripts/wsl-gui-cleanup.sh` で回収できる。
 
@@ -139,15 +143,6 @@ wsl.exe -d Ubuntu -- bash -lc 'cd "$HOME/allaganeye-wsl" && bash scripts/wsl-gui
 
 失敗経路でも子プロセスを残さない: Rust 側の tracked spawn は spawn と登録の間に失敗した場合
 `abandon_spawned_child` で Unix プロセスグループごと終了させる。
-
-実行環境で固定している点:
-
-- 専用 Xvfb (`1440x900x24`) を起動し、`GDK_BACKEND=x11` / `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1` /
-  `WEBKIT_DISABLE_DMABUF_RENDERER=1` / `LIBGL_ALWAYS_SOFTWARE=1` を設定する
-- WebDriver capability は `tauri:options` のみ指定する (`browserName: "tauri"` を
-  送ると `500 Failed to match capabilities` になる)
-- 要素検索 endpoint は W3C 標準の `/session/{id}/element` を使う
-- 検証する解像度文字列は fixture から ffprobe で取得し `AE_E2E_EXPECT_RESOLUTION` で渡す
 
 実行環境で固定している点:
 
@@ -203,10 +198,11 @@ repo root を検証できないため repo 対象の掃除を無効化して警�
 `wsl-gui-cleanup.sh` は実行中の `wsl-gui-e2e.sh`（`runner_pid` + `starttime` が一致）を検出したら
 その run dir をスキップする。記録された PID は `/proc/<pid>/stat` の `starttime` と
 `/proc/<pid>/environ` の `AE_E2E_RUN_ID` / `/proc/<pid>/cmdline` を照合してから停止し、
-`starttime` が無い・一致しない記録は fail-closed でスキップする。古いランナーが
-`SIGKILL` で残した `gui/.dist-e2e-backup.<pid>.<starttime>` は `gui/dist` が不在なら復元し、
-両方存在する場合は警告して残す。`gui/.dist-e2e-active` が残っていて backup があれば、
-その実行の seam build を退避して backup を復元してから marker を消す
+`starttime` が無い・一致しない記録は fail-closed でスキップする。PID+starttime が一致する
+記録は cmdline が想定外でも実行中扱いにしてスキップする（marker / backup の所有者判定も
+同じ二段判定）。古いランナーが `SIGKILL` で残した `gui/.dist-e2e-backup.<pid>.<starttime>` は
+`gui/dist` が不在なら復元し、両方存在する場合は警告して残す。`gui/.dist-e2e-active` が
+残っていて backup があれば、その実行の seam build を退避して backup を復元してから marker を消す
 （backup が無い実行なら seam build の `gui/dist` と marker を削除する）。marker の所有者が
 実行中・内容不正・他 build と未接続な場合は fail-closed で残す。
 
@@ -224,8 +220,8 @@ repo root を検証できないため repo 対象の掃除を無効化して警�
 - Linux のフォント・描画 (WebKitGTK + ソフトウェア描画) は Windows の WebView2 と
   完全一致しない。スクリーンショット回帰は WSL 上で生成したベースライン同士で比較する。
 - WSL の `/tmp/.X11-unix` が mode `0777` のため Xvfb は filesystem socket を作れず
-  Linux abstract socket で待ち受ける。ランナーは socket ファイルではなくプロセス生存で
-  起動確認する。
+  Linux abstract socket で待ち受ける。ランナーは `xdpyinfo -display ":<n>"` の疎通と
+  X lock ファイルの PID 一致（lock が無い場合はプロセス生存）で起動確認する。
 - 現状の E2E は DropScreen + probe_video のスモーク。detect/export まで含む E2E は
   Python venv・短尺動画 fixture・テスト用 stop 経路を別途整備して拡張する。
 - Unix のプロセスグループ kill は `kill_tracked_processes`（キャンセル / 終了フロー）

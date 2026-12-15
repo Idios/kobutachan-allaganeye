@@ -40,6 +40,8 @@ mkdir -p "$FAKE_HOME" "$FAKE_TMP" "$FAKE_REPO/scripts" \
 printf '[project]\nname = "allaganeye"\n' > "$FAKE_REPO/pyproject.toml"
 cp "$ORIG_SCRIPT" "$FAKE_REPO/scripts/wsl-gui-cleanup.sh"
 REPO_SCRIPT="$FAKE_REPO/scripts/wsl-gui-cleanup.sh"
+cp "$PROJECT_ROOT/scripts/wsl-gui-e2e.sh" "$FAKE_REPO/scripts/wsl-gui-e2e.sh"
+E2E_SCRIPT="$FAKE_REPO/scripts/wsl-gui-e2e.sh"
 
 COPY_ROOT="$WORK/outside"
 COPY_DIR="$COPY_ROOT/copy"
@@ -354,6 +356,51 @@ else
 fi
 rm -f -- "$MARKER"
 
+# L4: PID+starttime matches a live non-runner process -> conservative skip for
+# both marker and backup ownership (never restore/delete based on cmdline alone).
+sleep 20 &
+UNEXPECTED_PID=$!
+sleep 0.1
+UNEXPECTED_START="$(proc_starttime "$UNEXPECTED_PID")"
+UNEXPECTED_BACKUP="$FAKE_REPO/gui/.dist-e2e-backup.$UNEXPECTED_PID.$UNEXPECTED_START"
+mkdir -p "$FAKE_REPO/gui/dist" "$UNEXPECTED_BACKUP"
+echo seam-build > "$FAKE_REPO/gui/dist/seam"
+echo original > "$UNEXPECTED_BACKUP/sentinel"
+printf '%s.%s\n' "$UNEXPECTED_PID" "$UNEXPECTED_START" > "$MARKER"
+if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
+  check "unexpected-cmdline marker keeps dist" '[[ -f "$FAKE_REPO/gui/dist/seam" ]]'
+  check "unexpected-cmdline marker keeps backup" '[[ -d "$UNEXPECTED_BACKUP" ]]'
+  check "unexpected-cmdline marker kept" '[[ -f "$MARKER" ]]'
+  check "unexpected-cmdline marker skip reported" 'grep -q "cmdline is unexpected" "$OUT"'
+else
+  fail "unexpected-cmdline marker apply exited non-zero"
+fi
+rm -rf -- "$UNEXPECTED_BACKUP" "$FAKE_REPO/gui/dist" "$MARKER"
+mkdir -p "$UNEXPECTED_BACKUP"
+echo original > "$UNEXPECTED_BACKUP/sentinel"
+if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
+  check "unexpected-cmdline backup kept" '[[ -d "$UNEXPECTED_BACKUP" ]]'
+  check "unexpected-cmdline backup skip reported" 'grep -q "cmdline is unexpected" "$OUT"'
+else
+  fail "unexpected-cmdline backup apply exited non-zero"
+fi
+rm -rf -- "$UNEXPECTED_BACKUP"
+kill -KILL "$UNEXPECTED_PID" 2>/dev/null || true
+wait "$UNEXPECTED_PID" 2>/dev/null || true
+
+# M1: e2e runner refuses an existing dist marker before touching gui/dist.
+mkdir -p "$FAKE_REPO/gui/dist"
+echo sentinel > "$FAKE_REPO/gui/dist/sentinel"
+printf '424242.1\n' > "$MARKER"
+if bash "$E2E_SCRIPT" --skip-build > "$OUT" 2>&1; then
+  fail "e2e should reject existing dist marker"
+else
+  check "e2e rejects existing marker" 'grep -q "another E2E run is active" "$OUT"'
+  check "e2e marker preflight keeps gui/dist" '[[ -f "$FAKE_REPO/gui/dist/sentinel" ]]'
+  check "e2e marker preflight preserves marker" 'grep -qx "424242.1" "$MARKER"'
+fi
+rm -rf -- "$FAKE_REPO/gui/dist" "$MARKER"
+
 BAD_BACKUP="$FAKE_REPO/gui/.dist-e2e-backup.not-a-pair"
 mkdir -p "$BAD_BACKUP"
 if bash "$REPO_SCRIPT" > "$OUT" 2>&1; then
@@ -403,6 +450,11 @@ if bash "$COPY_SCRIPT" --apply --workspace "$FAKE_HOME/ws-symlink" > "$OUT" 2>&1
   fail "symlink workspace should fail"
 else
   check "symlink workspace rejected" 'grep -q "refusing to remove symlink workspace" "$OUT" && [[ -d "$WS_LINK" ]]'
+fi
+if bash "$COPY_SCRIPT" --apply --workspace "$FAKE_HOME/ws-symlink/" > "$OUT" 2>&1; then
+  fail "trailing-slash symlink workspace should fail"
+else
+  check "trailing-slash symlink rejected" 'grep -q "refusing to remove symlink workspace" "$OUT" && [[ -d "$WS_LINK" ]]'
 fi
 rm -f -- "$FAKE_HOME/ws-symlink"
 
