@@ -35,6 +35,16 @@ from allaganeye.export.schema import ExportError
 _REAL_POPEN = subprocess.Popen
 
 
+@pytest.fixture(autouse=True)
+def _stub_find_ffmpeg(monkeypatch: pytest.MonkeyPatch) -> None:
+    """単体テストは Popen を mock するので、ffmpeg バイナリの有無に依存させない。
+
+    Windows CI (python-windows-path-sandbox) には ffmpeg が入っておらず、
+    実ロック / 読み取り専用の事前検査テストまで巻き添えで落ちる (2026-12-15)。
+    """
+    monkeypatch.setattr(_fr, "find_ffmpeg", lambda: "ffmpeg")
+
+
 # --- is_gpu_encoder_failure ---
 
 
