@@ -262,6 +262,33 @@ describe('ExportScreen (Phase 4 #466)', () => {
     expect(screen.getByTestId('export-screen').dataset.phase).toBe('idle');
   });
 
+  it('[書き出し開始] accepts a POSIX absolute output dir', async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'start_export') {
+        return Promise.resolve({
+          success: 1,
+          failure: 0,
+          skipped: 0,
+          cancelled: false,
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    fireEvent.change(screen.getByLabelText('output directory'), {
+      target: { value: '/tmp/export-out' },
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    await waitFor(() => {
+      const calls = invokeMock.mock.calls.filter((c) => c[0] === 'start_export');
+      expect(calls).toHaveLength(1);
+      expect(
+        (calls[0][1] as { req: { outputDir: string } }).req.outputDir,
+      ).toBe('/tmp/export-out');
+    });
+  });
+
   // #1193 P3: 拒否後に出力先を直したら、理由表示は即座に消える。
   it('clears the reject reason when the output dir is edited (#1193)', async () => {
     render(<ExportScreen />);

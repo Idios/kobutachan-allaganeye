@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { isAbsoluteWindowsPath, splitPath, stripExtendedPathPrefix } from './path';
+import {
+  isAbsoluteOutputPath,
+  isAbsoluteWindowsPath,
+  splitPath,
+  stripExtendedPathPrefix,
+} from './path';
 
 describe('stripExtendedPathPrefix', () => {
   it('strips \\\\?\\ from drive-letter paths', () => {
@@ -115,5 +120,25 @@ describe('isAbsoluteWindowsPath (#1193)', () => {
 
   it('rejects a UNC path without a share', () => {
     expect(isAbsoluteWindowsPath('\\\\server')).toBe(false);
+  });
+});
+
+describe('isAbsoluteOutputPath', () => {
+  it('accepts Windows drive-absolute, UNC and POSIX absolute paths', () => {
+    expect(isAbsoluteOutputPath('E:\\videos')).toBe(true);
+    expect(isAbsoluteOutputPath('E:/videos')).toBe(true);
+    expect(isAbsoluteOutputPath('\\\\server\\share\\x')).toBe(true);
+    expect(isAbsoluteOutputPath('/tmp/out')).toBe(true);
+    expect(isAbsoluteOutputPath('/')).toBe(true);
+  });
+
+  it('rejects drive-relative, root-relative-with-backslash and relative paths', () => {
+    expect(isAbsoluteOutputPath('E:')).toBe(false);
+    expect(isAbsoluteOutputPath('E:x')).toBe(false);
+    expect(isAbsoluteOutputPath('\\x')).toBe(false);
+    expect(isAbsoluteOutputPath('x')).toBe(false);
+    expect(isAbsoluteOutputPath('./x')).toBe(false);
+    expect(isAbsoluteOutputPath('../x')).toBe(false);
+    expect(isAbsoluteOutputPath('')).toBe(false);
   });
 });

@@ -9,11 +9,12 @@
 // This test uses the VITE_E2E_SEAM=1 hooks installed by DropScreen so it can
 // exercise the real React + Tauri probe_video (ffprobe) path headlessly.
 
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   appendFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   statSync,
   writeFileSync,
@@ -25,6 +26,7 @@ const appBin = process.env.AE_E2E_APP_BIN;
 const fixture = process.env.AE_E2E_FIXTURE;
 const artifactDir = process.env.AE_E2E_ARTIFACT_DIR || '';
 const pidFile = process.env.AE_E2E_PID_FILE || '';
+const workflowMode = process.env.AE_E2E_WORKFLOW === '1';
 
 function log(message) {
   console.log(`[gui-e2e] ${message}`);
@@ -32,6 +34,84 @@ function log(message) {
 
 function fail(message) {
   console.error(`[gui-e2e] ERROR: ${message}`);
+}
+
+/** Error that should abort `waitFor` immediately instead of retrying. */
+function fatalError(message) {
+  const err = new Error(message);
+  err.fatal = true;
+  return err;
+}
+
+function listMp4Files(dir) {
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) return [];
+  return readdirSync(dir)
+    .filter((name) => name.toLowerCase().endsWith('.mp4'))
+    .sort();
+}
+
+function verifyVideoFile(
+  filePath,
+  { label, width, height, minDuration = 0, maxDuration = Infinity },
+) {
+  if (!existsSync(filePath) || !statSync(filePath).isFile()) {
+    throw new Error(`${label}: output missing: ${filePath}`);
+  }
+  const size = statSync(filePath).size;
+  if (size <= 0) throw new Error(`${label}: output is empty: ${filePath}`);
+  const probe = spawnSync(
+    'ffprobe',
+    [
+      '-v',
+      'error',
+      '-select_streams',
+      'v:0',
+      '-show_entries',
+      'stream=codec_name,width,height:format=duration',
+      '-of',
+      'json',
+      filePath,
+    ],
+    { encoding: 'utf8' },
+  );
+  if (probe.status !== 0) {
+    throw new Error(
+      `${label}: ffprobe failed (${probe.status}): ${probe.stderr || probe.stdout}`,
+    );
+  }
+  let data;
+  try {
+    data = JSON.parse(probe.stdout);
+  } catch {
+    throw new Error(`${label}: ffprobe returned non-JSON: ${probe.stdout}`);
+  }
+  const stream = data.streams && data.streams[0];
+  if (!stream) throw new Error(`${label}: no video stream in ${filePath}`);
+  if (width && Number(stream.width) !== width) {
+    throw new Error(`${label}: width ${stream.width} != ${width}`);
+  }
+  if (height && Number(stream.height) !== height) {
+    throw new Error(`${label}: height ${stream.height} != ${height}`);
+  }
+  const duration = Number(data.format && data.format.duration);
+  if (
+    !Number.isFinite(duration) ||
+    duration < minDuration ||
+    duration > maxDuration
+  ) {
+    throw new Error(
+      `${label}: duration ${duration} outside [${minDuration}, ${maxDuration}]`,
+    );
+  }
+  log(
+    `${label}: OK ${filePath} (${size} bytes, ${stream.codec_name} ${stream.width}x${stream.height}, ${duration.toFixed(2)}s)`,
+  );
+  return {
+    size,
+    duration,
+    width: Number(stream.width),
+    height: Number(stream.height),
+  };
 }
 
 function listenEphemeral() {
@@ -268,6 +348,7 @@ async function main() {
         const value = await fn();
         if (value) return value;
       } catch (err) {
+        if (err && err.fatal) throw err;
         lastError = err;
       }
       await new Promise((resolve) => setTimeout(resolve, 200));
@@ -351,6 +432,263 @@ async function main() {
     }
   }
 
+  async function setInputValue(cssSelector, value) {
+    await exec(
+      `const [sel, val] = arguments;
+       const el = document.querySelector(sel);
+       if (!el) throw new Error('input not found: ' + sel);
+       const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+       const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+       if (!desc || typeof desc.set !== 'function') throw new Error('no value setter for ' + sel);
+       desc.set.call(el, val);
+       el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+       if (el.value !== val) throw new Error('input did not accept value for ' + sel + ': ' + el.value);
+       return el.value;`,
+      [cssSelector, value],
+    );
+  }
+
+  async function clickByText(text) {
+    await exec(
+      `const [needle] = arguments;
+       const btn = [...document.querySelectorAll('button')].find((b) => (b.textContent || '').includes(needle));
+       if (!btn) throw new Error('button not found: ' + needle);
+       if (btn.disabled) throw new Error('button disabled: ' + needle);
+       btn.click();
+       return true;`,
+      [text],
+    );
+  }
+
+  async function readScreenState(testId, extraTestId) {
+    const raw = await exec(
+      `const [id, extraId] = arguments;
+       const el = document.querySelector('[data-testid="' + id + '"]');
+       const extra = extraId ? document.querySelector('[data-testid="' + extraId + '"]') : null;
+       return JSON.stringify({
+         phase: el ? (el.dataset.phase ?? '') : '',
+         status: el ? (el.dataset.status ?? '') : '',
+         extra: extra ? extra.innerText : '',
+         text: el ? el.innerText.slice(0, 1200) : '',
+       });`,
+      [testId, extraTestId ?? ''],
+    );
+    return JSON.parse(raw);
+  }
+
+  async function runWorkflow() {
+    const workflowDir = process.env.AE_E2E_WORKFLOW_DIR || '';
+    if (!workflowDir || !existsSync(workflowDir)) {
+      throw new Error(
+        `AE_E2E_WORKFLOW_DIR is missing or not a directory: ${workflowDir || '(unset)'}`,
+      );
+    }
+    const exportDir = path.join(workflowDir, 'out_export');
+    const minimapDir = path.join(workflowDir, 'out_minimap');
+    const fixtureStem = path.basename(fixture, path.extname(fixture));
+    const metadataDir = path.join(path.dirname(fixture), `${fixtureStem}_allaganeye`);
+    const metadataPath = path.join(metadataDir, 'metadata.json');
+    if (!existsSync(metadataPath)) {
+      throw new Error(`workflow fixture metadata is missing: ${metadataPath}`);
+    }
+    const resolution = /^(\d+)×(\d+)$/.exec(expectedResolution || '');
+    const srcWidth = resolution ? Number(resolution[1]) : null;
+    const srcHeight = resolution ? Number(resolution[2]) : null;
+
+    try {
+      // 1) Drop -> confirm -> detect (cache hit + indicator reuse).
+      await screenshot('01-drop-workflow.png');
+      await exec(
+        'const [p] = arguments; window.__ALLAGANEYE_E2E_OPEN_DIALOG__ = async () => p;',
+        [fixture],
+      );
+      await click('[data-testid="browse-button"]');
+      await assertSelectedCard('workflow dialog seam');
+      await click('[data-testid="drop-confirm-button"]');
+      await waitFor(
+        'CompleteScreen after detect',
+        async () => {
+          return exec(
+            "return !!document.querySelector('[data-testid=\"complete-screen\"]') && !!document.querySelector('[data-testid=\"match-row-1\"]');",
+          );
+        },
+        120000,
+      );
+      await screenshot('02-detect-complete.png');
+
+      const metadata = JSON.parse(readFileSync(metadataPath, 'utf8'));
+      if (!Array.isArray(metadata.matches) || metadata.matches.length !== 1) {
+        throw new Error(
+          `expected exactly 1 match in metadata, got ${JSON.stringify(metadata.matches)}`,
+        );
+      }
+      if (!Array.isArray(metadata.events) || metadata.events.length !== 1) {
+        throw new Error(
+          `expected 1 reused KO event in metadata, got ${JSON.stringify(metadata.events)}`,
+        );
+      }
+      if (!metadata.indicator_layout) {
+        throw new Error('metadata.indicator_layout missing after detect');
+      }
+      const sourceDuration = Number(metadata.source_duration);
+      if (!Number.isFinite(sourceDuration) || sourceDuration <= 0) {
+        throw new Error(
+          `metadata.source_duration is invalid: ${metadata.source_duration}`,
+        );
+      }
+      log(
+        `detect: 1 match, 1 event (indicator_status=${metadata.indicator_status}, duration=${sourceDuration}s)`,
+      );
+
+      // 2) Export all matches.
+      await clickByText('全試合書き出し');
+      await waitFor('ExportScreen idle', async () => {
+        return exec(
+          "const el = document.querySelector('[data-testid=\"export-screen\"]'); return !!el && el.dataset.phase === 'idle';",
+        );
+      });
+      await setInputValue('input[aria-label="output directory"]', exportDir);
+      await click('button[aria-label="書き出し開始"]');
+      await waitFor(
+        'ExportScreen completed',
+        async () => {
+          const state = await readScreenState('export-screen');
+          if (state.phase === 'completed') return true;
+          if (state.phase === 'error') {
+            throw fatalError(`export failed: ${state.text}`);
+          }
+          return false;
+        },
+        60000,
+      );
+      await screenshot('03-export-completed.png');
+      verifyVideoFile(path.join(exportDir, 'match_001.mp4'), {
+        label: 'export match_001.mp4',
+        width: srcWidth,
+        height: srcHeight,
+        minDuration: Math.max(1, sourceDuration * 0.5),
+        maxDuration: sourceDuration + 1,
+      });
+
+      // 3) Minimap crop.
+      await click('button[aria-label="ミニマップ切抜きへ"]');
+      await waitFor('MinimapScreen idle', async () => {
+        return exec(
+          "const el = document.querySelector('[data-testid=\"minimap-screen\"]'); return !!el && el.dataset.phase === 'idle';",
+        );
+      });
+      await setInputValue('input[aria-label="region x"]', '0');
+      await setInputValue('input[aria-label="region y"]', '0');
+      await setInputValue('input[aria-label="region width"]', '160');
+      await setInputValue('input[aria-label="region height"]', '90');
+      await setInputValue('input[aria-label="output directory"]', minimapDir);
+      await waitFor('minimap start enabled', async () => {
+        return exec(
+          "const b = document.querySelector('button[aria-label=\"切抜き開始\"]'); return !!b && !b.disabled;",
+        );
+      });
+      await click('button[aria-label="切抜き開始"]');
+      await waitFor(
+        'MinimapScreen completed',
+        async () => {
+          const state = await readScreenState('minimap-screen');
+          if (state.phase === 'completed') return true;
+          if (state.phase === 'error') {
+            throw fatalError(`minimap failed: ${state.text}`);
+          }
+          return false;
+        },
+        60000,
+      );
+      await screenshot('04-minimap-completed.png');
+      // MinimapScreen reloads metadata in a `finally` after the summary
+      // resolves; let that settle before ClipsScreen checks the mtime.
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const minimapFiles = listMp4Files(minimapDir);
+      if (minimapFiles.length !== 1) {
+        throw new Error(
+          `expected 1 minimap mp4 in ${minimapDir}, got ${JSON.stringify(minimapFiles)}`,
+        );
+      }
+      verifyVideoFile(path.join(minimapDir, minimapFiles[0]), {
+        label: 'minimap crop',
+        width: 160,
+        height: 90,
+        minDuration: Math.max(1, sourceDuration * 0.5),
+        maxDuration: sourceDuration + 1,
+      });
+
+      // 4) Clip cut from the KO event.
+      await clickByText('一覧へ');
+      await waitFor('back to CompleteScreen', async () => {
+        return exec(
+          "return !!document.querySelector('[data-testid=\"complete-screen\"]') && !!document.querySelector('[data-testid=\"match-row-1\"]');",
+        );
+      });
+      await click('button[aria-label="クリップ切り抜き"]');
+      await waitFor('ClipsScreen candidate ready', async () => {
+        return exec(
+          "const b = document.querySelector('[data-testid=\"clips-cut-1\"]'); return !!b && !b.disabled;",
+        );
+      });
+      await screenshot('05-clips-ready.png');
+      await click('[data-testid="clips-cut-1"]');
+      await waitFor(
+        'ClipsScreen result',
+        async () => {
+          const state = await readScreenState('clips-screen', 'clips-result');
+          if (state.status === 'complete' && state.extra) return true;
+          if (state.status === 'error') {
+            const err = await readScreenState('clips-screen', 'clips-error');
+            throw fatalError(`clips failed: ${err.extra || err.text}`);
+          }
+          return false;
+        },
+        60000,
+      );
+      const clipsState = await readScreenState('clips-screen', 'clips-result');
+      if (!/成功 1/.test(clipsState.extra) || !/失敗 0/.test(clipsState.extra)) {
+        throw new Error(`unexpected clips result: ${clipsState.extra}`);
+      }
+      await screenshot('06-clips-completed.png');
+      const clipsDir = path.join(metadataDir, 'clips');
+      const clipFiles = listMp4Files(clipsDir);
+      if (clipFiles.length !== 1) {
+        throw new Error(
+          `expected 1 clip mp4 in ${clipsDir}, got ${JSON.stringify(clipFiles)}`,
+        );
+      }
+      // ClipsScreen uses the default pre/post margins (10s each); the CLI
+      // clamps the clip to the match span. Derive the expected duration from
+      // the fixture so `--fixture` can override the synthetic default.
+      const event = metadata.events[0];
+      const clipStart = Math.max(0, Number(event.timestamp) - 10);
+      const clipEnd = Math.min(sourceDuration, Number(event.end) + 10);
+      const expectedClipDuration = clipEnd - clipStart;
+      verifyVideoFile(path.join(clipsDir, clipFiles[0]), {
+        label: 'KO clip',
+        width: srcWidth,
+        height: srcHeight,
+        minDuration: Math.max(0.5, expectedClipDuration - 2),
+        maxDuration: expectedClipDuration + 5,
+      });
+      log(
+        `OK (workflow: detect -> export -> minimap -> clips; ${clipsState.extra.replace(/\s+/g, ' ').trim()})`,
+      );
+    } catch (err) {
+      let body = '';
+      try {
+        body = await exec(
+          'return (document.body && document.body.innerText ? document.body.innerText : "").slice(0, 1200);',
+        );
+      } catch {
+        // Best effort diagnostics.
+      }
+      const message = err && err.message ? err.message : String(err);
+      throw new Error(body ? `${message}\n--- page text ---\n${body}` : message);
+    }
+  }
+
   await waitFor('tauri-driver /status', async () => {
     const response = await fetch(`${base}/status`, {
       signal: AbortSignal.timeout(2000),
@@ -381,6 +719,10 @@ async function main() {
   const pageTitle = await exec('return document.title;');
   if (pageTitle !== 'Allagan Eye') {
     throw new Error(`unexpected title: ${pageTitle}`);
+  }
+  if (workflowMode) {
+    await runWorkflow();
+    return;
   }
   await screenshot('01-drop.png');
 

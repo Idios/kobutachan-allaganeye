@@ -3351,32 +3351,48 @@ fn minimap_write_guard(req: &StartMinimapRequest) -> Result<(), AppError> {
     Ok(())
 }
 
-/// #1193: true when `path` is an absolute Windows path — `<drive>:\...` or a
-/// UNC `\\server\share\...`. A bare drive (`E:`), a drive-relative root (`\x`)
-/// or a relative path (`x` / `.\x` / `..\x`) is rejected: the spawned CLI would
-/// otherwise resolve it against the GUI process CWD, and `ffmpeg -y` could
-/// overwrite silently. Mirrors `isAbsoluteWindowsPath` on the TS side.
+/// #1193: true when `path` is an absolute path on the host platform.
+///
+/// - Windows: `<drive>:\...` or a UNC `\\server\share\...`. A bare drive
+///   (`E:`), a drive-relative root (`\x`) or a relative path (`x` / `.\x` /
+///   `..\x`) is rejected.
+/// - POSIX: a leading `/` (relative paths are rejected).
+///
+/// A relative output dir would otherwise resolve against the spawned CLI's
+/// process CWD, and `ffmpeg -y` could overwrite silently. The TS side
+/// (`isAbsoluteOutputPath`) is a platform-agnostic early guard; this function
+/// is the authoritative host-platform check right before spawn.
 fn is_absolute_output_dir(path: &str) -> bool {
-    // Strip the extended-length prefix so `\\?\E:\x` is treated as `E:\x`.
-    let stripped = path
-        .strip_prefix("\\\\?\\UNC\\")
-        .map(|rest| format!("\\\\{}", rest))
-        .or_else(|| path.strip_prefix("\\\\?\\").map(str::to_string))
-        .unwrap_or_else(|| path.to_string());
-    let normalized = stripped.replace('/', "\\");
-    if normalized.is_empty() {
+    if path.is_empty() {
         return false;
     }
-    // UNC: `\\server\share\...`
-    if let Some(rest) = normalized.strip_prefix("\\\\") {
-        let mut parts = rest.splitn(2, '\\');
-        let server = parts.next().unwrap_or("");
-        let share = parts.next().unwrap_or("");
-        return !server.is_empty() && !share.is_empty();
+    #[cfg(not(windows))]
+    {
+        return path.starts_with('/');
     }
-    // Drive-absolute: `<letter>:\...`
-    let bytes = normalized.as_bytes();
-    bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'\\'
+    #[cfg(windows)]
+    {
+        // Strip the extended-length prefix so `\\?\E:\x` is treated as `E:\x`.
+        let stripped = path
+            .strip_prefix("\\\\?\\UNC\\")
+            .map(|rest| format!("\\\\{}", rest))
+            .or_else(|| path.strip_prefix("\\\\?\\").map(str::to_string))
+            .unwrap_or_else(|| path.to_string());
+        let normalized = stripped.replace('/', "\\");
+        if normalized.is_empty() {
+            return false;
+        }
+        // UNC: `\\server\share\...`
+        if let Some(rest) = normalized.strip_prefix("\\\\") {
+            let mut parts = rest.splitn(2, '\\');
+            let server = parts.next().unwrap_or("");
+            let share = parts.next().unwrap_or("");
+            return !server.is_empty() && !share.is_empty();
+        }
+        // Drive-absolute: `<letter>:\...`
+        let bytes = normalized.as_bytes();
+        bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'\\'
+    }
 }
 
 /// #1193: reject a non-absolute output dir before the CLI spawns ffmpeg so the
@@ -3387,7 +3403,7 @@ fn require_absolute_output_dir(output_dir: &str) -> Result<(), AppError> {
     } else {
         Err(AppError::new(
             "validation.path_not_absolute",
-            "出力先は絶対パスで指定してください (E: や相対パスはアプリの作業フォルダ基準で解決されます)",
+            "出力先は絶対パスで指定してください (相対パスはアプリの作業フォルダ基準で解決されます)",
         )
         .with_default_hint())
     }
@@ -8117,12 +8133,19 @@ mod start_export_wire_tests {
 
     // -- #893 build_minimap_argv tests ----------------------------------------
 
+    // `build_*_argv` now validates against the host platform (#1193), so the
+    // "absolute output dir" fixtures differ between Windows and POSIX runs.
+    #[cfg(windows)]
+    const TEST_ABS_OUT_DIR: &str = "C:/out";
+    #[cfg(not(windows))]
+    const TEST_ABS_OUT_DIR: &str = "/tmp/out";
+
     #[test]
     fn minimap_argv_includes_region_and_expected_mtime() {
         let req = StartMinimapRequest {
             metadata_path: "C:/x/metadata.json".into(),
             region: "10,20,300,400".into(),
-            output_dir: "C:/x/minimap".into(),
+            output_dir: TEST_ABS_OUT_DIR.into(),
             name_pattern: "{idx:03}_{type}_{start}_minimap.mp4".into(),
             excluded_indexes: vec![2, 3],
             expected_mtime_ms: Some(1_700_000_000_000),
@@ -8178,7 +8201,7 @@ mod start_export_wire_tests {
     fn export_argv_includes_output_dir_and_exclude() {
         let req = StartExportRequest {
             metadata_json: serde_json::json!({}),
-            output_dir: "C:/out".into(),
+            output_dir: TEST_ABS_OUT_DIR.into(),
             codec: "h264".into(),
             name_pattern: "m.mp4".into(),
             excluded_indexes: vec![1, 2],
@@ -8186,7 +8209,7 @@ mod start_export_wire_tests {
         let argv = build_export_argv(&req).expect("absolute output dir");
         assert!(argv
             .windows(2)
-            .any(|w| w[0] == "--output-dir" && w[1] == "C:/out"));
+            .any(|w| w[0] == "--output-dir" && w[1] == TEST_ABS_OUT_DIR));
         assert!(argv
             .windows(2)
             .any(|w| w[0] == "--exclude" && w[1] == "1,2"));
@@ -8199,7 +8222,7 @@ mod start_export_wire_tests {
         let req = StartMinimapRequest {
             metadata_path: "m.json".into(),
             region: "0,0,16,16".into(),
-            output_dir: "C:/x/minimap".into(),
+            output_dir: TEST_ABS_OUT_DIR.into(),
             name_pattern: "p.mp4".into(),
             excluded_indexes: vec![],
             expected_mtime_ms: None,
@@ -8216,7 +8239,7 @@ mod start_export_wire_tests {
         let req = StartMinimapRequest {
             metadata_path: "m.json".into(),
             region: "0,0,16,16".into(),
-            output_dir: "C:/x/minimap".into(),
+            output_dir: TEST_ABS_OUT_DIR.into(),
             name_pattern: "p.mp4".into(),
             excluded_indexes: vec![],
             expected_mtime_ms: Some(123),
@@ -8291,13 +8314,21 @@ mod start_export_wire_tests {
     // -- #1193 absolute output dir guard -------------------------------------
 
     #[test]
-    fn is_absolute_output_dir_accepts_drive_and_unc() {
-        assert!(is_absolute_output_dir("E:\\videos"));
-        assert!(is_absolute_output_dir("E:/videos"));
-        assert!(is_absolute_output_dir("C:\\"));
-        assert!(is_absolute_output_dir("\\\\server\\share\\x"));
-        assert!(is_absolute_output_dir("\\\\?\\E:\\x"));
-        assert!(is_absolute_output_dir("\\\\?\\UNC\\server\\share\\x"));
+    fn is_absolute_output_dir_accepts_platform_absolute() {
+        #[cfg(windows)]
+        {
+            assert!(is_absolute_output_dir("E:\\videos"));
+            assert!(is_absolute_output_dir("E:/videos"));
+            assert!(is_absolute_output_dir("C:\\"));
+            assert!(is_absolute_output_dir("\\\\server\\share\\x"));
+            assert!(is_absolute_output_dir("\\\\?\\E:\\x"));
+            assert!(is_absolute_output_dir("\\\\?\\UNC\\server\\share\\x"));
+        }
+        #[cfg(not(windows))]
+        {
+            assert!(is_absolute_output_dir("/tmp/out"));
+            assert!(is_absolute_output_dir("/"));
+        }
     }
 
     #[test]
@@ -8310,11 +8341,20 @@ mod start_export_wire_tests {
         assert!(!is_absolute_output_dir("..\\x"));
         assert!(!is_absolute_output_dir(""));
         assert!(!is_absolute_output_dir("\\\\server"));
+        // Windows drive / UNC forms are relative on POSIX (no leading '/').
+        #[cfg(not(windows))]
+        {
+            assert!(!is_absolute_output_dir("E:\\videos"));
+            assert!(!is_absolute_output_dir("\\\\server\\share\\x"));
+        }
     }
 
     #[test]
     fn require_absolute_output_dir_rejects_non_absolute() {
+        #[cfg(windows)]
         require_absolute_output_dir("E:\\videos").expect("absolute must pass");
+        #[cfg(not(windows))]
+        require_absolute_output_dir("/tmp/out").expect("absolute must pass");
         let err = require_absolute_output_dir("E:").expect_err("bare drive must reject");
         assert_eq!(err.code, "validation.path_not_absolute");
     }

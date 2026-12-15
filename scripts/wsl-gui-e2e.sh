@@ -2,7 +2,7 @@
 # wsl-gui-e2e.sh -- build and run the GUI E2E smoke test headlessly (WSL2/Linux).
 #
 # Usage:
-#   scripts/wsl-gui-e2e.sh [--skip-build] [--keep-temp] [--fixture PATH]
+#   scripts/wsl-gui-e2e.sh [--skip-build] [--keep-temp] [--fixture PATH] [--workflow]
 #
 # What it does:
 #   1. Builds gui/dist with VITE_E2E_SEAM=1 and the debug Tauri binary
@@ -11,6 +11,10 @@
 #      against a staged copy of the binary with isolated HOME/XDG/TMPDIR.
 #   3. On exit (including failures/signals) kills processes owned by this run,
 #      restores any pre-existing gui/dist, and removes its temp directory.
+#
+# With --workflow, runs the detect -> export -> minimap crop -> clip cut
+# workflow through the real GUI and Python CLI against a generated synthetic
+# fixture (requires .venv in the checkout; see docs/wsl-gui-test.md).
 #
 # Ownership: every child spawned for the test inherits AE_E2E_RUN_ID=$RUN_DIR.
 # Cleanup only signals PIDs verified by PID+starttime, run-id environment match,
@@ -36,12 +40,16 @@ DIST_MARKER="$REPO_ROOT/gui/.dist-e2e-active"
 
 SKIP_BUILD=0
 KEEP_TEMP=0
+WORKFLOW=0
+FIXTURE_EXPLICIT=0
 FIXTURE="$REPO_ROOT/tests/fixtures/smoke_3s.mp4"
+VENV_BIN="$REPO_ROOT/.venv/bin"
 
 while (( $# > 0 )); do
   case "$1" in
     --skip-build) SKIP_BUILD=1 ;;
     --keep-temp) KEEP_TEMP=1 ;;
+    --workflow) WORKFLOW=1 ;;
     --fixture)
       shift
       if (( $# == 0 )); then
@@ -49,6 +57,7 @@ while (( $# > 0 )); do
         exit 1
       fi
       FIXTURE="$1"
+      FIXTURE_EXPLICIT=1
       ;;
     -h|--help)
       awk 'NR==1 && /^#!/ {next} /^# ?/ {sub(/^# ?/, ""); print; next} {exit}' "$0"
@@ -90,18 +99,32 @@ if [[ ! "$NODE_MAJOR" =~ ^[0-9]+$ ]] || (( NODE_MAJOR < 22 )); then
   exit 127
 fi
 
-if [[ ! -f "$FIXTURE" ]]; then
-  printf 'ERROR: fixture not found or not a regular file: %s\n' "$FIXTURE" >&2
-  exit 1
+EXPECTED_RESOLUTION=""
+if (( WORKFLOW )); then
+  if [[ ! -x "$VENV_BIN/python3" ]]; then
+    printf 'ERROR: --workflow requires %s/python3 (create the venv first; see docs/wsl-gui-test.md)\n' \
+      "$VENV_BIN" >&2
+    exit 127
+  fi
+  if ! "$VENV_BIN/python3" -c 'import cv2, numpy, typer' >/dev/null 2>&1; then
+    printf 'ERROR: --workflow requires Python dependencies in %s (pip install -e . -c constraints.txt)\n' \
+      "$VENV_BIN" >&2
+    exit 127
+  fi
+else
+  if [[ ! -f "$FIXTURE" ]]; then
+    printf 'ERROR: fixture not found or not a regular file: %s\n' "$FIXTURE" >&2
+    exit 1
+  fi
+  FIXTURE="$(cd "$(dirname "$FIXTURE")" && pwd -P)/$(basename "$FIXTURE")"
+  VIDEO_SIZE="$(ffprobe -v error -select_streams v:0 \
+    -show_entries stream=width,height -of csv=p=0 "$FIXTURE" 2>/dev/null | sed -n '1p' | tr -d '\r')"
+  if [[ ! "$VIDEO_SIZE" =~ ^[0-9]+,[0-9]+$ ]]; then
+    printf 'ERROR: could not read video resolution from fixture: %s\n' "$FIXTURE" >&2
+    exit 1
+  fi
+  EXPECTED_RESOLUTION="${VIDEO_SIZE%,*}×${VIDEO_SIZE#*,}"
 fi
-FIXTURE="$(cd "$(dirname "$FIXTURE")" && pwd -P)/$(basename "$FIXTURE")"
-VIDEO_SIZE="$(ffprobe -v error -select_streams v:0 \
-  -show_entries stream=width,height -of csv=p=0 "$FIXTURE" 2>/dev/null | sed -n '1p' | tr -d '\r')"
-if [[ ! "$VIDEO_SIZE" =~ ^[0-9]+,[0-9]+$ ]]; then
-  printf 'ERROR: could not read video resolution from fixture: %s\n' "$FIXTURE" >&2
-  exit 1
-fi
-EXPECTED_RESOLUTION="${VIDEO_SIZE%,*}×${VIDEO_SIZE#*,}"
 
 # Read the 22nd field of /proc/<pid>/stat (timestamps since boot). Paired with
 # the PID it identifies a process instance even if the PID is later reused.
@@ -443,6 +466,33 @@ start_xvfb() {
 }
 
 cd "$REPO_ROOT/gui"
+
+if (( WORKFLOW )); then
+  WORKFLOW_DIR="$RUN_DIR/workflow"
+  mkdir -p "$WORKFLOW_DIR"
+  if (( FIXTURE_EXPLICIT )); then
+    if [[ ! -f "$FIXTURE" ]]; then
+      printf 'ERROR: fixture not found or not a regular file: %s\n' "$FIXTURE" >&2
+      exit 1
+    fi
+    FIXTURE="$(cd "$(dirname "$FIXTURE")" && pwd -P)/$(basename "$FIXTURE")"
+    "$VENV_BIN/python3" "$REPO_ROOT/scripts/e2e/prepare_workflow.py" \
+      --video "$FIXTURE"
+  else
+    FIXTURE="$WORKFLOW_DIR/workflow.mp4"
+    "$VENV_BIN/python3" "$REPO_ROOT/scripts/e2e/prepare_workflow.py" \
+      --video "$FIXTURE" --generate
+  fi
+  VIDEO_SIZE="$(ffprobe -v error -select_streams v:0 \
+    -show_entries stream=width,height -of csv=p=0 "$FIXTURE" 2>/dev/null | sed -n '1p' | tr -d '\r')"
+  if [[ ! "$VIDEO_SIZE" =~ ^[0-9]+,[0-9]+$ ]]; then
+    printf 'ERROR: could not read video resolution from workflow fixture: %s\n' \
+      "$FIXTURE" >&2
+    exit 1
+  fi
+  EXPECTED_RESOLUTION="${VIDEO_SIZE%,*}×${VIDEO_SIZE#*,}"
+fi
+
 if [[ ! -d node_modules ]]; then
   printf '[wsl-gui-e2e] npm ci\n'
   npm ci --no-audit --no-fund
@@ -505,6 +555,13 @@ export GDK_BACKEND=x11
 export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
 export WEBKIT_DISABLE_DMABUF_RENDERER=1
 export LIBGL_ALWAYS_SOFTWARE=1
+if (( WORKFLOW )); then
+  # The Rust fallback spawns `python3 -m allaganeye`; prepend the venv so the
+  # CLI subprocess resolves the project dependencies installed there.
+  export PATH="$VENV_BIN:$PATH"
+  export AE_E2E_WORKFLOW=1
+  export AE_E2E_WORKFLOW_DIR="$WORKFLOW_DIR"
+fi
 export AE_E2E_APP_BIN="$STAGED_BIN"
 export AE_E2E_FIXTURE="$FIXTURE"
 export AE_E2E_EXPECT_RESOLUTION="$EXPECTED_RESOLUTION"

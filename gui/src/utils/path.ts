@@ -85,3 +85,16 @@ export function isAbsoluteWindowsPath(p: string): boolean {
   }
   return /^[a-zA-Z]:\\/.test(normalized);
 }
+
+/**
+ * 出力先として使える絶対 path かどうか（画面側の事前ガード）。
+ *
+ * - Windows の絶対 path (`<drive>:\...` / UNC `\\server\share\...`)
+ * - POSIX の絶対 path (`/...`)
+ *
+ * Rust 側 `is_absolute_output_dir` がホスト OS に応じて spawn 直前に
+ * 再検証する（Windows では `/x` のような root-relative を拒否する）。
+ */
+export function isAbsoluteOutputPath(p: string): boolean {
+  return p.startsWith('/') || isAbsoluteWindowsPath(p);
+}

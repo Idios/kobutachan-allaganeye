@@ -9,7 +9,8 @@ Tauri GUI をヘッドレスにビルド・起動・操作・スクリーンシ�
 | 層 | 役割 |
 | --- | --- |
 | `scripts/wsl-gui-e2e.sh` | WSL2/Linux 側のエントリポイント。フロントエンドを `VITE_E2E_SEAM=1` で build、debug Tauri バイナリを build、専用 Xvfb を起動し、終了時に全て後始末する |
-| `scripts/e2e/gui-smoke.mjs` | Node 22 組込み `fetch` のみの WebDriver クライアント。`tauri-driver` + `/usr/bin/WebKitWebDriver` で実アプリを操作する |
+| `scripts/e2e/gui-smoke.mjs` | Node 22 組込み `fetch` のみの WebDriver クライアント。`tauri-driver` + `/usr/bin/WebKitWebDriver` で実アプリを操作する (`AE_E2E_WORKFLOW=1` で workflow モード) |
+| `scripts/e2e/prepare_workflow.py` | workflow 用の合成動画・検知キャッシュ・bootstrap `metadata.json` を準備する (`--workflow` 時のみ) |
 | `scripts/wsl-gui-cleanup.sh` | クラッシュ後の stale run dir / 残存プロセス掃除、`--build-cache` での容量回収、`--workspace` での WSL チェックアウト削除 |
 
 E2E スモーク (`gui-smoke.mjs`) が確認する内容:
@@ -19,6 +20,14 @@ E2E スモーク (`gui-smoke.mjs`) が確認する内容:
 3. キャンセルで idle に戻る遷移
 4. drag seam → `probe_video` → 選択カード
 5. 各段階のスクリーンショット (1440x900 PNG)
+
+`--workflow` 指定時は `gui-smoke.mjs` が以下の実操作を順に実行し、出力 MP4 を
+`ffprobe` で検証する (スクリーンショットは `artifacts/`):
+
+1. DropScreen → 検知確認 → 検知完了 (`detect` は事前シードした `.detection_cache.json` で cache hit、bootstrap metadata の `indicator_layout` / `events` を `reuse_indicators` が再利用)
+2. ExportScreen: 出力先を指定して `書き出し開始` → `match_001.mp4` が生成される
+3. MinimapScreen: 領域 `0,0,160,90` を指定して `切抜き開始` → 切り抜き MP4 が生成される
+4. ClipsScreen: KO イベント 1 件を `切り抜く` → クリップ MP4 が生成され `成功 1 / 失敗 0` が表示される
 
 `VITE_E2E_SEAM=1` はテスト専用フック (`window.__ALLAGANEYE_E2E_OPEN_DIALOG__` /
 `window.__ALLAGANEYE_E2E_EMIT_DRAG__`) を有効にする。通常の build では seam は無効。
@@ -58,10 +67,11 @@ cargo install tauri-driver --locked
 - `x11-utils` は Xvfb 起動確認に使う `xdpyinfo` を提供する。
 - `ffmpeg` は apt 版で動くが、検出精度の byte-exact 比較をする場合は CI と同じ
   BtbN linux64 LGPL を `ALLAGANEYE_FFMPEG` で指定する。
-- Python CLI を実際に起動する E2E (detect/export) を増やす場合は、WSL 側で
-  `python3 -m venv .venv` → `pip install -e ".[dev]" -c constraints.txt` を
-  済ませ、venv の `bin` を PATH 先頭に置く (`resolve_python_fallback` は Linux で
-  `python3` を使う)。
+- `--workflow` は Python CLI (`detect` / `export` / `minimap` / `clips`) を実際に
+  起動するため、チェックアウト直下に `.venv` が必要。WSL 側で
+  `python3 -m venv .venv` → `.venv/bin/pip install -e . -c constraints.txt` を
+  済ませておく（`wsl-gui-e2e.sh` が `$REPO_ROOT/.venv/bin` を PATH 先頭に置き、
+  Rust の `resolve_python_fallback` が Linux で `python3` を使う経路に解決させる）。
 
 ## 2. WSL 側の作業チェックアウト
 
@@ -100,6 +110,7 @@ wsl.exe -d Ubuntu -- bash -lc 'cd "$HOME/allaganeye-wsl" && bash scripts/wsl-gui
 | `--skip-build` | 前回の E2E build 済みバイナリを使う（初回や seam 未埋込 build では使わない） |
 | `--keep-temp` | 一時ディレクトリ（スクリーンショット・ログ）を残す。確認後に必ず掃除する |
 | `--fixture PATH` | 既定の `tests/fixtures/smoke_3s.mp4` の代わりに使う動画（相対パス可、解像度は ffprobe で自動検出して検証） |
+| `--workflow` | detect → export → minimap → clips の実操作 E2E を実行する。既定では合成動画を生成し、チェックアウトの `.venv` が必要（`--fixture` を併用すると既存動画で実行） |
 
 ランナーは build を伴う実行時のみ、既存の `gui/dist` を同一 FS 上の
 `gui/.dist-e2e-backup.<pid>.<starttime>` へ atomic に退避し、終了時（成功・失敗・シグナル）に元の
@@ -222,8 +233,10 @@ repo root を検証できないため repo 対象の掃除を無効化して警�
 - WSL の `/tmp/.X11-unix` が mode `0777` のため Xvfb は filesystem socket を作れず
   Linux abstract socket で待ち受ける。ランナーは `xdpyinfo -display ":<n>"` の疎通と
   X lock ファイルの PID 一致（lock が無い場合はプロセス生存）で起動確認する。
-- 現状の E2E は DropScreen + probe_video のスモーク。detect/export まで含む E2E は
-  Python venv・短尺動画 fixture・テスト用 stop 経路を別途整備して拡張する。
+- 通常の E2E は DropScreen + probe_video のスモーク。`--workflow` を付けると
+  detect / export / minimap / clips まで Python CLI 込みで検証する（合成動画は
+  スコアバーやインジケータのグリフを持たないため、検知キャッシュと bootstrap
+  metadata で 1 試合・1 KO イベントをシードする）。
 - Unix のプロセスグループ kill は `kill_tracked_processes`（キャンセル / 終了フロー）
   経由でのみ実行され、Windows の Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) の
   ようにアプリ自体がクラッシュ / `SIGKILL` された場合の自動回収はされない。
