@@ -71,10 +71,6 @@
     "reason": "equivalent: after flushUpdate commits, pendingPatchRef is null, so the leftover timer callback is a no-op; any later edit clears the stale handle because debounceTimerRef still holds it (line 194). No observable difference.",
     "where": "src/screens/PreviewScreen.tsx:205:44 { clearTimeout(debounceTimerRef.current); debounceTimerRef.… -> {}"
   },
-  "1mxy43ygp04": {
-    "reason": "equivalent: positions come from records built from events, so the indexed event is always defined; guard is defensive",
-    "where": "src/screens/ClipsScreen.tsx:436:11 event === undefined -> false"
-  },
   "1o47c9ybpy3": {
     "reason": "unreachable: phase 'error' is only entered through onError, whose message is always a string (isAppError requires a string message and toErrorState always returns one), so the ?? fallback never shows (DetectingScreen.tsx:989).",
     "where": "src/screens/DetectingScreen.tsx:989:19 'unknown error' -> ''"
@@ -123,10 +119,6 @@
     "reason": "unreachable: same try/catch fallback as the other generateRunId feature tests - a missing crypto.randomUUID throws inside the try and reaches the same fallback (DetectingScreen.tsx:325-336).",
     "where": "src/screens/DetectingScreen.tsx:328:7 typeof crypto !== 'undefined' -> true"
   },
-  "1tlja79qiyz": {
-    "reason": "equivalent: candidates without windows map only to themselves, and their rows are disabled because range is null; no other candidate shares the key",
-    "where": "src/screens/ClipsScreen.tsx:534:11 !windows.has(candidate.position) -> false"
-  },
   "1tmewcuk0yr": {
     "reason": "unreachable: when crypto is missing the call inside the try throws a ReferenceError, the catch falls through to the identical run-<ts>-<rand> fallback, so forcing the feature-test condition to true cannot be observed (DetectingScreen.tsx:325-336).",
     "where": "src/screens/DetectingScreen.tsx:328:7 typeof crypto !== 'undefined' && typeof crypto.randomUUID =… -> true"
@@ -151,14 +143,6 @@
     "reason": "equivalent: isTenSec = kind==='sec' && |value|===10. The only rows with |value|===10 are already kind 'sec', so forcing the first operand true yields identical isTenSec for every row.",
     "where": "src/screens/PreviewScreen.tsx:812:28 step.kind === 'sec' -> true"
   },
-  "1zeba60thlu": {
-    "reason": "equivalent: candidates without windows map only to themselves, and their rows are disabled because range is null; no other candidate shares the key",
-    "where": "src/screens/ClipsScreen.tsx:528:11 !windows.has(candidate.position) -> false"
-  },
-  "1ztggh8gdqf": {
-    "reason": "equivalent: fallback arrays are only reached when metadata.matches/events is absent; injected string entries are skipped by match/record validation, same as an empty array",
-    "where": "src/screens/ClipsScreen.tsx:435:35 [] -> [\"Stryker was here!\"]"
-  },
   "227ep62dlit": {
     "reason": "equivalent: exportStartMs is set in the same batch as START_CLICKED and never reset, so whenever it is null the phase is idle and the `phase !== running` guard at ExportScreen.tsx:176 returns anyway.",
     "where": "src/screens/ExportScreen.tsx:175:9 exportStartMs === null -> false"
@@ -174,10 +158,6 @@
   "25fwhohg72u": {
     "reason": "equivalent mutants: empty input and d==1.2 are unobservable (1.2 is not representable in binary, so < and <= classify identically)",
     "where": "src/utils/brightness.ts:97:9 distFromEdge < 1.2 -> distFromEdge <= 1.2"
-  },
-  "2614mllr95n": {
-    "reason": "equivalent: fallback arrays are only reached when metadata.matches/events is absent; injected string entries are skipped by match/record validation, same as an empty array",
-    "where": "src/screens/ClipsScreen.tsx:690:34 [] -> [\"Stryker was here!\"]"
   },
   "266asadv5v4": {
     "reason": "equivalent: every known stage overwrites status and percent and the remaining fields are undefined either way; nothing compares status to pending (ExportScreen.tsx:301-342).",
@@ -227,17 +207,9 @@
     "reason": "refreshFromDiskPreservingEdits: metadata が null のとき ['Stryker was here!'] を map すると key は undefined になり、数値 index の lookup にヒットしないためマージ結果は同じ (equivalent)",
     "where": "src/state/metadataStore.ts:681:37 [] -> [\"Stryker was here!\"]"
   },
-  "2brb1zwvelh": {
-    "reason": "equivalent: when a.end == b.start the overlap has zero width, splitOverlapBoundary returns b.start, so assigning a.end=b.start and b.start=mid leaves both clips unchanged",
-    "where": "src/utils/clipWindow.ts:460:42 a.end <= b.start -> a.end < b.start"
-  },
   "2c59btghhox": {
     "reason": "equivalent mutants: empty input and d==1.2 are unobservable (1.2 is not representable in binary, so < and <= classify identically)",
     "where": "src/utils/brightness.ts:53:7 samples.length === 0 -> false"
-  },
-  "2c7roqfy0so": {
-    "reason": "equivalent: fallback arrays are only reached when metadata.matches/events is absent; injected string entries are skipped by match/record validation, same as an empty array",
-    "where": "src/screens/ClipsScreen.tsx:422:28 [] -> [\"Stryker was here!\"]"
   },
   "2cyl2u3p1h7": {
     "reason": "equivalent: the empty-string fallthrough is only reached in idle where the start button is enabled, and DisabledTooltip drops reasons when disabled is false (DisabledTooltip.tsx:45-50).",
@@ -294,10 +266,6 @@
   "argscejppv": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:239)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:282, :311)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:239-245, :282:9)",
     "where": "src/screens/MinimapScreen.tsx:282:9 frameW > 0 -> frameW >= 0"
-  },
-  "b1oz8tiscb": {
-    "reason": "equivalent: fallback arrays are only reached when metadata.matches/events is absent; injected string entries are skipped by match/record validation, same as an empty array",
-    "where": "src/screens/ClipsScreen.tsx:682:34 [] -> [\"Stryker was here!\"]"
   },
   "c03xnt1dvl": {
     "reason": "equivalent: the base reason is used only while the bulk buttons are enabled (idle) or overridden by the zero-target reason (:913-920), and DisabledTooltip drops reasons when disabled is false (DisabledTooltip.tsx:45-50).",
