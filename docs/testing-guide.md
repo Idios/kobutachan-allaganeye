@@ -944,7 +944,7 @@ python scripts/compare-baseline.py tests/baselines/v0.3.0/<video>.metadata.json 
 ### Linux / WSL2（Windows 11 Home では WSL2 で検証）
 
 - GitHub Actions の `python` / `gui-frontend` に加え、`gui-rust-linux` が Linux の WebKitGTK 依存を入れて `cargo test --lib --no-default-features` を実行する
-- WSL2 (Ubuntu 24.04) + Xvfb + WebKitWebDriver で実 Tauri バイナリの GUI E2E スモークを回せる。手順・クリーンアップは [`docs/wsl-gui-test.md`](wsl-gui-test.md) を参照
+- WSL2 (Ubuntu 24.04) + Xvfb + WebKitWebDriver で実 Tauri バイナリの GUI E2E（スモーク / `--workflow`）を回せる。これは GUI 評価の標準機構であり、手順・ルール・クリーンアップは [`docs/wsl-gui-test.md`](wsl-gui-test.md) と skill [`gui-eval`](../.agents/skills/gui-eval/SKILL.md) を参照
 - 実動画での長時間処理・GPU テストは Linux では未検証（CI は GPU なし、WSL はソフトウェア描画）
 
 ### macOS（未検証）

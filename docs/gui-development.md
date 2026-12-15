@@ -111,7 +111,8 @@ cd gui && find src -name '*.test.ts' -o -name '*.test.tsx' | wc -l
 
 `gui-rust` が Windows runner なのは **L2 の Windows 専用ターゲット (#451) に合わせるため**。`gui-frontend` を ubuntu 分離しているのはコスト最適化 (Windows runner は低速)。
 
-Linux 向けのビルド・単体テストは `gui-rust-linux` が ubuntu-latest で検証する。WSL2 + Xvfb で実バイナリを操作する GUI E2E は [`docs/wsl-gui-test.md`](wsl-gui-test.md) を参照 (CI ではなくローカル開発者向け)。
+Linux 向けのビルド・単体テストは `gui-rust-linux` が ubuntu-latest で検証する。WSL2 + Xvfb + WebDriver で実バイナリを操作する GUI E2E (`scripts/wsl-gui-e2e.sh --workflow`) が **GUI 変更の評価の標準機構** で、
+[`docs/wsl-gui-test.md`](wsl-gui-test.md) と skill `gui-eval` を参照 (CI ではなくローカル開発者向け)。mock / unit test や `npm run tauri dev` の目視だけで GUI 評価を完了扱いにしない (`AGENTS.md` §Iron Law 6)。
 
 ## アーキテクチャ概要
 

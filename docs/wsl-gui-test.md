@@ -4,6 +4,10 @@ Windows 11 Home では Sandbox が使えないため、WSL2 (Ubuntu 24.04) 上�
 Tauri GUI をヘッドレスにビルド・起動・操作・スクリーンショット取得するための
 手順とクリーンアップ機構をまとめる。
 
+> **GUI 評価の標準機構**: GUI 変更の評価では本機構（`scripts/wsl-gui-e2e.sh` / `--workflow`）を使う。
+> ルールは `AGENTS.md` §Iron Law 6、運用は skill [`gui-eval`](../.agents/skills/gui-eval/SKILL.md)。
+> 実行できない場合は 1 行で未実施理由を記録し、ユーザー実機検証へフォールバックする。
+
 ## 構成
 
 | 層 | 役割 |
