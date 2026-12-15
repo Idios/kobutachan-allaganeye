@@ -27,6 +27,10 @@
     "reason": "equivalent: server is only read via .length>0 and rest.slice(0,idx) is non-empty whenever idx>0 (the only reachable case), same as rest",
     "where": "src/utils/path.ts:82:20 rest.slice(0, idx) -> rest"
   },
+  "1cg2086i63y": {
+    "reason": "equivalent: at exponent 0 both the shift path (scaled << 0n) and the denominator path (denominator = 1n) produce the same scaled integer, so the boundary comparison does not change the result (same mutants as 276ofkx46ol / 1ioe0f4vuv3 before round2 -> roundToDigits rename)",
+    "where": "src/utils/clipWindow.ts:109:7 exponent > 0 -> exponent >= 0"
+  },
   "1d9302ddvib": {
     "reason": "unreachable: 早期 return 節に入るのは !v || !dragStart || !dragCur のときだけだが、dragStart / dragCur / dragRect は同時に設定され (:246-253) 同時にクリアされる (:289-291) ため 3 つとも既に null。setX(null) は no-op で return だけが効く。#1180 はこの箇所を「残す」に分類している（削除予定ではない。MinimapScreen.tsx:270-274）",
     "where": "src/screens/MinimapScreen.tsx:273:7 setDragRect(null); -> ;"
@@ -354,6 +358,10 @@
   "tft1rvxc49": {
     "reason": "equivalent: empty/blank normalized input falls through to the drive-absolute regex, which also returns false",
     "where": "src/utils/path.ts:77:7 !normalized -> false"
+  },
+  "tgtn5q19kd": {
+    "reason": "equivalent: at exponent 0 both the shift path (scaled << 0n) and the denominator path (denominator = 1n) produce the same scaled integer, so the boundary comparison does not change the result (same mutants as 276ofkx46ol / 1ioe0f4vuv3 before round2 -> roundToDigits rename)",
+    "where": "src/utils/clipWindow.ts:111:14 exponent === 0 -> false"
   },
   "tos6z6itzw": {
     "reason": "equivalent: React compares effect dependencies with Object.is; a constant string never changes, so the [] -> ['Stryker was here!'] mutant still runs the effect once on mount and cleans up on unmount (DetectingScreen.tsx:557-566).",

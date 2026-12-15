@@ -1862,6 +1862,59 @@ describe('ClipsScreen L6 scores (#135)', () => {
     expect(range?.planned).toBeDefined();
   });
 
+  it('opens a top N row at the envelope even with two manual ranges (ae-eval5 M2)', async () => {
+    const user = userEvent.setup();
+    const events: HighlightEvent[] = [
+      {
+        ...EVENTS[0],
+        signal_id: 'assist_indicator',
+        timestamp: 834.7,
+        end: 836.1,
+        match_index: 1,
+        clip_start: 832.7,
+        clip_end: 838.1,
+      },
+      {
+        ...EVENTS[3],
+        signal_id: 'ko_indicator',
+        timestamp: 847.2,
+        end: 848.3,
+        match_index: 1,
+        clip_start: 846,
+        clip_end: 851,
+      },
+    ];
+    const highlights: Highlight[] = [
+      {
+        index: 1,
+        match_index: 1,
+        start: 834.7,
+        end: 848.3,
+        score: 0.9,
+        event_positions: [1, 2],
+        signal_ids: ['assist_indicator', 'ko_indicator'],
+      },
+    ];
+    renderClips(
+      {},
+      {
+        events,
+        metadataPatch: {
+          matches: [{ index: 1, start_time: 0, end_time: 1200 }],
+          highlights,
+        },
+      },
+    );
+    await user.type(screen.getByTestId('clips-top'), '1');
+    await user.click(screen.getByTestId('clips-preview-1'));
+    const range = useAppStateStore.getState().clipRange;
+    expect(range?.start).toBeCloseTo(832.7, 2);
+    expect(range?.end).toBeCloseTo(851, 2);
+    expect(range?.scope).toBe('highlight');
+    expect(range?.scopePositions).toEqual([1, 2]);
+    expect(range?.planned).toEqual({ start: 832.7, end: 851 });
+  });
+
   it('notes events excluded by a manual range envelope (N5)', async () => {
     const user = userEvent.setup();
     const events: HighlightEvent[] = [

@@ -188,6 +188,15 @@ def _os_path(path: Path) -> Path:
     return Path("\\\\?\\" + absolute)
 
 
+def _name_units(name: str) -> int:
+    """Windows のファイル名上限 (255) を数える単位。
+
+    NTFS は UTF-16 の code unit 数で数えるため、絵文字のように surrogate pair
+    を使う文字は 2 として数える (ae-eval5 adversarial-07)。
+    """
+    return len(name.encode("utf-16-le", errors="surrogatepass")) // 2
+
+
 def _partial_output_path(output: Path) -> Path:
     """ffmpeg が書き込む一時名を排他的に予約する (#1132 / codex P1 / #1229 review 1-4a, 1-4c)。
 
@@ -210,11 +219,11 @@ def _partial_output_path(output: Path) -> Path:
     長い出力名 (例: 230 文字の stem) でも一時名が NTFS の 255 文字上限を
     超えないよう、stem は先頭 64 文字に切る (Codex review 2026-12-15)。
     """
-    if len(output.name) > 255:
+    if _name_units(output.name) > 255:
         raise ExportError(
             kind="output.temp_create_failed",
             message=(
-                f"output file name is too long ({len(output.name)} characters; "
+                f"output file name is too long ({_name_units(output.name)} units; "
                 "Windows allows at most 255 per file name)"
             ),
             hint="Shorten the output file name and retry.",
@@ -402,9 +411,12 @@ def _publish_output(partial: Path, output: Path) -> None:
         os.replace(_os_path(partial), _os_path(output))
     except OSError as exc:
         _unlink_partial(partial)
+        # OSError の文字列には `\\?\` 付きのファイル名が入るため、表示用は
+        # 名前と OS の理由だけにする (ae-eval5 runner-02)。
+        reason = exc.strerror or str(exc)
         raise ExportError(
             kind="output.rename_failed",
-            message=f"cannot move {partial.name} to {output.name}: {exc}",
+            message=f"cannot move {partial.name} to {output.name}: {reason}",
             hint="Check that the output directory is writable and the file is not in use.",
         ) from exc
 

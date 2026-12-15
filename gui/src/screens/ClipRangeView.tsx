@@ -288,7 +288,9 @@ export function ClipRangeView() {
     : !editable
       ? 'metadata に保存されていないイベントは編集できません'
       : baseline === null
-        ? '自動範囲を計算できません'
+        ? clipRange?.scope === 'highlight'
+          ? '自動範囲では上位 N 件に入りません（手動範囲を外すと対象から外れます）'
+          : '自動範囲を計算できません'
         : 'すでに自動範囲です';
 
   function handleReset(): void {
@@ -336,7 +338,16 @@ export function ClipRangeView() {
     }
     // `baseline` を保持したまま新しい区間を積む。ここで組み立て直すと
     // 結果ブロックが消える (#1156 レビュー指摘 2)。
-    setClipRange({ ...current, start: startT, end: endT });
+    // ae-eval5 M2: 保存後は書き出し対象の計画区間も保存した区間へ更新する
+    // (古い planned を残すと「計画区間」の注記が実態と食い違う)。
+    setClipRange({
+      ...current,
+      start: startT,
+      end: endT,
+      ...(current.planned
+        ? { planned: { start: startT, end: endT } }
+        : {}),
+    });
     setSavedNotice(isAtBaseline ? 'removed' : 'saved');
   }
 

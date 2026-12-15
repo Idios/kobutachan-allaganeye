@@ -246,6 +246,90 @@ def test_body_edit_operational_steps_present() -> None:
     assert not missing, f"body-edit の運用ステップ {missing} が無い (#1188)"
 
 
+# --- 収束ゲートの箸条 (ae-eval5 docs-checks-06) -----------------------------
+# 発火行だけでなく、Step 5.2 / iterate-review の箸条そのものが消されたら落ちる。
+
+_REVIEW_PR_CONVERGENCE_STEPS = (
+    "不変条件の維持",
+    "旧 vs 新の差分実測",
+    "層間一致",
+    "OS 境界の実挙動",
+    "最終差分の Codex adversarial-review",
+    "再現条件の再現",
+    "挙動変更の副作用列挙",
+    "docs 同期",
+    "ID 単位のトリアージ",
+    "記録行",
+    "最終 HEAD の証拠",
+)
+_ITERATE_REVIEW_CONVERGENCE_STEPS = (
+    "再現条件の再現",
+    "挙動変更の副作用列挙",
+    "docs / help / CHANGELOG 同期",
+    "ID 単位のトリアージ",
+    "記録行",
+    "差分検証",
+)
+
+
+def _section(text: str, start_marker: str, end_marker: str) -> str:
+    lines = text.splitlines()
+    start = next((n for n, line in enumerate(lines) if start_marker in line), None)
+    if start is None:
+        return ""
+    end = next(
+        (n for n, line in enumerate(lines) if n > start and end_marker in line),
+        None,
+    )
+    return "\n".join(lines[start + 1 : end])
+
+
+def _missing_convergence_steps(
+    text: str, start_marker: str, end_marker: str, steps: tuple[str, ...]
+) -> list[str]:
+    section = _section(text, start_marker, end_marker)
+    return [step for step in steps if step not in section]
+
+
+def test_review_pr_convergence_steps_present() -> None:
+    missing = _missing_convergence_steps(
+        REVIEW_PR.read_text(encoding="utf-8"),
+        "#### 5.2 変更の差分検証",
+        "### 5a.",
+        _REVIEW_PR_CONVERGENCE_STEPS,
+    )
+    assert not missing, f"review-pr Step 5.2 の収束ゲート箸条 {missing} が無い"
+
+
+def test_iterate_review_convergence_steps_present() -> None:
+    missing = _missing_convergence_steps(
+        ITERATE_REVIEW.read_text(encoding="utf-8"),
+        "#### 収束ゲート",
+        "#### Step 3.2",
+        _ITERATE_REVIEW_CONVERGENCE_STEPS,
+    )
+    assert not missing, f"iterate-review 収束ゲート箸条 {missing} が無い"
+
+
+def test_removing_convergence_bullets_is_detected() -> None:
+    """赤の実証: 箸条を消したら検出できる (発火行だけの pin では通っていた)。"""
+    text = REVIEW_PR.read_text(encoding="utf-8")
+    lines = [
+        line
+        for line in text.splitlines()
+        if not any(
+            step in line for step in ("不変条件の維持", "層間一致", "OS 境界の実挙動")
+        )
+    ]
+    missing = _missing_convergence_steps(
+        "\n".join(lines),
+        "#### 5.2 変更の差分検証",
+        "### 5a.",
+        _REVIEW_PR_CONVERGENCE_STEPS,
+    )
+    assert missing, "収束ゲート箸条を消しても検出できない"
+
+
 def test_removing_the_preparation_block_is_detected() -> None:
     """赤の実証: 準備ブロックを削ると検出できる (旧 test は同じ入力で通っていた)。"""
     text = CLOSE_ISSUE.read_text(encoding="utf-8")

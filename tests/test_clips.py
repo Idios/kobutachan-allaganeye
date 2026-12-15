@@ -16,13 +16,18 @@ from allaganeye.export.clips import (
     DEFAULT_GAP_SECONDS,
     DEFAULT_POST_SECONDS,
     DEFAULT_PRE_SECONDS,
+    _ClipUnit,
+    _split_overlaps,
     clip_type_label,
     filter_clips,
     plan_clips,
     plan_highlight_clips,
 )
-from allaganeye.highlights.scoring import Highlight
-from allaganeye.highlights.selection import rank_clips
+from allaganeye.highlights.selection import (
+    highlights_from_events,
+    load_highlights,
+    rank_clips,
+)
 
 MATCHES = [
     {"index": 1, "start_time": 100.0, "end_time": 400.0},
@@ -417,46 +422,46 @@ def test_filter_clips_recounts_merged_events_within_the_selection() -> None:
 def test_highlight_clip_parity_fixture_matches_gui_mirror() -> None:
     """GUI (`gui/src/utils/clipWindow.ts`) と共有するフィクスチャの期待値を守る。
 
-    同じ JSON を `gui/src/utils/clipWindow.test.ts` が読み、GUI の
-    `planRankedHighlightClips` がこちらと同じクリップを返すことを確かめる
-    (ae-eval3 M2/M3: CLI と GUI の層間一致)。
+    期待値は `scripts/generate_clip_plan_parity.py` が本番経路
+    (`load_highlights` / `highlights_from_events` -> `plan_highlight_clips(top=...)`
+    -> `rank_clips`) から生成する。GUI の `planRankedHighlightClips` が同じ
+    クリップを返すことを確かめる (ae-eval3 M2/M3、ae-eval5 differential-06)。
     """
     fixture_path = Path(__file__).parent / "fixtures" / "clip_plan_parity.json"
     data = json.loads(fixture_path.read_text(encoding="utf-8"))
-    highlights = tuple(
-        Highlight(
-            index=entry["index"],
-            match_index=None,
-            start=0.0,
-            end=0.0,
-            score=entry["score"],
-            event_positions=tuple(entry["event_positions"]),
-            signal_ids=(),
-        )
-        for entry in data["highlights"]
-    )
-    for case in data["cases"]:
-        plan = plan_highlight_clips(
-            data["events"],
-            data["matches"],
-            highlights,
-            pre=case["pre"],
-            post=case["post"],
-        )
-        ranked = rank_clips(plan, highlights, top=case["top"])
-        actual = [
-            {
-                "match_index": clip.match_index,
-                "start": clip.start,
-                "end": clip.end,
-                "event_indexes": list(clip.event_indexes),
-                "signal_ids": list(clip.signal_ids),
-                "score": clip.score,
-                "rank": clip.rank,
-            }
-            for clip in ranked.clips
-        ]
-        assert actual == case["expected"], case["name"]
+    for scenario in data["scenarios"]:
+        events = scenario["events"]
+        matches = scenario["matches"]
+        highlights = load_highlights({"highlights": scenario["highlights"]}, events)
+        if highlights is None:
+            highlights = highlights_from_events(events)
+        for case in scenario["cases"]:
+            plan = plan_highlight_clips(
+                events,
+                matches,
+                highlights,
+                pre=case["pre"],
+                post=case["post"],
+                top=case["top"],
+            )
+            ranked = rank_clips(plan, highlights)
+            actual = [
+                {
+                    "match_index": clip.match_index,
+                    "start": clip.start,
+                    "end": clip.end,
+                    "event_indexes": list(clip.event_indexes),
+                    "signal_ids": list(clip.signal_ids),
+                    "score": clip.score,
+                    "rank": clip.rank,
+                    "excluded_events": [
+                        {"position": position, "timestamp": timestamp}
+                        for position, timestamp in clip.excluded_events
+                    ],
+                }
+                for clip in ranked.clips
+            ]
+            assert actual == case["expected"], f"{scenario['name']}/{case['name']}"
 
 
 def test_rounding_parity_fixture_matches_gui_mirror() -> None:
@@ -724,7 +729,7 @@ def test_rank_manual_range_reports_events_outside_the_envelope() -> None:
     clip = plan.clips[0]
     assert (clip.start, clip.end) == (190.0, 200.0)
     assert clip.event_indexes == (1, 2, 3)
-    assert clip.excluded_events == ((2, 201.0), (3, 206.4))
+    assert clip.excluded_events == ((1, 200.0), (2, 201.0), (3, 206.4))
 
 
 def test_rank_manual_range_envelope_preserves_contained_highlight() -> None:
@@ -744,6 +749,123 @@ def test_rank_manual_range_envelope_preserves_contained_highlight() -> None:
     manual, automatic = plan.clips
     assert (manual.start, manual.end) == (800.0, 900.0)
     assert automatic.start <= 834.7 and automatic.end >= 836.2
+
+
+def test_rank_does_not_split_a_containing_clip() -> None:
+    """ae-eval5 M3: 包含するクリップは分けず、外側の後ろマージンも残す。"""
+    matches = [{"index": 1, "start_time": 0.0, "end_time": 600.0}]
+    events = [
+        _event(100.0, end=101.0),
+        {**_event(112.0, end=113.0), "clip_start": 105.0, "clip_end": 108.0},
+    ]
+    highlights = [
+        SimpleNamespace(event_positions=(1,), score=0.9),
+        SimpleNamespace(event_positions=(2,), score=0.5),
+    ]
+    plan = plan_highlight_clips(events, matches, highlights, pre=10.0, post=10.0)
+    assert [(c.start, c.end) for c in plan.clips] == [
+        (90.0, 111.0),
+        (105.0, 108.0),
+    ]
+
+
+def test_rank_splits_non_adjacent_overlaps() -> None:
+    """ae-eval5 clip-plan-01: 間に別クリップが挟まっても重なりを分ける。"""
+    matches = [{"index": 1, "start_time": 0.0, "end_time": 600.0}]
+    events = [
+        _event(200.0, end=201.0),
+        {**_event(250.0, end=251.0), "clip_start": 195.0, "clip_end": 198.0},
+        _event(215.0, end=216.5),
+    ]
+    highlights = [
+        SimpleNamespace(event_positions=(1,), score=0.9),
+        SimpleNamespace(event_positions=(2,), score=0.8),
+        SimpleNamespace(event_positions=(3,), score=0.7),
+    ]
+    plan = plan_highlight_clips(events, matches, highlights, pre=10.0, post=10.0)
+    assert [(c.start, c.end, c.event_indexes) for c in plan.clips] == [
+        (190.0, 208.0, (1,)),
+        (195.0, 198.0, (2,)),
+        (208.0, 226.5, (3,)),
+    ]
+
+
+def _merged_union_cents(intervals: list[tuple[float, float]]) -> list[tuple[int, int]]:
+    cents = sorted((round(a * 100), round(b * 100)) for a, b in intervals)
+    merged: list[tuple[int, int]] = []
+    for a, b in cents:
+        if merged and a <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
+        else:
+            merged.append((a, b))
+    return merged
+
+
+def test_split_overlaps_preserves_union_and_cores() -> None:
+    """ae-eval5 M3: 分割前の区間の和集合と守る区間を失わない (格子)."""
+    spans = [0.0, 10.0, 10.5, 12.0, 20.0]
+    for a_start in spans:
+        for a_end in spans:
+            if a_end <= a_start:
+                continue
+            for b_start in spans:
+                for b_end in spans:
+                    if b_end <= b_start:
+                        continue
+                    for c_start in spans:
+                        for c_end in spans:
+                            if c_end <= c_start:
+                                continue
+                            tuples = [
+                                (a_start, a_end),
+                                (b_start, b_end),
+                                (c_start, c_end),
+                            ]
+                            units = [
+                                _ClipUnit(
+                                    match_index=1,
+                                    start=s,
+                                    end=e,
+                                    signal_ids=("ko_indicator",),
+                                    positions=(i + 1,),
+                                    core_start=s + (e - s) * 0.25,
+                                    core_end=e - (e - s) * 0.25,
+                                )
+                                for i, (s, e) in enumerate(tuples)
+                            ]
+                            out = _split_overlaps(units)
+                            assert _merged_union_cents(tuples) == _merged_union_cents(
+                                [(u.start, u.end) for u in out]
+                            )
+                            for u_orig in units:
+                                cs = round(u_orig.core_start * 100) / 100
+                                ce = round(u_orig.core_end * 100) / 100
+                                assert any(
+                                    u.start <= cs + 1e-9 and ce <= u.end + 1e-9
+                                    for u in out
+                                )
+
+
+def test_integral_float_match_index_is_treated_as_int() -> None:
+    """ae-eval5 differential-02: match_index 1.0 を CLI も試合 1 として扱う。"""
+    events = [{**_event(200.0), "match_index": 1.0}]
+    plan = plan_clips(events, MATCHES, pre=10.0, post=10.0)
+    assert len(plan.clips) == 1
+    assert plan.clips[0].match_index == 1
+    ranked = plan_highlight_clips(events, MATCHES, None, pre=10.0, post=10.0)
+    assert len(ranked.clips) == 1
+    assert ranked.clips[0].match_index == 1
+
+
+def test_manual_range_outside_match_falls_back_to_automatic_range() -> None:
+    """ae-eval5 clip-plan-04: 通常モードでも試合外の手動範囲は自動範囲に戻す。"""
+    events = [
+        {**_event(200.0), "clip_start": 800.0, "clip_end": 900.0},
+        _event(210.0),
+    ]
+    plan = plan_clips(events, MATCHES, pre=10.0, post=10.0)
+    assert len(plan.clips) == 1
+    assert (plan.clips[0].start, plan.clips[0].end) == (190.0, 221.5)
 
 
 def test_rank_ignores_manual_range_outside_match() -> None:

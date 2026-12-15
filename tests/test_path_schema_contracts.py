@@ -1258,22 +1258,26 @@ def _assert_os_treats_as_one_file(tmp_path: Path, a: str, b: str) -> None:
 def test_resolve_output_paths_rejects_win32_folded_identity_collision(
     tmp_path: Path, second: str
 ):
-    """A trailing dot / space is dropped by Win32 but kept by ``PurePath``."""
+    """A trailing dot / space is dropped by Win32 but kept by ``PurePath``.
+
+    ae-eval5 runner-05: 末尾のドット/空白はパス長で挙動が変わるため sandbox で
+    事前に拒否する (旧: 重複検出で衝突を検出していた)。
+    """
     out_dir = tmp_path / "out"
     source = tmp_path / "in.mp4"
     # The pattern is bare ``{type}`` so the trailing character stays last.
     matches = make_pair("clip.mp4", second)
-    # ... and the two renderings differ as text, so a string-keyed check --
-    # the very thing this section replaced -- would not have caught them.
     assert second != "clip.mp4"
-    _assert_each_passes_containment(matches, "{type}", out_dir, source)
     _assert_os_treats_as_one_file(tmp_path, "clip.mp4", second)
+
+    with pytest.raises(ConfigValidationError) as exc:
+        resolve_output_path(matches[1], "{type}", output_dir=out_dir, source_video=source)
+    assert exc.value.exit_code == 5
+    assert "trailing dot/space" in str(exc.value)
 
     with pytest.raises(ConfigValidationError) as exc:
         resolve_output_paths(matches, "{type}", output_dir=out_dir, source_video=source)
     assert exc.value.exit_code == 5
-    assert "'clip.mp4'" in str(exc.value)
-    assert repr(second) in str(exc.value)
 
 
 @pytest.mark.skipif(
@@ -1297,6 +1301,23 @@ def test_resolve_output_paths_keeps_trailing_dot_pair_legal_on_posix(
 @pytest.mark.skipif(
     sys.platform != "win32", reason="Win32 strips trailing dots/spaces; POSIX does not"
 )
+def test_resolve_output_paths_rejects_windows_trailing_dot_or_space_name_pattern(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    """ae-eval5 runner-05: 末尾の空白/ドットは Windows ではパス長で挙動が変わる。"""
+    monkeypatch.setattr(pool_module, "_IS_WINDOWS", True)
+    matches = make_matches(1)
+    for pattern in ("clip{idx:03}.mp4 ", "clip{idx:03}.mp4."):
+        with pytest.raises(ConfigValidationError) as exc_info:
+            resolve_output_paths(
+                matches,
+                pattern,
+                output_dir=tmp_path,
+                source_video=tmp_path / "in.mp4",
+            )
+        assert "trailing dot/space" in str(exc_info.value)
+
+
 def test_resolve_output_paths_keeps_dots_only_component_distinct(
     tmp_path: Path,
 ):

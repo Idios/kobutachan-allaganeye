@@ -115,7 +115,10 @@ def filter_clips(plan: ClipPlan, event_indexes: Iterable[int]) -> ClipPlan:
     return ClipPlan(
         clips=kept,
         outside_events=plan.outside_events,
-        merged_events=sum(len(clip.event_indexes) - 1 for clip in kept),
+        merged_events=sum(
+            max(0, len(clip.event_indexes) - len(clip.excluded_events) - 1)
+            for clip in kept
+        ),
     )
 
 
@@ -152,6 +155,19 @@ def _finite_seconds(value: object) -> float | None:
     except (OverflowError, ValueError):
         return None
     return number if math.isfinite(number) else None
+
+
+def _match_index(value: object) -> int | None:
+    """整数値の match_index を int に正規化する (`1.0` も受ける、scoring と同じ)。"""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        number = float(value)
+    except (OverflowError, ValueError):
+        return None
+    if not math.isfinite(number) or not number.is_integer():
+        return None
+    return int(number)
 
 
 def _match_spans(
@@ -201,7 +217,7 @@ def plan_clips(
         raw_end = event.get("end")
         end = _finite_seconds(timestamp if raw_end is None else raw_end)
         signal_id = event.get("signal_id")
-        match_index = event.get("match_index")
+        match_index = _match_index(event.get("match_index"))
         if timestamp is None or end is None:
             # NaN / inf / 桁あふれを ffmpeg の -ss / -to に渡さない。
             outside += 1
@@ -209,7 +225,7 @@ def plan_clips(
         if not isinstance(signal_id, str) or not signal_id:
             outside += 1
             continue
-        if not isinstance(match_index, int) or isinstance(match_index, bool):
+        if match_index is None:
             outside += 1
             continue
         if match_index not in spans:
@@ -221,9 +237,14 @@ def plan_clips(
         clip_end = _finite_seconds(event.get("clip_end"))
         if clip_start is not None and clip_end is not None and clip_end > clip_start:
             # #1139: ユーザーが明示した区間。`--pre` / `--post` も束ねも適用せず、
-            # そのまま試合区間へクランプするだけ。
-            explicit.append((match_index, clip_start, clip_end, signal_id, position))
-            continue
+            # そのまま試合区間へクランプするだけ。ただし試合区間と交わらない
+            # 手動範囲は無効 (自動範囲に戻す、ae-eval5 clip-plan-04 / N17)。
+            span_start, span_end = spans[match_index]
+            if max(0.0, span_start, clip_start) < min(span_end, clip_end):
+                explicit.append(
+                    (match_index, clip_start, clip_end, signal_id, position)
+                )
+                continue
         ordered.append((match_index, start_s, end_s, signal_id, position))
 
     ordered.sort(key=lambda item: (item[0], item[1], item[2]))
@@ -363,28 +384,48 @@ def _overlap_boundary(
     return min(max(mid_c, valid_low), valid_high) / 100.0
 
 
+def _contains(a_start: float, a_end: float, b_start: float, b_end: float) -> bool:
+    return a_start <= b_start and b_end <= a_end
+
+
 def _split_overlaps(units: list[_ClipUnit]) -> list[_ClipUnit]:
     """守る区間を保てる重なりだけを中点で分ける。
 
-    判断点 1 (a) (ae-eval4 N1): マージンだけの重なりは分けるが、守る区間
-    同士が重なる / 包含する組は分けずに重なったまま残す (映像・イベント・
-    手動範囲を失わない)。入れ子の手動範囲でも順序が崩れないよう右から左へ
-    処理する。
+    判断点 1 (a) (ae-eval4 N1) / 判断点 2 (a) (ae-eval5 M3):
+    マージンだけの重なりは分けるが、守る区間同士が重なる / クリップどうしが
+    包含する組は分けずに重なったまま残す (映像・イベント・手動範囲を失わない)。
+    隣り合わない組も含め、同じ試合で重なる全組を収束するまで検査する
+    (ae-eval5 clip-plan-01)。
     """
     out = list(units)
-    for index in range(len(out) - 2, -1, -1):
-        a = out[index]
-        b = out[index + 1]
-        if a.match_index != b.match_index or a.end <= b.start:
-            continue
-        boundary = _overlap_boundary(
-            a.start, a.end, a.core_end, b.start, b.end, b.core_start
-        )
-        if boundary is None:
-            continue
-        a.end = boundary
-        b.start = boundary
-    return out
+    while True:
+        # 分割で start が後ろにずれると並びが逆転しうるので、毎回並べ直す
+        # (CLI の rank_clips と同じ (match, start, end) 順)。
+        out.sort(key=lambda item: (item.match_index, item.start, item.end))
+        split = False
+        for index in range(len(out) - 2, -1, -1):
+            a = out[index]
+            for other in range(index + 1, len(out)):
+                b = out[other]
+                if b.match_index != a.match_index:
+                    continue
+                if a.end <= b.start:
+                    break
+                if _contains(a.start, a.end, b.start, b.end):
+                    continue
+                boundary = _overlap_boundary(
+                    a.start, a.end, a.core_end, b.start, b.end, b.core_start
+                )
+                if boundary is None:
+                    continue
+                a.end = boundary
+                b.start = boundary
+                split = True
+                break
+            if split:
+                break
+        if not split:
+            return out
 
 
 def plan_highlight_clips(
@@ -416,8 +457,8 @@ def plan_highlight_clips(
     if top is not None and top < 1:
         raise ValueError("top must be >= 1")
     spans = _match_spans(matches)
-    # position -> (match_index, start, end, signal_id, explicit)
-    records: dict[int, tuple[int, float, float, str, bool]] = {}
+    # position -> (match_index, start, end, signal_id, explicit, event_start, event_end)
+    records: dict[int, tuple[int, float, float, str, bool, float, float]] = {}
     outside = 0
     for position, event in enumerate(events, start=1):
         if not isinstance(event, Mapping):
@@ -427,14 +468,13 @@ def plan_highlight_clips(
         raw_end = event.get("end")
         end = _finite_seconds(timestamp if raw_end is None else raw_end)
         signal_id = event.get("signal_id")
-        match_index = event.get("match_index")
+        match_index = _match_index(event.get("match_index"))
         if (
             timestamp is None
             or end is None
             or not isinstance(signal_id, str)
             or not signal_id
-            or not isinstance(match_index, int)
-            or isinstance(match_index, bool)
+            or match_index is None
             or match_index not in spans
         ):
             outside += 1
@@ -452,7 +492,15 @@ def plan_highlight_clips(
             if max(0.0, span_start, clip_start) < min(span_end, clip_end):
                 start_s, end_s = clip_start, clip_end
                 explicit = True
-        records[position] = (match_index, start_s, end_s, signal_id, explicit)
+        records[position] = (
+            match_index,
+            start_s,
+            end_s,
+            signal_id,
+            explicit,
+            timestamp,
+            end,
+        )
 
     def _unit(
         match_index: int,
@@ -523,13 +571,17 @@ def plan_highlight_clips(
                     explicit=True,
                 )
                 if unit is not None:
-                    explicit_set = set(explicit_positions)
                     unit.excluded_events = tuple(
                         sorted(
-                            (p, records[p][1])
+                            (p, records[p][5])
                             for p in positions
-                            if p not in explicit_set
-                            and (records[p][1] < unit.start or records[p][2] > unit.end)
+                            if records[p][5] < unit.start or records[p][6] > unit.end
+                        )
+                    )
+                    excluded_set = {p for p, _ in unit.excluded_events}
+                    unit.signal_ids = tuple(
+                        sorted(
+                            {records[p][3] for p in positions if p not in excluded_set}
                         )
                     )
             else:
@@ -547,7 +599,10 @@ def plan_highlight_clips(
                 units.append(unit)
                 covered.update(positions)
 
-    for position, (match_index, start_s, end_s, signal_id, explicit) in records.items():
+    for (
+        position,
+        (match_index, start_s, end_s, signal_id, explicit, _event_start, _event_end),
+    ) in records.items():
         if position in covered:
             continue
         unit = _unit(
@@ -611,7 +666,10 @@ def plan_highlight_clips(
     return ClipPlan(
         clips=plan,
         outside_events=outside,
-        merged_events=sum(len(clip.event_indexes) - 1 for clip in plan),
+        merged_events=sum(
+            max(0, len(clip.event_indexes) - len(clip.excluded_events) - 1)
+            for clip in plan
+        ),
     )
 
 

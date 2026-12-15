@@ -1137,6 +1137,9 @@ def test_output_file_name_over_255_fails_before_ffmpeg(
     mock_popen: MagicMock, tmp_path: Path
 ):
     """ae-eval4 N7/N8: 255 文字超のファイル名はエンコード前に理由付きで止まる。"""
+    mock_popen.side_effect = AssertionError(
+        "ffmpeg must not run for an over-long file name"
+    )
     output = tmp_path / ("a" * 256 + ".mp4")
     with pytest.raises(ExportError) as exc_info:
         run_export_attempt(
@@ -1154,6 +1157,40 @@ def test_output_file_name_over_255_fails_before_ffmpeg(
     assert "too long" in exc_info.value.message
     assert "Shorten" in (exc_info.value.hint or "")
     mock_popen.assert_not_called()
+
+
+def test_wide_characters_count_as_two_units_for_file_name_limit(
+    tmp_path: Path,
+):
+    """ae-eval5 adversarial-07: surrogate pair は UTF-16 で 2 単位として数える。"""
+    output = tmp_path / (chr(0x1F600) * 128 + ".mp4")
+    with pytest.raises(ExportError) as exc_info:
+        _fr._partial_output_path(output)
+    assert exc_info.value.kind == "output.temp_create_failed"
+    assert "260 units" in exc_info.value.message
+
+
+def test_publish_output_message_omits_extended_prefix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """ae-eval5 runner-02: 利用者向けメッセージに `\\\\?\\` を出さない。"""
+    partial = tmp_path / ".allaganeye-part.out.0123456789ab.part.mp4"
+    output = tmp_path / "out.mp4"
+
+    def _replace(src: object, dst: object) -> None:
+        raise OSError(
+            13,
+            "Permission denied",
+            "\\\\?\\E:\\very\\long\\out.mp4",
+            None,
+            "\\\\?\\E:\\very\\long\\out.mp4",
+        )
+
+    monkeypatch.setattr(_fr.os, "replace", _replace)
+    with pytest.raises(ExportError) as exc_info:
+        _fr._publish_output(partial, output)
+    assert "\\\\?\\" not in exc_info.value.message
+    assert "Permission denied" in exc_info.value.message
 
 
 def test_assert_output_replaceable_treats_enametoolong_as_absent(
@@ -1182,8 +1219,10 @@ def test_long_output_path_succeeds_with_extended_prefix(
     _fr._os_path(root).mkdir(parents=True, exist_ok=True)
     output = root / ("o" * 60 + ".mp4")
     assert len(str(output)) > 260
+    seen_output: list[str] = []
 
     def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
+        seen_output.append(args[0][-1])
         Path(args[0][-1]).write_bytes(b"new")
         return _make_proc(0, [b"progress=end\n"])
 
@@ -1201,6 +1240,7 @@ def test_long_output_path_succeeds_with_extended_prefix(
             cancel_event=threading.Event(),
         )
         assert _fr._os_path(output).read_bytes() == b"new"
+        assert seen_output and seen_output[0].startswith("\\\\?\\")
     finally:
         import shutil
 

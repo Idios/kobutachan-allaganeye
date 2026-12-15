@@ -45,6 +45,7 @@ import {
   planClipWindowsDetailed,
   planHighlightClipBaseline,
   planRankedHighlightClips,
+  sanitizeHighlightsForPlan,
 } from '../utils/clipWindow';
 import { splitPath } from '../utils/path';
 import { signalLabel } from '../utils/signals';
@@ -394,10 +395,22 @@ export function ClipsScreen() {
 
   const allEvents = metadata?.events;
   const highlights = metadata?.highlights;
-  const hasHighlights = Array.isArray(highlights) && highlights.length > 0;
+  // ae-eval5 differential-05: 表示順・maxTop・hasHighlights も CLI と同じ
+  // sanitize (または全件不正時の再計算フォールバック) 後のハイライト列を使う。
+  // 生の highlights が無い / 空のときは従来どおり上位 N 表示を出さない。
+  const normalizedHighlights = useMemo(
+    () =>
+      Array.isArray(highlights) &&
+      highlights.length > 0 &&
+      allEvents !== undefined
+        ? sanitizeHighlightsForPlan(allEvents, highlights)
+        : [],
+    [allEvents, highlights],
+  );
+  const hasHighlights = normalizedHighlights.length > 0;
   const highlightScores = useMemo(
-    () => buildHighlightScoreMap(highlights),
-    [highlights],
+    () => buildHighlightScoreMap(normalizedHighlights),
+    [normalizedHighlights],
   );
   const sortMode = useAppStateStore((s) => s.clipSortMode);
   const setSortMode = useAppStateStore((s) => s.setClipSortMode);
@@ -414,7 +427,7 @@ export function ClipsScreen() {
   // スコア情報の無い metadata では maxTop が 0 になるので上位 N は無効。
   // 保存された clipTopText が残っていても入力欄は隠れるため、行の表示・番号・
   // 書き出しが食い違わないよう topCount を null に戻す (Codex review 2026-12-15)。
-  const maxTop = highlights?.length ?? 0;
+  const maxTop = normalizedHighlights.length;
   const topCount =
     Number.isInteger(parsedTop) && parsedTop >= 1 && parsedTop <= maxTop
       ? parsedTop
@@ -432,7 +445,7 @@ export function ClipsScreen() {
     const clips = planRankedHighlightClips(
       allEvents,
       metadata?.matches ?? [],
-      highlights,
+      normalizedHighlights,
       clipMargins.pre,
       clipMargins.post,
       topCount,
@@ -465,7 +478,7 @@ export function ClipsScreen() {
       positionsByPosition,
       excludedByPosition,
     };
-  }, [allEvents, metadata, highlights, clipMargins, topCount]);
+  }, [allEvents, metadata, normalizedHighlights, clipMargins, topCount]);
   const visibleCandidates = useMemo(
     () => (topView === null ? candidates : topView.rows),
     [candidates, topView],
@@ -733,7 +746,10 @@ export function ClipsScreen() {
         ) ?? candidate.position;
     }
     const saved = savedManualRange(savePosition);
-    const range = saved ?? planned;
+    // ae-eval5 M2: 上位 N 表示は行の書き出し区間 (手動範囲の包絡 = planned) で
+    // 開く。保存先 1 件の範囲で開くと、保存時に他のイベントの手動範囲まで
+    // その範囲へ上書きされ、包絡が縮んで映像 (KO 等) が失われる。
+    const range = topView !== null ? planned : (saved ?? planned);
     // #1156: 「自動範囲」= 手動上書きを消したときの実効区間 (束ね + クランプ込み)。
     // 上位 N 表示ではハイライト全体の手動範囲を外した計画で求める (ae-eval4 N6)。
     const baseline =
@@ -741,7 +757,7 @@ export function ClipsScreen() {
         ? planHighlightClipBaseline(
             allEvents,
             metadata?.matches ?? [],
-            highlights,
+            normalizedHighlights,
             clipMargins.pre,
             clipMargins.post,
             savePosition,
@@ -1088,10 +1104,7 @@ export function ClipsScreen() {
           <div className={styles.stateBlock} data-testid="clips-error">
             {cancelled ? (
               <div className={styles.note} role="status" data-testid="clips-cancelled">
-                切り抜きを中断しました。
-                {`保存先（${splitPath(filePath!).parentDir.replace(/\//g, '\\')}\\clips）`}
-                に .part.mp4（書きかけ）が残っている場合は削除して構いません。
-                同じフォルダで次回書き出すと、1 時間より古い残骸は自動で掃除されます。
+                {`切り抜きを中断しました。保存先（${splitPath(filePath!).parentDir.replace(/\//g, '\\')}\\clips）に .part.mp4（書きかけ）が残っている場合は削除して構いません。同じフォルダで次回書き出すと、1 時間より古い残骸は自動で掃除されます。`}
               </div>
             ) : (
               <div className={styles.errorMessage} role="alert">

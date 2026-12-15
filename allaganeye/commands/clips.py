@@ -10,15 +10,15 @@
 - 束ね幅は ``max(gap, pre + post)`` 秒 (既定 ``max(0, 20) = 20``)。前後マージンを
   付けた区間が重なるイベントは自動で 1 本になる。``--gap`` は、それより広く
   まとめたいときだけ使う (既定 0、#1229 R4)
-``--rank`` は **1 ハイライト = 1 クリップ**で計画する。前後秒数を短くしても同じ
+- ``--rank`` は **1 ハイライト = 1 クリップ**で計画する。前後秒数を短くしても同じ
   見せ場が上位 N を 2 本食わない (#1229 R3)。手動範囲があるハイライトはその範囲の
   包絡（最初の開始から最後の終了）に置き換え、包絡の外にある同じハイライトの
   イベントは書かない（件数と時刻を警告する、ae-eval4 N5）。同じ試合で重なる
-  クリップは、双方の守る区間（イベント区間 / 手動範囲）を保てるときだけ重なりの中点で
-  分ける（保てない組は重なったまま残す、ae-eval4 N1）。``--top`` では選んだ N 本の
-  中だけで重なりを分ける（ae-eval4 N4）。
-  ``--rank`` は ``--gap`` を使わない (``--event-index`` は ``--top`` と併用可、
-  ``--window`` とは組み合わせられない)
+  クリップは、双方の守る区間（イベント区間 / 手動範囲）を保てる重なりの中点で
+  分ける（クリップが包含する組は分けずに重なったまま残す、ae-eval4 N1 /
+  ae-eval5 M3）。``--top`` では選んだ N 本の中だけで重なりを分ける（ae-eval4 N4）。
+  ``--rank`` は ``--gap`` を使わない。``--rank`` は ``--window`` と併用でき、
+  ``--event-index`` は ``--top`` と併用可（``--window`` とは組み合わせられない）
 - 前後マージンは `--pre` / `--post` (既定 10 秒ずつ)
 - 範囲は試合区間にクランプする
 """
@@ -54,6 +54,7 @@ from allaganeye.export.clips import (
     plan_highlight_clips,
 )
 from allaganeye.export.encoder import enumerate_h264_encoders
+from allaganeye.export.ffmpeg_runner import _os_path
 from allaganeye.export.pool import ExportMatch, export_matches, resolve_output_paths
 from allaganeye.export.schema import ExportSummary, ProgressEvent
 from allaganeye.export.wire import WireWriter
@@ -222,6 +223,70 @@ def _string_list(value: object) -> list[str]:
     return [item for item in value if isinstance(item, str)]
 
 
+def _event_missing_reason(
+    payload: Mapping[str, Any],
+    index: int,
+    *,
+    rank: bool,
+    top: int | None,
+) -> str:
+    """`--event-index` がクリップにならなかった理由を分類する (ae-eval5 clip-plan-03/05)。"""
+    events = payload.get("events")
+    count = len(events) if isinstance(events, list) else 0
+    if not isinstance(events, list) or index < 1 or index > count:
+        return f"--event-index ({index}) is out of range (events[] has {count} entries)"
+    event = events[index - 1]
+    if not isinstance(event, Mapping):
+        return f"--event-index ({index}) does not point to a valid event"
+    match_index = event.get("match_index")
+    if isinstance(match_index, float) and match_index.is_integer():
+        match_index = int(match_index)
+    span: tuple[float, float] | None = None
+    matches = payload.get("matches")
+    if (
+        isinstance(matches, list)
+        and isinstance(match_index, int)
+        and not isinstance(match_index, bool)
+    ):
+        for match in matches:
+            if not isinstance(match, Mapping) or match.get("index") != match_index:
+                continue
+            start = match.get("start_time")
+            end = match.get("end_time")
+            if (
+                isinstance(start, (int, float))
+                and not isinstance(start, bool)
+                and isinstance(end, (int, float))
+                and not isinstance(end, bool)
+                and math.isfinite(float(start))
+                and math.isfinite(float(end))
+                and float(end) > float(start)
+            ):
+                span = (float(start), float(end))
+                break
+    if span is None:
+        return f"--event-index ({index}) is outside any match interval"
+    clip_start = event.get("clip_start")
+    clip_end = event.get("clip_end")
+    if (
+        isinstance(clip_start, (int, float))
+        and not isinstance(clip_start, bool)
+        and isinstance(clip_end, (int, float))
+        and not isinstance(clip_end, bool)
+        and math.isfinite(float(clip_start))
+        and math.isfinite(float(clip_end))
+        and float(clip_end) > float(clip_start)
+        and max(0.0, span[0], float(clip_start)) >= min(span[1], float(clip_end))
+    ):
+        return f"--event-index ({index}) has a manual range outside its match interval"
+    if rank and top is not None:
+        return (
+            f"--event-index ({index}) is not among the top {top} clips "
+            "(increase --top or remove it)"
+        )
+    return f"--event-index ({index}) did not match any planned clip"
+
+
 def run_clip_plan(
     plan: ClipPlan,
     payload: Mapping[str, Any],
@@ -236,6 +301,8 @@ def run_clip_plan(
     progress: Callable[[str], None],
     cancel_event: threading.Event,
     event_indexes: Sequence[int] | None = None,
+    rank: bool = False,
+    top: int | None = None,
 ) -> ExportSummary:
     """計画済みのクリップを書き出す。`AllaganEyeError` は呼び出し側が exit code に写す。"""
     if codec not in CLIP_CODECS:
@@ -266,16 +333,25 @@ def run_clip_plan(
         )
     if not plan.clips:
         if event_indexes:
-            requested = ", ".join(str(index) for index in event_indexes)
-            progress(
-                f"no clips to write: --event-index ({requested}) did not match "
-                "any event inside a match interval (1-based positions in events[])"
-            )
+            for index in event_indexes:
+                progress(
+                    "no clips to write: "
+                    + _event_missing_reason(payload, index, rank=rank, top=top)
+                )
         else:
             progress("no clips to write (no events inside match intervals)")
         summary = ExportSummary()
         emit(ProgressEvent.summary(summary).payload)
         return summary
+    for index in event_indexes or ():
+        for clip in plan.clips:
+            if index in clip.event_indexes and any(
+                position == index for position, _ in clip.excluded_events
+            ):
+                progress(
+                    f"note: --event-index ({index}) is outside the manual range of "
+                    f"clip {clip.index:03d} and that event is not included in the clip"
+                )
 
     target_dir = (
         output_dir if output_dir is not None else metadata_path.parent / "clips"
@@ -300,26 +376,25 @@ def run_clip_plan(
     paths = resolve_output_paths(
         matches, name_pattern, output_dir=target_dir, source_video=source
     )
-    # 既定では既存ファイルを置き換えない。共有 runner は ffmpeg `-y` で開いた
-    # 瞬間に truncate するので、再実行が途中で失敗 / 中断すると前回のクリップが
-    # 壊れたまま残る (export の既知の挙動)。新しい書込経路では既定で拒否する。
-    existing = [path for path in paths if path.exists()]
+    # 既定では既存ファイルを置き換えない。書き出し側 (ffmpeg_runner) は長い
+    # Windows パスを `\\?\` 付きで扱うので、既存確認とディレクトリ作成も同じ
+    # 変換を通す (ae-eval5 M1)。
+    existing = [path for path in paths if _os_path(path).exists()]
     if existing and not overwrite:
         raise ConfigValidationError(
             f"{len(existing)} clip output(s) already exist (e.g. {existing[0]}); "
-            "pass --overwrite to replace them, or choose another --output-dir. "
-            "A re-run that fails halfway would otherwise destroy the clips "
-            "written by the previous run"
+            "pass --overwrite to replace them, or choose another --output-dir."
         )
     try:
-        target_dir.mkdir(parents=True, exist_ok=True)
+        _os_path(target_dir).mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         # `-o` が既存ファイル / 祖先がファイル / 書込み不可などは CLI の入力エラーに
         # 写す。ここで OSError を漏らすと traceback + exit 1 になり、`--json` の
         # 呼び手 (GUI) には何も返らない。
-        raise ConfigValidationError(
-            f"cannot create output directory {target_dir}: {exc}"
-        ) from exc
+        detail = f"cannot create output directory {target_dir}: {exc}"
+        if getattr(exc, "winerror", None) == 206 or getattr(exc, "errno", None) == 36:
+            detail += " (path is too long; shorten the output directory path)"
+        raise ConfigValidationError(detail) from exc
 
     summary = export_matches(
         matches=matches,
@@ -423,10 +498,12 @@ def register(app: typer.Typer) -> None:
                     "Plan one clip per L6 highlight (manual ranges replace the "
                     "highlight's clip with their envelope; overlapping clips "
                     "split at the midpoint only when both clips keep their "
-                    "event interval / manual range), "
+                    "event interval / manual range, and a clip containing "
+                    "another clip is left whole), "
                     "order by highlight score (descending) and renumber from 1. "
                     "Changes the clip plan, not just the order; --gap is ignored. "
-                    "Can be combined with --event-index and --top (not with --window)."
+                    "Can be combined with --top and --window; --event-index can "
+                    "be combined with --top (not with --window)."
                 ),
             ),
         ] = False,
@@ -580,6 +657,8 @@ def register(app: typer.Typer) -> None:
                 progress=progress,
                 cancel_event=cancel_event,
                 event_indexes=event_indexes,
+                rank=rank or top is not None or window is not None,
+                top=top,
             )
         except AllaganEyeError as e:
             if writer is not None:

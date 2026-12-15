@@ -12,6 +12,7 @@ Mode:
 from __future__ import annotations
 
 import signal
+import json
 import sys
 import threading
 from pathlib import Path
@@ -25,6 +26,7 @@ from allaganeye.exceptions import (
     MetadataConflictError,
 )
 from allaganeye.export.encoder import enumerate_h264_encoders
+from allaganeye.export.ffmpeg_runner import _os_path
 from allaganeye.export.pool import (
     ExportMatch,
     export_matches,
@@ -457,9 +459,24 @@ def register(app: typer.Typer) -> None:
         # Round 1). mkdir failure surfaces as exit 1 (same convention as
         # export.py).
         try:
-            eff_output_dir.mkdir(parents=True, exist_ok=True)
-        except OSError:
-            _report_unexpected_error(verbose=False, quiet=quiet, show_hint=False)
+            _os_path(eff_output_dir).mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            detail = f"cannot create output directory {eff_output_dir}: {exc}"
+            if (
+                getattr(exc, "winerror", None) == 206
+                or getattr(exc, "errno", None) == 36
+            ):
+                detail += " (path is too long; shorten the output directory path)"
+            if json_mode:
+                if hasattr(sys.stdout, "reconfigure"):
+                    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+                sys.stdout.write(
+                    json.dumps(
+                        {"type": "error", "message": detail}, ensure_ascii=False
+                    )
+                    + "\n"
+                )
+            typer.echo(f"Error: {detail}", err=True)
             raise typer.Exit(code=1) from None
 
         cancel_event = threading.Event()

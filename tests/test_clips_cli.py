@@ -8,6 +8,7 @@ ffmpeg は起動せず、`export_matches` をスタブして「計画 -> 書き�
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -442,6 +443,81 @@ def test_clips_overwrite_flag_allows_replacement(
     assert export_stub.matches
 
 
+def test_clips_existing_check_uses_extended_path_conversion(
+    app: typer.Typer,
+    tmp_path: Path,
+    export_stub: _Call,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ae-eval5 M1: 既存確認は書き出しと同じ `_os_path` 変換を通る。"""
+    metadata = _metadata(tmp_path)
+    out = tmp_path / "clips"
+    out.mkdir()
+    existing = out / "clip_001_assist_ko_03-10.mp4"
+    existing.write_bytes(b"previous run")
+    checked: list[Path] = []
+    original = clips_cmd._os_path
+
+    def spy(path: Path) -> Path:
+        checked.append(path)
+        return original(path)
+
+    monkeypatch.setattr(clips_cmd, "_os_path", spy)
+    result = runner.invoke(app, ["clips", str(metadata)])
+    assert result.exit_code == 5
+    assert existing in checked
+    assert existing.read_bytes() == b"previous run"
+    assert export_stub.matches == []
+
+
+def test_clips_creates_output_dir_through_extended_path_conversion(
+    app: typer.Typer,
+    tmp_path: Path,
+    export_stub: _Call,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ae-eval5 M1: 出力先の mkdir も `_os_path` 変換を通る。"""
+    metadata = _metadata(tmp_path)
+    out = tmp_path / "clips"
+    created: list[Path] = []
+    original = clips_cmd._os_path
+
+    def spy(path: Path) -> Path:
+        created.append(path)
+        return original(path)
+
+    monkeypatch.setattr(clips_cmd, "_os_path", spy)
+    result = runner.invoke(app, ["clips", str(metadata)])
+    assert result.exit_code == 0, result.output
+    assert out in created
+    assert out.is_dir()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows long paths")
+def test_clips_refuses_to_overwrite_at_long_path(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval5 M1: 最終パス 260 文字以上でも既存クリップを置き換えない。"""
+    from allaganeye.export.ffmpeg_runner import _os_path
+
+    metadata = _metadata(tmp_path)
+    root = tmp_path / ("d" * 60) / ("e" * 60) / ("f" * 60)
+    out = root / "clips"
+    target = out / "clip_001_assist_ko_03-10.mp4"
+    assert len(str(target)) > 260
+    _os_path(out).mkdir(parents=True, exist_ok=True)
+    _os_path(target).write_bytes(b"previous run")
+    try:
+        result = runner.invoke(app, ["clips", str(metadata), "-o", str(out)])
+        assert result.exit_code == 5
+        assert _os_path(target).read_bytes() == b"previous run"
+        assert export_stub.matches == []
+    finally:
+        import shutil
+
+        shutil.rmtree(_os_path(root), ignore_errors=True)
+
+
 @pytest.mark.parametrize(
     "system_info",
     [
@@ -781,7 +857,57 @@ def test_clips_event_index_out_of_range_explains_the_index(
     metadata = _metadata(tmp_path, events=_ranked_events())
     result = runner.invoke(app, ["clips", str(metadata), "--event-index", "99"])
     assert result.exit_code == 0, result.output
-    assert "--event-index (99) did not match" in result.output
+    assert "--event-index (99) is out of range" in result.output
+
+
+def test_clips_rank_top_event_index_explains_not_in_top(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval5 clip-plan-03: 上位 N に入らない理由を区別して案内する。"""
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(
+        app,
+        ["clips", str(metadata), "--rank", "--top", "1", "--event-index", "1"],
+    )
+    assert result.exit_code == 0, result.output
+    assert "--event-index (1) is not among the top 1 clips" in result.output
+
+
+def test_clips_rank_event_index_excluded_by_manual_range_notes_reason(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval5 clip-plan-05: 除外されたイベントを指定したら理由を出す。"""
+    events = [
+        {
+            "signal_id": "ko_indicator",
+            "timestamp": 200.0,
+            "end": 201.5,
+            "score": 0.9,
+            "evidence": {"samples": 15},
+            "match_index": 1,
+            "clip_start": 190.0,
+            "clip_end": 200.0,
+        }
+    ]
+    metadata = _metadata(tmp_path, events=events)
+    payload = json.loads(metadata.read_text(encoding="utf-8"))
+    payload["highlights"] = [
+        {
+            "index": 1,
+            "match_index": 1,
+            "start": 190.0,
+            "end": 200.0,
+            "score": 0.9,
+            "event_positions": [1],
+            "signal_ids": ["ko_indicator"],
+        }
+    ]
+    metadata.write_text(json.dumps(payload), encoding="utf-8")
+    result = runner.invoke(
+        app, ["clips", str(metadata), "--rank", "--event-index", "1"]
+    )
+    assert result.exit_code == 0, result.output
+    assert "--event-index (1) is outside the manual range" in result.output
 
 
 def test_clips_rank_reports_events_excluded_by_manual_range(

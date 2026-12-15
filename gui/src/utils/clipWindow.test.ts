@@ -282,6 +282,15 @@ describe('planClipWindowsDetailed (#1156)', () => {
     expect(plan.bundled.get(2)).toBe(2);
   });
 
+  it('falls back to automatic range for a manual range outside the match (ae-eval5 N17)', () => {
+    const events = [
+      event(200, 201, { clip_start: 1000, clip_end: 1100 }),
+    ];
+    const plan = planClipWindowsDetailed(events, MATCHES, 10, 10, 5);
+    expect(plan.windows.get(1)).toEqual({ start: 190, end: 211 });
+    expect(plan.bundled.get(1)).toBe(1);
+  });
+
   it('exposes the same windows through planClipWindows', () => {
     const events = [event(200, 202), event(205, 207)];
 
@@ -295,46 +304,45 @@ describe('planClipWindowsDetailed (#1156)', () => {
 
 describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡)', () => {
   // 期待値は Python (`tests/test_clips.py` の同じフィクスチャのテスト) が
-  // plan_highlight_clips + rank_clips で検証する。層間一致の共有フィクスチャ。
-  const matches = parityFixture.matches;
-  const events = parityFixture.events as unknown as HighlightEvent[];
-  const highlights = parityFixture.highlights.map((entry) => ({
-    ...entry,
-    match_index: 1,
-    start: 0,
-    end: 0,
-    signal_ids: [],
-  })) as unknown as Highlight[];
-
-  for (const testCase of parityFixture.cases) {
-    it(`matches the CLI plan for case ${testCase.name}`, () => {
-      const plan = planRankedHighlightClips(
-        events,
-        matches,
-        highlights,
-        testCase.pre,
-        testCase.post,
-      ).slice(0, testCase.top ?? undefined);
-      expect(
-        plan.map((clip) => ({
-          match_index: clip.matchIndex,
-          start: clip.start,
-          end: clip.end,
-          event_indexes: clip.positions,
-          score: clip.score,
-          rank: clip.rank,
-        })),
-      ).toEqual(
-        testCase.expected.map((clip) => ({
-          match_index: clip.match_index,
-          start: clip.start,
-          end: clip.end,
-          event_indexes: clip.event_indexes,
-          score: clip.score,
-          rank: clip.rank,
-        })),
-      );
-    });
+  // 本番経路 (load_highlights → plan_highlight_clips(top=...) → rank_clips) で
+  // 検証する。層間一致の共有フィクスチャ。
+  for (const scenario of parityFixture.scenarios) {
+    const matches = scenario.matches;
+    const events = scenario.events as unknown as HighlightEvent[];
+    const highlights = scenario.highlights as unknown as Highlight[];
+    for (const testCase of scenario.cases) {
+      it(`matches the CLI plan for ${scenario.name}/${testCase.name}`, () => {
+        const plan = planRankedHighlightClips(
+          events,
+          matches,
+          highlights,
+          testCase.pre,
+          testCase.post,
+          testCase.top ?? null,
+        );
+        expect(
+          plan.map((clip) => ({
+            match_index: clip.matchIndex,
+            start: clip.start,
+            end: clip.end,
+            event_indexes: clip.positions,
+            score: clip.score,
+            rank: clip.rank,
+            excluded_events: clip.excludedEvents,
+          })),
+        ).toEqual(
+          testCase.expected.map((clip) => ({
+            match_index: clip.match_index,
+            start: clip.start,
+            end: clip.end,
+            event_indexes: clip.event_indexes,
+            score: clip.score,
+            rank: clip.rank,
+            excluded_events: clip.excluded_events,
+          })),
+        );
+      });
+    }
   }
 
   it('skips invalid events and highlights with only invalid positions', () => {
@@ -499,6 +507,172 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
     ]);
   });
 
+  it('keeps a containing clip whole and preserves pre-split union (ae-eval5 M3)', () => {
+    const matches = [{ index: 1, start_time: 0, end_time: 600 }];
+    const events = [
+      event(100, 101),
+      event(112, 113, { clip_start: 105, clip_end: 108 }),
+    ];
+    const plan = planRankedHighlightClips(
+      events,
+      matches,
+      [highlight(1, 0.9, [1]), highlight(2, 0.5, [2])],
+      10,
+      10,
+    );
+    expect(plan.map((clip) => [clip.start, clip.end, clip.positions])).toEqual([
+      [90, 111, [1]],
+      [105, 108, [2]],
+    ]);
+
+    // 格子でも「分割前の和集合を失わない」「イベントの守る区間を失わない」を固定する。
+    const gridMatches = [{ index: 1, start_time: 0, end_time: 600 }];
+    const baseEvents: HighlightEvent[] = [
+      event(100, 101),
+      event(112, 113, { clip_start: 105, clip_end: 108 }),
+      event(95, 110),
+      event(120, 129, { clip_start: 116, clip_end: 118 }),
+    ];
+    const expectedUnion = (pre: number, post: number): number[][] => {
+      const intervals = baseEvents
+        .map((ev) => {
+          if (ev.clip_start !== undefined && ev.clip_end !== undefined) {
+            return [
+              round2(Math.max(0, ev.clip_start)),
+              round2(Math.min(600, ev.clip_end)),
+            ];
+          }
+          return [
+            round2(Math.max(0, ev.timestamp - pre)),
+            round2(Math.min(600, ev.end + post)),
+          ];
+        })
+        .filter(([start, end]) => end > start)
+        .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const merged: number[][] = [];
+      for (const [start, end] of intervals) {
+        const last = merged[merged.length - 1];
+        if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+        else merged.push([start, end]);
+      }
+      return merged;
+    };
+    for (const pre of [0, 3, 10, 30]) {
+      for (const post of [0, 3, 10, 30]) {
+        const allHighlights = baseEvents.map((_, i) =>
+          highlight(i + 1, 0.5, [i + 1]),
+        );
+        const result = planRankedHighlightClips(
+          baseEvents,
+          gridMatches,
+          allHighlights,
+          pre,
+          post,
+        );
+        const intervals = result
+          .map((clip) => [clip.start, clip.end])
+          .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+        const merged: number[][] = [];
+        for (const [start, end] of intervals) {
+          const last = merged[merged.length - 1];
+          if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+          else merged.push([start, end]);
+        }
+        expect(merged).toEqual(expectedUnion(pre, post));
+        for (const ev of baseEvents) {
+          const protectedStart = ev.clip_start ?? ev.timestamp;
+          const protectedEnd = ev.clip_end ?? ev.end;
+          expect(
+            result.some(
+              (clip) =>
+                clip.start <= protectedStart && protectedEnd <= clip.end,
+            ),
+          ).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('splits non-adjacent overlapping clips and re-sorts ties (ae-eval5)', () => {
+    const matches = [{ index: 1, start_time: 0, end_time: 600 }];
+    const events = [
+      event(200, 201),
+      event(250, 251, { clip_start: 195, clip_end: 198 }),
+      event(215, 216.5),
+    ];
+    const plan = planRankedHighlightClips(
+      events,
+      matches,
+      [highlight(1, 0.9, [1]), highlight(2, 0.8, [2]), highlight(3, 0.7, [3])],
+      10,
+      10,
+    );
+    expect(plan.map((clip) => [clip.start, clip.end, clip.positions])).toEqual([
+      [190, 208, [1]],
+      [195, 198, [2]],
+      [208, 226.5, [3]],
+    ]);
+
+    // differential-01: 分割後の start が入れ替わる同点は CLI と同じ順に並べる。
+    const tieEvents = [
+      event(10, 10),
+      event(25, 25),
+      event(18, 19, { clip_start: 18, clip_end: 19 }),
+    ];
+    const tiePlan = planRankedHighlightClips(
+      tieEvents,
+      matches,
+      [highlight(1, 0.5, [1]), highlight(2, 0.5, [2]), highlight(3, 0.5, [3])],
+      10,
+      20,
+      3,
+    );
+    expect(tiePlan.map((clip) => clip.positions)).toEqual([[1], [3], [2]]);
+    expect(tiePlan.map((clip) => [clip.start, clip.end])).toEqual([
+      [0, 22.5],
+      [18, 19],
+      [22.5, 45],
+    ]);
+  });
+
+  it('reports an explicit event that lies outside its own manual range (ae-eval5 M2/N5)', () => {
+    const matches = [{ index: 1, start_time: 0, end_time: 1200 }];
+    const events = [
+      event(842.7, 844.1, { clip_start: 832.7, clip_end: 838.1 }),
+      event(834.7, 836.1),
+    ];
+    const plan = planRankedHighlightClips(
+      events,
+      matches,
+      [highlight(1, 0.9, [1, 2])],
+      10,
+      10,
+    );
+    expect(plan).toHaveLength(1);
+    expect([plan[0].start, plan[0].end]).toEqual([832.7, 838.1]);
+    expect(plan[0].excludedEvents).toEqual([
+      { position: 1, timestamp: 842.7 },
+    ]);
+  });
+
+  it('keeps the whole envelope when a highlight has two manual ranges (ae-eval5 M2)', () => {
+    const matches = [{ index: 1, start_time: 0, end_time: 1200 }];
+    const events = [
+      event(834.7, 836.1, { clip_start: 832.7, clip_end: 838.1 }),
+      event(847.2, 848.3, { clip_start: 846, clip_end: 851 }),
+    ];
+    const plan = planRankedHighlightClips(
+      events,
+      matches,
+      [highlight(1, 0.9, [1, 2])],
+      10,
+      10,
+    );
+    expect(plan).toHaveLength(1);
+    expect([plan[0].start, plan[0].end]).toEqual([832.7, 851]);
+    expect(plan[0].excludedEvents).toEqual([]);
+  });
+
   it('selects top N before splitting overlaps (ae-eval4 N4)', () => {
     const events = [event(200, 201.5), event(215, 216.5)];
     const highlights = [highlight(1, 0.9, [1]), highlight(2, 0.5, [2])];
@@ -525,6 +699,7 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
     expect([plan[0].start, plan[0].end]).toEqual([190, 200]);
     expect(plan[0].positions).toEqual([1, 2, 3]);
     expect(plan[0].excludedEvents).toEqual([
+      { position: 1, timestamp: 200 },
       { position: 2, timestamp: 201 },
       { position: 3, timestamp: 206.4 },
     ]);
@@ -655,6 +830,20 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
         expect(plan[0].positions).toEqual([1, 2]);
       }
     });
+
+    it('keeps score 0 and score 1 alongside a valid highlight (ae-eval5 N22 mutation)', () => {
+      for (const score of [0, 1]) {
+        const plan = planRankedHighlightClips(
+          threeEvents,
+          MATCHES,
+          [highlight(1, 0.5, [3]), highlight(2, score, [1, 2])],
+          10,
+          10,
+        );
+        expect(plan).toHaveLength(2);
+        expect(plan.map((clip) => clip.positions).sort()).toEqual([[1, 2], [3]]);
+      }
+    });
   });
 
   it('sorts event positions ascending inside a highlight regardless of input order', () => {
@@ -699,6 +888,7 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
     );
     expect(plan).toHaveLength(1);
     expect(plan[0].excludedEvents).toEqual([
+      { position: 1, timestamp: 200 },
       { position: 4, timestamp: 195 },
       { position: 5, timestamp: 206.4 },
     ]);
@@ -1002,10 +1192,13 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
   });
 
   it('returns the automatic window for a manual-range event (baseline)', () => {
+    const baseScenario = parityFixture.scenarios.find(
+      (scenario) => scenario.name === 'base',
+    )!;
     const baseline = planHighlightClipBaseline(
-      events,
-      matches,
-      highlights,
+      baseScenario.events as unknown as HighlightEvent[],
+      baseScenario.matches,
+      baseScenario.highlights as unknown as Highlight[],
       10,
       10,
       4,

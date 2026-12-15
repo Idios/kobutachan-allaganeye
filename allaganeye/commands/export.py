@@ -23,9 +23,11 @@ import typer
 from allaganeye.detection.metadata_writer import resolve_source_path
 from allaganeye.exceptions import (
     AllaganEyeError,
+    ConfigValidationError,
     InputFileError,
 )
 from allaganeye.export.encoder import enumerate_h264_encoders
+from allaganeye.export.ffmpeg_runner import _os_path
 from allaganeye.export.pool import (
     ExportMatch,
     export_matches,
@@ -376,7 +378,18 @@ def register(app: typer.Typer) -> None:
             # P2-10: create the output dir up front (mirrors split/detect).
             # Without this every match's ffmpeg fails to write and the run
             # exits 1. The mkdir OSError rides the P2-7 error frame below.
-            output_dir.mkdir(parents=True, exist_ok=True)
+            # ae-eval5 runner-04: 長い Windows パスは `_os_path` を通し、
+            # 失敗時は exit 5 の理由付きエラーにする (Unexpected error にしない)。
+            try:
+                _os_path(output_dir).mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                detail = f"cannot create output directory {output_dir}: {exc}"
+                if (
+                    getattr(exc, "winerror", None) == 206
+                    or getattr(exc, "errno", None) == 36
+                ):
+                    detail += " (path is too long; shorten the output directory path)"
+                raise ConfigValidationError(detail) from exc
             summary = export_matches(
                 matches=filtered,
                 slots=slots,
@@ -393,7 +406,13 @@ def register(app: typer.Typer) -> None:
             # P2-7: do NOT emit a summary here -- start_export treats any summary
             # line as success (lib.rs) and would mask the error in the GUI. A
             # clean stderr + mapped non-zero exit is the correct wire signal for
-            # a hard error.
+            # a hard error. ae-eval5 runner-04: `--json` では計画段階の error 行を
+            # 1 行出す (GUI / 呼び手が理由とパスを受け取れるように)。
+            if json_mode:
+                sys.stdout.write(
+                    json.dumps({"type": "error", "message": str(e)}, ensure_ascii=False)
+                    + "\n"
+                )
             _report_app_error(e, verbose=False, quiet=quiet, show_hint=False)
             raise typer.Exit(code=e.exit_code) from None
         except Exception:

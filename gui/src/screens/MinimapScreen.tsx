@@ -875,9 +875,7 @@ export function MinimapScreen() {
       <div className={styles.executeSection}>
         {cancelNotice && (
           <div className={styles.cancelNote} role="status" data-testid="minimap-cancel-note">
-            切り抜きを中断しました。出力フォルダに .part.mp4（書きかけ）が残っている
-            場合は削除して構いません。同じフォルダで次回書き出すと、1 時間より古い
-            残骸は自動で掃除されます。
+            {'切り抜きを中断しました。出力フォルダに .part.mp4（書きかけ）が残っている場合は削除して構いません。同じフォルダで次回書き出すと、1 時間より古い残骸は自動で掃除されます。'}
           </div>
         )}
         {startError && startError.code === 'validation.path_not_absolute' && !isAbsoluteWindowsPath(outDir) && (

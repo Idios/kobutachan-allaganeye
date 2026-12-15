@@ -395,6 +395,38 @@ N1–N11 修正後の最終差分に `codex review --base origin/develop-0.4.0` 
 
 最終再レビューで具体的な回帰指摘なし (静的レビュー)。
 
+### 第 6 回レビュー（2026-12-15, ae-eval5）と対応
+
+再検証（`E:\tmp\ae-eval5\report\summary.md`）の M1–M3・minor・P3 を事実確認し修正した。**作り込み要因**:
+
+- M1: N7 で書き出し側だけを `\\?\` パス対応にし、既存確認 (`clips.py` の `path.exists()`) と `mkdir` を同じ変換に通していなかった（書き込み経路の届く範囲を広げたのに、守る確認を同じ変換に通さなかった）。
+- M2: 上位 N 表示の範囲エディタを保存先 1 件の手動範囲で開いていたため、保存時に他の手動範囲を縮小包絡で上書きしていた。さらに excluded 判定が explicit イベントを無条件除外し、イベント区間で判定していなかった。
+- M3 / clip-plan-01: `_split_overlaps` が隣接組だけを見て、クリップどうしの包含を見ていなかった。不変条件「分割前の区間の和集合・守る区間を失わない」の格子テストが無かった。
+- differential-01: GUI から分割後の再ソートを削除し、同点スコアのファイル番号が CLI と逆になった。共有フィクスチャが本番の top 選抜前後を通っていなかった。
+- docs-checks-01/02/06: EPT 記録が簡略版だった。mutation の accepted key が関数改名で変わったのに旧 key を stale 削除し、新しい key を未 accept のままにした。収束ゲートの箇条を pin する test が無かった。
+
+| ID | 対応 | 根拠 / テスト |
+| --- | --- | --- |
+| M1 長いパスで既存クリップを確認なしに上書き | fixed | `commands/clips.py` の既存確認と `mkdir` を `_os_path` に統一。`test_clips_refuses_to_overwrite_at_long_path` / `test_clips_existing_check_uses_extended_path_conversion` / `test_clips_creates_output_dir_through_extended_path_conversion` |
+| M2 上位 N で複数手動範囲を保存すると他方の KO が消える | fixed | 判断点 1 (a): 上位 N のエディタを行の書き出し区間（包絡）で開き、保存後の `planned` を更新。excluded はイベント区間で判定し explicit も除外しない。`opens a top N row at the envelope even with two manual ranges` / `reports an explicit event that lies outside its own manual range` / `keeps the whole envelope when a highlight has two manual ranges` |
+| M3 包含するクリップの尾部が消える | fixed | 判断点 2 (a): クリップどうしの包含（`b.end <= a.end`）は分けない。全組を収束まで検査。`test_rank_does_not_split_a_containing_clip` / `test_split_overlaps_preserves_union_and_cores` / GUI 格子テスト |
+| clip-plan-01 隣り合わない組の重なりが残る | fixed | 分割後に並べ直し、同じ試合で重なる全組を収束するまで検査（CLI / GUI 同一規則） |
+| differential-01 同点時の順位が CLI と逆 | fixed | GUI に分割後の `(match, start, end)` 安定ソートを復元。共有フィクスチャに tie_top を追加 |
+| N22 の mutation survivor (score 0/1 境界) | fixed | 有効ハイライトと score 0/1 を混ぜる `keeps score 0 and score 1 alongside a valid highlight` を追加 |
+| N5/N17/N19/N23/N10 の残り | fixed | excluded のイベント区間判定・signal_ids/merged_events を除外後で計算。通常モードも試合外手動範囲を自動範囲に戻す。`--event-index` の缺失理由を分類。`--rank --window` の記述を実態に合わせた |
+| runner-02 / adversarial-07 / runner-05 | fixed | `_publish_output` のメッセージから `\\?\` を除く。ファイル名上限を UTF-16 単位で数える。Windows の末尾ドット/空白名を sandbox で拒否 |
+| runner-04 / gui-flows-03/04/05 / N12/N13/N14 | fixed | export / minimap の出力先作成失敗を exit 5 + `--json` の error 行に写す。GUI のフォルダ作成エラーにパスを含め hint を重複させない。explorer は 260 文字超を `io.path_too_long` で拒否。中断ノートの余分な空白を除去 |
+| differential-03 / differential-05 / differential-06 | fixed | フォールバックの密度係数を `(1.0 - 0.7)` に統一。表示順・maxTop も sanitize/再計算後のハイライト列を使用。`scripts/generate_clip_plan_parity.py` を追加し、フィクスチャを本番経路で再生成（包含・包含尾部・非隣接・excluded・入れ子・同点・フォールバック・不正部分集合・試合外手動範囲） |
+| differential-02 (match_index 1.0) | fixed | CLI の計画側も整数値の float を int として扱う。`test_integral_float_match_index_is_treated_as_int` |
+| differential-04 自動範囲が null の理由 | 文言改善 / 導線は deferred (#1230) | `自動範囲では上位 N 件に入りません（手動範囲を外すと対象から外れます）` |
+| docs-checks-06 / 07 | fixed | 収束ゲート箇条の block-level pin と red 実証テストを追加。AGENTS.md / review-pr の不変条件例を更新 |
+| docs-checks-08 | fixed | 改名後の exponent 2 mutant（`1cg2086i63y` / `tgtn5q19kd`）を equivalent として再 accept |
+| docs-checks-09 / 10 / N9 / N10 | fixed | 同梱 README、explorer 引用符・長さ制限、ui-interaction-spec §2.4.18 / §2.8、cli-spec の長いパス・ランク規則、help/docstring、CLI 文言を同期 |
+| docs-checks-01 (N3) | fixed | PR 本文に baseline / Iteration table / 両 skill の評価結果を記載（下記 PR 本文参照） |
+| docs-checks-03 / 04 / 05 | fixed | PR 本文の名前・数値・収束ゲートの実測根拠を更新。N18/N20/info 4 件と残り P3 を #1230 に追記 |
+
+未振り分けだった ae-eval4 info: `differential-04` = match_index 1.0（fixed）/ `runner-06` = 残骸掃除の残件（#1230）/ `gui-flows-07` = 一括後の別名重複（#1230 項目 2）/ `docs-checks-16` = #1230 の棚卸し詳細（#1230）。
+
 ### 別 issue に切り出すもの（本 PR のスコープ外）
 
 評価の §2-1 / 2-5 / 2-6 / 2-7 / 2-8 と §3 は、いずれも既存画面・既存 CLI の設計変更を含むため、本 PR では直さない。事実確認済みのものは証跡付きで起票する（起票は Idios 承認後）。

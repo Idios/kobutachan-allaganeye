@@ -175,6 +175,17 @@ def _render_and_sandbox(
     # trim, is exactly a reserved name is rejected up front (cheap, certain).
     # An extension keeps the component legal (``NUL.mp4`` is an ordinary file).
     if _IS_WINDOWS:
+        for part in rendered.replace("\\", "/").split("/"):
+            if not part or not part.strip(". "):
+                continue
+            if part.endswith(".") or part.endswith(" "):
+                raise ConfigValidationError(
+                    f"--name-pattern produced an invalid Windows filename "
+                    f"{rendered!r}: component {part!r} ends with a dot or space, "
+                    "which Windows strips on open. Remove the trailing dot/space "
+                    "from --name-pattern so the same name is used on every path "
+                    "length (ae-eval5 runner-05)"
+                )
         for part in resolved.parts[1:]:
             if part.rstrip(". ").upper() in _WIN32_RESERVED_NAMES:
                 raise ConfigValidationError(

@@ -1909,6 +1909,13 @@ fn validate_output_parent_exists(output_path: &Path) -> Result<(), AppError> {
 /// - 非 Windows 環境では unsupported エラー
 /// - 上記をパスしたら Ok (caller は spawn を試みる)
 fn validate_open_folder_request(path: &str) -> Result<(), AppError> {
+    if explorer_path_too_long(path) {
+        return Err(AppError::new(
+            "io.path_too_long",
+            format!("folder path is too long to open in Explorer: {}", path),
+        )
+        .with_hint("Open the folder directly from Explorer."));
+    }
     if !Path::new(path).exists() {
         return Err(AppError::new(
             "io.file_not_found",
@@ -1971,6 +1978,12 @@ fn explorer_path(path: &str) -> String {
 /// ドキュメントを開くため、/ 区切りだけでなく引用符も必要 (ae-eval4 N9)。
 fn explorer_arg(path: &str) -> String {
     format!("\"{}\"", explorer_path(path))
+}
+
+/// Explorer のコマンドラインで開けない長さか (ae-eval5 gui-flows-04)。
+/// MAX_PATH (260) を超えると explorer は別の場所 (ドキュメント) を開いてしまう。
+fn explorer_path_too_long(path: &str) -> bool {
+    explorer_path(path).encode_utf16().count() > 259
 }
 
 #[tauri::command]
@@ -4692,20 +4705,31 @@ fn clips_exit_error(code: Option<i32>, cli_error: Option<&str>, stderr_tail: &[u
                 "[上書きして切り抜く] で置き換えるか、既存のファイルを移動・削除してください",
             )
         }
-        Some(5) if detail.contains("cannot create output directory") => AppError::new(
-            "io.write_failed",
-            "出力フォルダを作成できませんでした。出力先に同名のファイルがあるか、書き込み権限を確認してください。",
-        )
-        .with_hint("出力先に同名のファイルがないか、書き込み権限があるか確認してください"),
+        Some(5) if detail.contains("cannot create output directory") => {
+            let target = detail
+                .strip_prefix("cannot create output directory ")
+                .unwrap_or("")
+                .split(": [")
+                .next()
+                .unwrap_or("")
+                .trim();
+            let message = if target.is_empty() {
+                "出力フォルダを作成できませんでした。".to_string()
+            } else {
+                format!("出力フォルダを作成できませんでした（{}）。", target)
+            };
+            AppError::new("io.write_failed", message)
+                .with_hint("出力先に同名のファイルがないか、書き込み権限があるか確認してください")
+        }
         Some(5) => AppError::new("validation.range_invalid", detail).with_default_hint(),
         Some(130) => AppError::new("subprocess.cancelled", detail).with_default_hint(),
         _ => AppError::new("subprocess.exit_failed", detail).with_default_hint(),
     }
 }
 
-/// CLI も exit 5 で拒否するが、spawn 前に返したほうが理由がそのまま届く。
 /// 判断点 2 (a): `--event-index` は `--rank` / `--top` と併用可 (同じ N の
 /// 計画から、そのイベントを含むクリップを rank 番号のまま 1 本切る)。
+/// `--window` との排他は CLI が exit 5 で拒否する。
 fn validate_start_clips_request(req: &StartClipsRequest) -> Result<(), AppError> {
     let _ = req;
     Ok(())
@@ -6608,6 +6632,13 @@ mod tests {
     fn explorer_path_converts_forward_slashes() {
         assert_eq!(explorer_path("E:/tmp/out/clips"), "E:\\tmp\\out\\clips");
         assert_eq!(explorer_path("E:\\tmp\\out"), "E:\\tmp\\out");
+    }
+
+    #[test]
+    fn explorer_path_too_long_uses_utf16_units() {
+        assert!(!explorer_path_too_long(&"a".repeat(259)));
+        assert!(explorer_path_too_long(&"a".repeat(260)));
+        assert!(explorer_path_too_long(&"\u{1f600}".repeat(130)));
     }
 
     #[test]
@@ -8595,6 +8626,8 @@ mod start_clips_tests {
         );
         assert_eq!(err.code, "io.write_failed");
         assert!(err.message.contains("出力フォルダ"));
+        assert!(err.message.contains("C:/out"));
+        assert_ne!(err.hint.as_deref(), Some(err.message.as_str()));
     }
 
     #[test]
