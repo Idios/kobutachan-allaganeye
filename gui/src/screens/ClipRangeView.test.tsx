@@ -578,6 +578,7 @@ describe('ClipRangeView', () => {
         events: [
           { ...template, timestamp: 3020, end: 3021.5, clip_start: 3010, clip_end: 3031.5 },
           { ...template, timestamp: 3040, end: 3041.5, clip_start: 2990, clip_end: 3000 },
+          { ...template, timestamp: 3050, end: 3051.5 },
         ],
       },
     });
@@ -588,7 +589,7 @@ describe('ClipRangeView', () => {
       position: 1,
       baseline: { start: CLIP_START, end: CLIP_END, bundled: 1 },
       scope: 'highlight',
-      scopePositions: [1, 2],
+      scopePositions: [1, 2, 3],
     });
     render(<ClipRangeView />);
     await user.click(screen.getByRole('button', { name: 'clip in +1s' }));
@@ -599,6 +600,9 @@ describe('ClipRangeView', () => {
     expect(events[0].clip_end).toBeCloseTo(3031.5, 6);
     expect(events[1].clip_start).toBeCloseTo(3011, 6);
     expect(events[1].clip_end).toBeCloseTo(3031.5, 6);
+    // 上書きを持たないイベントには新しく付けない。
+    expect(events[2].clip_start).toBeUndefined();
+    expect(events[2].clip_end).toBeUndefined();
   });
 
   it('clears every override in the highlight when saving at the baseline (Codex P2)', async () => {
