@@ -464,6 +464,34 @@ def test_highlight_clip_parity_fixture_matches_gui_mirror() -> None:
             assert actual == case["expected"], f"{scenario['name']}/{case['name']}"
 
 
+def test_normal_plan_parity_fixture_matches_gui_mirror() -> None:
+    """通常計画 (`plan_clips`) の丸め・手動範囲・不正入力を GUI と共有する (N20)。"""
+    fixture_path = Path(__file__).parent / "fixtures" / "clip_normal_plan_parity.json"
+    data = json.loads(fixture_path.read_text(encoding="utf-8"))
+    for scenario in data["scenarios"]:
+        for case in scenario["cases"]:
+            plan = plan_clips(
+                scenario["events"],
+                scenario["matches"],
+                pre=case["pre"],
+                post=case["post"],
+                gap=case["gap"],
+            )
+            actual: list[dict[str, object]] = []
+            for clip in plan.clips:
+                for position in clip.event_indexes:
+                    actual.append(
+                        {
+                            "position": position,
+                            "start": clip.start,
+                            "end": clip.end,
+                            "bundled": len(clip.event_indexes),
+                        }
+                    )
+            actual.sort(key=lambda item: int(item["position"]))
+            assert actual == case["expected"], f"{scenario['name']}/{case['name']}"
+
+
 def test_rounding_parity_fixture_matches_gui_mirror() -> None:
     """Python の round(..., 2) (偶数丸め) の境界を GUI と共有する。
 
@@ -847,14 +875,22 @@ def test_split_overlaps_preserves_union_and_cores() -> None:
 
 
 def test_integral_float_match_index_is_treated_as_int() -> None:
-    """ae-eval5 differential-02: match_index 1.0 を CLI も試合 1 として扱う。"""
-    events = [{**_event(200.0), "match_index": 1.0}]
-    plan = plan_clips(events, MATCHES, pre=10.0, post=10.0)
-    assert len(plan.clips) == 1
-    assert plan.clips[0].match_index == 1
-    ranked = plan_highlight_clips(events, MATCHES, None, pre=10.0, post=10.0)
-    assert len(ranked.clips) == 1
-    assert ranked.clips[0].match_index == 1
+    """ae-eval5 differential-02: match_index 1.0 と matches.index 3.0 を試合として扱う。"""
+    matches = [*MATCHES, {"index": 3.0, "start_time": 500.0, "end_time": 900.0}]
+    events = [
+        {**_event(200.0), "match_index": 1.0},
+        {**_event(700.0), "match_index": 3},
+    ]
+    plan = plan_clips(events, matches, pre=10.0, post=10.0)
+    assert [(clip.match_index, clip.event_indexes) for clip in plan.clips] == [
+        (1, (1,)),
+        (3, (2,)),
+    ]
+    ranked = plan_highlight_clips(events, matches, None, pre=10.0, post=10.0)
+    assert [(clip.match_index, clip.event_indexes) for clip in ranked.clips] == [
+        (1, (1,)),
+        (3, (2,)),
+    ]
 
 
 def test_manual_range_outside_match_falls_back_to_automatic_range() -> None:

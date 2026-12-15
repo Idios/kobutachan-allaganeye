@@ -344,7 +344,7 @@ describe('planClipWindows (CLI plan_clips の鏡)', () => {
     { index: 2, start_time: 1129.5, end_time: 2089.375 },
   ];
 
-  /** 浮動小数の誤差を許して比較する (`round` しないので端数が残る)。 */
+  /** CLI と同じ 0.01 秒丸め後の値を比較する。 */
   function expectWindow(
     windows: ReturnType<typeof planClipWindows>,
     position: number,
@@ -465,8 +465,7 @@ describe('planClipWindows (CLI plan_clips の鏡)', () => {
     expect(planClipWindows(events, MATCHES, 10, 10).size).toBe(0);
   });
 
-  // codex review 2026-11-17: CLI は round(...,2) してから 0 幅を判定する。GUI は
-  // 丸めない代わりに、丸めたら潰れる幅 (< 0.01 秒) を先に落として揃える。
+  // CLI は round(...,2) してから 0 幅を判定する。GUI も同じ round2 を適用する (N20)。
   it('drops windows narrower than 0.01 s (CLI rounding would collapse them)', () => {
     const events: HighlightEvent[] = [
       { ...EVENTS[0], timestamp: 1129.621, end: 1129.624, match_index: 2 },
@@ -474,8 +473,7 @@ describe('planClipWindows (CLI plan_clips の鏡)', () => {
     expect(planClipWindows(events, MATCHES, 0, 0).size).toBe(0);
   });
 
-  // 明示区間は CLI が端点を丸めてから判定するので、生の幅 < 0.01 秒でも
-  // 丸めた両端が違えば書き出される (codex review 2026-11-17)。
+  // 明示区間は CLI が端点を丸めてから判定し、丸めた値を返す (codex review 2026-11-17 / N20)。
   it('keeps an explicit window narrower than 0.01 s when rounding keeps it', () => {
     const events: HighlightEvent[] = [
       {
@@ -487,7 +485,15 @@ describe('planClipWindows (CLI plan_clips の鏡)', () => {
       },
     ];
     const windows = planClipWindows(events, MATCHES, 0, 0);
-    expectWindow(windows, 1, 100.004, 100.011);
+    expectWindow(windows, 1, 100, 100.01);
+  });
+
+  it('writes a raw sub-centisecond auto window when rounding widens it (N20)', () => {
+    const events: HighlightEvent[] = [
+      { ...EVENTS[0], timestamp: 500.004, end: 500.0139 },
+    ];
+    const windows = planClipWindows(events, MATCHES, 0, 0);
+    expectWindow(windows, 1, 500, 500.01);
   });
 
   it('keeps windows of 0.01 s or wider (CLI writes them)', () => {
@@ -1279,6 +1285,24 @@ describe('ClipsScreen running / result / error', () => {
     const range = useAppStateStore.getState().clipRange;
     expect(range?.start).toBe(100);
     expect(range?.end).toBe(120);
+  });
+
+  it('opens a saved manual range with CLI rounding (N20)', async () => {
+    const user = userEvent.setup();
+    const events: HighlightEvent[] = [
+      {
+        ...EVENTS[0],
+        timestamp: 200,
+        end: 201,
+        clip_start: 150.125,
+        clip_end: 160.135,
+      },
+    ];
+    renderClips({}, { events });
+    await user.click(screen.getByTestId('clips-preview-1'));
+    const range = useAppStateStore.getState().clipRange;
+    expect(range?.start).toBe(150.12);
+    expect(range?.end).toBe(160.13);
   });
 
   it('falls back to the planned range when a manual range clamps to zero width (N17)', async () => {

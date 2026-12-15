@@ -10,12 +10,12 @@
  *    なら同じグループへ束ね、`[開始 - pre, 終端 + post]` を試合区間へクランプする。
  *    `pre + post` を含めるのは、前後マージンを付けた区間が重なるイベントを
  *    別クリップに分割しないため (#1229 review 1-1)。
- * 3. クランプ後に 0.01 秒未満になるグループはクリップにならない (CLI は
- *    `round(..., 2)` してから 0 幅を判定するため、丸めたら潰れる幅は書かれない)。
+ * 3. クランプ後に両端を `round(..., 2)` し、`end <= start` のグループは
+ *    クリップにならない (CLI の `plan_clips` と同じ順序)。
  *
  * 丸めは Python の `round(..., 2)` と同じ **偶数丸め** (`round2`)。JS の
- * `toFixed(2)` は tie で切り上がるため、0.005 秒の端で GUI だけが「範囲外」と
- * 判定する差になる (codex review 2026-11-17 / 2026-12-15)。
+ * `toFixed(2)` / `Math.round` は tie で切り上がるため、0.005 秒の端で GUI だけが
+ * 「範囲外」と判定する差になる (codex review 2026-11-17 / 2026-12-15 / N20)。
  */
 
 import type { Highlight, HighlightEvent } from '../types/metadata.generated';
@@ -26,8 +26,7 @@ export const DEFAULT_MARGIN_SECONDS = 10;
 /** CLI `clips` の `--gap` 既定値。束ね幅は `max(gap, pre + post)`。 */
 export const DEFAULT_GAP_SECONDS = 0;
 
-/** クリップとして成立する最小幅 (秒)。CLI の `round(..., 2)` 後の 0 幅判定に合わせる。 */
-export const MIN_WINDOW_SECONDS = 0.01;
+
 
 export interface ClipWindow {
   start: number;
@@ -67,21 +66,6 @@ export function eventClipWindow(
   return { start, end };
 }
 
-/**
- * 区間がクリップとして成立するか。
- *
- * - 自動区間 (束ね + pre/post): 幅 0.01 秒以上。CLI は `round(..., 2)` してから
- *   0 幅を判定するので、丸めたら潰れる幅は書かれない。
- * - ユーザー指定区間: CLI の判定 (`round(start,2) < round(end,2)`) に合わせて、
- *   幅が 0.01 秒未満でも丸めた両端が異なれば成立する
- *   (例: 100.004-100.011 は丸めで 100.00-100.01 になり書き出される)。
- *   丸めは half-up 近似 (厳密な half-even の差は 0.005 秒の端のみ)。
- */
-function windowSurvives(start: number, end: number, explicit: boolean): boolean {
-  if (end - start >= MIN_WINDOW_SECONDS) return true;
-  if (!explicit) return false;
-  return Math.round(end * 100) > Math.round(start * 100);
-}
 
 /**
  * CLI (`allaganeye/export/clips.py`) の `round(value, 2)` と同じ丸め。
@@ -220,6 +204,7 @@ export function planClipWindowsDetailed(
   const spans = new Map<number, { start: number; end: number }>();
   for (const match of matches) {
     if (
+      Number.isInteger(match.index) &&
       Number.isFinite(match.start_time) &&
       Number.isFinite(match.end_time) &&
       match.end_time > match.start_time
@@ -238,13 +223,26 @@ export function planClipWindowsDetailed(
   const explicit: Item[] = [];
   (events ?? []).forEach((event, index) => {
     const matchIndex = event.match_index;
-    if (matchIndex === null || !spans.has(matchIndex)) return;
-    if (!Number.isFinite(event.timestamp) || !Number.isFinite(event.end)) return;
+    if (
+      typeof event.signal_id !== 'string' ||
+      event.signal_id.length === 0 ||
+      matchIndex === null ||
+      !Number.isInteger(matchIndex) ||
+      !spans.has(matchIndex)
+    ) {
+      return;
+    }
+    const timestamp = event.timestamp;
+    if (!finite(timestamp)) return;
+    const rawEnd: unknown = event.end;
+    const endValue =
+      rawEnd === undefined || rawEnd === null ? timestamp : rawEnd;
+    if (!finite(endValue)) return;
     const item: Item = {
       position: index + 1,
       matchIndex,
-      start: event.timestamp,
-      end: Math.max(event.end, event.timestamp),
+      start: timestamp,
+      end: Math.max(endValue, timestamp),
     };
     const override = overrideWindowFor(event);
     if (override !== null) {
@@ -281,9 +279,9 @@ export function planClipWindowsDetailed(
     if (group === null) return;
     for (const position of group.positions) {
       const span = spans.get(group.matchIndex)!;
-      const start = Math.max(0, span.start, group.start - pre);
-      const end = Math.min(span.end, group.end + post);
-      if (end - start >= MIN_WINDOW_SECONDS) {
+      const start = round2(Math.max(0, span.start, group.start - pre));
+      const end = round2(Math.min(span.end, group.end + post));
+      if (end > start) {
         windows.set(position, { start, end });
         bundled.set(position, group.positions.length);
         groups.set(position, group.positions[0]);
@@ -308,9 +306,9 @@ export function planClipWindowsDetailed(
 
   for (const item of explicit) {
     const span = spans.get(item.matchIndex)!;
-    const start = Math.max(0, span.start, item.start);
-    const end = Math.min(span.end, item.end);
-    if (windowSurvives(start, end, true)) {
+    const start = round2(Math.max(0, span.start, item.start));
+    const end = round2(Math.min(span.end, item.end));
+    if (end > start) {
       windows.set(item.position, { start, end });
       bundled.set(item.position, 1);
       groups.set(item.position, item.position);
@@ -512,7 +510,9 @@ export function sanitizeHighlightsForPlan(
     Number.isInteger(highlight.index) &&
     highlight.index >= 1 &&
     (highlight.match_index === null ||
-      (Number.isInteger(highlight.match_index) && highlight.match_index >= 1)) &&
+      highlight.match_index === undefined ||
+      (Number.isInteger(highlight.match_index) &&
+        highlight.match_index >= 1)) &&
     Number.isFinite(highlight.start) &&
     highlight.start >= 0 &&
     Number.isFinite(highlight.end) &&
@@ -535,6 +535,7 @@ export function sanitizeHighlightsForPlan(
     .filter(isValidHighlight)
     .map((highlight) => ({
       ...highlight,
+      match_index: highlight.match_index ?? null,
       start: round2(highlight.start),
       end: round2(highlight.end),
     }));
@@ -553,8 +554,9 @@ export function sanitizeHighlightsForPlan(
  * 3. `top` があれば分割前に上位 N 本を選び、選んだ N 本の中だけで重なりを分ける
  *    (ae-eval4 N4)。
  * 4. 同じ試合で重なるクリップは、双方の守る区間を保てる重なりだけ中点で分ける。
- *    クリップが包含する組 (外側が内側を含む) は分けずに重なったまま残す
- *    (判断点 2 (a)、ae-eval5 M3 / clip-plan-01)。
+ *    先に並ぶ外側クリップが後ろの内側クリップを含む組は外側の尾部が失われる
+ *    ので分けずに残す。等開始で後ろが前を含む組は双方の守る区間を保てる
+ *    重なり終端で分割する (判断点 2 (a)、ae-eval5 M3 / clip-plan-01)。
  * 5. クリップをスコア降順 (同点は試合・開始時刻順) に並べ、rank を 1 から振る。
  *
  * 試合区間の外・不正なイベントは CLI と同じく対象外にする。
@@ -570,6 +572,7 @@ export function planRankedHighlightClips(
   const spans = new Map<number, { start: number; end: number }>();
   for (const match of matches) {
     if (
+      Number.isInteger(match.index) &&
       Number.isFinite(match.start_time) &&
       Number.isFinite(match.end_time) &&
       match.end_time > match.start_time
@@ -599,7 +602,12 @@ export function planRankedHighlightClips(
   events.forEach((event, index) => {
     const position = index + 1;
     if (typeof event.signal_id !== 'string' || event.signal_id.length === 0) return;
-    if (!Number.isFinite(event.timestamp) || !Number.isFinite(event.end)) return;
+    const timestamp = event.timestamp;
+    if (!finite(timestamp)) return;
+    const rawEnd: unknown = event.end;
+    const endValue =
+      rawEnd === undefined || rawEnd === null ? timestamp : rawEnd;
+    if (!finite(endValue)) return;
     const matchIndex = event.match_index;
     if (
       matchIndex === null ||
@@ -608,9 +616,9 @@ export function planRankedHighlightClips(
     ) {
       return;
     }
-    let start = event.timestamp;
-    let end = Math.max(event.end, start);
-    const eventStart = event.timestamp;
+    let start = timestamp;
+    let end = Math.max(endValue, start);
+    const eventStart = timestamp;
     const eventEnd = end;
     let explicit = false;
     const override = overrideWindowFor(event);
@@ -788,9 +796,10 @@ export function planRankedHighlightClips(
   }
 
   // 重なりを分ける: 双方の守る区間を保てる境界があるときだけ中点で分ける
-  // (ae-eval4 N1 判断点 1 (a))。保てない組は重なったまま残す。クリップ
-  // どうしの包含は分けない (ae-eval5 M3)。隣り合わない組も含め、同じ試合で
-  // 重なる全組を収束するまで検査する (ae-eval5 clip-plan-01)。
+  // (ae-eval4 N1 判断点 1 (a))。保てない組は重なったまま残す。先に並ぶ外側
+  // クリップが後ろを含む組は外側の尾部が失われるので分けない (ae-eval5 M3)。
+  // 隣り合わない組も含め、同じ試合で重なる全組を収束するまで検査する
+  // (ae-eval5 clip-plan-01)。
   const contains = (
     aStart: number,
     aEnd: number,
@@ -808,6 +817,8 @@ export function planRankedHighlightClips(
         const b = units[other];
         if (b.matchIndex !== a.matchIndex) continue;
         if (a.end <= b.start) break;
+        // 先頭側 a が b を含む組は a の尾部が失われるので分けない。
+        // 等開始で b が a を含む向きは終端で分けても守る区間と和集合を保てる。
         if (contains(a.start, a.end, b.start, b.end)) {
           continue;
         }

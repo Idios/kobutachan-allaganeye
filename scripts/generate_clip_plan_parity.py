@@ -1,9 +1,11 @@
 """GUI と CLI のクリップ計画パリティフィクスチャを生成する。
 
-`tests/fixtures/clip_plan_parity.json` の期待値を、本番の経路
-(`load_highlights` / `highlights_from_events` → `plan_highlight_clips(top=...)` →
-`rank_clips`) から生成する。手書きの期待値が実装とずれるのを防ぐ
-(ae-eval5 differential-06)。
+- `tests/fixtures/clip_plan_parity.json`: rank 計画 (`load_highlights` /
+  `highlights_from_events` → `plan_highlight_clips(top=...)` → `rank_clips`) の期待値
+- `tests/fixtures/clip_normal_plan_parity.json`: 通常計画 (`plan_clips`) の期待値
+  (丸め・手動範囲・不正入力を含む N20 / 設計監査の層間一致)
+
+手書きの期待値が実装とずれるのを防ぐ (ae-eval5 differential-06)。
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from allaganeye.export.clips import plan_highlight_clips
+from allaganeye.export.clips import plan_clips, plan_highlight_clips
 from allaganeye.highlights.selection import (
     highlights_from_events,
     load_highlights,
@@ -24,6 +26,12 @@ FIXTURE_PATH = (
     / "tests"
     / "fixtures"
     / "clip_plan_parity.json"
+)
+NORMAL_FIXTURE_PATH = (
+    Path(__file__).resolve().parent.parent
+    / "tests"
+    / "fixtures"
+    / "clip_normal_plan_parity.json"
 )
 
 
@@ -293,6 +301,31 @@ def _scenarios() -> list[dict[str, Any]]:
         ],
     }
 
+    malformed_events = {
+        "name": "malformed_events",
+        "matches": [{"index": 1, "start_time": 0, "end_time": 600}],
+        "events": [
+            _event(100, 101),
+            {
+                "signal_id": "ko_indicator",
+                "timestamp": 200,
+                "match_index": 1,
+                "score": 0.9,
+            },
+            _event(300, 301, match_index=1.5),
+            {**_event(400, 401), "signal_id": ""},
+        ],
+        "highlights": [
+            _highlight(1, 0.9, [1]),
+            _highlight(2, 0.8, [2]),
+            _highlight(3, 0.7, [3]),
+            _highlight(4, 0.6, [4]),
+        ],
+        "cases": [
+            {"name": "malformed_default", "pre": 10, "post": 10, "top": None},
+        ],
+    }
+
     return [
         base,
         containment,
@@ -303,7 +336,104 @@ def _scenarios() -> list[dict[str, Any]]:
         fallback_share,
         invalid_subset,
         n17_normal,
+        malformed_events,
     ]
+
+
+def _normal_scenarios() -> list[dict[str, Any]]:
+    rounding = {
+        "name": "rounding",
+        "matches": [{"index": 1, "start_time": 0, "end_time": 1000}],
+        "events": [
+            _event(100.125, 100.126),
+            _event(200.115, 200.125),
+            _event(
+                300.125,
+                300.126,
+                clip_start=300.125,
+                clip_end=300.126,
+            ),
+            _event(400.004, 400.0139),
+            _event(
+                500.115,
+                500.126,
+                clip_start=500.115,
+                clip_end=500.125,
+            ),
+        ],
+        "cases": [
+            {"name": "zero_margins", "pre": 0, "post": 0, "gap": 0},
+            {"name": "half_centisecond", "pre": 0.005, "post": 0.005, "gap": 0},
+            {"name": "default", "pre": 10, "post": 10, "gap": 0},
+        ],
+    }
+
+    bundling = {
+        "name": "bundling",
+        "matches": [
+            {"index": 1, "start_time": 100, "end_time": 400},
+            {"index": 2, "start_time": 500, "end_time": 900},
+        ],
+        "events": [
+            _event(200, 201),
+            _event(222.004, 223),
+            _event(350, 351, signal_id="assist_indicator"),
+            _event(700, 701, match_index=2),
+            _event(720, 721, match_index=2),
+        ],
+        "cases": [
+            {"name": "overlap_margin", "pre": 10, "post": 10, "gap": 0},
+            {"name": "gap_extended", "pre": 3, "post": 3, "gap": 30},
+            {"name": "fractional", "pre": 0.3, "post": 0.3, "gap": 0.2},
+        ],
+    }
+
+    manual_mixed = {
+        "name": "manual_mixed",
+        "matches": [{"index": 1, "start_time": 100, "end_time": 400}],
+        "events": [
+            _event(200, 201, clip_start=150.125, clip_end=160.135),
+            _event(205, 206),
+            _event(320, 321, clip_start=399.995, clip_end=420),
+            _event(330, 331, clip_start=400, clip_end=410),
+            _event(340, 341, clip_start=100.005, clip_end=100.015),
+            _event(350, 351, clip_start=300, clip_end=300),
+        ],
+        "cases": [
+            {"name": "default", "pre": 10, "post": 10, "gap": 5},
+        ],
+    }
+
+    invalid_inputs = {
+        "name": "invalid_inputs",
+        "matches": [
+            {"index": 1, "start_time": 0, "end_time": 600},
+            {"index": 1.5, "start_time": 0, "end_time": 600},
+            {"index": True, "start_time": 0, "end_time": 600},
+            {"index": 2, "start_time": 600, "end_time": 600},
+            {"index": 3.0, "start_time": 700, "end_time": 800},
+        ],
+        "events": [
+            _event(100, 101),
+            {
+                "signal_id": "ko_indicator",
+                "timestamp": 200,
+                "match_index": 1,
+                "score": 0.9,
+            },
+            _event(300, 301, match_index=1.5),
+            {**_event(400, 401), "signal_id": ""},
+            {**_event(450, 451), "timestamp": "bad"},
+            {**_event(500, 501), "match_index": None},
+            _event(200, 201, match_index=2),
+            _event(750, 751, match_index=3),
+        ],
+        "cases": [
+            {"name": "default", "pre": 10, "post": 10, "gap": 0},
+        ],
+    }
+
+    return [rounding, bundling, manual_mixed, invalid_inputs]
 
 
 def _expected_for(
@@ -370,6 +500,51 @@ def build_fixture() -> dict[str, Any]:
     return {"version": 2, "scenarios": scenarios}
 
 
+def _expected_normal_for(
+    events: list[dict[str, Any]],
+    matches: list[dict[str, Any]],
+    *,
+    pre: float,
+    post: float,
+    gap: float,
+) -> list[dict[str, Any]]:
+    plan = plan_clips(events, matches, pre=pre, post=post, gap=gap)
+    out: list[dict[str, Any]] = []
+    for clip in plan.clips:
+        for position in clip.event_indexes:
+            out.append(
+                {
+                    "position": position,
+                    "start": clip.start,
+                    "end": clip.end,
+                    "bundled": len(clip.event_indexes),
+                }
+            )
+    out.sort(key=lambda item: item["position"])
+    return out
+
+
+def build_normal_fixture() -> dict[str, Any]:
+    scenarios = _normal_scenarios()
+    for scenario in scenarios:
+        cases = []
+        for case in scenario["cases"]:
+            cases.append(
+                {
+                    **case,
+                    "expected": _expected_normal_for(
+                        scenario["events"],
+                        scenario["matches"],
+                        pre=case["pre"],
+                        post=case["post"],
+                        gap=case["gap"],
+                    ),
+                }
+            )
+        scenario["cases"] = cases
+    return {"version": 1, "scenarios": scenarios}
+
+
 def main() -> None:
     fixture = build_fixture()
     FIXTURE_PATH.write_text(
@@ -377,6 +552,12 @@ def main() -> None:
         encoding="utf-8",
     )
     print(f"wrote {FIXTURE_PATH}")
+    normal = build_normal_fixture()
+    NORMAL_FIXTURE_PATH.write_text(
+        json.dumps(normal, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    print(f"wrote {NORMAL_FIXTURE_PATH}")
 
 
 if __name__ == "__main__":

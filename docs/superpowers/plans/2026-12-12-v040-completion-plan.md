@@ -369,7 +369,7 @@ ae-eval3 対応後の差分に対する Codex レビューで P2 が 8 件出た
 | N17 手動範囲が試合の完全外 | fixed | 試合区間と交わらない手動範囲は無効として自動範囲に戻す（`test_rank_ignores_manual_range_outside_match` / GUI 同名テスト） |
 | N18 上位 N 保存で通常表示が重複 | deferred (#1230) | 既存の通常表示の束ね規則（#1139）側の挙動。別 issue で扱う |
 | N19 `--event-index 31` の文言 | fixed | 一致しなかった索引を明示する note（`test_clips_event_index_out_of_range_explains_the_index`） |
-| N20 通常表示の round2 未適用 | deferred (#1230) | 既存の CLI/GUI 丸め差。別 issue で扱う |
+| N20 通常表示の round2 未適用 | fixed（設計監査 2026-12-15） | 既存の CLI/GUI 丸め差。通常計画パリティフィクスチャで固定し本 PR で解消（#1230 から外す） |
 | N21 1 イベント複数ハイライトの重複 | fixed | 先に処理したハイライトがイベントを取得（`test_rank_deduplicates_event_shared_by_two_highlights` / GUI 同名テスト） |
 | N22 GUI に sanitize_highlights の鏡が無い | fixed | GUI 計画で CLI sanitizer と同じ条件の不正ハイライトを落とす（`drops highlights rejected by the CLI sanitizer mirror (ae-eval4 N22)`） |
 | N23 help の無条件文言 | fixed | `--rank` help を「双方の守る区間を保てるときだけ分割」に修正 |
@@ -426,6 +426,19 @@ N1–N11 修正後の最終差分に `codex review --base origin/develop-0.4.0` 
 | docs-checks-03 / 04 / 05 | fixed | PR 本文の名前・数値・収束ゲートの実測根拠を更新。N18/N20/info 4 件と残り P3 を #1230 に追記 |
 
 未振り分けだった ae-eval4 info: `differential-04` = match_index 1.0（fixed）/ `runner-06` = 残骸掃除の残件（#1230）/ `gui-flows-07` = 一括後の別名重複（#1230 項目 2）/ `docs-checks-16` = #1230 の棚卸し詳細（#1230）。
+
+### 設計監査（2026-12-15、追加指摘予防）
+
+外部レビューを待たずに CLI/GUI の計画ロジック・入力境界・丸め・docs の契約を突き合わせ、以下の設計穴を本 PR 内で修正した。
+
+| 論点 | 修正 | テスト / 根拠 |
+| --- | --- | --- |
+| N20: 通常表示 (`planClipWindowsDetailed`) が CLI `plan_clips` と違い未丸め・half-up 近似で判定していた | 通常表示も `round2` (Python `round(...,2)` 同等の偶数丸め) を両端に適用し、丸めた後 `end <= start` で落とす。`windowSurvives` / `MIN_WINDOW_SECONDS` を削除 | `tests/fixtures/clip_normal_plan_parity.json` (rounding / bundling / manual_mixed / invalid_inputs) を CLI/GUI 双方のテストで共有。`test_normal_plan_parity_fixture_matches_gui_mirror` / `planClipWindowsDetailed CLI normal-plan parity (N20)` / `writes a raw sub-centisecond auto window when rounding widens it (N20)` / `opens a saved manual range with CLI rounding (N20)` |
+| `matches[].index` の整数値 float (`3.0`) が CLI `_match_spans` でだけ落ちていた | `_match_spans` を `_match_index` に統一し、CLI / GUI とも整数値 float を int として受理 | `test_integral_float_match_index_is_treated_as_int` / normal fixture の matches.index 3.0 |
+| 欠損 `end` / 非整数 `match_index` / 空 `signal_id` の入力境界が GUI と CLI でずれていた | GUI 計画 (通常 / rank) を CLI と同じ受理規則に統一 (欠損 `end` は `timestamp` にフォールバック、非整数 match / 空 signal はスキップ) | rank parity `malformed_events` / normal parity `invalid_inputs` |
+| `savedManualRange` がクランプ後の値を丸めず、壊れた matches を見ていた | CLI と同じ有効な match span の探索 (後勝ち) + `round2` クランプに統一 | `opens a saved manual range with CLI rounding (N20)` |
+| `highlights[]` 空配列 / 欠損時の上位 N UI の境界が暗黙だった | docs に「未定義 / 空配列は `clips-no-scores` で非表示、1 件以上で全件不正なら CLI と同じ再計算」を明記 | `docs/ui-interaction-spec.md` §2.8.1b |
+| docs の「通常表示は四捨五入しない」記述が実装方針と矛盾 | CLI/GUI とも `round2` に統一した記述へ更新。CHANGELOG に GUI 範囲表示の丸め一致を追記 | `docs/ui-interaction-spec.md` §2.8 / `CHANGELOG.md` Unreleased |
 
 ### 別 issue に切り出すもの（本 PR のスコープ外）
 

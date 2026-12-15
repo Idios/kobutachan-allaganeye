@@ -19,6 +19,7 @@ import {
   sanitizeHighlightsForPlan,
 } from './clipWindow';
 import type { Highlight, HighlightEvent } from '../types/metadata.generated';
+import normalParityFixture from '../../../tests/fixtures/clip_normal_plan_parity.json';
 import parityFixture from '../../../tests/fixtures/clip_plan_parity.json';
 import roundingFixture from '../../../tests/fixtures/clip_rounding_parity.json';
 
@@ -308,6 +309,35 @@ describe('planClipWindowsDetailed (#1156)', () => {
     expect(windows.size).toBe(plan.windows.size);
     expect(windows.get(1)).toEqual(plan.windows.get(1));
   });
+});
+
+describe('planClipWindowsDetailed CLI normal-plan parity (N20)', () => {
+  for (const scenario of normalParityFixture.scenarios) {
+    for (const testCase of scenario.cases) {
+      it(`matches the CLI normal plan for ${scenario.name}/${testCase.name}`, () => {
+        const plan = planClipWindowsDetailed(
+          scenario.events as unknown as HighlightEvent[],
+          scenario.matches as unknown as {
+            index: number;
+            start_time: number;
+            end_time: number;
+          }[],
+          testCase.pre,
+          testCase.post,
+          testCase.gap,
+        );
+        const actual = [...plan.windows.keys()]
+          .sort((a, b) => a - b)
+          .map((position) => ({
+            position,
+            start: plan.windows.get(position)!.start,
+            end: plan.windows.get(position)!.end,
+            bundled: plan.bundled.get(position),
+          }));
+        expect(actual).toEqual(testCase.expected);
+      });
+    }
+  }
 });
 
 describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡)', () => {
@@ -693,7 +723,7 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
     expect(kept.map((entry) => entry.index)).toEqual([1]);
   });
 
-  it('keeps equal-start containment whole (ae-eval5 M3 boundary)', () => {
+  it('splits equal-start containment at the inner end without losing protected ranges (ae-eval5 M3 boundary)', () => {
     const matches = [{ index: 1, start_time: 0, end_time: 600 }];
     const events = [
       event(110, 111, { clip_start: 90, clip_end: 100 }),

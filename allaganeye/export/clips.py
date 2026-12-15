@@ -177,8 +177,8 @@ def _match_spans(
     for match in matches:
         if not isinstance(match, Mapping):
             continue
-        index = match.get("index")
-        if not isinstance(index, int) or isinstance(index, bool):
+        index = _match_index(match.get("index"))
+        if index is None:
             continue
         start = _finite_seconds(match.get("start_time"))
         end = _finite_seconds(match.get("end_time"))
@@ -392,10 +392,11 @@ def _split_overlaps(units: list[_ClipUnit]) -> list[_ClipUnit]:
     """守る区間を保てる重なりだけを中点で分ける。
 
     判断点 1 (a) (ae-eval4 N1) / 判断点 2 (a) (ae-eval5 M3):
-    マージンだけの重なりは分けるが、守る区間同士が重なる / クリップどうしが
-    包含する組は分けずに重なったまま残す (映像・イベント・手動範囲を失わない)。
-    隣り合わない組も含め、同じ試合で重なる全組を収束するまで検査する
-    (ae-eval5 clip-plan-01)。
+    マージンだけの重なりは分けるが、守る区間同士が重なる組と、先に並ぶ
+    クリップが後ろのクリップを含む組は分けずに重なったまま残す (外側の
+    尾部・映像・イベント・手動範囲を失わない)。等開始で後ろが前を含む組は
+    双方の守る区間を保てる重なり終端で分割する。隣り合わない組も含め、
+    同じ試合で重なる全組を収束するまで検査する (ae-eval5 clip-plan-01)。
     """
     out = list(units)
     while True:
@@ -411,6 +412,9 @@ def _split_overlaps(units: list[_ClipUnit]) -> list[_ClipUnit]:
                     continue
                 if a.end <= b.start:
                     break
+                # 先頭側 a が b を含む組は、a の尾部が b に覆われないまま
+                # 縮むので分けない。等開始で b が a を含む向きは、重なりの
+                # 終端で分けても両方の守る区間と和集合を保てる。
                 if _contains(a.start, a.end, b.start, b.end):
                     continue
                 boundary = _overlap_boundary(
@@ -448,8 +452,8 @@ def plan_highlight_clips(
       (最初の開始から最後の終了) に置き換える。包絡の外にある同じハイライトの
       イベントは書かず、``excluded_events`` で返す (ae-eval4 N5)。
     - **重なりの分割 (判断点 1 (a) / 3 (b))**: 守る区間を保てる重なりだけを
-      中点で分ける。区間が重なる / 包含する組は分けずに重なったまま残す
-      (ae-eval4 N1)。
+      中点で分ける。守る区間が重なる組と、先に並ぶクリップが後ろを含む組は
+      分けずに重なったまま残す (ae-eval4 N1 / ae-eval5 M3)。
     - **上位 N の選択 (判断点 2 (a))**: ``top`` があれば分割の前に上位 N 本を
       選び、選んだ N 本の中だけで重なりを分ける (ae-eval4 N4)。
     - どのハイライトにも属さないイベントは個別クリップにする (スコア 0)。
@@ -480,7 +484,8 @@ def plan_highlight_clips(
             outside += 1
             continue
         start_s = timestamp
-        end_s = max(end, start_s)
+        event_end = max(end, start_s)
+        end_s = event_end
         explicit = False
         clip_start = _finite_seconds(event.get("clip_start"))
         clip_end = _finite_seconds(event.get("clip_end"))
@@ -499,7 +504,7 @@ def plan_highlight_clips(
             signal_id,
             explicit,
             timestamp,
-            end,
+            event_end,
         )
 
     def _unit(

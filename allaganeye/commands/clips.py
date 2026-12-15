@@ -15,8 +15,10 @@
   包絡（最初の開始から最後の終了）に置き換え、包絡の外にある同じハイライトの
   イベントは書かない（件数と時刻を警告する、ae-eval4 N5）。同じ試合で重なる
   クリップは、双方の守る区間（イベント区間 / 手動範囲）を保てる重なりの中点で
-  分ける（クリップが包含する組は分けずに重なったまま残す、ae-eval4 N1 /
-  ae-eval5 M3）。``--top`` では選んだ N 本の中だけで重なりを分ける（ae-eval4 N4）。
+  分ける（先に並ぶ外側クリップが後ろの内側クリップを含む組は外側の尾部が
+  失われるので分けずに残す。等開始で後ろが前を含む組は双方の守る区間を
+  保てる重なり終端で分割する、ae-eval4 N1 / ae-eval5 M3）。``--top`` では
+  選んだ N 本の中だけで重なりを分ける（ae-eval4 N4）。
   ``--rank`` は ``--gap`` を使わない。``--rank`` は ``--window`` と併用でき、
   ``--event-index`` は ``--top`` と併用可（``--window`` とは組み合わせられない）
 - 前後マージンは `--pre` / `--post` (既定 10 秒ずつ)
@@ -498,8 +500,8 @@ def register(app: typer.Typer) -> None:
                     "Plan one clip per L6 highlight (manual ranges replace the "
                     "highlight's clip with their envelope; overlapping clips "
                     "split at the midpoint only when both clips keep their "
-                    "event interval / manual range, and a clip containing "
-                    "another clip is left whole), "
+                    "event interval / manual range, and a leading clip that "
+                    "contains a later clip is left whole), "
                     "order by highlight score (descending) and renumber from 1. "
                     "Changes the clip plan, not just the order; --gap is ignored. "
                     "Can be combined with --top and --window; --event-index can "

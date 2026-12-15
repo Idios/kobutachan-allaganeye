@@ -45,6 +45,7 @@ import {
   planClipWindowsDetailed,
   planHighlightClipBaseline,
   planRankedHighlightClips,
+  round2,
   sanitizeHighlightsForPlan,
 } from '../utils/clipWindow';
 import { splitPath } from '../utils/path';
@@ -710,17 +711,28 @@ export function ClipsScreen() {
     return knownMtime;
   }
 
-  /** イベントに保存済みの手動範囲 (試合区間へクランプ)。無効なら null。 */
+  /** イベントに保存済みの手動範囲 (試合区間へクランプ、CLI と同じ 0.01 秒丸め)。無効なら null。 */
   function savedManualRange(position: number): { start: number; end: number } | null {
     // position は events から作った候補の位置なので allEvents は存在する。
     const event = allEvents![position - 1]!;
     const raw = overrideWindowFor(event);
     if (raw === null) return null;
-    const match = metadata?.matches.find((m) => m.index === event.match_index);
-    const lo = Math.max(0, match?.start_time ?? 0);
-    const hi = match?.end_time ?? Number.POSITIVE_INFINITY;
-    const start = Math.max(lo, Math.min(raw.start, hi));
-    const end = Math.max(start, Math.min(raw.end, hi));
+    let span: { start: number; end: number } | null = null;
+    for (const match of metadata?.matches ?? []) {
+      if (
+        match.index === event.match_index &&
+        Number.isInteger(match.index) &&
+        Number.isFinite(match.start_time) &&
+        Number.isFinite(match.end_time) &&
+        match.end_time > match.start_time
+      ) {
+        span = { start: match.start_time, end: match.end_time };
+      }
+    }
+    const lo = Math.max(0, span?.start ?? 0);
+    const hi = span?.end ?? Number.POSITIVE_INFINITY;
+    const start = round2(Math.max(lo, Math.min(raw.start, hi)));
+    const end = round2(Math.max(start, Math.min(raw.end, hi)));
     if (end <= start) return null;
     return { start, end };
   }
