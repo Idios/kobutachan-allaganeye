@@ -80,6 +80,7 @@ describe('recomputeHighlightsFromEvents (CLI fallback mirror)', () => {
     const highlights = recomputeHighlightsFromEvents(events);
     expect(
       highlights.map((h) => [
+        h.index,
         h.match_index,
         h.start,
         h.end,
@@ -90,27 +91,56 @@ describe('recomputeHighlightsFromEvents (CLI fallback mirror)', () => {
     ).toEqual([
       [
         1,
+        1,
         10,
         12,
         0.704,
         [3, 6, 2, 1],
         ['assist_indicator', 'ko_indicator'],
       ],
-      [2, 10, 11, 0.4, [4], ['ko_indicator']],
-      [null, 15, 16, 0.4, [5], ['ko_indicator']],
-      [1, 25, 25, 0.4, [8], ['ko_indicator']],
+      [2, 2, 10, 11, 0.4, [4], ['ko_indicator']],
+      [3, null, 15, 16, 0.4, [5], ['ko_indicator']],
+      [4, 1, 25, 25, 0.4, [8], ['ko_indicator']],
     ]);
   });
 
   it('sorts equal-start groups by null match first, then match index', () => {
     const events: HighlightEvent[] = [
       event(100, 101, { match_index: 2 }),
-      event(100, 101, { match_index: null }),
       event(100, 101, { match_index: 1 }),
+      event(100, 101, { match_index: null }),
     ];
     expect(
       recomputeHighlightsFromEvents(events).map((h) => h.match_index),
     ).toEqual([null, 1, 2]);
+  });
+
+  it('orders higher-scoring later streaks first', () => {
+    const events: HighlightEvent[] = [
+      event(100, 101),
+      event(200, 201),
+      event(205, 206),
+    ];
+    const highlights = recomputeHighlightsFromEvents(events);
+    expect(highlights.map((h) => h.event_positions)).toEqual([[2, 3], [1]]);
+  });
+
+  it('orders same-streak events by start, end and kind', () => {
+    const byStart: HighlightEvent[] = [event(20, 21), event(10, 21)];
+    expect(
+      recomputeHighlightsFromEvents(byStart)[0]!.event_positions,
+    ).toEqual([2, 1]);
+    const byEnd: HighlightEvent[] = [event(10, 30), event(10, 20)];
+    expect(recomputeHighlightsFromEvents(byEnd)[0]!.event_positions).toEqual([
+      2, 1,
+    ]);
+    const byKind: HighlightEvent[] = [
+      event(10, 11),
+      event(10, 11, { signal_id: 'assist_indicator' }),
+    ];
+    expect(recomputeHighlightsFromEvents(byKind)[0]!.event_positions).toEqual([
+      2, 1,
+    ]);
   });
 
   it('skips non-finite events and non-integer match indexes', () => {

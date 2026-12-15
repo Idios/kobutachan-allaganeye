@@ -419,8 +419,8 @@ export function recomputeHighlightsFromEvents(
   scoring.sort((a, b) => {
     if (a.start !== b.start) return a.start - b.start;
     if (a.end !== b.end) return a.end - b.end;
-    if (a.kind !== b.kind) return a.kind < b.kind ? -1 : 1;
-    return a.position - b.position;
+    if (a.kind !== b.kind) return a.kind === 'assist' ? -1 : 1;
+    return 0;
   });
   const partitions = new Map<number | null, ScoringEvent[]>();
   for (const event of scoring) {
@@ -445,14 +445,11 @@ export function recomputeHighlightsFromEvents(
     groups.push(current);
   }
   const matchKey = (value: number | null): number => (value === null ? -1 : value);
-  // 同じ match_index の partition 内で同じ start の別グループはできないので、
-  // start と match_index で一意に決まる (残りのキーは Python でも到達しない)。
-  groups.sort((a, b) => {
-    const aFirst = a[0]!;
-    const bFirst = b[0]!;
-    if (aFirst.start !== bFirst.start) return aFirst.start - bFirst.start;
-    return matchKey(aFirst.matchIndex) - matchKey(bFirst.matchIndex);
-  });
+  // 最終順はスコア降順 (同点は start 昇順、さらに同点は match_index 順)。
+  // 同じ start のグループの相対順だけ match_index で決める。
+  groups.sort(
+    (a, b) => matchKey(a[0]!.matchIndex) - matchKey(b[0]!.matchIndex),
+  );
   const scored = groups.map((group) => {
     const koCount = group.filter((e) => e.kind === 'ko').length;
     const assistCount = group.length - koCount;
