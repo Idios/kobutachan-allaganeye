@@ -382,6 +382,19 @@ ae-eval3 対応後の差分に対する Codex レビューで P2 が 8 件出た
 
 未振り分けだった前回 ID の整理: `runner-02` = N8、`runner-08` / `runner-09` / `docs-checks-04` / `adversarial-03` = N7、`clip-plan-08` = N5/N21、`gui-flows-10` = N16、`gui-flows-12` = N17、`docs-process-13` / `docs-process-15` / `docs-process-16` / `checks-02` = N10/N11 として fixed。
 
+### 第 5 回の Codex 再レビュー (2026-12-15)
+
+N1–N11 修正後の最終差分に `codex review --base origin/develop-0.4.0` を回し、以下の P2 をすべて PR 内で修正した。
+
+| 指摘 | 修正 |
+| --- | --- |
+| 自動範囲と同じ値の手動上書きを保存で消せない | `canSave` に `manual && isAtBaseline` を追加し、保存で上書きを削除できる。`allows saving an unchanged override at the baseline to clear it` |
+| ハイライト単位の保存/リセットが 1 イベントにしか効かない | `clipRange.scopePositions` を渡し、既存の手動範囲をまとめて付け替え/削除する。`updates every existing override in the highlight when saving` / `clears every override in the highlight when saving at the baseline` |
+| highlights が全件不正なとき GUI が個別クリップを作る (CLI は events から再計算) | `recomputeHighlightsFromEvents` で CLI の scoring フォールバックを鏡にした。`recomputes highlights from events when every persisted highlight is rejected` / `matches CLI scoring fallback for grouping, weights and tie order` |
+| 巨大整数 timestamp の `float()` が `OverflowError` | `scoring_events_from_metadata` で `_finite_float` により桁あふれをスキップ。`test_overflowing_timestamps_are_skipped` |
+
+最終再レビューで具体的な回帰指摘なし (静的レビュー)。
+
 ### 別 issue に切り出すもの（本 PR のスコープ外）
 
 評価の §2-1 / 2-5 / 2-6 / 2-7 / 2-8 と §3 は、いずれも既存画面・既存 CLI の設計変更を含むため、本 PR では直さない。事実確認済みのものは証跡付きで起票する（起票は Idios 承認後）。
