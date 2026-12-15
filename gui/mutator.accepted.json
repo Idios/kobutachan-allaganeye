@@ -55,6 +55,10 @@
     "reason": "equivalent: any match span with end<=start yields clamped windows with end<=start and is dropped by the later end<=start / windowSurvives checks; invalid spans cannot produce output either way",
     "where": "src/utils/clipWindow.ts:132:7 match.end_time > match.start_time -> match.end_time >= match.start_time"
   },
+  "1jc2z5fazjp": {
+    "reason": "unreachable: confirmRange only runs from the rendered screen, which requires non-null metadata with a defined matches array; the fallback is never evaluated",
+    "where": "src/screens/ClipsScreen.tsx:759:34 [] -> [\"Stryker was here!\"]"
+  },
   "1jwm6afqide": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:239)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:282, :311)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:239-245, :282:9)",
     "where": "src/screens/MinimapScreen.tsx:282:9 frameW > 0 && frameH > 0 -> (frameW > 0 || frameH > 0)"
@@ -67,6 +71,10 @@
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (open / draft / restore, metadataStore.ts:337/530/628/674) require the field via SystemInfoSchema (types/metadata.schema.ts:83-86), and the only unparsed ingress (loadSample, metadataStore.ts:599) loads sampleMetadata, which carries no system_info, so ExportScreen.tsx:194 returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:202:63 ['nvidia', 'amd', 'intel'] -> []"
   },
+  "1lic525skah": {
+    "reason": "equivalent: starting at units.length + 2 only adds out-of-range iterations whose inner loop never runs; the first in-range index is still units.length - 2, so the overlap scan is identical",
+    "where": "src/utils/clipWindow.ts:805:22 units.length - 2 -> units.length + 2"
+  },
   "1m8kew9bm2b": {
     "reason": "equivalent: after flushUpdate commits, pendingPatchRef is null, so the leftover timer callback is a no-op; any later edit clears the stale handle because debounceTimerRef still holds it (line 194). No observable difference.",
     "where": "src/screens/PreviewScreen.tsx:205:44 { clearTimeout(debounceTimerRef.current); debounceTimerRef.… -> {}"
@@ -74,6 +82,10 @@
   "1o47c9ybpy3": {
     "reason": "unreachable: phase 'error' is only entered through onError, whose message is always a string (isAppError requires a string message and toErrorState always returns one), so the ?? fallback never shows (DetectingScreen.tsx:989).",
     "where": "src/screens/DetectingScreen.tsx:989:19 'unknown error' -> ''"
+  },
+  "1oi4jqpydj8": {
+    "reason": "unreachable: matches fallback only when metadata is null, and ClipsScreen renders an early empty state before calling planRankedHighlightClips; a non-empty placeholder cannot be observed",
+    "where": "src/screens/ClipsScreen.tsx:447:28 [] -> [\"Stryker was here!\"]"
   },
   "1othlav3gnv": {
     "reason": "equivalent: isSample is only read after the `if (!metadata)` early return (ExportScreen.tsx:477; every read is at :604 or later), so metadata is always non-null there and `s.metadata !== null` -> `true` cannot be observed. mutator counts a Timeout as detected: the default-scope cache holds a run where both the first attempt and the 3x re-run timed out, and ledger runs reuse it and report \"accepted, but detected now\". That is not a kill (no killing test); runs that finish the 3x re-run, such as single-file --include runs, show it survives (#1167 reopen comment, 2026-12-04).",
