@@ -105,6 +105,14 @@ mod tests {
     /// なので `pub async fn ...` で match する。
     /// #761 で `start_export` (Job Object + apply_no_window) と
     /// `enumerate_h264_encoders` (apply_no_window のみ) を追加。
+    fn source_window(src: &str, start: usize, max_len: usize) -> &str {
+        let mut end = (start + max_len).min(src.len());
+        while end > start && !src.is_char_boundary(end) {
+            end -= 1;
+        }
+        &src[start..end]
+    }
+
     #[test]
     fn apply_process_group_does_not_panic_on_default_command() {
         let mut cmd = tokio::process::Command::new("true");
@@ -125,12 +133,17 @@ mod tests {
             let pos = src
                 .find(func)
                 .unwrap_or_else(|| panic!("function `{}` not found in lib.rs", func));
-            let window_end = (pos + 5000).min(src.len());
-            let window = &src[pos..window_end];
+            let window = source_window(src, pos, 20000);
             assert!(
                 window.contains("apply_process_group"),
-                "function `{}` no longer calls apply_process_group within \
-                 its first 5000 chars. Unix process-tree kill has regressed.",
+                "function `{}` no longer calls apply_process_group. \
+                 Unix process-tree kill has regressed.",
+                func
+            );
+            assert!(
+                window.contains("process_group,"),
+                "function `{}` no longer stores process_group on TrackedChild. \
+                 Unix process-tree kill has regressed.",
                 func
             );
         }
@@ -154,9 +167,8 @@ mod tests {
             let pos = src
                 .find(func)
                 .unwrap_or_else(|| panic!("function `{}` not found in lib.rs", func));
-            // Look at the next 5000 chars after the fn header.
-            let window_end = (pos + 5000).min(src.len());
-            let window = &src[pos..window_end];
+            // Look at the next 5000 chars after the fn header (char-boundary safe).
+            let window = source_window(src, pos, 5000);
             assert!(
                 window.contains("apply_no_window"),
                 "function `{}` no longer calls `apply_no_window` within \

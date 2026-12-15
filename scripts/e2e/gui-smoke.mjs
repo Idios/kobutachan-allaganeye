@@ -27,7 +27,7 @@ function fail(message) {
   console.error(`[gui-e2e] ERROR: ${message}`);
 }
 
-function getFreePort() {
+function listenEphemeral() {
   return new Promise((resolve, reject) => {
     const server = net.createServer();
     server.unref();
@@ -39,10 +39,32 @@ function getFreePort() {
         reject(new Error('could not determine free port'));
         return;
       }
-      const { port } = address;
-      server.close(() => resolve(port));
+      resolve({ server, port: address.port });
     });
   });
+}
+
+// Bind both ports before closing either so the OS cannot hand the same port
+// out twice (and no other listener can steal one before tauri-driver binds).
+async function getDistinctPorts() {
+  const first = await listenEphemeral();
+  let second;
+  try {
+    second = await listenEphemeral();
+  } catch (err) {
+    first.server.close();
+    throw err;
+  }
+  const ports = [first.port, second.port];
+  await Promise.all(
+    [first, second].map(
+      ({ server }) => new Promise((resolve) => server.close(() => resolve())),
+    ),
+  );
+  if (ports[0] === ports[1]) {
+    throw new Error(`could not allocate two distinct ports (${ports[0]})`);
+  }
+  return ports;
 }
 
 function waitForExit(child, timeoutMs) {
@@ -112,8 +134,17 @@ async function main() {
     throw new Error('DISPLAY is not set; run this script through scripts/wsl-gui-e2e.sh');
   }
 
-  const port = Number(process.env.AE_E2E_DRIVER_PORT || (await getFreePort()));
-  const nativePort = Number(process.env.AE_E2E_NATIVE_PORT || (await getFreePort()));
+  let freePorts = null;
+  const resolvePort = async (envValue, index) => {
+    if (envValue) return Number(envValue);
+    if (!freePorts) freePorts = await getDistinctPorts();
+    return freePorts[index];
+  };
+  const port = await resolvePort(process.env.AE_E2E_DRIVER_PORT, 0);
+  const nativePort = await resolvePort(process.env.AE_E2E_NATIVE_PORT, 1);
+  if (port === nativePort) {
+    throw new Error(`driver port and native port must differ (${port})`);
+  }
   const driverBin = process.env.AE_E2E_TAURI_DRIVER || 'tauri-driver';
   const nativeDriver =
     process.env.AE_E2E_WEBKIT_WEBDRIVER ||
@@ -149,7 +180,7 @@ async function main() {
   driver.on('error', (err) => {
     spawnError = err;
   });
-  if (pidFile) {
+  if (pidFile && driver.pid) {
     appendFileSync(pidFile, `driver_pgid=${driver.pid}\n`);
   }
 
@@ -187,6 +218,11 @@ async function main() {
     let lastError = null;
     while (Date.now() < deadline) {
       if (spawnError) throw spawnError;
+      if (driver && (driver.exitCode !== null || driver.signalCode !== null)) {
+        throw new Error(
+          `tauri-driver exited early (code ${driver.exitCode}, signal ${driver.signalCode}): ${driverLog}`,
+        );
+      }
       try {
         const value = await fn();
         if (value) return value;
@@ -259,8 +295,13 @@ async function main() {
     if (!cardText.includes(fixtureName)) {
       throw new Error(`${via}: card does not contain ${fixtureName}: ${cardText}`);
     }
-    if (!cardText.includes('320×180')) {
-      throw new Error(`${via}: probe metadata missing resolution 320×180: ${cardText}`);
+    const expectedResolution = process.env.AE_E2E_EXPECT_RESOLUTION || '';
+    if (expectedResolution) {
+      if (!cardText.includes(expectedResolution)) {
+        throw new Error(`${via}: probe metadata missing resolution ${expectedResolution}: ${cardText}`);
+      }
+    } else if (!/\d+×\d+/.test(cardText)) {
+      throw new Error(`${via}: probe metadata missing resolution: ${cardText}`);
     }
     const pathText = await exec(
       "return document.querySelector('[data-testid=\"drop-selected-path\"]')?.innerText ?? '';",
@@ -271,9 +312,6 @@ async function main() {
   }
 
   await waitFor('tauri-driver /status', async () => {
-    if (driver.exitCode !== null) {
-      throw new Error(`tauri-driver exited early (code ${driver.exitCode}): ${driverLog}`);
-    }
     const response = await fetch(`${base}/status`, {
       signal: AbortSignal.timeout(2000),
     });

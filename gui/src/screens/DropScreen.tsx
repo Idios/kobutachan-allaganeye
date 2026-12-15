@@ -69,13 +69,14 @@ function e2eWindow(): E2ESeamWindow {
 async function defaultDragSubscriber(
   cb: (e: TauriDragDropEvent) => void,
 ): Promise<UnlistenFn> {
-  // Keep the env check inline so production builds can drop the seam branch.
-  if (import.meta.env.VITE_E2E_SEAM === '1') {
-    e2eWindow().__ALLAGANEYE_E2E_EMIT_DRAG__ = cb;
-  }
   const unlisten = await getCurrentWebview().onDragDropEvent((event) => {
     cb(event.payload as TauriDragDropEvent);
   });
+  // Keep the env check inline so production builds can drop the seam branch.
+  // Assign after subscribe succeeds so a rejected subscription leaves no hook.
+  if (import.meta.env.VITE_E2E_SEAM === '1') {
+    e2eWindow().__ALLAGANEYE_E2E_EMIT_DRAG__ = cb;
+  }
   return () => {
     if (
       import.meta.env.VITE_E2E_SEAM === '1' &&

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({
   open: vi.fn(),
@@ -59,6 +59,7 @@ vi.mock('@tauri-apps/api/webview', () => ({
   }),
 }));
 
+import { open as pluginOpen } from '@tauri-apps/plugin-dialog';
 import { DropScreen, type TauriDragDropEvent } from './DropScreen';
 import { useAppStateStore } from '../state/appStateStore';
 import { useRecentStore } from '../state/recentStore';
@@ -82,8 +83,20 @@ function createMockDragSubscriber() {
 beforeEach(() => {
   invokeMock.mockReset();
   invokeMock.mockImplementation(defaultInvokeImpl);
+  vi.mocked(pluginOpen).mockReset();
+  vi.mocked(pluginOpen).mockResolvedValue(null);
   useAppStateStore.getState().reset();
   useRecentStore.getState().reset();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  const win = window as unknown as {
+    __ALLAGANEYE_E2E_OPEN_DIALOG__?: unknown;
+    __ALLAGANEYE_E2E_EMIT_DRAG__?: unknown;
+  };
+  delete win.__ALLAGANEYE_E2E_OPEN_DIALOG__;
+  delete win.__ALLAGANEYE_E2E_EMIT_DRAG__;
 });
 
 describe('DropScreen', () => {
@@ -164,6 +177,48 @@ describe('DropScreen', () => {
       delete win.__ALLAGANEYE_E2E_EMIT_DRAG__;
       vi.unstubAllEnvs();
     }
+  });
+
+  it('ignores E2E seam hooks when VITE_E2E_SEAM is unset', async () => {
+    const win = window as unknown as {
+      __ALLAGANEYE_E2E_OPEN_DIALOG__?: () => Promise<string | null>;
+      __ALLAGANEYE_E2E_EMIT_DRAG__?: unknown;
+    };
+    const override = vi.fn().mockResolvedValue('C:/videos/e2e.mkv');
+    win.__ALLAGANEYE_E2E_OPEN_DIALOG__ = override;
+    vi.mocked(pluginOpen).mockResolvedValue('C:/videos/dialog.mkv');
+    render(<DropScreen />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /参照/ }));
+    await waitFor(() => {
+      expect(screen.getByTestId('drop-selected-card')).toBeInTheDocument();
+    });
+    expect(pluginOpen).toHaveBeenCalledTimes(1);
+    expect(override).not.toHaveBeenCalled();
+    expect(win.__ALLAGANEYE_E2E_EMIT_DRAG__).toBeUndefined();
+  });
+
+  it('cleans up the E2E drag hook on unmount without clobbering a newer callback', async () => {
+    vi.stubEnv('VITE_E2E_SEAM', '1');
+    const win = window as unknown as {
+      __ALLAGANEYE_E2E_EMIT_DRAG__?: (e: TauriDragDropEvent) => void;
+    };
+    const first = render(<DropScreen />);
+    await waitFor(() => {
+      expect(typeof win.__ALLAGANEYE_E2E_EMIT_DRAG__).toBe('function');
+    });
+    const newer = vi.fn();
+    win.__ALLAGANEYE_E2E_EMIT_DRAG__ = newer;
+    first.unmount();
+    expect(win.__ALLAGANEYE_E2E_EMIT_DRAG__).toBe(newer);
+
+    const second = render(<DropScreen />);
+    await waitFor(() => {
+      expect(typeof win.__ALLAGANEYE_E2E_EMIT_DRAG__).toBe('function');
+    });
+    expect(win.__ALLAGANEYE_E2E_EMIT_DRAG__).not.toBe(newer);
+    second.unmount();
+    expect(win.__ALLAGANEYE_E2E_EMIT_DRAG__).toBeUndefined();
   });
 
   it('returns to idle if dialog is cancelled', async () => {

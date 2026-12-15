@@ -1718,12 +1718,16 @@ async fn extract_brightness_window(
 /// exit.
 ///
 /// #756 -- value type is [`TrackedChild`], which carries both the
-/// `tokio::process::Child` and an optional Windows Job Object handle. The
-/// Job is only populated for `start_detect` (the Python CLI spawns N
-/// ffmpeg descendants that `TerminateProcess` cannot reach); other spawn
-/// sites pass `job: None`. Dropping the `TrackedChild` (on
-/// `kill_tracked_processes` drain) drops the Job handle, which fires
-/// `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` and reaps the whole tree.
+/// `tokio::process::Child` and optional OS process-tree kill state.
+///
+/// Windows: every tracked CLI spawn (`start_detect` / `start_export` /
+/// `start_minimap` / `detect_minimap_regions` / `start_indicators` /
+/// `start_clips`) assigns a Job Object, so dropping it (including on app
+/// crash / early return) fires `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`.
+/// Unix: those spawns call `process_util::apply_process_group` and store the
+/// PGID; `kill_tracked_processes` signals `-pgid`. Unlike the Windows Job
+/// handle, the Unix group is not reaped automatically if the Tauri process
+/// dies without calling `kill_tracked_processes` (documented limitation).
 pub struct TrackedChild {
     pub child: tokio::process::Child,
     #[cfg(windows)]
@@ -1780,10 +1784,27 @@ async fn is_process_running() -> bool {
     !guard.is_empty()
 }
 
+/// Convert a child PID to a process-group ID only when it is safe to signal.
+#[cfg(unix)]
+fn process_group_id_from_pid(pid: u32) -> Option<i32> {
+    i32::try_from(pid).ok().filter(|&p| p > 1)
+}
+
+/// PGID of a child spawned with `process_util::apply_process_group`.
+#[cfg(unix)]
+fn unix_process_group_of_child(child: &tokio::process::Child) -> Option<i32> {
+    child.id().and_then(process_group_id_from_pid)
+}
+
 /// Signal the process group created by `process_util::apply_process_group`.
-/// Best-effort: an already-exited group (`ESRCH`) is ignored.
+/// Best-effort: an already-exited group (`ESRCH`) is ignored. PGIDs 0/1 and
+/// negative values are rejected because `kill(0, ...)` targets our own group
+/// and `kill(-1, ...)` targets every process of the user.
 #[cfg(unix)]
 fn kill_process_group(pgid: i32) {
+    if pgid <= 1 {
+        return;
+    }
     // SAFETY: a negative pid directs kill(2) at the process group whose PGID
     // is `pgid`. The group is created by the child at spawn time
     // (`process_group(0)`), so it cannot alias the parent process group.
@@ -1794,16 +1815,17 @@ fn kill_process_group(pgid: i32) {
 /// were alive at kill time. Best-effort -- already-dead children are silently
 /// skipped so partial kills don't block the exit flow.
 ///
-/// #756 -- for entries whose [`TrackedChild`] carries a `Job` (currently
-/// only `start_detect`), `child.kill().await` terminates the direct child
-/// (Python CLI) and the implicit drop of the Job at the end of the loop
-/// iteration fires `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, terminating every
-/// ffmpeg descendant the Python CLI had spawned. Entries with `job =
-/// None` (export ffmpeg, etc.) behave exactly as before.
+/// #756 -- for entries whose [`TrackedChild`] carries a `Job` (all tracked
+/// CLI spawns), `child.kill().await` terminates the direct child (Python CLI)
+/// and the implicit drop of the Job at the end of the loop iteration fires
+/// `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, terminating every ffmpeg descendant
+/// the Python CLI had spawned.
 ///
 /// On Unix the counterpart is the process group: tracked CLI spawns call
 /// `process_util::apply_process_group`, so signalling `-pgid` before the
-/// direct kill reaps Python + ffmpeg descendants.
+/// direct kill reaps Python + ffmpeg descendants. This group kill only runs
+/// from `kill_tracked_processes` (cancel / close flow), not automatically on
+/// an app crash.
 #[tauri::command]
 async fn kill_tracked_processes() -> Result<u32, AppError> {
     let tracker = process_tracker();
@@ -2013,8 +2035,17 @@ async fn open_folder_in_explorer(path: String) -> Result<(), AppError> {
 
     #[cfg(target_os = "linux")]
     {
+        // Pass an absolute canonical path: xdg-open treats a leading `-` as an
+        // option and `:` as a URI scheme on some implementations.
+        let resolved = fs::canonicalize(&path).map_err(|e| {
+            AppError::new(
+                "io.read_failed",
+                format!("failed to resolve path for xdg-open ({}): {}", path, e),
+            )
+            .with_default_hint()
+        })?;
         let mut child = tokio::process::Command::new("xdg-open")
-            .arg(&path)
+            .arg(&resolved)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -2029,7 +2060,13 @@ async fn open_folder_in_explorer(path: String) -> Result<(), AppError> {
         // Reap the short-lived launcher in the background so it does not
         // remain as a zombie under the Tauri process (Unix has zombies).
         tokio::spawn(async move {
-            let _ = child.wait().await;
+            match child.wait().await {
+                Ok(status) if !status.success() => {
+                    eprintln!("warning: xdg-open exited with status: {}", status);
+                }
+                Err(e) => eprintln!("warning: xdg-open wait failed: {}", e),
+                _ => {}
+            }
         });
     }
 
@@ -2041,10 +2078,9 @@ async fn open_folder_in_explorer(path: String) -> Result<(), AppError> {
 /// used as the map key; the caller must pass it back to `untrack_child` on
 /// process completion.
 ///
-/// #756 -- the value type is now [`TrackedChild`] (child + optional Job
-/// Object handle). Callers that don't need tree-kill protection should
-/// pass `TrackedChild::no_job(child)`; only `start_detect` builds a Job
-/// and passes `TrackedChild { child, job: Some(job) }`.
+/// #756 -- the value type is now [`TrackedChild`] (child + optional OS
+/// process-tree kill state). Callers that don't need tree-kill protection
+/// should pass `TrackedChild::no_job(child)` (tests / single-process callers).
 async fn track_child(tracked: TrackedChild) -> Uuid {
     let tracker = process_tracker();
     let mut guard = tracker.lock().await;
@@ -2663,7 +2699,7 @@ async fn start_detect(
         }
     };
     #[cfg(unix)]
-    let process_group = child.id().map(|id| id as i32);
+    let process_group = unix_process_group_of_child(&child);
     let tracked_id = track_child(TrackedChild {
         child,
         #[cfg(windows)]
@@ -3519,7 +3555,7 @@ async fn start_export(
         }
     };
     #[cfg(unix)]
-    let process_group = child.id().map(|id| id as i32);
+    let process_group = unix_process_group_of_child(&child);
     let tracked = TrackedChild {
         child,
         #[cfg(windows)]
@@ -3811,7 +3847,7 @@ async fn start_minimap(
         }
     };
     #[cfg(unix)]
-    let process_group = child.id().map(|id| id as i32);
+    let process_group = unix_process_group_of_child(&child);
     let tracked = TrackedChild {
         child,
         #[cfg(windows)]
@@ -4098,7 +4134,7 @@ async fn detect_minimap_regions(
         }
     };
     #[cfg(unix)]
-    let process_group = child.id().map(|id| id as i32);
+    let process_group = unix_process_group_of_child(&child);
     let tracked = TrackedChild {
         child,
         #[cfg(windows)]
@@ -4481,7 +4517,7 @@ async fn start_indicators(
         }
     };
     #[cfg(unix)]
-    let process_group = child.id().map(|id| id as i32);
+    let process_group = unix_process_group_of_child(&child);
     let tracked = TrackedChild {
         child,
         #[cfg(windows)]
@@ -4808,7 +4844,7 @@ async fn start_clips(
         }
     };
     #[cfg(unix)]
-    let process_group = child.id().map(|id| id as i32);
+    let process_group = unix_process_group_of_child(&child);
     let tracked = TrackedChild {
         child,
         #[cfg(windows)]
@@ -5132,6 +5168,9 @@ mod tests {
     use serde_json::json;
     use std::fs;
     use tempfile::TempDir;
+
+    /// Serialize tests that share the process-global `PROCESS_TRACKER`.
+    static PROCESS_TRACKER_TEST_MUTEX: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     /// #814 -- a fully valid metadata payload satisfying
     /// `validate_metadata_for_write`. Tests start from this and tweak one field
@@ -6640,6 +6679,7 @@ mod tests {
     /// Some を確認、最後に kill して残留を防ぐ。
     #[tokio::test]
     async fn track_child_then_untrack_returns_some() {
+        let _tracker_test_lock = PROCESS_TRACKER_TEST_MUTEX.lock().await;
         // PROCESS_TRACKER は process-global の OnceCell なので、別 test の
         // 残留を念のため drain。失敗しても無害。
         let _ = kill_tracked_processes().await;
@@ -6673,6 +6713,7 @@ mod tests {
     /// 既に kill された = 中断) のセマンティクス確認。
     #[tokio::test]
     async fn untrack_child_after_kill_tracked_returns_none() {
+        let _tracker_test_lock = PROCESS_TRACKER_TEST_MUTEX.lock().await;
         // 別 test の残留があれば drain。
         let _ = kill_tracked_processes().await;
 
@@ -6696,6 +6737,38 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn process_group_id_from_pid_rejects_unsafe_pids() {
+        assert_eq!(process_group_id_from_pid(0), None);
+        assert_eq!(process_group_id_from_pid(1), None);
+        assert_eq!(process_group_id_from_pid(2), Some(2));
+        assert_eq!(process_group_id_from_pid(u32::MAX), None);
+    }
+
+    /// Calling `kill_process_group` with an unsafe PGID must be a no-op; if the
+    /// guard regresses this test process terminates and the test fails.
+    #[cfg(unix)]
+    #[test]
+    fn kill_process_group_ignores_unsafe_pgid() {
+        kill_process_group(0);
+        kill_process_group(1);
+        kill_process_group(-1);
+        kill_process_group(i32::MIN);
+    }
+
+    #[cfg(target_os = "linux")]
+    struct KillProcessGroupOnDrop(i32);
+
+    #[cfg(target_os = "linux")]
+    impl Drop for KillProcessGroupOnDrop {
+        fn drop(&mut self) {
+            if self.0 > 1 {
+                let _ = unsafe { libc::kill(-self.0, libc::SIGKILL) };
+            }
+        }
+    }
+
     #[cfg(target_os = "linux")]
     fn unix_process_is_alive(pid: i32) -> bool {
         if unsafe { libc::kill(pid, 0) } != 0 {
@@ -6717,6 +6790,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn kill_tracked_processes_reaps_unix_descendants() {
+        let _tracker_test_lock = PROCESS_TRACKER_TEST_MUTEX.lock().await;
         let _ = kill_tracked_processes().await;
         let tmp = TempDir::new().unwrap();
         let pid_file = tmp.path().join("grandchild.pid");
@@ -6730,6 +6804,7 @@ mod tests {
         process_util::apply_process_group(&mut cmd);
         let child = cmd.spawn().expect("spawn sh");
         let pgid = child.id().expect("child id") as i32;
+        let _process_group_guard = KillProcessGroupOnDrop(pgid);
         let mut grandchild_pid = None;
         for _ in 0..100 {
             if let Ok(raw) = fs::read_to_string(&pid_file) {
