@@ -39,8 +39,8 @@ def _event(
     timestamp: float,
     end: float | None = None,
     *,
-    signal_id: str = "ko_indicator",
-    match_index: int | None = 1,
+    signal_id: Any = "ko_indicator",
+    match_index: Any = 1,
     **extra: Any,
 ) -> dict[str, Any]:
     return {

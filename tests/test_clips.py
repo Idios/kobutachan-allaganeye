@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -477,7 +478,7 @@ def test_normal_plan_parity_fixture_matches_gui_mirror() -> None:
                 post=case["post"],
                 gap=case["gap"],
             )
-            actual: list[dict[str, object]] = []
+            actual: list[dict[str, Any]] = []
             for clip in plan.clips:
                 for position in clip.event_indexes:
                     actual.append(
