@@ -7101,6 +7101,40 @@ mod tests {
     // bounded delegation expression. (Idios-approved approach A; a syn AST check
     // was the considered-heavier alternative.)
     #[test]
+    fn spawn_error_paths_abandon_untracked_children() {
+        let src = include_str!("lib.rs");
+        for func in ["async fn start_detect(", "async fn start_export("] {
+            let start = src
+                .find(func)
+                .unwrap_or_else(|| panic!("`{func}` must exist"));
+            let rest = &src[start + func.len()..];
+            let end = rest.find("\nasync fn ").unwrap_or(rest.len());
+            let body = &rest[..end];
+            assert!(
+                body.contains("abandon_spawned_child"),
+                "`{func}` must clean up a spawned-but-untracked child on pre-track errors"
+            );
+        }
+
+        // Serialization must happen before spawn so a serialization error can
+        // never leave a child running untracked.
+        let start = src
+            .find("async fn start_export(")
+            .expect("start_export must exist");
+        let rest = &src[start + "async fn start_export(".len()..];
+        let end = rest.find("\nasync fn ").unwrap_or(rest.len());
+        let body = &rest[..end];
+        let serialize = body
+            .find("serde_json::to_vec(&req.metadata_json)")
+            .expect("start_export must serialize metadata");
+        let spawn = body.find("cmd.spawn()").expect("start_export must spawn");
+        assert!(
+            serialize < spawn,
+            "start_export must serialize metadata before spawning the child"
+        );
+    }
+
+    #[test]
     fn start_detect_delegates_stderr_drain_to_bounded_helper() {
         let src = include_str!("lib.rs");
         let start = src
