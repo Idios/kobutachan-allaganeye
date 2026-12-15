@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-15T01:19:37.116Z",
-  "head": "ab6e19e4630b5e7ec7559c1e206ea111e35958bc",
+  "completedAt": "2026-12-15T01:47:07.360Z",
+  "head": "66600827e16f89c81063a89e13025f25333dbd64",
   "mode": "incremental",
   "status": 0,
   "sources": {
-    "count": 142,
-    "hash": "7532c80df7e9adcf6e94b4e42300ae2e04cf26c3c7e303e8f287fd7f9ff37682"
+    "count": 143,
+    "hash": "7bbb4233cce48040f38c41b5f716492d2d7cbdce0c86934a025ca1b86b2c15f2"
   },
   "config": {
     "hash": "2e0b66aaa01ab0a8e96cdd4ca139d3e449de745f5b226e9cf536c7b37a8bdfe7"
@@ -14,7 +14,7 @@
   "entries": [
     {
       "path": "mutator.accepted.json",
-      "sha256": "f45aa97405fea3f2eb0a039fd6db2290ea02c80c0e886bb0eed11f776223aa11"
+      "sha256": "e44130a3c9a06201eef459bc2e5d25e176093b94f42c9c3b20770737e963a86d"
     },
     {
       "path": "mutator.config.ts",
@@ -382,11 +382,11 @@
     },
     {
       "path": "src/screens/ClipsScreen.test.tsx",
-      "sha256": "f77bf5189eff0f6be916d953c69f5a256c8e1060eb2feaa0a3e6e3d6a624ebdb"
+      "sha256": "62f760dd199355f2f735848db1dc91fd8c164f81f6c307416d5374c31ea1cf22"
     },
     {
       "path": "src/screens/ClipsScreen.tsx",
-      "sha256": "3a65b1692e4a0cd8711281102f09639b6784d6cf60910825c659a451304413d6"
+      "sha256": "b3ab7b399f12f5117f2a12a79020dec99e241fef305435dfbd53f99bf6aa4780"
     },
     {
       "path": "src/screens/CompleteScreen.module.css",
@@ -541,12 +541,16 @@
       "sha256": "af67301ae7f2d52e00e21a80a4da561e126abf69e4c067f795302940cbf7aef2"
     },
     {
+      "path": "src/state/appStateStore.initial.test.ts",
+      "sha256": "5eed4ab8c57ac5aefbf699732508a45fef1ba1156637a2961d8c93f96f4612fd"
+    },
+    {
       "path": "src/state/appStateStore.test.ts",
-      "sha256": "e4a149dc60a0aebf66f0576f6e8fc86808873c66ee0738b2017386cf784ea821"
+      "sha256": "b8d58da5186dbf186867008bd4c308af99c1f4d606590a68bc170757cf90734e"
     },
     {
       "path": "src/state/appStateStore.ts",
-      "sha256": "d7828b9e7ce7f432545967b04305f465c1481bcaf496697b733be94252221604"
+      "sha256": "737cb701e827609e6503bc0faacc7bfc491f5053c03f94783ecf980361fc322b"
     },
     {
       "path": "src/state/clipsStore.test.ts",
@@ -758,5 +762,5 @@
     "Timeout": 7,
     "RuntimeError": 4
   },
-  "carriedFrom": "2026-12-15T01:05:26.684Z"
+  "carriedFrom": "2026-12-15T01:19:37.116Z"
 }
