@@ -53,9 +53,13 @@ function defaultInvokeImpl(cmd: string): Promise<unknown> {
 // `getCurrentWebview().onDragDropEvent` を呼ぶ。jsdom 上で安全に
 // no-op を返す mock を入れる。個別 test で override したい場合は
 // `dragSubscriber` props を渡す。
+const { dragDropHandler } = vi.hoisted(() => ({
+  dragDropHandler: vi.fn(),
+}));
+
 vi.mock('@tauri-apps/api/webview', () => ({
   getCurrentWebview: () => ({
-    onDragDropEvent: vi.fn().mockResolvedValue(() => undefined),
+    onDragDropEvent: dragDropHandler,
   }),
 }));
 
@@ -85,6 +89,8 @@ beforeEach(() => {
   invokeMock.mockImplementation(defaultInvokeImpl);
   vi.mocked(pluginOpen).mockReset();
   vi.mocked(pluginOpen).mockResolvedValue(null);
+  dragDropHandler.mockReset();
+  dragDropHandler.mockResolvedValue(() => undefined);
   useAppStateStore.getState().reset();
   useRecentStore.getState().reset();
 });
@@ -219,6 +225,42 @@ describe('DropScreen', () => {
     expect(win.__ALLAGANEYE_E2E_EMIT_DRAG__).not.toBe(newer);
     second.unmount();
     expect(win.__ALLAGANEYE_E2E_EMIT_DRAG__).toBeUndefined();
+  });
+
+  it('does not remove the E2E drag hook on unmount when the seam is disabled', async () => {
+    vi.stubEnv('VITE_E2E_SEAM', '1');
+    const win = window as unknown as {
+      __ALLAGANEYE_E2E_EMIT_DRAG__?: (e: TauriDragDropEvent) => void;
+    };
+    const view = render(<DropScreen />);
+    await waitFor(() => {
+      expect(typeof win.__ALLAGANEYE_E2E_EMIT_DRAG__).toBe('function');
+    });
+    const hook = win.__ALLAGANEYE_E2E_EMIT_DRAG__;
+    vi.unstubAllEnvs();
+    view.unmount();
+    expect(win.__ALLAGANEYE_E2E_EMIT_DRAG__).toBe(hook);
+  });
+
+  it('default drag subscriber forwards event.payload to the drop handler', async () => {
+    let captured: ((event: { payload: TauriDragDropEvent }) => void) | null = null;
+    dragDropHandler.mockImplementationOnce(async (cb) => {
+      captured = cb;
+      return () => undefined;
+    });
+    const probeFn = vi.fn().mockResolvedValue(PROBE_FIXTURE);
+    render(<DropScreen probeFn={probeFn} />);
+    await waitFor(() => {
+      expect(captured).not.toBeNull();
+    });
+    act(() => {
+      captured?.({
+        payload: { type: 'drop', paths: ['C:/videos/x.mkv'], position: { x: 0, y: 0 } },
+      });
+    });
+    await waitFor(() => {
+      expect(probeFn).toHaveBeenCalledWith('C:/videos/x.mkv');
+    });
   });
 
   it('returns to idle if dialog is cancelled', async () => {
