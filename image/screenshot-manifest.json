@@ -26,7 +26,7 @@
     {
       "file": "04-preview.png",
       "screen": "preview",
-      "sha256": "72c6fbcb69973c5604c81d2b859eba7564a73a75188ab5e7672cc5fe961e4679"
+      "sha256": "ff8f2f4cc8d5e2b58dc55643ba4f30e2357fef23b9e84e991ffbd241f1e09a96"
     },
     {
       "file": "05-export.png",
@@ -62,7 +62,7 @@
     "gui/src/types/metadata.generated.ts",
     "gui/src/types/metadata.schema.ts"
   ],
-  "sources_sha256": "425e52f7c8c2f6159bb2ff77f539b91a0f2768dfa5462faac71ad01752ee7441",
+  "sources_sha256": "899f084da767c29d0018eca29d66802cdccb9832940777c7f8e1fe24ae7d2b55",
   "notes": {
     "gui/src/types/metadata.generated.ts": "型定義のみの生成物 (scripts/codegen/generate.py)。TS の型は build で消えるため描画結果に影響しない。schema 変更のたびに撮り直しを要求しないよう exclude する。",
     "gui/src/types/metadata.schema.ts": "zod の検証定義のみ (画面を描画しない)。フィールド集合の追加/変更は表示に影響せず、JSON Schema との整合は zod-schema-integrity.test.ts が見る。schema 変更のたびに撮り直しを要求しないよう exclude する。"
