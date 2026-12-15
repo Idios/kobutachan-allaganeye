@@ -321,7 +321,7 @@ PR #1229 を別セッションでユーザー目線評価した結果（評価�
 
 ### 第 4 回レビュー（2026-12-15, Codex adversarial-review）と対応
 
-ae-eval3 対応後の差分に対する Codex レビューで P2 が 6 件出た。**作り込み要因**は、共有フィクスチャで「代表的な条件」は突き合わせたが **分割の適用順（入れ子の手動範囲）・0.01 秒境界の丸め・前後マージン非対称時のイベント保持・画面遷移をまたぐ状態・一括ボタン経由の入力検証・長いファイル名**という境界条件を実測していなかったこと。差分が 26 ファイル・+765/−338 行と大きくなり、`codex review --base develop-0.4.0` を再実行して初めて見つかった。
+ae-eval3 対応後の差分に対する Codex レビューで P2 が 7 件出た。**作り込み要因**は、共有フィクスチャで「代表的な条件」は突き合わせたが **分割の適用順（入れ子の手動範囲）・0.01 秒境界の丸め・前後マージン非対称時のイベント保持・画面遷移や metadata 切替をまたぐ状態・一括ボタン経由の入力検証・長いファイル名**という境界条件を実測していなかったこと。差分が 26 ファイル・+765/−338 行と大きくなり、`codex review --base develop-0.4.0` を再実行して初めて見つかった。
 
 | ID | 問題 | 修正 | テスト |
 | --- | --- | --- | --- |
@@ -330,7 +330,8 @@ ae-eval3 対応後の差分に対する Codex レビューで P2 が 6 件出た
 | P2-3 一括の [切り抜く] が入力検証を飛ばす | 行単位の `cutOne` には検証があったが `cutTop` に無かった。ただしボタン自体が `formError` で無効なので防御的な検証（到達不能 mutant は accept 済み） | `cutTop` も `validateMargins` / `validateGap` を実行 | （UI からは到達不能。`gui/mutator.accepted.json` で理由付き記録） |
 | P2-4 一時ファイル名が長い出力名で NTFS の 255 文字上限を超える | `_partial_output_path` が stem をそのまま埋め込んでいた | temp stem を先頭 64 文字に切る（短い名前は不変） | `test_partial_name_fits_ntfs_component_limit_for_long_stem` |
 | P2-5 0.01 秒まで丸めた重なりの分割が CLI と GUI で食い違う | 中点が端点に潰れる 0.01 秒の重なりで CLI は分割を諦め（重なりが残る）、GUI は無条件に中点を適用していた（0 幅クリップ）。整数センチ秒で境界を決めておらず、端の丸めを突き合わせていなかった | 整数センチ秒で中点と隣接境界を探す同じ規則を CLI / GUI に実装。正幅の 2 本に分けられない 0.01 秒の重なりは 1 本にまとめ、右隣と重なりを再確認する。docs / CHANGELOG / help を同期 | `test_rank_merges_identical_centisecond_manual_ranges` / `test_rank_splits_centisecond_overlap_at_valid_centisecond_boundary` / `test_rank_splits_same_start_centisecond_overlap_with_ceil` / `test_rank_resolves_overlap_after_merging_identical_ranges` と GUI 側の同名 4 テスト |
-| P2-6 非対称な前後マージンで重なると、分割がクリップ自身のイベントを切り落とす | 分割境界をクリップ全体（イベント + マージン）の中点だけで決めており、イベント区間（コア）を保つ制約を入れていなかった | 各クリップのコア区間（自動はイベント区間、手動は指定範囲）を保持し、境界をコアを失わない範囲 [max(overlap_start, a.start+0.01, a.coreEnd), min(overlap_end, b.end-0.01, b.coreStart)] に収める。制約を満たせない（コアが重なる / 入れ子の手動範囲）ときは中点フォールバック。CLI / GUI を同じ規則にし、共有フィクスチャの期待値と docs / CHANGELOG / help を同期 | `test_rank_split_preserves_events_when_margins_overlap` / GUI `preserves events when overlapping margins split (Codex review)` / 共有フィクスチャ parity |
+| P2-6 非対称な前後マージンで重なると、分割がクリップ自身のイベントを切り落とす | 分割境界をクリップ全体（イベント + マージン）の中点だけで決めており、イベント区間（コア）を保つ制約を入れていなかった | 各クリップのコア区間（自動はイベント区間、手動は指定範囲）を保持し、境界をコアを失わない範囲 [max(overlap_start, a.start+0.01, a.coreEnd), min(overlap_end, b.end-0.01, b.coreStart)] に収める。制約を満たせない（コアが重なる / 入れ子の手動範囲）ときは中点フォールバック。CLI / GUI を同じ規則にし、共有フィクスチャの期待値と docs / CHANGELOG / help を同期 | `test_rank_split_preserves_events_when_margins_overlap` / `test_rank_split_keeps_positive_width_at_overlap_boundaries` / GUI 側の同名テスト / 共有フィクスチャ parity |
+| P2-7 スコア情報の無い metadata に切り替えても上位 N が有効なまま | `clipTopText` を store に永続化した際、入力欄は `hasHighlights` で隠すが `topCount` は無条件に計算していた。CLI は `--rank` で highlights を再計算するため、GUI の表示（個別イベント）と書き出し（ハイライト単位）が食い違う | `topCount` / `topError` を `hasHighlights` で gate | `ignores a stored top N when the metadata has no highlights (Codex review)` |
 
 修正後の最終差分にも `codex review --base develop-0.4.0` を再実行し、残指摘 0 を確認する。
 

@@ -1706,6 +1706,29 @@ describe('ClipsScreen L6 scores (#135)', () => {
     expect(screen.queryByTestId('clips-shared-3')).not.toBeInTheDocument();
   });
 
+  it('ignores a stored top N when the metadata has no highlights (Codex review)', async () => {
+    const user = userEvent.setup();
+    useAppStateStore.setState({ clipTopText: '2' });
+    renderClips({}, { metadataPatch: { highlights: undefined } });
+    expect(screen.queryByTestId('clips-top')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('clips-cut-top')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('clips-top-error')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('clips-top-empty')).not.toBeInTheDocument();
+    expect(screen.getByTestId('clips-no-scores')).toBeInTheDocument();
+    expect(screen.getByTestId('clips-candidate-1')).toBeInTheDocument();
+    expect(screen.getByTestId('clips-candidate-4')).toBeInTheDocument();
+    await user.click(screen.getByTestId('clips-cut-1'));
+    expect(mockInvoke).toHaveBeenCalledWith(
+      'start_clips',
+      expect.objectContaining({
+        req: expect.objectContaining({ eventIndexes: [1] }),
+      }),
+    );
+    const req = mockInvoke.mock.calls.find((call) => call[0] === 'start_clips')?.[1]
+      ?.req as Record<string, unknown>;
+    expect(req.rank).toBeUndefined();
+  });
+
   it('preserves top N and sort mode across a preview round trip', async () => {
     const user = userEvent.setup();
     renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });

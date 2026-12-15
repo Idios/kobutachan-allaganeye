@@ -404,14 +404,20 @@ export function ClipsScreen() {
 
   const trimmedTop = topText.trim();
   const parsedTop = TOP_COUNT_RE.test(trimmedTop) ? Number(trimmedTop) : Number.NaN;
-  const maxTop = highlights?.length ?? Number.MAX_SAFE_INTEGER;
+  const maxTop = highlights?.length ?? 0;
+  // スコア情報の無い metadata では上位 N 表示を無効にする。保存された
+  // clipTopText が残っていても入力欄は隠れるので、行の表示・番号・書き出しが
+  // 食い違わないよう topCount を null に戻す (Codex review 2026-12-15)。
   const topCount =
-    Number.isInteger(parsedTop) && parsedTop >= 1 && parsedTop <= maxTop
+    hasHighlights &&
+    Number.isInteger(parsedTop) &&
+    parsedTop >= 1 &&
+    parsedTop <= maxTop
       ? parsedTop
       : null;
   const topError =
-    trimmedTop !== '' && topCount === null
-      ? `上位 N 件は 1 以上${highlights && highlights.length > 0 ? ` ${highlights.length} 以下` : ''}の整数で指定してください`
+    hasHighlights && trimmedTop !== '' && topCount === null
+      ? `上位 N 件は 1 以上 ${maxTop} 以下の整数で指定してください`
       : null;
   // #1229 R5 / D-C(a) + ae-eval3 M2/M3: 上位 N 表示は **1 行 = 1 ハイライト
   // 単位クリップ**。CLI `plan_highlight_clips` + `rank_clips` の鏡で区間と
