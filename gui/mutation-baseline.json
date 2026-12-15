@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-15T01:05:26.684Z",
-  "head": "e51ba8f9964d161516dafac5a53430d85649de7f",
+  "completedAt": "2026-12-15T01:19:37.116Z",
+  "head": "ab6e19e4630b5e7ec7559c1e206ea111e35958bc",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 142,
-    "hash": "c13d845b8b03349f70a789ea27184284c4f2e893c80d65508224bbf2be389f26"
+    "hash": "7532c80df7e9adcf6e94b4e42300ae2e04cf26c3c7e303e8f287fd7f9ff37682"
   },
   "config": {
     "hash": "2e0b66aaa01ab0a8e96cdd4ca139d3e449de745f5b226e9cf536c7b37a8bdfe7"
@@ -654,11 +654,11 @@
     },
     {
       "path": "src/utils/clipWindow.test.ts",
-      "sha256": "fddcb761e4696e7224d07dc5775e232e4e2cd86dd7cd10c8f955d8212a98e349"
+      "sha256": "d56c38e34b2b10cb6fbd6d78d5e0b35e7927c7228683a0421d19697cdb193860"
     },
     {
       "path": "src/utils/clipWindow.ts",
-      "sha256": "4f79d337331f660bfca2cecd1a8be48d1b213100428192c46228d76aef6f2044"
+      "sha256": "803d2e6f15f96684da029b31576a1a00f86ffd71a51ffcb9666e2a0776d1d321"
     },
     {
       "path": "src/utils/detectOutputDir.test.ts",
@@ -758,5 +758,5 @@
     "Timeout": 7,
     "RuntimeError": 4
   },
-  "carriedFrom": "2026-12-14T05:31:32.967Z"
+  "carriedFrom": "2026-12-15T01:05:26.684Z"
 }
