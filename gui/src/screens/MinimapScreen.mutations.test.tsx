@@ -704,6 +704,36 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
     expect(mockInvoke).toHaveBeenCalledWith('open_folder_in_explorer', { path: 'E:/videos' });
   });
 
+  it('shows the open-folder hint and plain Error text (ae-eval6 gui-flows-04)', async () => {
+    const run = deferred<{ success: number; failure: number; skipped: number; cancelled: boolean }>();
+    installInvoke({ start_minimap: () => run.promise });
+    renderScreen();
+    await screen.findByTestId('minimap-video');
+    fillRegion();
+    fireEvent.click(startButton());
+    await act(async () => {
+      run.resolve({ success: 1, failure: 0, skipped: 0, cancelled: false });
+      await Promise.resolve();
+    });
+
+    installInvoke({
+      open_folder_in_explorer: () =>
+        Promise.reject({
+          code: 'io.path_too_long',
+          message: 'パスが長すぎます',
+          hint: '短くしてください',
+        }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: '✓ 完了 — フォルダを開く' }));
+    expect(await screen.findByText('パスが長すぎます（短くしてください）')).toBeInTheDocument();
+
+    installInvoke({
+      open_folder_in_explorer: () => Promise.reject(new Error('plain boom')),
+    });
+    fireEvent.click(screen.getByRole('button', { name: '✓ 完了 — フォルダを開く' }));
+    expect(await screen.findByText('Error: plain boom')).toBeInTheDocument();
+  });
+
   it('surfaces the open-folder error and clears it on restart', async () => {
     const run = deferred<{ success: number; failure: number; skipped: number; cancelled: boolean }>();
     installInvoke({ start_minimap: () => run.promise });

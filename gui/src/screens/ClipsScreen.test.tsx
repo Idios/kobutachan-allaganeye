@@ -1027,15 +1027,26 @@ describe('ClipsScreen actions', () => {
       return Promise.resolve(undefined);
     });
     await user.click(screen.getByTestId('clips-open-folder'));
+    const alert = await screen.findByTestId('clips-open-folder-error');
+    expect(alert).toHaveTextContent('explorer failed');
+    expect(alert.textContent).not.toContain('null');
+    // hint があるときは括弧内に併記する (ae-eval6 gui-flows-04)
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'open_folder_in_explorer') {
+        return Promise.reject({
+          code: 'io.path_too_long',
+          message: 'パスが長すぎます',
+          hint: '短くしてください',
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+    await user.click(screen.getByTestId('clips-open-folder'));
     expect(await screen.findByTestId('clips-open-folder-error')).toHaveTextContent(
-      'explorer failed',
+      'パスが長すぎます（短くしてください）',
     );
     // 成功したら以前のエラー表示を消す。
-    mockInvoke.mockImplementation((cmd: string) =>
-      cmd === 'open_folder_in_explorer'
-        ? Promise.resolve(undefined)
-        : Promise.resolve(undefined),
-    );
+    mockInvoke.mockImplementation(() => Promise.resolve(undefined));
     await user.click(screen.getByTestId('clips-open-folder'));
     expect(screen.queryByTestId('clips-open-folder-error')).not.toBeInTheDocument();
   });

@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  compareProtectedUnits,
   planClipBaseline,
   planClipWindows,
   planClipWindowsDetailed,
@@ -17,6 +18,7 @@ import {
   round2,
   roundScore3,
   sanitizeHighlightsForPlan,
+  unionCents,
 } from './clipWindow';
 import type { Highlight, HighlightEvent } from '../types/metadata.generated';
 import normalParityFixture from '../../../tests/fixtures/clip_normal_plan_parity.json';
@@ -817,6 +819,61 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
         }
       }
     }
+  });
+
+  it('computes the union length in centiseconds and sorts protected units (ae-eval6 X1)', () => {
+    expect(
+      unionCents([
+        { start: 0, end: 10 },
+        { start: 5, end: 15 },
+        { start: 20, end: 30 },
+      ]),
+    ).toBe(2500);
+    expect(
+      unionCents([
+        { start: 20, end: 30 },
+        { start: 0, end: 10 },
+        { start: 5, end: 15 },
+      ]),
+    ).toBe(2500);
+    expect(
+      unionCents([
+        { start: 0, end: 10 },
+        { start: 10, end: 20 },
+      ]),
+    ).toBe(2000);
+    expect(
+      unionCents([
+        { start: 0, end: 20 },
+        { start: 5, end: 10 },
+      ]),
+    ).toBe(2000);
+
+    const base = { coreStart: 1, coreEnd: 1, start: 1, end: 1 };
+    expect(
+      compareProtectedUnits(
+        { ...base, coreStart: 0, coreEnd: 5, start: 5, end: 5 },
+        { ...base, coreStart: 1, coreEnd: 0, start: 0, end: 0 },
+      ),
+    ).toBeLessThan(0);
+    expect(
+      compareProtectedUnits(
+        { ...base, coreStart: 0, coreEnd: 1 },
+        { ...base, coreStart: 0, coreEnd: 2 },
+      ),
+    ).toBeLessThan(0);
+    expect(
+      compareProtectedUnits(
+        { ...base, coreStart: 0, coreEnd: 1, start: 1 },
+        { ...base, coreStart: 0, coreEnd: 1, start: 2 },
+      ),
+    ).toBeLessThan(0);
+    expect(
+      compareProtectedUnits(
+        { ...base, coreStart: 0, coreEnd: 1, start: 1, end: 2 },
+        { ...base, coreStart: 0, coreEnd: 1, start: 1, end: 3 },
+      ),
+    ).toBeLessThan(0);
   });
 
   it('orders clips by match, start and end before ranking (ae-eval5 loop)', () => {

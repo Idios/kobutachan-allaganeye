@@ -213,7 +213,7 @@ export function computeNamePatternIssues(opts: {
     // ae-eval6 adversarial-07: 末尾のドット・空白は CLI (`_render_and_sandbox`) が
     // rendered の component に対して拒否する。GUI プレビューも同じ規則で警告する。
     for (const part of rendered.replace(/\\/g, '/').split('/')) {
-      if (!part || !part.replace(/^[. ]+|[. ]+$/g, '')) continue;
+      if (!part || /^[. ]*$/.test(part)) continue;
       if (part.endsWith('.') || part.endsWith(' ')) {
         return {
           issue: {

@@ -87,10 +87,15 @@ describe('computeNamePatternIssues: invalid Windows filename', () => {
   });
 
   it('rejects a trailing dot or space component (ae-eval6 adversarial-07)', () => {
-    for (const bad of ['clip.', 'clip ', 'sub./clip.mp4']) {
+    for (const bad of ['clip.', 'clip ', 'sub./clip.mp4', 'sub.\\clip.mp4']) {
       const got = issues('{type}', 'C:/videos/out', rows(bad));
       expect(got.map((i) => i.kind)).toEqual(['invalidWindowsName']);
+      expect(got[0].message).toContain('末尾');
     }
+    // ドット・空白だけで構成された成分は CLI と同じく対象外 (末尾判定しない)
+    expect(issues('{type}', 'C:/videos/out', rows('...'))).toEqual([]);
+    // 内部のドットは許容する (末尾だけを見る)
+    expect(issues('{type}', 'C:/videos/out', rows('a.b.mp4'))).toEqual([]);
     expect(issues('match_{idx:03}.mp4', 'C:/videos/out', rows('match'))).toEqual([]);
   });
 });

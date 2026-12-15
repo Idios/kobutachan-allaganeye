@@ -115,6 +115,40 @@ export function round2(value: number): number {
   return roundToDigits(value, 2);
 }
 
+/** 区間の和集合の長さ (センチ秒の整数)。CLI と GUI で同じ判定にする。 */
+export function unionCents(
+  group: readonly { start: number; end: number }[],
+): number {
+  const cents = group
+    .map((u) => [Math.round(u.start * 100), Math.round(u.end * 100)])
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let total = 0;
+  let current: [number, number] | null = null;
+  for (const [a, b] of cents) {
+    if (current === null || a > current[1]) {
+      if (current !== null) total += current[1] - current[0];
+      current = [a, b];
+    } else if (b > current[1]) {
+      current[1] = b;
+    }
+  }
+  if (current !== null) total += current[1] - current[0];
+  return total;
+}
+
+/** 守る区間 (core) の順。隣り合う組の判定に使う (ae-eval6 X1)。 */
+export function compareProtectedUnits(
+  a: { coreStart: number; coreEnd: number; start: number; end: number },
+  b: { coreStart: number; coreEnd: number; start: number; end: number },
+): number {
+  return (
+    a.coreStart - b.coreStart ||
+    a.coreEnd - b.coreEnd ||
+    a.start - b.start ||
+    a.end - b.end
+  );
+}
+
 function clampCore(
   coreStart: number,
   coreEnd: number,
@@ -798,23 +832,6 @@ export function planRankedHighlightClips(
   // 重なりの分割 (ae-eval6 X1): 守る区間の順で隣り合う組だけを対象に、
   // 双方の守る区間を保てる境界があり、分割前後で和集合が変わらず、両方の
   // クリップが正幅のときだけ中点で分ける。和集合が減る組は重なったまま残す。
-  const unionCents = (group: readonly Unit[]): number => {
-    const cents = group
-      .map((u) => [Math.round(u.start * 100), Math.round(u.end * 100)])
-      .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    let total = 0;
-    let current: [number, number] | null = null;
-    for (const [a, b] of cents) {
-      if (current === null || a > current[1]) {
-        if (current !== null) total += current[1] - current[0];
-        current = [a, b];
-      } else if (b > current[1]) {
-        current[1] = b;
-      }
-    }
-    if (current !== null) total += current[1] - current[0];
-    return total;
-  };
   const byMatch = new Map<number, Unit[]>();
   for (const unit of units) {
     const group = byMatch.get(unit.matchIndex);
@@ -822,13 +839,7 @@ export function planRankedHighlightClips(
     else byMatch.set(unit.matchIndex, [unit]);
   }
   for (const group of byMatch.values()) {
-    group.sort(
-      (a, b) =>
-        a.coreStart - b.coreStart ||
-        a.coreEnd - b.coreEnd ||
-        a.start - b.start ||
-        a.end - b.end,
-    );
+    group.sort(compareProtectedUnits);
     let changed = true;
     while (changed) {
       changed = false;
