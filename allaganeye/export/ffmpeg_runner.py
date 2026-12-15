@@ -6,6 +6,7 @@ Ported from gui/src-tauri/src/lib.rs (pre-#761 run_ffmpeg_export_attempt
 
 from __future__ import annotations
 
+import errno as _errno
 import queue as _queue
 import os
 import re
@@ -324,7 +325,16 @@ def _assert_output_replaceable(output: Path) -> None:
     中身は変わらない)。
     """
     fs_output = _os_path(output)
-    if not fs_output.exists():
+    try:
+        exists = fs_output.exists()
+    except OSError as exc:
+        if exc.errno in (_errno.ENAMETOOLONG, _errno.EINVAL):
+            # POSIX は 255 文字超の名前の stat で ENAMETOOLONG を返す。その名前の
+            # 既存ファイルはあり得ないので、名前長の検証 (_partial_output_path) に
+            # 理由付きで止めさせる。
+            return
+        raise
+    if not exists:
         return
     if os.name == "nt":
         try:

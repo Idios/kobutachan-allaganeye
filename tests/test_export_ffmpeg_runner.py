@@ -6,6 +6,7 @@ is_gpu_encoder_failure coverage, see #591/#761). Heavy mocking around subprocess
 
 from __future__ import annotations
 
+import errno
 import os
 import stat
 import subprocess
@@ -1153,6 +1154,22 @@ def test_output_file_name_over_255_fails_before_ffmpeg(
     assert "too long" in exc_info.value.message
     assert "Shorten" in (exc_info.value.hint or "")
     mock_popen.assert_not_called()
+
+
+def test_assert_output_replaceable_treats_enametoolong_as_absent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """POSIX は 255 文字超の名前の stat で ENAMETOOLONG を投げる (CI python job 回帰)。
+
+    存在し得ない名前なので事前検査は素通りし、_partial_output_path の名前長検証が
+    理由付きで止める。
+    """
+
+    def _raise(self: Path, *args: object, **kwargs: object) -> bool:
+        raise OSError(errno.ENAMETOOLONG, "File name too long")
+
+    monkeypatch.setattr(Path, "exists", _raise)
+    _fr._assert_output_replaceable(tmp_path / "out.mp4")
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows long paths")
