@@ -678,6 +678,94 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
     ]);
   });
 
+  it('recomputes highlights from events when every persisted highlight is rejected (Codex P2)', () => {
+    const matches = [{ index: 1, start_time: 0, end_time: 400 }];
+    const events = [event(100, 101), event(105, 106)];
+    const stale = [
+      {
+        index: 1,
+        match_index: 1,
+        start: 100,
+        end: 101,
+        score: 0.9,
+        event_positions: [99],
+        signal_ids: ['ko_indicator'],
+      } as unknown as Highlight,
+    ];
+    const plan = planRankedHighlightClips(events, matches, stale, 10, 10);
+    expect(plan).toHaveLength(1);
+    expect(plan[0].positions).toEqual([1, 2]);
+    expect([plan[0].start, plan[0].end]).toEqual([90, 116]);
+  });
+
+  it('matches CLI scoring fallback for grouping, weights and tie order (Codex P2)', () => {
+    const matches = [
+      { index: 1, start_time: 0, end_time: 400 },
+      { index: 2, start_time: 0, end_time: 400 },
+    ];
+    const staleHighlight = [
+      {
+        index: 1,
+        match_index: 1,
+        start: 0,
+        end: 1,
+        score: 0.9,
+        event_positions: [99],
+        signal_ids: ['ko_indicator'],
+      } as unknown as Highlight,
+    ];
+    const events = [
+      event(10, 11, { signal_id: 'assist_indicator' }),
+      event(12, 13),
+      event(25, 26),
+      event(15, 16, { match_index: 2 }),
+      event(5, 6, { signal_id: 'unknown_signal' }),
+    ];
+    const plan = planRankedHighlightClips(
+      events,
+      matches,
+      staleHighlight,
+      0,
+      0,
+    );
+    expect(
+      plan.map((clip) => [
+        clip.positions,
+        clip.start,
+        clip.end,
+        clip.score,
+      ]),
+    ).toEqual([
+      [[1, 2], 10, 13, 0.532],
+      [[3], 25, 26, 0.4],
+      [[4], 15, 16, 0.4],
+      [[5], 5, 6, 0],
+    ]);
+    // 空配列も CLI は events から再計算する。
+    const fromEmpty = planRankedHighlightClips(
+      [event(100, 101), event(110, 111), event(120, 121)],
+      matches,
+      [],
+      0,
+      0,
+    );
+    expect(fromEmpty.map((clip) => [clip.positions, clip.score])).toEqual([
+      [[1, 2, 3], 0.587],
+    ]);
+    const assists = planRankedHighlightClips(
+      [0, 1, 2, 3, 4].map((i) =>
+        event(10 + i, 11 + i, { signal_id: 'assist_indicator' }),
+      ),
+      matches,
+      staleHighlight,
+      0,
+      0,
+    );
+    expect(assists.map((clip) => [clip.positions, clip.score])).toEqual([
+      [[1, 2, 3, 4, 5], 0.677],
+    ]);
+  });
+
   it('sorts units across matches before splitting overlaps', () => {
     const matches = [
       { index: 1, start_time: 0, end_time: 1000 },

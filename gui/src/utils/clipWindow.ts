@@ -364,6 +364,141 @@ export interface HighlightUnitClip extends ClipWindow {
   excludedEvents: { position: number; timestamp: number }[];
 }
 
+const DEFAULT_SCORE_WINDOW_SECONDS = 10;
+
+interface ScoringEvent {
+  kind: 'ko' | 'assist';
+  start: number;
+  end: number;
+  position: number;
+  signalId: string;
+  matchIndex: number | null;
+}
+
+function roundScore3(value: number): number {
+  const scaled = value * 1000;
+  const floor = Math.floor(scaled);
+  const diff = scaled - floor;
+  if (diff > 0.5) return (floor + 1) / 1000;
+  if (diff < 0.5) return floor / 1000;
+  return (floor % 2 === 0 ? floor : floor + 1) / 1000;
+}
+
+/**
+ * CLI `highlights_from_events` の鏡 (全ハイライトが sanitize で落ちたときの
+ * 再計算フォールバック、ae-eval4 Codex P2)。
+ *
+ * `allaganeye/highlights/scoring.py` の既定重み・窓・並びをそのまま写す。
+ */
+function highlightsFromEvents(events: readonly HighlightEvent[]): Highlight[] {
+  const scoring: ScoringEvent[] = [];
+  events.forEach((event, index) => {
+    const kind =
+      event.signal_id === 'ko_indicator'
+        ? 'ko'
+        : event.signal_id === 'assist_indicator'
+          ? 'assist'
+          : null;
+    if (kind === null) return;
+    const start = event.timestamp;
+    const rawEnd = event.end;
+    if (!Number.isFinite(start) || !Number.isFinite(rawEnd)) return;
+    const rawMatch = event.match_index as unknown;
+    const matchIndex =
+      typeof rawMatch === 'number' && Number.isInteger(rawMatch) ? rawMatch : null;
+    scoring.push({
+      kind,
+      start,
+      end: Math.max(rawEnd, start),
+      position: index + 1,
+      signalId: event.signal_id,
+      matchIndex,
+    });
+  });
+  scoring.sort((a, b) => {
+    if (a.start !== b.start) return a.start - b.start;
+    if (a.end !== b.end) return a.end - b.end;
+    if (a.kind !== b.kind) return a.kind < b.kind ? -1 : 1;
+    return a.position - b.position;
+  });
+  const partitions = new Map<number | null, ScoringEvent[]>();
+  for (const event of scoring) {
+    const bucket = partitions.get(event.matchIndex);
+    if (bucket) bucket.push(event);
+    else partitions.set(event.matchIndex, [event]);
+  }
+  const groups: ScoringEvent[][] = [];
+  for (const partition of partitions.values()) {
+    let current: ScoringEvent[] = [];
+    for (const event of partition) {
+      if (current.length > 0) {
+        const last = current[current.length - 1]!;
+        if (event.start - last.start <= DEFAULT_SCORE_WINDOW_SECONDS) {
+          current.push(event);
+          continue;
+        }
+        groups.push(current);
+      }
+      current = [event];
+    }
+    if (current.length > 0) groups.push(current);
+  }
+  const matchKey = (value: number | null): number => (value === null ? -1 : value);
+  groups.sort((a, b) => {
+    const aFirst = a[0]!;
+    const bFirst = b[0]!;
+    if (aFirst.start !== bFirst.start) return aFirst.start - bFirst.start;
+    if (matchKey(aFirst.matchIndex) !== matchKey(bFirst.matchIndex)) {
+      return matchKey(aFirst.matchIndex) - matchKey(bFirst.matchIndex);
+    }
+    if (aFirst.position !== bFirst.position) {
+      return aFirst.position - bFirst.position;
+    }
+    if (aFirst.end !== bFirst.end) return aFirst.end - bFirst.end;
+    if (aFirst.kind !== bFirst.kind) return aFirst.kind < bFirst.kind ? -1 : 1;
+    return 0;
+  });
+  const scored = groups.map((group) => {
+    const koCount = group.filter((e) => e.kind === 'ko').length;
+    const assistCount = group.length - koCount;
+    const scale = 1.5;
+    const weighted = (1 / scale) * koCount + (0.35 / scale) * assistCount;
+    const saturation = 1.5 / scale;
+    const lengthTerm =
+      weighted + saturation <= 0 ? 0 : weighted / (weighted + saturation);
+    const span = group[group.length - 1]!.start - group[0]!.start;
+    const denominator = Math.max(span + DEFAULT_SCORE_WINDOW_SECONDS, 1e-6);
+    const densityTerm = Math.min(1, group.length / denominator / 0.25);
+    const value = 0.7 * lengthTerm + 0.3 * densityTerm;
+    const score = roundScore3(Math.min(1, Math.max(0, value)));
+    const matchIndex = group.find((e) => e.matchIndex !== null)?.matchIndex ?? null;
+    const signalIds: string[] = [];
+    for (const e of group) {
+      if (e.signalId && !signalIds.includes(e.signalId)) signalIds.push(e.signalId);
+    }
+    return {
+      group,
+      start: group[0]!.start,
+      end: Math.max(...group.map((e) => e.end)),
+      score,
+      matchIndex,
+      signalIds,
+    };
+  });
+  scored.sort((a, b) =>
+    b.score !== a.score ? b.score - a.score : a.start - b.start,
+  );
+  return scored.map((entry, index) => ({
+    index: index + 1,
+    match_index: entry.matchIndex,
+    start: entry.start,
+    end: entry.end,
+    score: entry.score,
+    event_positions: entry.group.map((e) => e.position) as [number, ...number[]],
+    signal_ids: entry.signalIds,
+  }));
+}
+
 /**
  * `allaganeye clips --rank` が実際に書き出すクリップを、CLI と同じ規則で求める。
  *
@@ -433,7 +568,13 @@ export function planRankedHighlightClips(
     highlight.signal_ids.every(
       (s) => typeof s === 'string' && s.length > 0,
     );
-  const validHighlights = (highlights ?? []).filter(isValidHighlight);
+  let validHighlights = (highlights ?? []).filter(isValidHighlight);
+  // CLI `load_clip_plan` は `highlights[]` が全件 sanitize で落ちたとき
+  // `highlights_from_events(events)` にフォールバックする。GUI も同じ結果を
+  // 表示・書き出しする (ae-eval4 Codex P2)。
+  if (highlights !== undefined && validHighlights.length === 0) {
+    validHighlights = highlightsFromEvents(events);
+  }
   const records = new Map<number, Record>();
   events.forEach((event, index) => {
     const position = index + 1;
