@@ -227,6 +227,10 @@
     "reason": "unreachable: cutTop is only invoked from the enabled bulk button, which requires valid margins/gap and non-running; validation is defensive",
     "where": "src/screens/ClipsScreen.tsx:630:7 validateMargins(preText, postText) ?? validateGap(gapText) -> (validateMargins(preText, postText) && validateGap(gapText))"
   },
+  "2brb1zwvelh": {
+    "reason": "equivalent: when a.end == b.start the overlap has zero width, splitOverlapBoundary returns b.start, so assigning a.end=b.start and b.start=mid leaves both clips unchanged",
+    "where": "src/utils/clipWindow.ts:460:42 a.end <= b.start -> a.end < b.start"
+  },
   "2c59btghhox": {
     "reason": "equivalent mutants: empty input and d==1.2 are unobservable (1.2 is not representable in binary, so < and <= classify identically)",
     "where": "src/utils/brightness.ts:53:7 samples.length === 0 -> false"
