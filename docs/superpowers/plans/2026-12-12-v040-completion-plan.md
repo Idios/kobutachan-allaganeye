@@ -334,7 +334,7 @@ ae-eval3 対応後の差分に対する Codex レビューで P2 が 8 件出た
 | P2-7 スコア情報の無い metadata に切り替えても上位 N が有効なまま | `clipTopText` を store に永続化した際、入力欄は `hasHighlights` で隠すが `topCount` は無条件に計算していた。CLI は `--rank` で highlights を再計算するため、GUI の表示（個別イベント）と書き出し（ハイライト単位）が食い違う | `maxTop` を 0 にし、`topCount` を無効化。`topError` も `hasHighlights` で gate | `ignores a stored top N when the metadata has no highlights (Codex review)` |
 | P2-8 Python `round(..., 2)` と JS `toFixed(2)` の丸め差 | `100.125` は Python で 100.12、JS では 100.13。0 マージンで 0.001 秒幅の区間が GUI では 0 幅になり消えるが CLI は残す | `round2` を IEEE 754 の仮数 / 指数を BigInt で分解し、厳密な二進値に十進 2 桁の偶数丸めを実装（Python と同じ）。共有フィクスチャ `clip_rounding_parity.json` を追加 | `matches Python round(2) on rounding ties (Codex review)` / `test_rounding_parity_fixture_matches_gui_mirror` / `round2 (Python round(..., 2) parity)` |
 
-修正後の最終差分にも `codex review --base develop-0.4.0` を再実行し、残指摘 0 を確認する。
+修正後の最終差分にも `codex review --base develop-0.4.0` を再実行し、残指摘 0 を確認した（2026-12-15、P2-1〜P2-8 修正後）。
 
 ### 別 issue に切り出すもの（本 PR のスコープ外）
 
