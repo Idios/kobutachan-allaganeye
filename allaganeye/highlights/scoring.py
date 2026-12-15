@@ -386,6 +386,19 @@ def to_highlights(
     )
 
 
+def _finite_float(value: Any) -> float | None:
+    """有限の実数なら float。bool / 非数値 / 桁あふれ (10**400 等) は None。"""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        number = float(value)
+    except (OverflowError, ValueError):
+        return None
+    if not math.isfinite(number):
+        return None
+    return number
+
+
 def _match_index_of(value: Any) -> int | None:
     """`match_index` を int に正規化する。
 
@@ -415,17 +428,17 @@ def scoring_events_from_metadata(
         if not isinstance(raw, dict):
             continue
         signal_id = raw.get("signal_id")
-        timestamp = raw.get("timestamp")
-        end = raw.get("end")
+        timestamp = _finite_float(raw.get("timestamp"))
+        end = _finite_float(raw.get("end"))
         if not isinstance(signal_id, str):
             continue
-        if not isinstance(timestamp, (int, float)) or not isinstance(end, (int, float)):
+        if timestamp is None or end is None:
             continue
         match_index = _match_index_of(raw.get("match_index"))
         event = ScoringEvent.from_signal(
             signal_id,
-            float(timestamp),
-            float(end),
+            timestamp,
+            end,
             position=index,
             match_index=match_index,
         )

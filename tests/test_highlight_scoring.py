@@ -297,6 +297,30 @@ class TestMetadataConversion:
         assert [event.match_index for event in converted] == [1, 2]
         assert len(group_streaks(converted)) == 2
 
+    def test_overflowing_timestamps_are_skipped(self) -> None:
+        events = [
+            {
+                "signal_id": "ko_indicator",
+                "timestamp": 10**400,
+                "end": 11.0,
+                "match_index": 1,
+            },
+            {
+                "signal_id": "ko_indicator",
+                "timestamp": 20.0,
+                "end": 10**400,
+                "match_index": 1,
+            },
+            {
+                "signal_id": "ko_indicator",
+                "timestamp": 30.0,
+                "end": 31.0,
+                "match_index": 1,
+            },
+        ]
+        converted = scoring_events_from_metadata(events)
+        assert [(event.position, event.start) for event in converted] == [(3, 30.0)]
+
     def test_malformed_entries_are_skipped(self) -> None:
         events = [
             {"signal_id": "ko_indicator", "timestamp": "x", "end": 1.0},
