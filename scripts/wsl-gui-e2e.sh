@@ -8,18 +8,28 @@
 #   1. Builds gui/dist with VITE_E2E_SEAM=1 and the debug Tauri binary
 #      (unless --skip-build).
 #   2. Starts a private Xvfb display and runs scripts/e2e/gui-smoke.mjs
-#      against a staged copy of the binary with isolated XDG state.
-#   3. On exit (including failures/signals) kills Xvfb/tauri-driver/app,
+#      against a staged copy of the binary with isolated HOME/XDG/TMPDIR.
+#   3. On exit (including failures/signals) kills processes owned by this run,
 #      restores any pre-existing gui/dist, and removes its temp directory.
+#
+# Ownership: every child spawned for the test inherits AE_E2E_RUN_ID=$RUN_DIR.
+# Cleanup only signals PIDs verified by PID+starttime, run-id environment match,
+# or the exact staged-binary path (see scripts/wsl-gui-cleanup.sh).
 #
 # Prerequisites and cleanup notes: docs/wsl-gui-test.md
 #
-# Exit: 0 pass / 124 timeout / 127 missing prerequisite / other test failure.
+# Exit: 0 pass / 124 timeout / 127 missing prerequisite or unsupported Node.js
+#       / other test failure.
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
+if [[ ! -f "$REPO_ROOT/pyproject.toml" || ! -d "$REPO_ROOT/allaganeye" ||
+  ! -d "$REPO_ROOT/gui/src-tauri" ]]; then
+  printf 'ERROR: %s does not look like an Allaganeye checkout\n' "$REPO_ROOT" >&2
+  exit 1
+fi
 
 SKIP_BUILD=0
 KEEP_TEMP=0
@@ -60,8 +70,15 @@ for cmd in node npm cargo Xvfb xdpyinfo tauri-driver WebKitWebDriver ffprobe; do
   fi
 done
 
+NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || true)"
+if [[ ! "$NODE_MAJOR" =~ ^[0-9]+$ ]] || (( NODE_MAJOR < 22 )); then
+  printf 'ERROR: Node.js 22+ is required (found %s; see docs/wsl-gui-test.md)\n' \
+    "$(node --version 2>/dev/null || printf 'unknown')" >&2
+  exit 127
+fi
+
 if [[ ! -f "$FIXTURE" ]]; then
-  printf 'ERROR: fixture not found: %s\n' "$FIXTURE" >&2
+  printf 'ERROR: fixture not found or not a regular file: %s\n' "$FIXTURE" >&2
   exit 1
 fi
 FIXTURE="$(cd "$(dirname "$FIXTURE")" && pwd -P)/$(basename "$FIXTURE")"
@@ -73,15 +90,81 @@ if [[ ! "$VIDEO_SIZE" =~ ^[0-9]+,[0-9]+$ ]]; then
 fi
 EXPECTED_RESOLUTION="${VIDEO_SIZE%,*}×${VIDEO_SIZE#*,}"
 
+# Read the 22nd field of /proc/<pid>/stat (timestamps since boot). Paired with
+# the PID it identifies a process instance even if the PID is later reused.
+proc_starttime() {
+  local pid="$1" stat rest
+  local -a fields
+  [[ "$pid" =~ ^[0-9]+$ ]] && (( pid > 1 )) || return 1
+  [[ -r "/proc/$pid/stat" ]] || return 1
+  stat="$(<"/proc/$pid/stat")" || return 1
+  rest="${stat##*)}"
+  read -r -a fields <<< "$rest"
+  [[ ${#fields[@]} -ge 20 ]] || return 1
+  printf '%s\n' "${fields[19]}"
+}
+
+# True when /proc/<pid>/environ contains the exact NUL-delimited entry.
+# Reads NUL entries directly (no `tr | grep -q` pipeline) so a match does not
+# trigger SIGPIPE on the producer under `set -o pipefail`.
+proc_environ_has() {
+  local pid="$1" needle="$2" entry
+  [[ "$pid" =~ ^[0-9]+$ ]] && (( pid > 1 )) || return 1
+  [[ -r "/proc/$pid/environ" ]] || return 1
+  while IFS= read -r -d '' entry; do
+    if [[ "$entry" == "$needle" ]]; then
+      return 0
+    fi
+  done < "/proc/$pid/environ" 2>/dev/null
+  return 1
+}
+
+pids_with_run_id() {
+  local run_id="$1" proc_dir pid
+  for proc_dir in /proc/[0-9]*; do
+    pid="${proc_dir#/proc/}"
+    [[ "$pid" == "$$" ]] && continue
+    if proc_environ_has "$pid" "AE_E2E_RUN_ID=$run_id"; then
+      printf '%s\n' "$pid"
+    fi
+  done
+  return 0
+}
+
+terminate_run_processes() {
+  local run_id="$1" pid pids
+  pids="$(pids_with_run_id "$run_id")"
+  [[ -n "$pids" ]] || return 0
+  while IFS= read -r pid; do
+    [[ -n "$pid" ]] || continue
+    kill -TERM "$pid" 2>/dev/null || true
+  done <<< "$pids"
+  sleep 0.2
+  pids="$(pids_with_run_id "$run_id")"
+  while IFS= read -r pid; do
+    [[ -n "$pid" ]] || continue
+    kill -KILL "$pid" 2>/dev/null || true
+  done <<< "$pids"
+}
+
 RUN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/allaganeye-wsl-e2e.XXXXXX")"
+RUN_ID="$RUN_DIR"
 PID_FILE="$RUN_DIR/pids"
-printf 'runner_pid=%s\n' "$$" > "$PID_FILE"
+RUNNER_STARTTIME="$(proc_starttime "$$" || true)"
+if [[ -z "$RUNNER_STARTTIME" ]]; then
+  printf 'ERROR: cannot read starttime for runner pid %s\n' "$$" >&2
+  rm -rf -- "$RUN_DIR"
+  exit 1
+fi
+printf 'run_id=%s\nrunner_pid=%s\nrunner_starttime=%s\n' \
+  "$RUN_ID" "$$" "$RUNNER_STARTTIME" > "$PID_FILE"
 
 DIST_DIR="$REPO_ROOT/gui/dist"
-DIST_BACKUP="$REPO_ROOT/gui/.dist-e2e-backup.$$"
+DIST_BACKUP="$REPO_ROOT/gui/.dist-e2e-backup.$$.${RUNNER_STARTTIME}"
 DIST_EXISTED=0
 DIST_BACKED_UP=0
 XVFB_PID=""
+XVFB_STARTTIME=""
 DISPLAY_NUM=""
 STAGED_BIN=""
 
@@ -121,31 +204,81 @@ stop_xvfb() {
   fi
 }
 
+restore_dist_backup() {
+  local failed="${DIST_DIR}.e2e-failed.$$.${RUNNER_STARTTIME}"
+  local moved_current=0
+  if [[ ! -d "$DIST_BACKUP" || -L "$DIST_BACKUP" ]]; then
+    printf '[wsl-gui-e2e] ERROR: dist backup missing or not a directory: %s\n' \
+      "$DIST_BACKUP" >&2
+    return 1
+  fi
+  if [[ -e "$DIST_DIR" || -L "$DIST_DIR" ]]; then
+    if [[ -e "$failed" || -L "$failed" ]]; then
+      printf '[wsl-gui-e2e] ERROR: restore staging path already exists: %s\n' \
+        "$failed" >&2
+      return 1
+    fi
+    if ! mv -- "$DIST_DIR" "$failed"; then
+      printf '[wsl-gui-e2e] ERROR: failed to move current gui/dist aside\n' >&2
+      return 1
+    fi
+    moved_current=1
+  fi
+  if ! mv -- "$DIST_BACKUP" "$DIST_DIR"; then
+    printf '[wsl-gui-e2e] ERROR: failed to restore gui/dist from %s\n' \
+      "$DIST_BACKUP" >&2
+    if (( moved_current )); then
+      if mv -- "$failed" "$DIST_DIR" 2>/dev/null; then
+        printf '[wsl-gui-e2e] notice: rolled back current gui/dist\n' >&2
+      else
+        printf '[wsl-gui-e2e] ERROR: could not roll back gui/dist from %s\n' \
+          "$failed" >&2
+      fi
+    fi
+    return 1
+  fi
+  if (( moved_current )); then
+    if ! rm -rf -- "$failed"; then
+      printf '[wsl-gui-e2e] warning: could not remove %s\n' "$failed" >&2
+    fi
+  fi
+  return 0
+}
+
 cleanup() {
   local status=$?
-  local key value driver_cmd lock_file lock_pid
+  local key value driver_pgid="" driver_starttime="" driver_cmd lock_file lock_pid
   trap - EXIT INT TERM
   set +e
 
   terminate_staged_app
-  if [[ -f "$PID_FILE" ]]; then
+  if [[ -f "$PID_FILE" && ! -L "$PID_FILE" ]]; then
     while IFS='=' read -r key value || [[ -n "${key:-}" ]]; do
-      if [[ "$key" == "driver_pgid" && "$value" =~ ^[0-9]+$ ]] && (( value > 1 )); then
-        if [[ -r "/proc/$value/cmdline" ]]; then
-          driver_cmd="$(tr '\0' ' ' < "/proc/$value/cmdline" 2>/dev/null || true)"
-          if [[ "$driver_cmd" == *tauri-driver* ]]; then
-            kill -TERM -- "-$value" 2>/dev/null
-            sleep 0.2
-            kill -KILL -- "-$value" 2>/dev/null
-          fi
-        fi
-      fi
+      case "$key" in
+        driver_pgid) driver_pgid="${value:-}" ;;
+        driver_starttime) driver_starttime="${value:-}" ;;
+      esac
     done < "$PID_FILE"
   fi
+  if [[ "$driver_pgid" =~ ^[0-9]+$ ]] && (( driver_pgid > 1 )) &&
+    kill -0 -- "-$driver_pgid" 2>/dev/null &&
+    proc_environ_has "$driver_pgid" "AE_E2E_RUN_ID=$RUN_ID"; then
+    driver_cmd="$(tr '\0' ' ' < "/proc/$driver_pgid/cmdline" 2>/dev/null || true)"
+    local current_starttime
+    current_starttime="$(proc_starttime "$driver_pgid" || true)"
+    if [[ "$driver_cmd" == *tauri-driver* ]] &&
+      { [[ -z "$driver_starttime" ]] || [[ "$current_starttime" == "$driver_starttime" ]]; }; then
+      kill -TERM -- "-$driver_pgid" 2>/dev/null
+      sleep 0.2
+      kill -KILL -- "-$driver_pgid" 2>/dev/null
+    fi
+  fi
   stop_xvfb
+  terminate_run_processes "$RUN_ID"
+
   if [[ -n "$DISPLAY_NUM" && "$DISPLAY_NUM" =~ ^[0-9]+$ ]]; then
     lock_file="/tmp/.X${DISPLAY_NUM}-lock"
-    if [[ -f "$lock_file" ]]; then
+    if [[ -f "$lock_file" && ! -L "$lock_file" ]]; then
       lock_pid="$(tr -d '[:space:]' < "$lock_file" 2>/dev/null)"
       if [[ -n "$XVFB_PID" && "$lock_pid" == "$XVFB_PID" ]]; then
         rm -f -- "$lock_file" "/tmp/.X11-unix/X${DISPLAY_NUM}" 2>/dev/null
@@ -154,22 +287,24 @@ cleanup() {
   fi
 
   if (( DIST_BACKED_UP )); then
-    if [[ -d "$DIST_BACKUP" ]]; then
-      rm -rf -- "$DIST_DIR"
-      if ! mv "$DIST_BACKUP" "$DIST_DIR" 2>/dev/null; then
-        printf '[wsl-gui-e2e] ERROR: failed to restore gui/dist from %s\n' "$DIST_BACKUP" >&2
-        status=1
-      fi
+    if ! restore_dist_backup; then
+      printf '[wsl-gui-e2e] ERROR: gui/dist restore failed; backup kept at %s\n' \
+        "$DIST_BACKUP" >&2
+      status=1
     fi
   elif (( ! SKIP_BUILD )) && (( ! DIST_EXISTED )); then
-    rm -rf -- "$DIST_DIR"
+    if ! rm -rf -- "$DIST_DIR" 2>/dev/null; then
+      printf '[wsl-gui-e2e] warning: could not remove generated gui/dist\n' >&2
+    fi
   fi
 
-  if [[ -d "$RUN_DIR" ]]; then
+  if [[ -n "$RUN_DIR" && -d "$RUN_DIR" ]]; then
     if (( KEEP_TEMP )); then
       printf '[wsl-gui-e2e] temp kept: %s\n' "$RUN_DIR" >&2
     else
-      rm -rf -- "$RUN_DIR"
+      if ! rm -rf -- "$RUN_DIR"; then
+        printf '[wsl-gui-e2e] warning: could not remove temp dir: %s\n' "$RUN_DIR" >&2
+      fi
     fi
   fi
   exit "$status"
@@ -178,9 +313,20 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-if (( ! SKIP_BUILD )) && [[ -d "$DIST_DIR" ]]; then
+if (( ! SKIP_BUILD )) && [[ -e "$DIST_DIR" || -L "$DIST_DIR" ]]; then
+  if [[ ! -d "$DIST_DIR" || -L "$DIST_DIR" ]]; then
+    printf 'ERROR: gui/dist exists but is not a regular directory: %s\n' "$DIST_DIR" >&2
+    exit 1
+  fi
+  if [[ -e "$DIST_BACKUP" || -L "$DIST_BACKUP" ]]; then
+    printf 'ERROR: dist backup path already exists: %s\n' "$DIST_BACKUP" >&2
+    exit 1
+  fi
   DIST_EXISTED=1
-  mv "$DIST_DIR" "$DIST_BACKUP"
+  if ! mv -- "$DIST_DIR" "$DIST_BACKUP"; then
+    printf 'ERROR: failed to back up gui/dist to %s\n' "$DIST_BACKUP" >&2
+    exit 1
+  fi
   DIST_BACKED_UP=1
 fi
 
@@ -190,10 +336,11 @@ start_xvfb() {
     if [[ -e "/tmp/.X${d}-lock" || -e "/tmp/.X11-unix/X${d}" ]]; then
       continue
     fi
-    Xvfb ":${d}" -screen 0 1440x900x24 -nolisten tcp >"$RUN_DIR/xvfb.log" 2>&1 &
+    AE_E2E_RUN_ID="$RUN_ID" Xvfb ":${d}" -screen 0 1440x900x24 -nolisten tcp \
+      >"$RUN_DIR/xvfb.log" 2>&1 &
     XVFB_PID=$!
     ready=0
-    for _ in 1 2 3 4 5 6 7 8 9 10; do
+    for (( _ = 0; _ < 50; _++ )); do
       if ! kill -0 "$XVFB_PID" 2>/dev/null; then
         break
       fi
@@ -207,7 +354,14 @@ start_xvfb() {
     # filesystem socket and serves X11 via the Linux abstract socket instead.
     if (( ready )) && kill -0 "$XVFB_PID" 2>/dev/null; then
       DISPLAY_NUM="$d"
-      printf 'xvfb_pid=%s\nxvfb_display=%s\n' "$XVFB_PID" "$DISPLAY_NUM" >> "$PID_FILE"
+      XVFB_STARTTIME="$(proc_starttime "$XVFB_PID" || true)"
+      if [[ -z "$XVFB_STARTTIME" ]]; then
+        printf 'ERROR: cannot read starttime for Xvfb pid %s\n' "$XVFB_PID" >&2
+        stop_xvfb
+        return 1
+      fi
+      printf 'xvfb_pid=%s\nxvfb_starttime=%s\nxvfb_display=%s\n' \
+        "$XVFB_PID" "$XVFB_STARTTIME" "$DISPLAY_NUM" >> "$PID_FILE"
       return 0
     fi
     kill "$XVFB_PID" 2>/dev/null || true
@@ -245,10 +399,15 @@ fi
 mkdir -p \
   "$RUN_DIR/app" \
   "$RUN_DIR/artifacts" \
+  "$RUN_DIR/home" \
+  "$RUN_DIR/tmp" \
   "$RUN_DIR/xdg/data" \
   "$RUN_DIR/xdg/cache" \
   "$RUN_DIR/xdg/config" \
-  "$RUN_DIR/xdg/state"
+  "$RUN_DIR/xdg/state" \
+  "$RUN_DIR/xdg/runtime" \
+  "$RUN_DIR/xdg/mesa"
+chmod 700 "$RUN_DIR/xdg/runtime"
 STAGED_BIN="$RUN_DIR/app/allaganeye-gui"
 cp "$BUILT_BIN" "$STAGED_BIN"
 chmod +x "$STAGED_BIN"
@@ -258,10 +417,20 @@ start_xvfb
 export DISPLAY=":${DISPLAY_NUM}"
 unset WAYLAND_DISPLAY
 unset LOG_DIR_OVERRIDE
+# Isolate every state directory the app / WebKitGTK / GStreamer / Mesa may
+# write so the real WSL $HOME is not polluted and runs stay independent.
+export HOME="$RUN_DIR/home"
+export TMPDIR="$RUN_DIR/tmp"
 export XDG_DATA_HOME="$RUN_DIR/xdg/data"
 export XDG_CACHE_HOME="$RUN_DIR/xdg/cache"
 export XDG_CONFIG_HOME="$RUN_DIR/xdg/config"
 export XDG_STATE_HOME="$RUN_DIR/xdg/state"
+export XDG_RUNTIME_DIR="$RUN_DIR/xdg/runtime"
+export MESA_SHADER_CACHE_DIR="$RUN_DIR/xdg/mesa"
+# App-level overrides from the developer shell would change the smoke path.
+unset ALLAGANEYE_BIN ALLAGANEYE_FFMPEG ALLAGANEYE_EXPORT_CONCURRENCY \
+  ALLAGANEYE_INTEGRITY_SKIP ALLAGANEYE_SAMPLE_VIDEO_DIR \
+  ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER
 export GDK_BACKEND=x11
 export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
 export WEBKIT_DISABLE_DMABUF_RENDERER=1
@@ -274,9 +443,10 @@ export AE_E2E_PID_FILE="$PID_FILE"
 
 set +e
 if command -v timeout >/dev/null 2>&1; then
-  timeout "${AE_E2E_TIMEOUT:-180}" node "$REPO_ROOT/scripts/e2e/gui-smoke.mjs"
+  AE_E2E_RUN_ID="$RUN_ID" timeout "${AE_E2E_TIMEOUT:-180}" \
+    node "$REPO_ROOT/scripts/e2e/gui-smoke.mjs"
 else
-  node "$REPO_ROOT/scripts/e2e/gui-smoke.mjs"
+  AE_E2E_RUN_ID="$RUN_ID" node "$REPO_ROOT/scripts/e2e/gui-smoke.mjs"
 fi
 NODE_RC=$?
 set -e

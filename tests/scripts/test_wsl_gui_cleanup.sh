@@ -1,0 +1,390 @@
+#!/usr/bin/env bash
+# Integration tests for scripts/wsl-gui-cleanup.sh safety contract.
+#
+# Runs entirely on Linux (CI ubuntu hook-test job) in an isolated temp root:
+# fake Allaganeye checkout + fake HOME + fake TMPDIR. No root, X server, or
+# checkpoint-specific binaries are needed.
+set -euo pipefail
+
+TEST_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "$TEST_SCRIPT_DIR/../.." && pwd)"
+ORIG_SCRIPT="$PROJECT_ROOT/scripts/wsl-gui-cleanup.sh"
+
+WORK="$(mktemp -d)"
+LOCK_FILES=()
+LIVE_PIDS=()
+
+cleanup() {
+  local pid
+  for pid in "${LIVE_PIDS[@]:-}"; do
+    [[ -n "$pid" ]] && kill -KILL "$pid" 2>/dev/null || true
+  done
+  local lock
+  for lock in "${LOCK_FILES[@]:-}"; do
+    [[ -n "$lock" ]] && rm -f -- "$lock" 2>/dev/null || true
+  done
+  rm -rf -- "$WORK"
+}
+trap cleanup EXIT
+
+FAKE_HOME="$WORK/home"
+FAKE_TMP="$WORK/tmp"
+FAKE_REPO="$WORK/repo"
+mkdir -p "$FAKE_HOME" "$FAKE_TMP" "$FAKE_REPO/scripts" \
+  "$FAKE_REPO/allaganeye" "$FAKE_REPO/gui/src-tauri"
+printf '[project]\nname = "allaganeye"\n' > "$FAKE_REPO/pyproject.toml"
+cp "$ORIG_SCRIPT" "$FAKE_REPO/scripts/wsl-gui-cleanup.sh"
+REPO_SCRIPT="$FAKE_REPO/scripts/wsl-gui-cleanup.sh"
+
+COPY_DIR="$WORK/copy"
+mkdir -p "$COPY_DIR"
+cp "$ORIG_SCRIPT" "$COPY_DIR/wsl-gui-cleanup.sh"
+COPY_SCRIPT="$COPY_DIR/wsl-gui-cleanup.sh"
+
+export HOME="$FAKE_HOME"
+export TMPDIR="$FAKE_TMP"
+
+PASS=0
+FAIL=0
+OUT="$WORK/last-output.txt"
+
+pass() {
+  PASS=$((PASS + 1))
+  printf 'PASS: %s\n' "$1"
+}
+fail() {
+  FAIL=$((FAIL + 1))
+  printf 'FAIL: %s\n' "$1" >&2
+}
+
+check() {
+  if eval "$2"; then pass "$1"; else fail "$1"; fi
+}
+
+proc_starttime() {
+  local pid="$1" stat rest
+  local -a fields
+  stat="$(<"/proc/$pid/stat")"
+  rest="${stat##*)}"
+  read -r -a fields <<< "$rest"
+  printf '%s\n' "${fields[19]}"
+}
+
+alive() {
+  local pid="$1" state
+  state="$(ps -o stat= -p "$pid" 2>/dev/null || true)"
+  [[ -n "$state" && "$state" != *Z* ]]
+}
+
+new_run_dir() {
+  local name="$1"
+  local dir="$FAKE_TMP/allaganeye-wsl-e2e.$name"
+  mkdir -p "$dir"
+  printf '%s\n' "$dir"
+}
+
+write_dead_runner_pids() {
+  local dir="$1"
+  printf 'run_id=%s\nrunner_pid=9999999\nrunner_starttime=1\n' "$dir" > "$dir/pids"
+}
+
+# ---------------------------------------------------------------------------
+# 1. Stale run dir with verified-dead runner is dry-run safe then removed.
+# ---------------------------------------------------------------------------
+RUN="$(new_run_dir stale)"
+write_dead_runner_pids "$RUN"
+if bash "$REPO_SCRIPT" > "$OUT" 2>&1; then
+  check "dry-run reports stale run dir" 'grep -q "$RUN" "$OUT"'
+  check "dry-run keeps run dir" '[[ -d "$RUN" ]]'
+else
+  fail "dry-run stale exited non-zero"
+fi
+if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
+  check "apply removes stale run dir" '[[ ! -d "$RUN" ]]'
+else
+  fail "apply stale exited non-zero"
+fi
+
+# ---------------------------------------------------------------------------
+# 2. Run-id environment ownership kills only processes for that run.
+# ---------------------------------------------------------------------------
+RUN="$(new_run_dir envkill)"
+write_dead_runner_pids "$RUN"
+AE_E2E_RUN_ID="$RUN" sleep 30 &
+OWN_PID=$!
+LIVE_PIDS+=("$OWN_PID")
+sleep 0.1
+if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
+  check "owned process killed by AE_E2E_RUN_ID" '! alive "$OWN_PID"'
+  check "owned process run dir removed" '[[ ! -d "$RUN" ]]'
+else
+  fail "apply envkill exited non-zero"
+fi
+wait "$OWN_PID" 2>/dev/null || true
+
+# ---------------------------------------------------------------------------
+# 3. Live run-id process with missing runner identity fails closed.
+# ---------------------------------------------------------------------------
+RUN="$(new_run_dir noidentity)"
+mkdir -p "$RUN"
+AE_E2E_RUN_ID="$RUN" sleep 30 &
+OWN_PID=$!
+LIVE_PIDS+=("$OWN_PID")
+sleep 0.1
+if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
+  check "ambiguous run dir kept" '[[ -d "$RUN" ]]'
+  check "ambiguous owned process not killed" 'alive "$OWN_PID"'
+  check "ambiguous skip is reported" 'grep -q "fail-closed" "$OUT"'
+else
+  fail "ambiguous run dir apply exited non-zero"
+fi
+kill -KILL "$OWN_PID" 2>/dev/null || true
+wait "$OWN_PID" 2>/dev/null || true
+rm -rf -- "$RUN"
+
+# Active fake runner process (cmdline contains wsl-gui-e2e.sh).
+LIVE_DIR="$WORK/live-runner"
+mkdir -p "$LIVE_DIR"
+printf '#!/usr/bin/env bash\nsleep 60\n' > "$LIVE_DIR/wsl-gui-e2e.sh"
+bash "$LIVE_DIR/wsl-gui-e2e.sh" &
+RUNNER_PID=$!
+LIVE_PIDS+=("$RUNNER_PID")
+sleep 0.1
+RUNNER_START="$(proc_starttime "$RUNNER_PID")"
+
+# ---------------------------------------------------------------------------
+# 4. Active runner (PID+starttime) skips its run dir.
+# ---------------------------------------------------------------------------
+RUN="$(new_run_dir active)"
+printf 'run_id=%s\nrunner_pid=%s\nrunner_starttime=%s\n' \
+  "$RUN" "$RUNNER_PID" "$RUNNER_START" > "$RUN/pids"
+if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
+  check "active runner run dir kept" '[[ -d "$RUN" ]]'
+  check "active runner skip reported" 'grep -q "still active" "$OUT"'
+else
+  fail "active runner apply exited non-zero"
+fi
+rm -rf -- "$RUN"
+
+# ---------------------------------------------------------------------------
+# 5. PID reuse (starttime mismatch) must not kill an unrelated process.
+# ---------------------------------------------------------------------------
+RUN="$(new_run_dir pidreuse)"
+# The live process has wsl-gui-e2e.sh in cmdline, but a mismatched starttime.
+printf 'run_id=%s\nrunner_pid=%s\nrunner_starttime=1\n' \
+  "$RUN" "$RUNNER_PID" > "$RUN/pids"
+if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
+  check "PID-reused runner not killed" 'alive "$RUNNER_PID"'
+  check "stale run dir still removed" '[[ ! -d "$RUN" ]]'
+else
+  fail "pidreuse apply exited non-zero"
+fi
+
+# Xvfb PID reuse: cmdline contains Xvfb, starttime mismatches -> keep alive, keep lock.
+bash -c 'exec -a Xvfb sleep 60' &
+FAKE_XVFB_PID=$!
+LIVE_PIDS+=("$FAKE_XVFB_PID")
+sleep 0.1
+RUN="$(new_run_dir xvfb-reuse)"
+printf 'run_id=%s\nrunner_pid=9999999\nrunner_starttime=1\nxvfb_pid=%s\nxvfb_starttime=1\nxvfb_display=197\n' \
+  "$RUN" "$FAKE_XVFB_PID" > "$RUN/pids"
+printf '%s\n' "$FAKE_XVFB_PID" > /tmp/.X197-lock
+LOCK_FILES+=("/tmp/.X197-lock")
+if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
+  check "reused Xvfb PID not killed" 'alive "$FAKE_XVFB_PID"'
+  check "reused Xvfb lock kept" '[[ -f /tmp/.X197-lock ]]'
+  check "reused Xvfb warning reported" 'grep -q "skipped Xvfb pid" "$OUT"'
+else
+  fail "xvfb reuse apply exited non-zero"
+fi
+
+# ---------------------------------------------------------------------------
+# 6. Dead Xvfb with matching lock PID cleans lock; mismatched lock stays.
+# ---------------------------------------------------------------------------
+RUN="$(new_run_dir xvfb-dead)"
+printf 'run_id=%s\nrunner_pid=9999999\nrunner_starttime=1\nxvfb_pid=9999999\nxvfb_starttime=1\nxvfb_display=196\n' \
+  "$RUN" > "$RUN/pids"
+printf '9999999\n' > /tmp/.X196-lock
+LOCK_FILES+=("/tmp/.X196-lock")
+if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
+  check "dead Xvfb matching lock removed" '[[ ! -f /tmp/.X196-lock ]]'
+else
+  fail "xvfb dead apply exited non-zero"
+fi
+
+RUN="$(new_run_dir xvfb-mismatch)"
+printf 'run_id=%s\nrunner_pid=9999999\nrunner_starttime=1\nxvfb_pid=9999999\nxvfb_starttime=1\nxvfb_display=195\n' \
+  "$RUN" > "$RUN/pids"
+printf '123456\n' > /tmp/.X195-lock
+LOCK_FILES+=("/tmp/.X195-lock")
+if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
+  check "mismatched X lock kept" '[[ -f /tmp/.X195-lock ]]'
+else
+  fail "xvfb mismatch apply exited non-zero"
+fi
+
+# ---------------------------------------------------------------------------
+# 7. Tampered run_id in pids must not kill an unrelated run's process.
+# ---------------------------------------------------------------------------
+OTHER_RUN="$FAKE_TMP/allaganeye-wsl-e2e.other"
+mkdir -p "$OTHER_RUN"
+AE_E2E_RUN_ID="$OTHER_RUN" sleep 30 &
+OTHER_PID=$!
+LIVE_PIDS+=("$OTHER_PID")
+sleep 0.1
+RUN="$(new_run_dir tampered)"
+printf 'run_id=%s\nrunner_pid=9999999\nrunner_starttime=1\n' \
+  "$OTHER_RUN" > "$RUN/pids"
+if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
+  check "tampered run_id does not kill other run" 'alive "$OTHER_PID"'
+  check "tampered run_id warning reported" 'grep -q "does not match run dir" "$OUT"'
+  check "tampered run dir removed" '[[ ! -d "$RUN" ]]'
+else
+  fail "tampered run_id apply exited non-zero"
+fi
+kill -KILL "$OTHER_PID" 2>/dev/null || true
+wait "$OTHER_PID" 2>/dev/null || true
+rm -rf -- "$OTHER_RUN"
+
+# ---------------------------------------------------------------------------
+# 8. Dist backup restore / conflict / active-owner skip / bad name.
+# ---------------------------------------------------------------------------
+BACKUP="$FAKE_REPO/gui/.dist-e2e-backup.9999999.1"
+mkdir -p "$BACKUP"
+echo sentinel > "$BACKUP/sentinel"
+if bash "$REPO_SCRIPT" > "$OUT" 2>&1; then
+  check "dry-run reports restore" 'grep -q "would restore dist backup" "$OUT"'
+  check "dry-run keeps backup" '[[ -d "$BACKUP" ]]'
+else
+  fail "backup dry-run exited non-zero"
+fi
+if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
+  check "backup restored to gui/dist" '[[ -f "$FAKE_REPO/gui/dist/sentinel" ]]'
+  check "backup dir consumed" '[[ ! -d "$BACKUP" ]]'
+else
+  fail "backup apply exited non-zero"
+fi
+rm -rf -- "$FAKE_REPO/gui/dist"
+
+mkdir -p "$FAKE_REPO/gui/dist"
+echo current > "$FAKE_REPO/gui/dist/current"
+mkdir -p "$BACKUP"
+echo sentinel > "$BACKUP/sentinel"
+if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
+  check "conflicting backup left in place" '[[ -d "$BACKUP" ]]'
+  check "existing gui/dist preserved" '[[ -f "$FAKE_REPO/gui/dist/current" ]]'
+  check "conflict warning reported" 'grep -q "left in place" "$OUT"'
+else
+  fail "backup conflict apply exited non-zero"
+fi
+rm -rf -- "$BACKUP" "$FAKE_REPO/gui/dist"
+
+ACTIVE_BACKUP="$FAKE_REPO/gui/.dist-e2e-backup.$RUNNER_PID.$RUNNER_START"
+mkdir -p "$ACTIVE_BACKUP"
+if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
+  check "active runner backup skipped" '[[ -d "$ACTIVE_BACKUP" ]]'
+  check "active backup skip reported" 'grep -q "owns dist backup" "$OUT"'
+else
+  fail "active backup apply exited non-zero"
+fi
+rm -rf -- "$ACTIVE_BACKUP"
+
+BAD_BACKUP="$FAKE_REPO/gui/.dist-e2e-backup.not-a-pair"
+mkdir -p "$BAD_BACKUP"
+if bash "$REPO_SCRIPT" > "$OUT" 2>&1; then
+  check "unrecognized backup name left" '[[ -d "$BAD_BACKUP" ]]'
+  check "unrecognized backup warning" 'grep -q "unrecognized dist backup" "$OUT"'
+else
+  fail "bad backup dry-run exited non-zero"
+fi
+rm -rf -- "$BAD_BACKUP"
+
+# ---------------------------------------------------------------------------
+# 9. --build-cache fails closed when script is copied outside a checkout.
+# ---------------------------------------------------------------------------
+mkdir -p "$WORK/gui/dist"
+echo outside > "$WORK/gui/dist/sentinel"
+if bash "$COPY_SCRIPT" --build-cache --apply > "$OUT" 2>&1; then
+  fail "--build-cache outside checkout should fail"
+else
+  check "--build-cache outside checkout reports error" 'grep -q "requires running this script from inside" "$OUT"'
+  check "--build-cache outside checkout does not delete" '[[ -f "$WORK/gui/dist/sentinel" ]]'
+fi
+rm -rf -- "$WORK/gui"
+
+# ---------------------------------------------------------------------------
+# 10. Workspace guards (using /tmp copy so REPO_ROOT is not the target).
+# ---------------------------------------------------------------------------
+WS="$FAKE_HOME/valid-ws"
+mkdir -p "$WS/.git" "$WS/allaganeye"
+printf '[project]\n' > "$WS/pyproject.toml"
+if bash "$COPY_SCRIPT" --workspace "$WS" > "$OUT" 2>&1; then
+  check "valid workspace dry-run keeps dir" '[[ -d "$WS" ]]'
+  check "valid workspace dry-run reported" 'grep -q "would remove workspace" "$OUT"'
+else
+  fail "valid workspace dry-run exited non-zero"
+fi
+if bash "$COPY_SCRIPT" --apply --workspace "$WS" > "$OUT" 2>&1; then
+  check "valid workspace removed" '[[ ! -d "$WS" ]]'
+else
+  fail "valid workspace apply exited non-zero"
+fi
+
+WS_LINK="$FAKE_HOME/ws-link"
+mkdir -p "$WS_LINK/.git" "$WS_LINK/allaganeye"
+printf '[project]\n' > "$WS_LINK/pyproject.toml"
+ln -s "$WS_LINK" "$FAKE_HOME/ws-symlink"
+if bash "$COPY_SCRIPT" --apply --workspace "$FAKE_HOME/ws-symlink" > "$OUT" 2>&1; then
+  fail "symlink workspace should fail"
+else
+  check "symlink workspace rejected" 'grep -q "refusing to remove symlink workspace" "$OUT" && [[ -d "$WS_LINK" ]]'
+fi
+rm -f -- "$FAKE_HOME/ws-symlink"
+
+BAD_WS="$FAKE_HOME/not-checkout"
+mkdir -p "$BAD_WS/.git"
+printf '[project]\n' > "$BAD_WS/pyproject.toml"
+if bash "$COPY_SCRIPT" --apply --workspace "$BAD_WS" > "$OUT" 2>&1; then
+  fail "workspace missing allaganeye/ should fail"
+else
+  check "workspace missing allaganeye/ rejected" 'grep -q "missing .git/pyproject.toml/allaganeye" "$OUT" && [[ -d "$BAD_WS" ]]'
+fi
+rm -rf -- "$BAD_WS"
+
+if bash "$COPY_SCRIPT" --apply --workspace "$FAKE_HOME" > "$OUT" 2>&1; then
+  fail "HOME workspace should fail"
+else
+  check "HOME workspace rejected" 'grep -q "refusing to remove unsafe workspace path" "$OUT"'
+fi
+if bash "$COPY_SCRIPT" --apply --workspace "$WORK" > "$OUT" 2>&1; then
+  fail "HOME ancestor workspace should fail"
+else
+  check "HOME ancestor workspace rejected" 'grep -q "refusing to remove ancestor" "$OUT"'
+fi
+if bash "$REPO_SCRIPT" --apply --workspace "$FAKE_REPO" > "$OUT" 2>&1; then
+  fail "self repo workspace should fail"
+else
+  check "self repo rejected" 'grep -q "refusing to remove unsafe workspace path" "$OUT" && [[ -d "$FAKE_REPO" ]]'
+fi
+
+# ---------------------------------------------------------------------------
+# 11. Build-cache removal in a valid checkout.
+# ---------------------------------------------------------------------------
+mkdir -p "$FAKE_REPO/gui/dist" "$FAKE_REPO/gui/node_modules" "$FAKE_REPO/gui/src-tauri/target"
+touch "$FAKE_REPO/gui/dist/a" "$FAKE_REPO/gui/node_modules/a" "$FAKE_REPO/gui/src-tauri/target/a"
+if bash "$REPO_SCRIPT" --apply --build-cache > "$OUT" 2>&1; then
+  check "build-cache removes gui/dist" '[[ ! -e "$FAKE_REPO/gui/dist" ]]'
+  check "build-cache removes node_modules" '[[ ! -e "$FAKE_REPO/gui/node_modules" ]]'
+  check "build-cache removes target" '[[ ! -e "$FAKE_REPO/gui/src-tauri/target" ]]'
+else
+  fail "build-cache apply exited non-zero"
+fi
+
+for pid in "${LIVE_PIDS[@]:-}"; do
+  [[ -n "$pid" ]] && kill -KILL "$pid" 2>/dev/null || true
+done
+
+printf 'wsl-gui-cleanup tests: %d passed, %d failed\n' "$PASS" "$FAIL"
+if (( FAIL > 0 )); then
+  exit 1
+fi

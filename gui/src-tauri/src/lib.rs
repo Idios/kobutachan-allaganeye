@@ -1811,6 +1811,20 @@ fn kill_process_group(pgid: i32) {
     let _ = unsafe { libc::kill(-pgid, libc::SIGKILL) };
 }
 
+/// Best-effort cleanup for a child spawned with `apply_process_group` when a
+/// fallible step fails before `track_child` registers it.
+///
+/// Without this, an early `?` between spawn and tracking would leave the
+/// process (and on Unix its process group) running untracked: the normal
+/// cancel path only sees entries in `PROCESS_TRACKER`.
+async fn abandon_spawned_child(mut child: tokio::process::Child) {
+    #[cfg(unix)]
+    if let Some(pgid) = unix_process_group_of_child(&child) {
+        kill_process_group(pgid);
+    }
+    let _ = child.kill().await;
+}
+
 /// #523 -- kill every tracked child. Returns the number of processes that
 /// were alive at kill time. Best-effort -- already-dead children are silently
 /// skipped so partial kills don't block the exit flow.
@@ -1950,6 +1964,22 @@ fn validate_output_parent_exists(output_path: &Path) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Linux の `xdg-open` に渡す前に path を絶対 canonical path へ解決する。
+///
+/// `xdg-open` は相対 path の先頭 `-` を option として解釈し、`:` を含む
+/// 相対 path を URI scheme として扱う実装があるため、絶対 canonical path
+/// に正規化してから渡す。
+#[cfg(target_os = "linux")]
+fn resolve_linux_open_target(path: &str) -> Result<PathBuf, AppError> {
+    fs::canonicalize(path).map_err(|e| {
+        AppError::new(
+            "io.read_failed",
+            format!("failed to resolve path for xdg-open ({}): {}", path, e),
+        )
+        .with_default_hint()
+    })
+}
+
 /// `open_folder_in_explorer` の path 検証ロジックを spawn から分離した
 /// 単体テスト用ヘルパ。
 ///
@@ -2035,15 +2065,7 @@ async fn open_folder_in_explorer(path: String) -> Result<(), AppError> {
 
     #[cfg(target_os = "linux")]
     {
-        // Pass an absolute canonical path: xdg-open treats a leading `-` as an
-        // option and `:` as a URI scheme on some implementations.
-        let resolved = fs::canonicalize(&path).map_err(|e| {
-            AppError::new(
-                "io.read_failed",
-                format!("failed to resolve path for xdg-open ({}): {}", path, e),
-            )
-            .with_default_hint()
-        })?;
+        let resolved = resolve_linux_open_target(&path)?;
         let mut child = tokio::process::Command::new("xdg-open")
             .arg(&resolved)
             .stdin(Stdio::null())
@@ -2651,14 +2673,20 @@ async fn start_detect(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("spawn allaganeye failed ({}): {}", resolved_label, e))?;
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| "failed to capture allaganeye stdout".to_string())?;
-    let stderr = child
-        .stderr
-        .take()
-        .ok_or_else(|| "failed to capture allaganeye stderr".to_string())?;
+    let stdout = match child.stdout.take() {
+        Some(stdout) => stdout,
+        None => {
+            abandon_spawned_child(child).await;
+            return Err("failed to capture allaganeye stdout".to_string().into());
+        }
+    };
+    let stderr = match child.stderr.take() {
+        Some(stderr) => stderr,
+        None => {
+            abandon_spawned_child(child).await;
+            return Err("failed to capture allaganeye stderr".to_string().into());
+        }
+    };
 
     // #756 -- attach Windows Job Object so cancelling detect reaps the
     // Python CLI plus the N ffmpeg children spawned by the GPU detector
@@ -3448,6 +3476,15 @@ async fn start_export(
     app: tauri::AppHandle,
     req: StartExportRequest,
 ) -> Result<ExportSummary, AppError> {
+    // Serialize before spawn: a serialization error must not leave a spawned
+    // child untracked, and this avoids doing fallible work after spawn.
+    let serialized_metadata = serde_json::to_vec(&req.metadata_json).map_err(|e| {
+        AppError::new(
+            "subprocess.serialize_failed",
+            format!("metadata serialize: {}", e),
+        )
+        .with_default_hint()
+    })?;
     let cmd_spec = resolve_allaganeye_command(&app);
     let mut cmd = tokio::process::Command::new(&cmd_spec.program);
     for arg in &cmd_spec.prefix_args {
@@ -3475,27 +3512,31 @@ async fn start_export(
         .with_default_hint()
     })?;
 
-    // Write metadata JSON to stdin, then close
+    // Write metadata JSON to stdin, then close. Any failure here happens
+    // before `track_child`; abort the spawned child (and Unix process group)
+    // explicitly so a broken pipe doesn't leave an untracked process behind.
     {
-        let mut stdin = child.stdin.take().ok_or_else(|| {
-            AppError::new("subprocess.stdin_unavailable", "stdin missing on spawn")
-                .with_default_hint()
-        })?;
+        let mut stdin = match child.stdin.take() {
+            Some(stdin) => stdin,
+            None => {
+                abandon_spawned_child(child).await;
+                return Err(AppError::new(
+                    "subprocess.stdin_unavailable",
+                    "stdin missing on spawn",
+                )
+                .with_default_hint());
+            }
+        };
         use tokio::io::AsyncWriteExt;
-        let serialized = serde_json::to_vec(&req.metadata_json).map_err(|e| {
-            AppError::new(
-                "subprocess.serialize_failed",
-                format!("metadata serialize: {}", e),
-            )
-            .with_default_hint()
-        })?;
-        stdin.write_all(&serialized).await.map_err(|e| {
-            AppError::new(
+        if let Err(e) = stdin.write_all(&serialized_metadata).await {
+            drop(stdin);
+            abandon_spawned_child(child).await;
+            return Err(AppError::new(
                 "subprocess.stdin_write_failed",
                 format!("metadata stdin write: {}", e),
             )
-            .with_default_hint()
-        })?;
+            .with_default_hint());
+        }
         // stdin dropped here -> EOF to Python
     }
 
@@ -6670,6 +6711,30 @@ mod tests {
         assert!(err.message.contains("Windows"), "got: {}", err);
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn resolve_linux_open_target_canonicalizes_symlink() {
+        use std::os::unix::fs::symlink;
+        let tmp = TempDir::new().unwrap();
+        let target = tmp.path().join("real-dir");
+        fs::create_dir_all(&target).unwrap();
+        let link = tmp.path().join("-colon:dir");
+        symlink(&target, &link).unwrap();
+
+        let resolved = resolve_linux_open_target(&link.to_string_lossy()).unwrap();
+        assert!(resolved.is_absolute());
+        assert_eq!(resolved, fs::canonicalize(&target).unwrap());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn resolve_linux_open_target_rejects_missing_path() {
+        let tmp = TempDir::new().unwrap();
+        let missing = tmp.path().join("does-not-exist");
+        let err = resolve_linux_open_target(&missing.to_string_lossy()).unwrap_err();
+        assert_eq!(err.code, "io.read_failed");
+    }
+
     /// #545 mystifying-ptolemy-d112b5 review (2026-04-25): track_child →
     /// untrack_child の往復で正しく Some が返ること。`start_export` の
     /// happy-path cleanup の core ロジック。
@@ -6843,6 +6908,55 @@ mod tests {
         assert!(
             dead,
             "grandchild {} should be reaped with the process group",
+            grandchild
+        );
+    }
+
+    /// A failure between `spawn` and `track_child` (e.g. stdin write EPIPE in
+    /// `start_export`) must still reap the Unix process group via
+    /// `abandon_spawned_child`; otherwise the orphaned CLI/ffmpeg keeps running.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn abandon_spawned_child_kills_unix_process_group() {
+        let tmp = TempDir::new().unwrap();
+        let pid_file = tmp.path().join("grandchild.pid");
+        let script = format!("sleep 60 & echo $! > '{}'; wait", pid_file.display());
+        let mut cmd = tokio::process::Command::new("sh");
+        cmd.arg("-c")
+            .arg(script)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        process_util::apply_process_group(&mut cmd);
+        let child = cmd.spawn().expect("spawn sh");
+        let pgid = child.id().expect("child id") as i32;
+        let _process_group_guard = KillProcessGroupOnDrop(pgid);
+        let mut grandchild_pid = None;
+        for _ in 0..100 {
+            if let Ok(raw) = fs::read_to_string(&pid_file) {
+                if let Ok(pid) = raw.trim().parse::<i32>() {
+                    grandchild_pid = Some(pid);
+                    break;
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        let grandchild = grandchild_pid.expect("grandchild pid file");
+        assert!(unix_process_is_alive(grandchild));
+
+        abandon_spawned_child(child).await;
+
+        let mut dead = false;
+        for _ in 0..100 {
+            if !unix_process_is_alive(grandchild) {
+                dead = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert!(
+            dead,
+            "grandchild {} should be reaped when abandoning a spawned child",
             grandchild
         );
     }

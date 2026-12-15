@@ -263,6 +263,51 @@ describe('DropScreen', () => {
     });
   });
 
+  it('ignores a rejected drag subscription without leaking an E2E hook', async () => {
+    vi.stubEnv('VITE_E2E_SEAM', '1');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    dragDropHandler.mockRejectedValueOnce(new Error('subscribe failed'));
+    const win = window as unknown as {
+      __ALLAGANEYE_E2E_EMIT_DRAG__?: unknown;
+    };
+    try {
+      render(<DropScreen />);
+      await waitFor(() => {
+        expect(warn).toHaveBeenCalled();
+      });
+      expect(win.__ALLAGANEYE_E2E_EMIT_DRAG__).toBeUndefined();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('unsubscribes when unmounted before drag subscription resolves', async () => {
+    vi.stubEnv('VITE_E2E_SEAM', '1');
+    let resolveSubscribe: ((unlisten: () => void) => void) | null = null;
+    dragDropHandler.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSubscribe = resolve;
+        }),
+    );
+    const unlisten = vi.fn();
+    const view = render(<DropScreen />);
+    await waitFor(() => {
+      expect(resolveSubscribe).not.toBeNull();
+    });
+    view.unmount();
+    await act(async () => {
+      resolveSubscribe?.(unlisten);
+    });
+    await waitFor(() => {
+      expect(unlisten).toHaveBeenCalledTimes(1);
+    });
+    const win = window as unknown as {
+      __ALLAGANEYE_E2E_EMIT_DRAG__?: unknown;
+    };
+    expect(win.__ALLAGANEYE_E2E_EMIT_DRAG__).toBeUndefined();
+  });
+
   it('returns to idle if dialog is cancelled', async () => {
     const openDialog = vi.fn().mockResolvedValue(null);
     render(<DropScreen openDialogFn={openDialog} />);

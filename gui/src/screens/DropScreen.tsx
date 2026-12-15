@@ -226,36 +226,44 @@ export function DropScreen({
     let unlisten: UnlistenFn | null = null;
     let cancelled = false;
     void (async () => {
-      const u = await subscribe((e) => {
-        // phase が idle 以外は drag を ignore (probing 中の干渉防止 +
-        // probeError card 表示中に dragState が裏で更新されないように)。
-        if (phase !== 'idle') {
-          if (e.type === 'leave') setDragState('idle');
-          return;
-        }
-        switch (e.type) {
-          case 'enter':
-            setDragState(
-              pickFirstAcceptedPath(e.paths) ? 'over-valid' : 'over-invalid',
-            );
-            return;
-          case 'over':
-            // 'over' は paths を含まないことが多い (Tauri 2 仕様)。
-            // 'enter' で決めた dragState を維持する。
-            return;
-          case 'leave':
-            setDragState('idle');
-            return;
-          case 'drop': {
-            const path = pickFirstAcceptedPath(e.paths);
-            setDragState('idle');
-            if (!path) return; // invalid drop は phase 遷移しない
-            dispatch({ type: 'DND_DROPPED' });
-            void probeAndDispatch(path);
+      let u: UnlistenFn;
+      try {
+        u = await subscribe((e) => {
+          // phase が idle 以外は drag を ignore (probing 中の干渉防止 +
+          // probeError card 表示中に dragState が裏で更新されないように)。
+          if (phase !== 'idle') {
+            if (e.type === 'leave') setDragState('idle');
             return;
           }
-        }
-      });
+          switch (e.type) {
+            case 'enter':
+              setDragState(
+                pickFirstAcceptedPath(e.paths) ? 'over-valid' : 'over-invalid',
+              );
+              return;
+            case 'over':
+              // 'over' は paths を含まないことが多い (Tauri 2 仕様)。
+              // 'enter' で決めた dragState を維持する。
+              return;
+            case 'leave':
+              setDragState('idle');
+              return;
+            case 'drop': {
+              const path = pickFirstAcceptedPath(e.paths);
+              setDragState('idle');
+              if (!path) return; // invalid drop は phase 遷移しない
+              dispatch({ type: 'DND_DROPPED' });
+              void probeAndDispatch(path);
+              return;
+            }
+          }
+        });
+      } catch (err) {
+        // Drag-drop is an enhancement; a failed subscription must not become
+        // an unhandled rejection or leave an E2E seam hook behind.
+        console.warn('[DropScreen] drag-drop subscription failed:', err);
+        return;
+      }
       if (cancelled) u();
       else unlisten = u;
     })();

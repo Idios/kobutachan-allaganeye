@@ -119,6 +119,27 @@ mod tests {
         apply_process_group(&mut cmd);
     }
 
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn apply_process_group_places_child_in_its_own_group() {
+        let mut cmd = tokio::process::Command::new("sleep");
+        cmd.arg("5");
+        apply_process_group(&mut cmd);
+        let mut child = cmd.spawn().expect("spawn sleep");
+        let pid = child.id().expect("child pid") as libc::pid_t;
+        assert!(pid > 1, "child pid must be safe to signal, got {pid}");
+        // SAFETY: getpgid only reads the process group of `pid`.
+        let pgid = unsafe { libc::getpgid(pid) };
+        assert_eq!(
+            pgid, pid,
+            "apply_process_group must make the child its own group leader"
+        );
+        // Reap the child and its group so the test leaves nothing behind.
+        // SAFETY: negative pid targets the group we just asserted we own.
+        let _ = unsafe { libc::kill(-pid, libc::SIGKILL) };
+        let _ = child.wait().await;
+    }
+
     #[test]
     fn lib_rs_applies_process_group_at_all_tracked_spawn_sites() {
         let src = include_str!("../lib.rs");

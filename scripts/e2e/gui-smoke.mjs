@@ -10,7 +10,14 @@
 // exercise the real React + Tauri probe_video (ffprobe) path headlessly.
 
 import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 
@@ -85,6 +92,9 @@ function waitForExit(child, timeoutMs) {
 }
 
 function signalGroup(pid, signal) {
+  // Mirror the Rust/shell guard: pgid 0/1 or negative would target our own
+  // process group or all processes of the user.
+  if (!Number.isInteger(pid) || pid <= 1) return;
   try {
     process.kill(-pid, signal);
   } catch (err) {
@@ -92,8 +102,32 @@ function signalGroup(pid, signal) {
   }
 }
 
+// Field 22 of /proc/<pid>/stat (starttime in clock ticks since boot).
+// Combined with the PID it identifies one process instance across PID reuse.
+function readProcStarttime(pid) {
+  if (!Number.isInteger(pid) || pid <= 1) return '';
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const close = stat.lastIndexOf(')');
+    if (close < 0) return '';
+    const fields = stat.slice(close + 1).trim().split(/\s+/);
+    // After the comm field, index 0 is state (field 3); starttime is index 19.
+    return fields[19] ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function parsePort(raw, name) {
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1 || value > 65535) {
+    throw new Error(`${name} must be a TCP port (1-65535), got: ${raw}`);
+  }
+  return value;
+}
+
 async function terminateDriver() {
-  if (!driver || !driver.pid) return;
+  if (!driver || !driver.pid || driver.pid <= 1) return;
   const pid = driver.pid;
   signalGroup(pid, 'SIGTERM');
   await waitForExit(driver, 2000);
@@ -124,19 +158,23 @@ let sessionId = null;
 let driverBase = null;
 
 async function main() {
-  if (!appBin || !existsSync(appBin)) {
-    throw new Error(`AE_E2E_APP_BIN is missing or does not exist: ${appBin ?? '(unset)'}`);
+  if (!appBin || !existsSync(appBin) || !statSync(appBin).isFile()) {
+    throw new Error(`AE_E2E_APP_BIN is missing or not a file: ${appBin ?? '(unset)'}`);
   }
-  if (!fixture || !existsSync(fixture)) {
-    throw new Error(`AE_E2E_FIXTURE is missing or does not exist: ${fixture ?? '(unset)'}`);
+  if (!fixture || !existsSync(fixture) || !statSync(fixture).isFile()) {
+    throw new Error(`AE_E2E_FIXTURE is missing or not a file: ${fixture ?? '(unset)'}`);
   }
   if (!process.env.DISPLAY) {
     throw new Error('DISPLAY is not set; run this script through scripts/wsl-gui-e2e.sh');
   }
+  const expectedResolution = process.env.AE_E2E_EXPECT_RESOLUTION || '';
+  if (expectedResolution && !/^\d+×\d+$/.test(expectedResolution)) {
+    throw new Error(`AE_E2E_EXPECT_RESOLUTION is not WIDTH×HEIGHT: ${expectedResolution}`);
+  }
 
   let freePorts = null;
   const resolvePort = async (envValue, index) => {
-    if (envValue) return Number(envValue);
+    if (envValue) return parsePort(envValue, index === 0 ? 'AE_E2E_DRIVER_PORT' : 'AE_E2E_NATIVE_PORT');
     if (!freePorts) freePorts = await getDistinctPorts();
     return freePorts[index];
   };
@@ -181,7 +219,10 @@ async function main() {
     spawnError = err;
   });
   if (pidFile && driver.pid) {
-    appendFileSync(pidFile, `driver_pgid=${driver.pid}\n`);
+    const driverStarttime = readProcStarttime(driver.pid);
+    let record = `driver_pgid=${driver.pid}\n`;
+    if (driverStarttime) record += `driver_starttime=${driverStarttime}\n`;
+    appendFileSync(pidFile, record);
   }
 
   const base = `http://127.0.0.1:${port}`;
@@ -295,7 +336,6 @@ async function main() {
     if (!cardText.includes(fixtureName)) {
       throw new Error(`${via}: card does not contain ${fixtureName}: ${cardText}`);
     }
-    const expectedResolution = process.env.AE_E2E_EXPECT_RESOLUTION || '';
     if (expectedResolution) {
       if (!cardText.includes(expectedResolution)) {
         throw new Error(`${via}: probe metadata missing resolution ${expectedResolution}: ${cardText}`);
