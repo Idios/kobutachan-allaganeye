@@ -13,7 +13,8 @@
 - ``--rank`` は **1 ハイライト = 1 クリップ**で計画する。前後秒数を短くしても同じ
   見せ場が上位 N を 2 本食わない (#1229 R3)。手動範囲があるハイライトはその範囲
   （複数なら和集合）に置き換え、同じ試合で重なるクリップは重なりの中点で分ける
-  （0.01 秒まで丸めて正幅の 2 本に分けられない重なりは 1 本にまとめる）。
+  （前後マージン由来の重なりでは各クリップが元のイベント区間を保つ範囲。0.01 秒
+  まで丸めて正幅の 2 本に分けられない重なりは 1 本にまとめる）。
   ``--rank`` は ``--gap`` を使わない (``--rank --event-index N`` は便利だが
   ``--top`` / ``--window`` とは組み合わせられない)
 - 前後マージンは `--pre` / `--post` (既定 10 秒ずつ)
@@ -398,8 +399,9 @@ def register(app: typer.Typer) -> None:
                 "--rank",
                 help=(
                     "Plan one clip per L6 highlight (manual ranges replace the "
-                    "highlight's clip; overlapping clips split at the midpoint, "
-                    "0.01s overlaps that cannot split merge), "
+                    "highlight's clip; overlapping clips split at the midpoint "
+                    "while keeping each clip's event interval, 0.01s overlaps "
+                    "that cannot split merge), "
                     "order by highlight score (descending) and renumber from 1. "
                     "Changes the clip plan, not just the order; --gap is ignored. "
                     "Can be combined with --event-index (not with --top / --window)."

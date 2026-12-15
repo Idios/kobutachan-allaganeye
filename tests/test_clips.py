@@ -537,6 +537,24 @@ def test_rank_splits_nested_manual_ranges_without_inverting_order() -> None:
         assert left.end == right.start
 
 
+def test_rank_split_preserves_events_when_margins_overlap() -> None:
+    """Codex review (2026-12-15): マージンで重なっても各クリップは元のイベントを保つ。"""
+    matches = [{"index": 1, "start_time": 0.0, "end_time": 600.0}]
+    events = [_event(100.0, end=101.0), _event(140.0, end=141.0)]
+    highlights = [
+        SimpleNamespace(event_positions=(1,), score=0.9),
+        SimpleNamespace(event_positions=(2,), score=0.5),
+    ]
+
+    plan = plan_highlight_clips(events, matches, highlights, pre=100.0, post=0.0)
+    assert [(c.start, c.end, c.event_indexes) for c in plan.clips] == [
+        (0.0, 101.0, (1,)),
+        (101.0, 141.0, (2,)),
+    ]
+    assert plan.clips[0].start <= 100.0 and plan.clips[0].end >= 101.0
+    assert plan.clips[1].start <= 140.0 and plan.clips[1].end >= 141.0
+
+
 def test_rank_merges_identical_centisecond_manual_ranges() -> None:
     """Codex review (2026-12-15): 丸めで同じ 0.01 秒になる手動範囲は 1 本にまとめる。"""
     events = [

@@ -307,14 +307,33 @@ def plan_clips(
     return ClipPlan(clips=plan, outside_events=outside, merged_events=merged)
 
 
+_Unit = tuple[int, float, float, tuple[str, ...], tuple[int, ...], float, float]
+
+
+def _clamp_core(
+    core_start: float, core_end: float, start: float, end: float
+) -> tuple[float, float]:
+    cs = min(max(core_start, start), end)
+    ce = min(max(core_end, cs), end)
+    return cs, ce
+
+
 def _overlap_boundary(
-    a_start: float, a_end: float, b_start: float, b_end: float
+    a_start: float,
+    a_end: float,
+    a_core_end: float,
+    b_start: float,
+    b_end: float,
+    b_core_start: float,
 ) -> float | None:
     """重なり [b_start, min(a_end, b_end)] を分ける境界 (2 桁の秒)。
 
     区間は 2 桁に丸め済みなので、整数のセンチ秒で中点を求めると CLI と GUI で
-    同じ境界になる。丸めで中点が端点に潰れた場合は隣のセンチ秒を試し、正幅の
-    2 本に分けられないとき (同じ端で 0.01 秒の重なりのとき) は None を返す。
+    同じ境界になる。前後のマージンで重なった場合は、それぞれのクリップが
+    元のイベント区間 (コア) を失わない範囲に境界を収める (Codex review
+    2026-12-15)。コア区間が重なって制約を満たせないときは、正幅のクリップを
+    優先して重なりの中点に近いセンチ秒を使う。丸めで中点が端点に潰れた場合は
+    隣のセンチ秒を試し、正幅の 2 本に分けられないときは None を返す。
     """
     a_start_c = round(a_start * 100)
     b_end_c = round(b_end * 100)
@@ -322,15 +341,17 @@ def _overlap_boundary(
     overlap_end_c = round(min(a_end, b_end) * 100)
     # overlap は 0.01 秒以上あるので mid_c / mid_c + 1 は重なりの中に収まる。
     mid_c = (overlap_start_c + overlap_end_c) // 2
+    valid_low = max(overlap_start_c, a_start_c + 1, round(a_core_end * 100))
+    valid_high = min(overlap_end_c, b_end_c - 1, round(b_core_start * 100))
+    if valid_low <= valid_high:
+        return min(max(mid_c, valid_low), valid_high) / 100.0
     for candidate_c in (mid_c, mid_c + 1):
         if a_start_c < candidate_c < b_end_c:
             return candidate_c / 100.0
     return None
 
 
-def _split_overlaps(
-    units: list[tuple[int, float, float, tuple[str, ...], tuple[int, ...]]],
-) -> list[tuple[int, float, float, tuple[str, ...], tuple[int, ...]]]:
+def _split_overlaps(units: list[_Unit]) -> list[_Unit]:
     """同じ試合の中で重なるクリップを、重なり部分の中点で分ける。
 
     #1229 ae-eval3 (判断点 3 (b)): rank でも N 場面を保ったまま、同じ映像を
@@ -351,7 +372,7 @@ def _split_overlaps(
         if a[0] != b[0] or a[2] <= b[1]:
             index -= 1
             continue
-        boundary = _overlap_boundary(a[1], a[2], b[1], b[2])
+        boundary = _overlap_boundary(a[1], a[2], a[6], b[1], b[2], b[5])
         if boundary is None:
             out[index] = (
                 a[0],
@@ -359,13 +380,33 @@ def _split_overlaps(
                 a[2],
                 tuple(sorted(set(a[3]) | set(b[3]))),
                 tuple(sorted(set(a[4]) | set(b[4]))),
+                min(a[5], b[5]),
+                max(a[6], b[6]),
             )
             del out[index + 1]
             if index + 1 >= len(out):
                 index -= 1
             continue
-        out[index] = (a[0], a[1], boundary, a[3], a[4])
-        out[index + 1] = (b[0], boundary, b[2], b[3], b[4])
+        a_core_start, a_core_end = _clamp_core(a[5], a[6], a[1], boundary)
+        b_core_start, b_core_end = _clamp_core(b[5], b[6], boundary, b[2])
+        out[index] = (
+            a[0],
+            a[1],
+            boundary,
+            a[3],
+            a[4],
+            a_core_start,
+            a_core_end,
+        )
+        out[index + 1] = (
+            b[0],
+            boundary,
+            b[2],
+            b[3],
+            b[4],
+            b_core_start,
+            b_core_end,
+        )
         index -= 1
     return out
 
@@ -434,25 +475,32 @@ def plan_highlight_clips(
         positions: list[int],
         *,
         explicit: bool,
-    ) -> tuple[int, float, float, tuple[str, ...], tuple[int, ...]] | None:
+    ) -> _Unit | None:
         span_start, span_end = spans[match_index]
+        core_start = round(max(0.0, span_start, start_s), 2)
+        core_end = round(min(span_end, end_s), 2)
         if explicit:
-            start = round(max(0.0, span_start, start_s), 2)
-            end = round(min(span_end, end_s), 2)
+            start = core_start
+            end = core_end
         else:
             start = round(max(0.0, span_start, start_s - pre), 2)
             end = round(min(span_end, end_s + post), 2)
         if end <= start:
             return None
+        clamped_core_start, clamped_core_end = _clamp_core(
+            core_start, core_end, start, end
+        )
         return (
             match_index,
             start,
             end,
             tuple(sorted(set(signal_ids))),
             tuple(sorted(int(p) for p in positions)),
+            clamped_core_start,
+            clamped_core_end,
         )
 
-    units: list[tuple[int, float, float, tuple[str, ...], tuple[int, ...]]] = []
+    units: list[_Unit] = []
     covered: set[int] = set()
     for highlight in highlights or ():
         raw_positions = [
@@ -519,9 +567,15 @@ def plan_highlight_clips(
             signal_ids=signal_ids,
             event_indexes=event_indexes,
         )
-        for index, (match_index, start, end, signal_ids, event_indexes) in enumerate(
-            units, start=1
-        )
+        for index, (
+            match_index,
+            start,
+            end,
+            signal_ids,
+            event_indexes,
+            _core_start,
+            _core_end,
+        ) in enumerate(units, start=1)
     )
     return ClipPlan(
         clips=plan,

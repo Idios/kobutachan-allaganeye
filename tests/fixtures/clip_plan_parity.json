@@ -170,7 +170,7 @@
         {
           "match_index": 1,
           "start": 340.0,
-          "end": 343.0,
+          "end": 346.0,
           "event_indexes": [
             4
           ],
@@ -182,7 +182,7 @@
         },
         {
           "match_index": 1,
-          "start": 343.0,
+          "start": 346.0,
           "end": 361.0,
           "event_indexes": [
             3
@@ -212,7 +212,7 @@
         {
           "match_index": 2,
           "start": 820.0,
-          "end": 840.5,
+          "end": 840.0,
           "event_indexes": [
             7
           ],
@@ -224,7 +224,7 @@
         },
         {
           "match_index": 2,
-          "start": 840.5,
+          "start": 840.0,
           "end": 842.0,
           "event_indexes": [
             8
@@ -321,7 +321,7 @@
         {
           "match_index": 1,
           "start": 340.0,
-          "end": 343.0,
+          "end": 346.0,
           "event_indexes": [
             4
           ],

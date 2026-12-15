@@ -88,25 +88,55 @@ function round2(value: number): number {
   return Number(value.toFixed(2));
 }
 
+function clampCore(
+  coreStart: number,
+  coreEnd: number,
+  start: number,
+  end: number,
+): [number, number] {
+  const cs = Math.min(Math.max(coreStart, start), end);
+  const ce = Math.min(Math.max(coreEnd, cs), end);
+  return [cs, ce];
+}
+
 /**
  * 重なり [bStart, min(aEnd, bEnd)] を分ける境界 (2 桁の秒)。
  *
  * 区間は 2 桁に丸め済みなので整数のセンチ秒で中点を求め、CLI
  * (`allaganeye/export/clips.py` の `_overlap_boundary`) と同じ境界にする。
- * 中点が端点に潰れた場合は隣のセンチ秒を試し、正幅の 2 本に分けられない
- * ときは null を返す (同じ端で 0.01 秒の重なりのとき)。
+ * 前後のマージンで重なった場合は、それぞれのクリップが元のイベント区間
+ * (コア) を失わない範囲に境界を収める (Codex review 2026-12-15)。コア区間が
+ * 重なって制約を満たせないときは正幅のクリップを優先し、重なりの中点に近い
+ * センチ秒を使う。丸めで中点が端点に潰れた場合は隣のセンチ秒を試し、正幅の
+ * 2 本に分けられないときは null を返す (同じ端で 0.01 秒の重なりのとき)。
  */
 function splitOverlapBoundary(
   aStart: number,
   aEnd: number,
+  aCoreEnd: number,
   bStart: number,
   bEnd: number,
+  bCoreStart: number,
 ): number | null {
   const aStartC = Math.round(aStart * 100);
   const bEndC = Math.round(bEnd * 100);
+  const overlapStartC = Math.round(bStart * 100);
   const overlapEndC = Math.round(Math.min(aEnd, bEnd) * 100);
-  const midC = Math.floor((Math.round(bStart * 100) + overlapEndC) / 2);
   // overlap は 0.01 秒以上あるので midC / midC + 1 は重なりの中に収まる。
+  const midC = Math.floor((overlapStartC + overlapEndC) / 2);
+  const validLow = Math.max(
+    overlapStartC,
+    aStartC + 1,
+    Math.round(aCoreEnd * 100),
+  );
+  const validHigh = Math.min(
+    overlapEndC,
+    bEndC - 1,
+    Math.round(bCoreStart * 100),
+  );
+  if (validLow <= validHigh) {
+    return Math.min(Math.max(midC, validLow), validHigh) / 100;
+  }
   for (const candidateC of [midC, midC + 1]) {
     if (aStartC < candidateC && candidateC < bEndC) {
       return candidateC / 100;
@@ -368,6 +398,8 @@ export function planRankedHighlightClips(
     end: number;
     positions: number[];
     explicit: boolean;
+    coreStart: number;
+    coreEnd: number;
   }
   const makeUnit = (
     matchIndex: number,
@@ -377,6 +409,8 @@ export function planRankedHighlightClips(
     explicit: boolean,
   ): Unit | null => {
     const span = spans.get(matchIndex)!;
+    const coreStart = round2(Math.max(0, span.start, startS));
+    const coreEnd = round2(Math.min(span.end, endS));
     const start = round2(
       explicit
         ? Math.max(0, span.start, startS)
@@ -386,12 +420,20 @@ export function planRankedHighlightClips(
       explicit ? Math.min(span.end, endS) : Math.min(span.end, endS + post),
     );
     if (end <= start) return null;
+    const [clampedCoreStart, clampedCoreEnd] = clampCore(
+      coreStart,
+      coreEnd,
+      start,
+      end,
+    );
     return {
       matchIndex,
       start,
       end,
       positions: [...positions].sort((a, b) => a - b),
       explicit,
+      coreStart: clampedCoreStart,
+      coreEnd: clampedCoreEnd,
     };
   };
 
@@ -461,7 +503,14 @@ export function planRankedHighlightClips(
       index -= 1;
       continue;
     }
-    const boundary = splitOverlapBoundary(a.start, a.end, b.start, b.end);
+    const boundary = splitOverlapBoundary(
+      a.start,
+      a.end,
+      a.coreEnd,
+      b.start,
+      b.end,
+      b.coreStart,
+    );
     if (boundary === null) {
       // 0.01 秒の重なりが丸めで正幅の 2 本に分けられない。同じ映像を 2 回
       // 書かないよう a にまとめ、右隣との重なりを再確認する。
@@ -469,12 +518,26 @@ export function planRankedHighlightClips(
       a.positions = [...new Set([...a.positions, ...b.positions])].sort(
         (x, y) => x - y,
       );
+      a.coreStart = Math.min(a.coreStart, b.coreStart);
+      a.coreEnd = Math.max(a.coreEnd, b.coreEnd);
       units.splice(index + 1, 1);
       if (index + 1 >= units.length) index -= 1;
       continue;
     }
     a.end = boundary;
+    [a.coreStart, a.coreEnd] = clampCore(
+      a.coreStart,
+      a.coreEnd,
+      a.start,
+      a.end,
+    );
     b.start = boundary;
+    [b.coreStart, b.coreEnd] = clampCore(
+      b.coreStart,
+      b.coreEnd,
+      b.start,
+      b.end,
+    );
     index -= 1;
   }
 

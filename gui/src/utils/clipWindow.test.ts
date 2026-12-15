@@ -238,6 +238,22 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
     }
   });
 
+  it('preserves events when overlapping margins split (Codex review)', () => {
+    const matches = [{ index: 1, start_time: 0, end_time: 600 }];
+    const events = [event(100, 101), event(140, 141)];
+    const plan = planRankedHighlightClips(
+      events,
+      matches,
+      [highlight(1, 0.9, [1]), highlight(2, 0.5, [2])],
+      100,
+      0,
+    );
+    expect(plan.map((clip) => [clip.start, clip.end, clip.positions])).toEqual([
+      [0, 101, [1]],
+      [101, 141, [2]],
+    ]);
+  });
+
   it('merges identical centisecond manual ranges (Codex review)', () => {
     const events = [
       event(200, 201, { clip_start: 100.001, clip_end: 100.009 }),
