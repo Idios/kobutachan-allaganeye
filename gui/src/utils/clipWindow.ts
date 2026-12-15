@@ -91,7 +91,7 @@ function windowSurvives(start: number, end: number, explicit: boolean): boolean 
  * CLI (100.12) とクリップの有無・並びが食い違う (Codex review 2026-12-15)。
  * IEEE 754 の仮数と指数を分解し、整数 (BigInt) で正確に偶数丸めする。
  */
-export function round2(value: number): number {
+function roundToDigits(value: number, digits: number): number {
   if (!Number.isFinite(value)) return value;
   const view = new DataView(new ArrayBuffer(8));
   view.setFloat64(0, value, false);
@@ -99,12 +99,12 @@ export function round2(value: number): number {
   const low = view.getUint32(4, false);
   const negative = high >>> 31 === 1;
   const exponentBits = (high >>> 20) & 0x7ff;
-  // 0 / 非正規数 (|x| < 2^-1022) は 2 桁へ丸めると必ず 0 になるので、
+  // 0 / 非正規数 (|x| < 2^-1022) は丸めると必ず 0 になるので、
   // 隠しビットを足した近似値でも結果は変わらない。分岐を増やさない。
   const mantissa =
     ((BigInt(high & 0xfffff) << 32n) | BigInt(low)) | (1n << 52n);
   const exponent = exponentBits - 1023 - 52;
-  const scaled = mantissa * 100n;
+  const scaled = mantissa * 10n ** BigInt(digits);
   let rounded: bigint;
   if (exponent > 0) {
     rounded = scaled << BigInt(exponent);
@@ -123,8 +123,12 @@ export function round2(value: number): number {
       rounded = quotient % 2n === 0n ? quotient : quotient + 1n;
     }
   }
-  const magnitude = Number(`${rounded}e-2`);
+  const magnitude = Number(`${rounded}e-${digits}`);
   return negative ? -magnitude : magnitude;
+}
+
+export function round2(value: number): number {
+  return roundToDigits(value, 2);
 }
 
 function clampCore(
@@ -375,13 +379,8 @@ interface ScoringEvent {
   matchIndex: number | null;
 }
 
-function roundScore3(value: number): number {
-  const scaled = value * 1000;
-  const floor = Math.floor(scaled);
-  const diff = scaled - floor;
-  if (diff > 0.5) return (floor + 1) / 1000;
-  if (diff < 0.5) return floor / 1000;
-  return (floor % 2 === 0 ? floor : floor + 1) / 1000;
+export function roundScore3(value: number): number {
+  return roundToDigits(value, 3);
 }
 
 /**
@@ -390,7 +389,9 @@ function roundScore3(value: number): number {
  *
  * `allaganeye/highlights/scoring.py` の既定重み・窓・並びをそのまま写す。
  */
-function highlightsFromEvents(events: readonly HighlightEvent[]): Highlight[] {
+export function recomputeHighlightsFromEvents(
+  events: readonly HighlightEvent[],
+): Highlight[] {
   const scoring: ScoringEvent[] = [];
   events.forEach((event, index) => {
     const kind =
@@ -441,22 +442,16 @@ function highlightsFromEvents(events: readonly HighlightEvent[]): Highlight[] {
       }
       current = [event];
     }
-    if (current.length > 0) groups.push(current);
+    groups.push(current);
   }
   const matchKey = (value: number | null): number => (value === null ? -1 : value);
+  // 同じ match_index の partition 内で同じ start の別グループはできないので、
+  // start と match_index で一意に決まる (残りのキーは Python でも到達しない)。
   groups.sort((a, b) => {
     const aFirst = a[0]!;
     const bFirst = b[0]!;
     if (aFirst.start !== bFirst.start) return aFirst.start - bFirst.start;
-    if (matchKey(aFirst.matchIndex) !== matchKey(bFirst.matchIndex)) {
-      return matchKey(aFirst.matchIndex) - matchKey(bFirst.matchIndex);
-    }
-    if (aFirst.position !== bFirst.position) {
-      return aFirst.position - bFirst.position;
-    }
-    if (aFirst.end !== bFirst.end) return aFirst.end - bFirst.end;
-    if (aFirst.kind !== bFirst.kind) return aFirst.kind < bFirst.kind ? -1 : 1;
-    return 0;
+    return matchKey(aFirst.matchIndex) - matchKey(bFirst.matchIndex);
   });
   const scored = groups.map((group) => {
     const koCount = group.filter((e) => e.kind === 'ko').length;
@@ -464,17 +459,16 @@ function highlightsFromEvents(events: readonly HighlightEvent[]): Highlight[] {
     const scale = 1.5;
     const weighted = (1 / scale) * koCount + (0.35 / scale) * assistCount;
     const saturation = 1.5 / scale;
-    const lengthTerm =
-      weighted + saturation <= 0 ? 0 : weighted / (weighted + saturation);
+    const lengthTerm = weighted / (weighted + saturation);
     const span = group[group.length - 1]!.start - group[0]!.start;
     const denominator = Math.max(span + DEFAULT_SCORE_WINDOW_SECONDS, 1e-6);
     const densityTerm = Math.min(1, group.length / denominator / 0.25);
     const value = 0.7 * lengthTerm + 0.3 * densityTerm;
     const score = roundScore3(Math.min(1, Math.max(0, value)));
-    const matchIndex = group.find((e) => e.matchIndex !== null)?.matchIndex ?? null;
+    const matchIndex = group[0]!.matchIndex;
     const signalIds: string[] = [];
     for (const e of group) {
-      if (e.signalId && !signalIds.includes(e.signalId)) signalIds.push(e.signalId);
+      if (!signalIds.includes(e.signalId)) signalIds.push(e.signalId);
     }
     return {
       group,
@@ -573,7 +567,7 @@ export function planRankedHighlightClips(
   // `highlights_from_events(events)` にフォールバックする。GUI も同じ結果を
   // 表示・書き出しする (ae-eval4 Codex P2)。
   if (highlights !== undefined && validHighlights.length === 0) {
-    validHighlights = highlightsFromEvents(events);
+    validHighlights = recomputeHighlightsFromEvents(events);
   }
   const records = new Map<number, Record>();
   events.forEach((event, index) => {

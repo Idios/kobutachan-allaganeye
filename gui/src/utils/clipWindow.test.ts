@@ -13,7 +13,9 @@ import {
   planClipWindowsDetailed,
   planHighlightClipBaseline,
   planRankedHighlightClips,
+  recomputeHighlightsFromEvents,
   round2,
+  roundScore3,
 } from './clipWindow';
 import type { Highlight, HighlightEvent } from '../types/metadata.generated';
 import parityFixture from '../../../tests/fixtures/clip_plan_parity.json';
@@ -52,6 +54,88 @@ function highlight(
     signal_ids: [],
   };
 }
+
+describe('roundScore3 (Python round(..., 3) parity)', () => {
+  it('rounds to 3 decimals with ties to even', () => {
+    expect(roundScore3(0.1234)).toBe(0.123);
+    expect(roundScore3(0.1236)).toBe(0.124);
+    expect(roundScore3(0.1225)).toBe(0.122);
+    expect(roundScore3(0.1245)).toBe(0.124);
+    expect(roundScore3(0.1235)).toBe(0.123);
+  });
+});
+
+describe('recomputeHighlightsFromEvents (CLI fallback mirror)', () => {
+  it('matches Python scoring order, weights and signal ids', () => {
+    const events: HighlightEvent[] = [
+      event(10, 12, { signal_id: 'assist_indicator' }),
+      event(10, 11),
+      event(10, 11, { signal_id: 'assist_indicator' }),
+      event(10, 11, { match_index: 2 }),
+      event(15, 16, { match_index: null }),
+      event(10, 11, { signal_id: 'assist_indicator' }),
+      event(10, 11, { signal_id: 'unknown_signal' }),
+      event(25, 20),
+    ];
+    const highlights = recomputeHighlightsFromEvents(events);
+    expect(
+      highlights.map((h) => [
+        h.match_index,
+        h.start,
+        h.end,
+        h.score,
+        h.event_positions,
+        h.signal_ids,
+      ]),
+    ).toEqual([
+      [
+        1,
+        10,
+        12,
+        0.704,
+        [3, 6, 2, 1],
+        ['assist_indicator', 'ko_indicator'],
+      ],
+      [2, 10, 11, 0.4, [4], ['ko_indicator']],
+      [null, 15, 16, 0.4, [5], ['ko_indicator']],
+      [1, 25, 25, 0.4, [8], ['ko_indicator']],
+    ]);
+  });
+
+  it('sorts equal-start groups by null match first, then match index', () => {
+    const events: HighlightEvent[] = [
+      event(100, 101, { match_index: 2 }),
+      event(100, 101, { match_index: null }),
+      event(100, 101, { match_index: 1 }),
+    ];
+    expect(
+      recomputeHighlightsFromEvents(events).map((h) => h.match_index),
+    ).toEqual([null, 1, 2]);
+  });
+
+  it('skips non-finite events and non-integer match indexes', () => {
+    const badTimestamp: HighlightEvent = {
+      ...event(10, 11),
+      timestamp: Number.NaN,
+    };
+    const badEnd: HighlightEvent = {
+      ...event(10, 11),
+      end: Number.POSITIVE_INFINITY,
+    };
+    const nonIntegerMatch: HighlightEvent = {
+      ...event(20, 21),
+      match_index: 1.5 as unknown as number,
+    };
+    const highlights = recomputeHighlightsFromEvents([
+      badTimestamp,
+      badEnd,
+      nonIntegerMatch,
+    ]);
+    expect(highlights).toHaveLength(1);
+    expect(highlights[0]!.event_positions).toEqual([3]);
+    expect(highlights[0]!.match_index).toBeNull();
+  });
+});
 
 describe('round2 (Python round(..., 2) parity)', () => {
   it('rounds ties to even like Python', () => {
