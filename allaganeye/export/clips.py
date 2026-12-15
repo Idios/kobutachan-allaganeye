@@ -315,9 +315,13 @@ def _split_overlaps(
     #1229 ae-eval3 (判断点 3 (b)): rank でも N 場面を保ったまま、同じ映像を
     2 回書かない。時間順の隣り合うペアの重なり [b.start, min(a.end, b.end)] を
     中点で分割し、a.end と b.start を同じ境界にする。
+
+    入れ子の手動範囲 (例: [120,300] / [130,280] / [131,230]) でも順序が崩れない
+    よう、右から左へ処理する。右のペアで縮んだ b.end を使って左のペアを分割する
+    ので、全クリップが正幅・時間順・非重複のまま残る (Codex review 2026-12-15)。
     """
     out = list(units)
-    for index in range(len(out) - 1):
+    for index in range(len(out) - 2, -1, -1):
         a = out[index]
         b = out[index + 1]
         if a[0] != b[0] or a[2] <= b[1]:

@@ -512,6 +512,30 @@ def test_rank_splits_overlapping_clips_at_the_midpoint() -> None:
     assert second.start == pytest.approx(208.25)
 
 
+def test_rank_splits_nested_manual_ranges_without_inverting_order() -> None:
+    """Codex review (2026-12-15): 入れ子の手動範囲でも正幅・順序・非重複を保つ。"""
+    events = [
+        {**_event(200.0), "clip_start": 120.0, "clip_end": 300.0},
+        {**_event(210.0), "clip_start": 130.0, "clip_end": 280.0},
+        {**_event(220.0), "clip_start": 131.0, "clip_end": 230.0},
+    ]
+    highlights = [
+        SimpleNamespace(event_positions=(1,)),
+        SimpleNamespace(event_positions=(2,)),
+        SimpleNamespace(event_positions=(3,)),
+    ]
+
+    plan = plan_highlight_clips(events, MATCHES, highlights, pre=10.0, post=10.0)
+    assert [(c.start, c.end) for c in plan.clips] == [
+        (120.0, 155.25),
+        (155.25, 180.5),
+        (180.5, 230.0),
+    ]
+    for left, right in zip(plan.clips, plan.clips[1:], strict=True):
+        assert left.start < left.end
+        assert left.end == right.start
+
+
 def test_rank_top_with_manual_range_counts_distinct_scenes() -> None:
     """判断点 1 (a) + R3: 手動範囲があっても top N は同じ場面を重複させない。"""
     from allaganeye.highlights.scoring import Highlight

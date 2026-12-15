@@ -207,6 +207,37 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
     expect(plan.map((clip) => clip.positions)).toEqual([[1]]);
   });
 
+  it('splits nested manual ranges without inverting order (Codex review)', () => {
+    const events = [
+      event(200, 201, { clip_start: 120, clip_end: 300 }),
+      event(210, 211, { clip_start: 130, clip_end: 280 }),
+      event(220, 221, { clip_start: 131, clip_end: 230 }),
+    ];
+    const highlights = [
+      highlight(1, 0.9, [1]),
+      highlight(2, 0.8, [2]),
+      highlight(3, 0.7, [3]),
+    ];
+    const plan = planRankedHighlightClips(
+      events,
+      MATCHES,
+      highlights,
+      10,
+      10,
+    );
+    expect(plan.map((clip) => [clip.start, clip.end])).toEqual([
+      [120, 155.25],
+      [155.25, 180.5],
+      [180.5, 230],
+    ]);
+    for (let i = 0; i < plan.length; i += 1) {
+      expect(plan[i].start).toBeLessThan(plan[i].end);
+      if (i + 1 < plan.length) {
+        expect(plan[i].end).toBe(plan[i + 1].start);
+      }
+    }
+  });
+
   it('sorts units across matches before splitting overlaps', () => {
     const matches = [
       { index: 1, start_time: 0, end_time: 1000 },

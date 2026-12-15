@@ -424,15 +424,16 @@ export function planRankedHighlightClips(
         : a.end - b.end,
   );
 
-  // 重なりを中点で分ける (判断点 3 (b))。
-  for (let index = 0; index < units.length - 1; index += 1) {
+  // 重なりを中点で分ける (判断点 3 (b))。入れ子の手動範囲でも順序が崩れない
+  // よう右から左へ処理する (右のペアで縮んだ b.end を左のペアが使う)。
+  for (let index = units.length - 2; index >= 0; index -= 1) {
     const a = units[index];
     const b = units[index + 1];
     if (a.matchIndex !== b.matchIndex || a.end <= b.start) continue;
     const overlapEnd = Math.min(a.end, b.end);
     const mid = round2((b.start + overlapEnd) / 2);
-    // units は (match, start, end) 昇順かつ幅 > 0 なので、重なるとき
-    // a.start < mid < b.end が必ず成り立つ（ガード不要）。
+    // units は (match, start, end) 昇順かつ幅 > 0、右から処理するので
+    // 重なるとき a.start < mid < b.end が必ず成り立つ（ガード不要）。
     a.end = mid;
     b.start = mid;
   }
