@@ -55,6 +55,10 @@
     "reason": "equivalent: any match span with end<=start yields clamped windows with end<=start and is dropped by the later end<=start / windowSurvives checks; invalid spans cannot produce output either way",
     "where": "src/utils/clipWindow.ts:132:7 match.end_time > match.start_time -> match.end_time >= match.start_time"
   },
+  "1ioe0f4vuv3": {
+    "reason": "equivalent: at exponent 0 both the shift path (scaled << 0n) and the denominator path (denominator = 1n) produce the same scaled integer, so the boundary comparison does not change the result",
+    "where": "src/utils/clipWindow.ts:111:14 exponent === 0 -> false"
+  },
   "1jwm6afqide": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:239)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:282, :311)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:239-245, :282:9)",
     "where": "src/screens/MinimapScreen.tsx:282:9 frameW > 0 && frameH > 0 -> (frameW > 0 || frameH > 0)"
@@ -194,6 +198,10 @@
   "2731zmdo5ws": {
     "reason": "equivalent: sec step values are +/-1 or +/-10, never 0, so '> 0' and '>= 0' select the same keyHint.",
     "where": "src/screens/PreviewScreen.tsx:829:17 step.value > 0 -> step.value >= 0"
+  },
+  "276ofkx46ol": {
+    "reason": "equivalent: at exponent 0 both the shift path (scaled << 0n) and the denominator path (denominator = 1n) produce the same scaled integer, so the boundary comparison does not change the result",
+    "where": "src/utils/clipWindow.ts:109:7 exponent > 0 -> exponent >= 0"
   },
   "27btyhsqu0t": {
     "reason": "equivalent: any match span with end<=start yields clamped windows with end<=start and is dropped by the later end<=start / windowSurvives checks; invalid spans cannot produce output either way",
