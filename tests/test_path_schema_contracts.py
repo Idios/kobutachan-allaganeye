@@ -1271,7 +1271,9 @@ def test_resolve_output_paths_rejects_win32_folded_identity_collision(
     _assert_os_treats_as_one_file(tmp_path, "clip.mp4", second)
 
     with pytest.raises(ConfigValidationError) as exc:
-        resolve_output_path(matches[1], "{type}", output_dir=out_dir, source_video=source)
+        resolve_output_path(
+            matches[1], "{type}", output_dir=out_dir, source_video=source
+        )
     assert exc.value.exit_code == 5
     assert "trailing dot/space" in str(exc.value)
 

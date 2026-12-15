@@ -471,9 +471,7 @@ def register(app: typer.Typer) -> None:
                 if hasattr(sys.stdout, "reconfigure"):
                     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
                 sys.stdout.write(
-                    json.dumps(
-                        {"type": "error", "message": detail}, ensure_ascii=False
-                    )
+                    json.dumps({"type": "error", "message": detail}, ensure_ascii=False)
                     + "\n"
                 )
             typer.echo(f"Error: {detail}", err=True)
