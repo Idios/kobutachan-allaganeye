@@ -307,6 +307,29 @@ def plan_clips(
     return ClipPlan(clips=plan, outside_events=outside, merged_events=merged)
 
 
+def _overlap_boundary(
+    a_start: float, a_end: float, b_start: float, b_end: float
+) -> float | None:
+    """重なり [b_start, min(a_end, b_end)] を分ける境界 (2 桁の秒)。
+
+    区間は 2 桁に丸め済みなので、整数のセンチ秒で中点を求めると CLI と GUI で
+    同じ境界になる。丸めで中点が端点に潰れた場合は隣のセンチ秒を試し、正幅の
+    2 本に分けられないとき (同じ端で 0.01 秒の重なりのとき) は None を返す。
+    """
+    a_start_c = round(a_start * 100)
+    b_end_c = round(b_end * 100)
+    overlap_start_c = round(b_start * 100)
+    overlap_end_c = round(min(a_end, b_end) * 100)
+    mid_c = (overlap_start_c + overlap_end_c) // 2
+    for candidate_c in (mid_c, mid_c + 1):
+        if (
+            overlap_start_c <= candidate_c <= overlap_end_c
+            and a_start_c < candidate_c < b_end_c
+        ):
+            return candidate_c / 100.0
+    return None
+
+
 def _split_overlaps(
     units: list[tuple[int, float, float, tuple[str, ...], tuple[int, ...]]],
 ) -> list[tuple[int, float, float, tuple[str, ...], tuple[int, ...]]]:
@@ -319,18 +342,33 @@ def _split_overlaps(
     入れ子の手動範囲 (例: [120,300] / [130,280] / [131,230]) でも順序が崩れない
     よう、右から左へ処理する。右のペアで縮んだ b.end を使って左のペアを分割する
     ので、全クリップが正幅・時間順・非重複のまま残る (Codex review 2026-12-15)。
+    丸めにより正幅の 2 本に分けられない 0.01 秒の重なりは、同じ映像を 2 回
+    書かないよう a にまとめ、右隣との重なりを再確認する (Codex review 2026-12-15)。
     """
     out = list(units)
-    for index in range(len(out) - 2, -1, -1):
+    index = len(out) - 2
+    while index >= 0:
         a = out[index]
         b = out[index + 1]
         if a[0] != b[0] or a[2] <= b[1]:
+            index -= 1
             continue
-        overlap_end = min(a[2], b[2])
-        mid = round((b[1] + overlap_end) / 2.0, 2)
-        if a[1] < mid < b[2]:
-            out[index] = (a[0], a[1], mid, a[3], a[4])
-            out[index + 1] = (b[0], mid, b[2], b[3], b[4])
+        boundary = _overlap_boundary(a[1], a[2], b[1], b[2])
+        if boundary is None:
+            out[index] = (
+                a[0],
+                a[1],
+                a[2],
+                tuple(sorted(set(a[3]) | set(b[3]))),
+                tuple(sorted(set(a[4]) | set(b[4]))),
+            )
+            del out[index + 1]
+            if index + 1 >= len(out):
+                index -= 1
+            continue
+        out[index] = (a[0], a[1], boundary, a[3], a[4])
+        out[index + 1] = (b[0], boundary, b[2], b[3], b[4])
+        index -= 1
     return out
 
 
@@ -352,7 +390,8 @@ def plan_highlight_clips(
       イベントが 1 件でもあれば、そのハイライトのクリップを手動範囲（複数なら
       和集合）に置き換え、残りのイベントはそのクリップに含まれる扱いにする。
     - **重なりの分割 (判断点 3 (b))**: 同じ試合で時間が重なるクリップは、重なり
-      部分の中点で分ける（N 場面を保ちつつ同じ映像を 2 回書かない）。
+      部分の中点で分ける（N 場面を保ちつつ同じ映像を 2 回書かない）。0.01 秒まで
+      丸めて正幅の 2 本に分けられない重なりは 1 本にまとめる。
     - どのハイライトにも属さないイベントは個別クリップにする (スコア 0)。
     """
     spans = _match_spans(matches)

@@ -537,6 +537,83 @@ def test_rank_splits_nested_manual_ranges_without_inverting_order() -> None:
         assert left.end == right.start
 
 
+def test_rank_merges_identical_centisecond_manual_ranges() -> None:
+    """Codex review (2026-12-15): 丸めで同じ 0.01 秒になる手動範囲は 1 本にまとめる。"""
+    events = [
+        {**_event(200.0), "clip_start": 100.001, "clip_end": 100.009},
+        {**_event(210.0), "clip_start": 100.002, "clip_end": 100.008},
+    ]
+    highlights = [
+        SimpleNamespace(event_positions=(1,)),
+        SimpleNamespace(event_positions=(2,)),
+    ]
+
+    plan = plan_highlight_clips(events, MATCHES, highlights, pre=10.0, post=10.0)
+    assert len(plan.clips) == 1
+    clip = plan.clips[0]
+    assert (clip.start, clip.end) == (100.0, 100.01)
+    assert clip.event_indexes == (1, 2)
+
+
+def test_rank_splits_centisecond_overlap_at_valid_centisecond_boundary() -> None:
+    """Codex review (2026-12-15): 中点が端点に潰れても正幅で分けられる境界を使う。"""
+    events = [
+        {**_event(200.0), "clip_start": 100.99, "clip_end": 101.01},
+        {**_event(210.0), "clip_start": 101.0, "clip_end": 101.02},
+    ]
+    highlights = [
+        SimpleNamespace(event_positions=(1,)),
+        SimpleNamespace(event_positions=(2,)),
+    ]
+
+    plan = plan_highlight_clips(events, MATCHES, highlights, pre=10.0, post=10.0)
+    assert [(c.start, c.end) for c in plan.clips] == [
+        (100.99, 101.0),
+        (101.0, 101.02),
+    ]
+
+
+def test_rank_splits_same_start_centisecond_overlap_with_ceil() -> None:
+    """Codex review (2026-12-15): 切り下げた中点が使えないときは切り上げた境界を使う。"""
+    events = [
+        {**_event(200.0), "clip_start": 100.0, "clip_end": 100.01},
+        {**_event(210.0), "clip_start": 100.0, "clip_end": 100.02},
+    ]
+    highlights = [
+        SimpleNamespace(event_positions=(1,)),
+        SimpleNamespace(event_positions=(2,)),
+    ]
+
+    plan = plan_highlight_clips(events, MATCHES, highlights, pre=10.0, post=10.0)
+    assert [(c.start, c.end) for c in plan.clips] == [
+        (100.0, 100.01),
+        (100.01, 100.02),
+    ]
+
+
+def test_rank_resolves_overlap_after_merging_identical_ranges() -> None:
+    """Codex review (2026-12-15): まとめたクリップが右隣と重なる場合は分割し直す。"""
+    events = [
+        {**_event(200.0), "clip_start": 100.0, "clip_end": 100.02},
+        {**_event(210.0), "clip_start": 100.0, "clip_end": 100.02},
+        {**_event(220.0), "clip_start": 100.0, "clip_end": 100.02},
+    ]
+    highlights = [
+        SimpleNamespace(event_positions=(1,)),
+        SimpleNamespace(event_positions=(2,)),
+        SimpleNamespace(event_positions=(3,)),
+    ]
+
+    plan = plan_highlight_clips(events, MATCHES, highlights, pre=10.0, post=10.0)
+    assert [(c.start, c.end, c.event_indexes) for c in plan.clips] == [
+        (100.0, 100.01, (1, 2)),
+        (100.01, 100.02, (3,)),
+    ]
+    for left, right in itertools.pairwise(plan.clips):
+        assert left.start < left.end
+        assert left.end == right.start
+
+
 def test_rank_top_with_manual_range_counts_distinct_scenes() -> None:
     """判断点 1 (a) + R3: 手動範囲があっても top N は同じ場面を重複させない。"""
     from allaganeye.highlights.scoring import Highlight

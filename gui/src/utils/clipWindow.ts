@@ -88,6 +88,38 @@ function round2(value: number): number {
   return Number(value.toFixed(2));
 }
 
+/**
+ * 重なり [bStart, min(aEnd, bEnd)] を分ける境界 (2 桁の秒)。
+ *
+ * 区間は 2 桁に丸め済みなので整数のセンチ秒で中点を求め、CLI
+ * (`allaganeye/export/clips.py` の `_overlap_boundary`) と同じ境界にする。
+ * 中点が端点に潰れた場合は隣のセンチ秒を試し、正幅の 2 本に分けられない
+ * ときは null を返す (同じ端で 0.01 秒の重なりのとき)。
+ */
+function splitOverlapBoundary(
+  aStart: number,
+  aEnd: number,
+  bStart: number,
+  bEnd: number,
+): number | null {
+  const aStartC = Math.round(aStart * 100);
+  const bEndC = Math.round(bEnd * 100);
+  const overlapStartC = Math.round(bStart * 100);
+  const overlapEndC = Math.round(Math.min(aEnd, bEnd) * 100);
+  const midC = Math.floor((overlapStartC + overlapEndC) / 2);
+  for (const candidateC of [midC, midC + 1]) {
+    if (
+      overlapStartC <= candidateC &&
+      candidateC <= overlapEndC &&
+      aStartC < candidateC &&
+      candidateC < bEndC
+    ) {
+      return candidateC / 100;
+    }
+  }
+  return null;
+}
+
 /** 実際に書き出される区間を `metadata.events` の 1 始まり位置で引く map を作る。 */
 export function planClipWindows(
   events: readonly HighlightEvent[] | undefined,
@@ -426,16 +458,29 @@ export function planRankedHighlightClips(
 
   // 重なりを中点で分ける (判断点 3 (b))。入れ子の手動範囲でも順序が崩れない
   // よう右から左へ処理する (右のペアで縮んだ b.end を左のペアが使う)。
-  for (let index = units.length - 2; index >= 0; index -= 1) {
+  let index = units.length - 2;
+  while (index >= 0 && index < units.length - 1) {
     const a = units[index];
     const b = units[index + 1];
-    if (a.matchIndex !== b.matchIndex || a.end <= b.start) continue;
-    const overlapEnd = Math.min(a.end, b.end);
-    const mid = round2((b.start + overlapEnd) / 2);
-    // units は (match, start, end) 昇順かつ幅 > 0、右から処理するので
-    // 重なるとき a.start < mid < b.end が必ず成り立つ（ガード不要）。
-    a.end = mid;
-    b.start = mid;
+    if (a.matchIndex !== b.matchIndex || a.end <= b.start) {
+      index -= 1;
+      continue;
+    }
+    const boundary = splitOverlapBoundary(a.start, a.end, b.start, b.end);
+    if (boundary === null) {
+      // 0.01 秒の重なりが丸めで正幅の 2 本に分けられない。同じ映像を 2 回
+      // 書かないよう a にまとめ、右隣との重なりを再確認する。
+      a.positions = [...new Set([...a.positions, ...b.positions])].sort(
+        (x, y) => x - y,
+      );
+      a.explicit = a.explicit || b.explicit;
+      units.splice(index + 1, 1);
+      if (index + 1 >= units.length) index -= 1;
+      continue;
+    }
+    a.end = boundary;
+    b.start = boundary;
+    index -= 1;
   }
 
   const bestByPosition = new Map<number, number>();
