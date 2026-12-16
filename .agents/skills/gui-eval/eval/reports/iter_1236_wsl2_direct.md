@@ -31,7 +31,7 @@
    - MP4 の `format_tags=encoder` は通常 muxer 名（`Lavf...`）を返すため `libx264` 判定に使えない → `stream=codec_name` + ランナー/`$RUN_DIR/app/logs/` ログ + 必要時 `grep -aom1 'x264'` へ修正。
    - `command -v` は不在コマンドで stderr を出さず、また `|| echo` でラップすると終了コードが `0` に上書きされる → `rc=0; for c in ...; do command -v "$c" || { echo "missing: $c"; rc=1; }; done; (exit $rc)` に統一し Step 2 と Step 4 で共有。
 3. **非ファイル生成操作の検証基準**: 入力拒否分岐だけでなくプレビュー・シーク操作でも成果物ファイルは生成されないため、Step 1.5 に「DOM / メディア要素の状態＋スクリーンショットで確認し、受理・出力操作および既存 workflow 回帰で実ファイル・`ffprobe` を検証」を明記。
-4. **報告テンプレートと手順節の 1:1 接続**: Step 5 で定義したクリーンアップ記録（実施済み / 未実施 / 該当なし）と X lock の E2E 範囲（`:90`–`:120`、WSLg `:0` 除外）を `## 報告 (Self-Test Report)` 側にも明示接続。
+4. **報告テンプレートと手順節の 1:1 接続**: Step 5 に X lock の E2E 確認範囲（`:90`–`:120`、WSLg `:0` 除外）を明記し、クリーンアップ結果（実施済み＋残存確認空 / Step 5 の未実施・該当なし行）の 1 bullet を `## 報告 (Self-Test Report)` 側にも接続。
 
 ## 収束判定
 

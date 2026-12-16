@@ -70,7 +70,7 @@ cargo install tauri-driver --locked
 - `x11-utils` は Xvfb 起動確認に使う `xdpyinfo` を提供する。
 - `ffmpeg` は apt 版で動くが、検出精度の byte-exact 比較をする場合は CI と同じ
   BtbN linux64 LGPL を `ALLAGANEYE_FFMPEG` で指定する。
-- `--workflow` は Python CLI (`detect` / `export` / `minimap` / `clips`) を実際に起動するため、WSL2 側に `.venv` が必要。main repo 直下で `uv venv --python 3.11.18 .venv`（または `python3 -m venv .venv`）→ `.venv/bin/pip install -e ".[dev]" -c constraints.txt` を済ませておく。`wsl-gui-e2e.sh` の `resolve_venv_bin` はまず `$REPO_ROOT/.venv/bin/python3` を探し、linked worktree で不在の場合は `git rev-parse --git-common-dir` 経由で main repo の `.venv/bin` へ自動フォールバックして `PATH` 先頭に置く（Rust の `resolve_python_fallback` が Linux で `python3` を使う経路に解決させる）。
+- `--workflow` は Python CLI (`detect` / `export` / `minimap` / `clips`) を実際に起動するため、WSL2 側に `.venv` が必要。main repo 直下で `uv venv --python 3.11.18 --seed .venv`（または `python3 -m venv .venv`）→ `.venv/bin/pip install -e ".[dev]" -c constraints.txt` を済ませておく。`wsl-gui-e2e.sh` の `resolve_venv_bin` はまず `$REPO_ROOT/.venv/bin/python3` を探し、linked worktree で不在の場合は `git rev-parse --git-common-dir` 経由で main repo の `.venv/bin` へ自動フォールバックして `PATH` 先頭に置く（Rust の `resolve_python_fallback` が Linux で `python3` を使う経路に解決させる）。
 - WSL2 日常開発で併せて導入する `pwsh`（PowerShell 7 Linux 版）・`shellcheck`・Python 3.11.18 (`uv`) の手順は [`docs/developer-setup.md`](developer-setup.md) §1 を参照。
 
 ## 2. WSL 側の作業チェックアウト

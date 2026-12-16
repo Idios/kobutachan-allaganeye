@@ -38,10 +38,10 @@ description: GUI 変更の評価を WSL2 + Xvfb + WebDriver のヘッドレス G
 - WSL2 の ext4 上にある常設リポジトリ、またはそこから作成した linked worktree のルートで直接実行する（別 clone への手動同期は不要。`/mnt/e` 等の Windows 側パス上では実行しない、`docs/wsl-gui-test.md` §2）
 - 初回のみ依存を入れる:
   - `sudo apt-get install ...` の前提パッケージ（`docs/wsl-gui-test.md` §1）
-  - main repo 直下で `uv venv --python 3.11.18 .venv`（または `python3 -m venv .venv`）→ `.venv/bin/pip install -e ".[dev]" -c constraints.txt`
+  - main repo 直下で `uv venv --python 3.11.18 --seed .venv`（または `python3 -m venv .venv`）→ `.venv/bin/pip install -e ".[dev]" -c constraints.txt`
   - **worktree の `.venv` 自動解決**: `scripts/wsl-gui-e2e.sh` の `resolve_venv_bin` はまず `$REPO_ROOT/.venv/bin/python3` を探し、worktree 直下に無い場合は `git rev-parse --git-common-dir` 経由で main repo の `.venv/bin` へ自動フォールバックする（worktree ごとに `.venv` を複製する必要はない）
-- コマンド・環境確認（WSL2 ローカル、欠損があれば非 0 終了で `missing:` を出す）:
-  - `rc=0; for c in node npm cargo Xvfb xdpyinfo tauri-driver WebKitWebDriver ffprobe ffmpeg; do command -v "$c" || { echo "missing: $c"; rc=1; }; done; (exit $rc)`
+- コマンド・環境確認（WSL2 ローカル。`wsl-gui-e2e.sh` と同様に `$HOME/.cargo/bin` を `PATH` 先頭に含めて非ログインシェルでの `tauri-driver` / `cargo` 誤検知を防ぎ、欠損があれば非 0 終了で `missing:` を出す）:
+  - `rc=0; for c in node npm cargo Xvfb xdpyinfo tauri-driver WebKitWebDriver ffprobe ffmpeg; do PATH="$HOME/.cargo/bin:$PATH" command -v "$c" || { echo "missing: $c"; rc=1; }; done; (exit $rc)`
   - `node -v`（Node.js は 22+ 必須、mutation testing 併用時は 24+ 推奨）
   - `test -x .venv/bin/python3 || test -x "$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/python3"`（`.venv` 確認）
 - ビルド・実行時の環境は `scripts/wsl-gui-e2e.sh` が `$RUN_DIR` 配下へ隔離する。実 `$HOME` を汚す直接起動（`npm run tauri dev` の目視だけで評価を代替する等）をしない
@@ -71,8 +71,8 @@ env -u TMPDIR bash scripts/wsl-gui-e2e.sh --workflow --keep-temp  # 実操作 wo
 
 - E2E が失敗したら pass として扱わない。スクリーンショット・page text・driver log の末尾を確認し、実装またはテストの原因を直して再実行する
 - 実行できない場合は、まず可否確認の出力を未実施理由の根拠として残す:
-  - **WSL2 / Linux 上で作業中の場合**: Step 2 の確認コマンド（最低限 `rc=0; for c in Xvfb WebKitWebDriver tauri-driver; do command -v "$c" || { echo "missing: $c"; rc=1; }; done; (exit $rc)` および `.venv` チェック）を実行し、`missing:` 出力と終了コードを記録する（`command -v` 自体は不在時に stderr を出さないため、`missing:` と非 0 終了コードで欠損を示す）
-  - **Windows 側から実行している場合（補足）**: `wsl.exe -l -v` でディストリビューション有無、`wsl.exe -d Ubuntu -- bash -lc 'rc=0; for c in Xvfb WebKitWebDriver tauri-driver; do command -v "$c" || { echo "missing: $c"; rc=1; }; done; (exit $rc)'` でコマンド有無・終了コード・stderr を記録する
+  - **WSL2 / Linux 上で作業中の場合**: Step 2 の確認コマンド（最低限 `rc=0; for c in Xvfb WebKitWebDriver tauri-driver; do PATH="$HOME/.cargo/bin:$PATH" command -v "$c" || { echo "missing: $c"; rc=1; }; done; (exit $rc)` および `.venv` チェック）を実行し、`missing:` 出力と終了コードを記録する（`command -v` 自体は不在時に stderr を出さないため、`missing:` と非 0 終了コードで欠損を示す）
+  - **Windows 側から実行している場合（補足）**: `wsl.exe -l -v` でディストリビューション有無、`wsl.exe -d Ubuntu -- bash -lc 'rc=0; for c in Xvfb WebKitWebDriver tauri-driver; do PATH="$HOME/.cargo/bin:$PATH" command -v "$c" || { echo "missing: $c"; rc=1; }; done; (exit $rc)'` でコマンド有無・終了コード・stderr を記録する
   - **実 PR 評価では事前確認の実測結果をシナリオや想定より優先する**: 実環境が使えると分かったのに「使えない前提」で進めない。逆に想定では使えるはずが実測で欠けていれば実測を根拠に未実施とする（齟齬は報告に 1 行書く）。なお、ドライラン・評価用の仮想シナリオで呼び出し側から環境制約が明示指定されている場合は、その前提を明記したうえで制約下のフローを報告する
 - 評価対象の PR diff が実在する場合はそれを正とする。diff が提示されない仮想シナリオなら、判断に使った前提を明記する
 - WSL 未セットアップ・環境制約で実行できない場合は、`AskUserQuestion` で Idios に実機検証を依頼する (Recommended 付き 2-4 択。Zed 等で `AskUserQuestion` tool が無い場合は同じ 2-4 択を散文で提示する)。選択肢の標準テンプレート:

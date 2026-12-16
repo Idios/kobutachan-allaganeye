@@ -110,11 +110,15 @@ sudo apt update && sudo apt install python3-venv python3-pip
 #### インストール確認
 
 ```bash
+# WSL2 / Linux (uv で導入した場合)
+uv python list --only-installed   # cpython-3.11.18 が含まれること
+
+# Windows (または §2 で .venv を有効化した後)
 python --version   # "Python 3.11.18" (CI / Portable ZIP と同一) が表示されること
 pip --version      # pip が利用可能であること
 ```
 
-> **注意**: Windows では `python` の代わりに `py` コマンドが必要な場合があります。`py --version` で確認してください。
+> **注意**: WSL2 (Ubuntu 24.04) で `uv python install 3.11.18` だけを実行した直後は `python` / `pip` は PATH に配置されません。[§2](#2-インストール) で `uv venv --python 3.11.18 --seed .venv` を作成して有効化した後に `python --version` / `pip --version` を確認してください。Windows では `python` の代わりに `py` コマンドが必要な場合があります（`py --version` で確認）。
 
 ### ffmpeg / ffprobe (4.1 以上)
 
@@ -166,40 +170,6 @@ sudo apt update && sudo apt install ffmpeg
 
 CI と同一の BtbN LGPLv3 8.1 系列で揃える場合（検出・クリップ出力の比較時推奨）は、[BtbN/FFmpeg-Builds/releases](https://github.com/BtbN/FFmpeg-Builds/releases) の monthly snapshot から `ffmpeg-n8.1-*-linux64-lgpl-shared-8.1.tar.xz` を展開し、`ALLAGANEYE_FFMPEG` にその `bin/` を指定します（現行の固定タグ・SHA256 は [§9](#9-python--ffmpeg-バージョン更新チェックリスト) および `.github/workflows/ci.yml` を参照）。
 
-### WSL2 追加ツール (`pwsh` / `shellcheck` / Node.js 24+)
-
-WSL2 で `pytest` 全件（`tests/scripts/test_check_feature_announcement.py` 含む）・`shellcheck`・GUI mutation testing をローカルで完結させるため、以下を導入します:
-
-```bash
-# PowerShell 7 (pwsh) — Ubuntu 24.04 公式 Microsoft apt リポジトリ
-sudo apt-get update
-sudo apt-get install -y wget apt-transport-https software-properties-common
-source /etc/os-release
-wget -q "https://packages.microsoft.com/config/ubuntu/${VERSION_ID}/packages-microsoft-prod.deb"
-sudo dpkg -i packages-microsoft-prod.deb
-rm -f packages-microsoft-prod.deb
-sudo apt-get update
-sudo apt-get install -y powershell
-
-# shellcheck (シェルスクリプト静的検査、CI shellcheck と同一用途)
-sudo apt-get install -y shellcheck
-
-# Node.js 24+ (npm 同梱。gui/ および mutation testing で 24+ 必須)
-curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
-sudo apt-get install -y nodejs
-```
-
-インストール確認:
-
-```bash
-pwsh --version        # PowerShell 7.x
-shellcheck --version  # ShellCheck 0.9+
-node --version        # v24.x 以上
-npm --version
-```
-
-GUI ビルド・ヘッドレス GUI E2E に必要な Rust / WebKitGTK / Xvfb / `tauri-driver` の導入は [`docs/wsl-gui-test.md`](wsl-gui-test.md) §1 を参照してください。
-
 #### インストール確認
 
 ```bash
@@ -230,6 +200,40 @@ echo 'export ALLAGANEYE_FFMPEG=/path/to/ffmpeg/bin' >> ~/.bashrc
 echo 'export ALLAGANEYE_FFMPEG=/path/to/ffmpeg/bin' >> ~/.zshrc
 ```
 
+### WSL2 追加ツール (`pwsh` / `shellcheck` / Node.js 24+)
+
+WSL2 で `pytest` 全件（`tests/scripts/test_check_feature_announcement.py` 含む）・`shellcheck`・GUI mutation testing をローカルで完結させるため、以下を導入します:
+
+```bash
+# PowerShell 7 (pwsh) — Ubuntu 24.04 公式 Microsoft apt リポジトリ
+sudo apt-get update
+sudo apt-get install -y curl wget apt-transport-https software-properties-common
+source /etc/os-release
+wget -q -O /tmp/packages-microsoft-prod.deb "https://packages.microsoft.com/config/ubuntu/${VERSION_ID}/packages-microsoft-prod.deb"
+sudo dpkg -i /tmp/packages-microsoft-prod.deb
+rm -f /tmp/packages-microsoft-prod.deb
+sudo apt-get update
+sudo apt-get install -y powershell
+
+# shellcheck (シェルスクリプト静的検査、CI shellcheck と同一用途)
+sudo apt-get install -y shellcheck
+
+# Node.js 24+ (npm 同梱。gui/ および mutation testing で 24+ 必須)
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
+sudo apt-get install -y nodejs
+```
+
+#### インストール確認
+
+```bash
+pwsh --version        # PowerShell 7.x
+shellcheck --version  # ShellCheck 0.9+
+node --version        # v24.x 以上
+npm --version
+```
+
+GUI ビルド・ヘッドレス GUI E2E に必要な Rust / WebKitGTK / Xvfb / `tauri-driver` の導入は [`docs/wsl-gui-test.md`](wsl-gui-test.md) §1 を参照してください。
+
 ## 2. インストール
 
 > **WSL2 では ext4 (`$HOME` 配下、例: `$HOME/projects/allaganeye`) に clone してください。** Windows 側 (`/mnt/e` 等) に置いた repo で WSL2 ビルドや git worktree を動かさないでください（速度・権限・`.git` パス不整合の原因になります）。
@@ -238,8 +242,8 @@ echo 'export ALLAGANEYE_FFMPEG=/path/to/ffmpeg/bin' >> ~/.zshrc
 git clone https://github.com/Idios/kobutachan-allaganeye.git
 cd kobutachan-allaganeye
 
-# WSL2 / Linux (uv で 3.11.18 の .venv を作成 — 推奨)
-uv venv --python 3.11.18 .venv
+# WSL2 / Linux (uv で 3.11.18 の .venv を作成 — --seed で pip 同梱、推奨)
+uv venv --python 3.11.18 --seed .venv
 
 # Windows (または python 3.11.18 が PATH にある場合)
 python -m venv .venv
@@ -579,7 +583,9 @@ CI / Portable ZIP / 開発環境の 3 環境で Python と FFmpeg のバージ�
 | `.github/workflows/release-publish.yml` | `python-version: '3.11.18'` |
 | `.github/workflows/security-audit.yml` (OS matrix) | `setup-uv` + `uv python install 3.11.18` |
 | `scripts/build-portable-zip.ps1` | `python --version` sanity check (line ~491) で `^Python 3\.11\.` を期待 |
-| `docs/developer-setup.md` §1 | 「Python 3.11 (3.11.18)」の記載 |
+| `docs/developer-setup.md` §1・§2 | 「Python 3.11 (3.11.18)」・`uv python install 3.11.18`・`uv venv --python 3.11.18 --seed .venv` の記載 |
+| `docs/wsl-gui-test.md` §1 | `uv venv --python 3.11.18 --seed .venv` の記載 |
+| `.agents/skills/gui-eval/SKILL.md` Step 2 | `uv venv --python 3.11.18 --seed .venv` の記載 |
 
 > **Windows だけ uv を使う理由**: `actions/setup-python` は「OS イメージ×版」の
 > ビルド済みアーカイブを取る。2026-11-14 の `ubuntu-latest` → Ubuntu 26.04 ロールで
