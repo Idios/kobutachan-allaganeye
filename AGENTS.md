@@ -14,9 +14,10 @@
    - 3 件以上の issue 編集・ラベル付替・ブランチ削除・マージ・クローズ等は必ず事前確認 (#399 C, #400)
    - サンプル 1 件提示 + 「全件 OK / 個別調整 / やめる」の 3 択で聞く
 
-3. **NO SCOPE CREEP WITHOUT NEW ISSUE**
-   - 着手 issue の範囲外の変更が必要になったら、実装を止めて新 issue 起票 or ユーザー確認
-   - 「ついでに直した」「軽微な改善」は Red Flag。`scope-guard` skill の判断に従う
+3. **NO UNDOCUMENTED SCOPE CREEP (無計画な「ついで直し」禁止 / 波及拡大は文書化経由)**
+   - 影響範囲外の無関係な変更（「ついでに直した」「前から気になっていた軽微な改善」）を混ぜるのは引き続き禁止。`scope-guard` skill で別 issue 起票または revert する
+   - 一方で、影響範囲調査・テスト・レビューで判明した**直接の波及先**（呼び出し元・テスト・CI・機械ガード・関連ドキュメント・同種バグの横展開）は、**その場で無記録に直さず計画文書（または最小 5 行の軽量変更メモ）へ立ち戻って影響範囲と検証方法を記録してから**修正・テストする正当なスコープ拡大として受け入れる（`impact-converge` skill、#1236）
+   - 大規模化（touched > 30 file または diff > 1000 line）や別レイヤーの独立設計が必要な場合は `AskUserQuestion` でユーザーに Phase 分割 / 別 issue 分離を確認する
 
 4. **NO Closes / Fixes / Resolves KEYWORDS**
    - PR 本文・コミットメッセージで issue 自動クローズキーワード禁止
@@ -51,8 +52,10 @@
 
 | 浮かんだ思考 | 現実 |
 | --- | --- |
-| 「軽微だから勝手に直してよい」 | Iron Law 3 違反。別 issue に分ける |
-| 「ついでにこれも修正しておこう」 | Iron Law 3 違反。スコープ外 |
+| 「軽微だから勝手に直してよい」 | Iron Law 3 違反。直接の波及なら計画文書へ追記、無関係なら別 issue に分ける |
+| 「ついでにこれも修正しておこう」 | Iron Law 3 違反。影響範囲外の無計画な変更はスコープ外 |
+| 「小さいバグ修正だからメモを書かずにすぐ直そう」 | 変更収束ワークフロー違反（S2）。コード・設定・バグ修正は最小 5 行の軽量変更メモ＋影響確認が必須（純粋な誤字修正のみ 1 行省略可） |
+| 「波及した別ファイルも今の流れで直して記録は後で」 | 無記録修正は波及の追跡を壊す。先に計画文書（波及ログ）へ立ち戻ってから修正する (`impact-converge`) |
 | 「ユーザー確認は冗長だろう」 | Iron Law 2 / 5 違反。独走パターン #399 の再発 |
 | 「受け入れ条件は大体満たしてる」 | Iron Law 1 違反。「大体」は NG。逐条検証必須 |
 | 「Closes を付ければ自動で閉じて便利」 | Iron Law 4 違反。手動クローズ厳守 |
@@ -347,9 +350,9 @@ Python 依存は 2 層構成 (#916)。`pyproject.toml` = **外部への互換範
 
 **WSL2 + Windows の二拠点並列開発 + skill ベースディスパッチ**を採用。拠点別の責務分担・運用ルールの正は [`docs/l2-workflow.md` §二拠点並列開発](docs/l2-workflow.md#二拠点並列開発-wsl2--windows) を参照。
 
-- 既存 skill: `review-pr`, `iterate-review`, `enforce-acceptance-criteria`, `scope-guard`, `create-task`, `close-issue`, `release`, `gui-eval`, `mutator`, `mutation-test-loop`（`.agents/skills/` に配置。Zed では skill tool または手動追従で実行）。`mutator` / `mutation-test-loop` は `@mizchi/mutator` 同梱の skill を無改変で置いたもの（GUI mutation testing 用。手順は `docs/testing-guide.md` §GUI mutation testing）
-- 計画立案・実装・PR テストは Plan モード + 通常ツール + TodoWrite で代替
-- ユーザー (Idios) が戦略・方針を判断し、主エージェント (DeepSeek) は選択肢提示と実装を担う
+- 既存 skill: `impact-converge`, `systematic-debugging`, `writing-plans`, `executing-plans`, `test-driven-development`, `verification-before-completion`, `review-pr`, `iterate-review`, `enforce-acceptance-criteria`, `scope-guard`, `create-task`, `close-issue`, `release`, `gui-eval`, `mutator`, `mutation-test-loop`（`.agents/skills/` に配置。利用環境の skill tool または手動追従で実行）。`systematic-debugging` / `writing-plans` / `executing-plans` / `test-driven-development` / `verification-before-completion` は `obra/superpowers` v7.1.0 (MIT) の本 repo 適合版（#1236）。`mutator` / `mutation-test-loop` は `@mizchi/mutator` 同梱の skill を無改変で置いたもの（GUI mutation testing 用。手順は `docs/testing-guide.md` §GUI mutation testing）
+- **変更収束ワークフロー（基本プロセス、#1236）**: 機能追加・リファクタだけでなく**すべてのコード変更・設定変更・バグ修正**で「**影響確認 → 文書化 → 実装・テスト → 波及立ち戻り → 収束**」を標準プロセスとする（詳細 SSoT: [`docs/l2-workflow.md` §変更収束ワークフロー](docs/l2-workflow.md#変更収束ワークフロー-1236)）。小規模変更も**最小 5 行の軽量変更メモ**を必須とし、**純粋な誤字修正のみ** `影響確認: 影響なし（純粋な誤字修正）` の 1 行確認で省略可。発火点は `impact-converge`（`R-W1`〜`R-W4`）・`scope-guard`・`review-pr` Step 5.2（`R-P1`）・`iterate-review` Step 2.4/3.1（`R-I11`）、pin test は `tests/scripts/test_skill_record_verification.py`。完了時は PR 本文へ `計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 0 件)` を 1 行記録する（空欄・無記載は未実施扱い）
+- ユーザー (Idios) が戦略・方針を判断し、主エージェントは選択肢提示と実装を担う
 - skill (`.agents/skills/*/SKILL.md`) 改修 PR は mizchi `empirical-prompt-tuning` protocol に従う。詳細は [`docs/l2-workflow.md` §skill 改修ワークフロー](docs/l2-workflow.md#skill-改修ワークフロー-empirical-prompt-tuning) を参照
 - 規約 / ガード / チェックを**新設**する PR は **3 点セット** (①発火点をファイルと行で指定 ②非実施時の 1 行記録義務 ③発火側の red 実証) を必ず揃える。詳細は [`docs/l2-workflow.md` §規約・ガード導入の 3 点セット](docs/l2-workflow.md) を参照
 - 同じ事実を 2 spot 以上に書く場合は [`docs/declaration-catalog.md`](docs/declaration-catalog.md) に 1 行登録する (SSoT / 複製 spot / mode / gate)。台帳の自己整合は `scripts/check_declarations.py`、id 集合の消失は `tests/scripts/test_check_declarations.py` が検出する (#1079)
@@ -418,7 +421,12 @@ PR 作成後は `iterate-review` skill (<PR#>) で review-fix ループを自走
 
 ### バグ修正時の方針
 
-バグ修正は「修正実装」だけで完了せず、**根本原因分析 + 類似バグ調査 + 必要なら追加 issue 起票** をセットで行う。指示通りに直すだけでは同種のバグが残り続けるため、根本原因の横展開で品質を底上げする。
+バグ修正も機能追加・リファクタと同じ**変更収束ワークフロー（`impact-converge`）**を必須とする。「症状をとりあえず直す」だけで完了せず、以下の順で収束させる（#1236）:
+
+1. **根本原因調査・類似箇所横展開 (`systematic-debugging` Phase 1–2)**: エラー再現・原因特定に加え、同種パターンの類似箇所を repo 横断で洗い出す
+2. **影響確認と計画文書化 (`impact-converge` / `writing-plans`)**: コード・テスト・CI・ドキュメント・機械ガードへの波及を計画文書（小規模バグは最小 5 行の軽量変更メモ）に記録してから編集に入る
+3. **再現テスト先行 (`test-driven-development`)**: 失敗する再現テストを書いて RED を確認してから最小限の修正で GREEN にする
+4. **波及立ち戻り・収束 (`impact-converge` / `verification-before-completion`)**: 修正・テストで新たな波及が出たら計画文書へ立ち戻って追記してから追加修正し、未処理波及 0 件・全チェック実測 pass まで反復する（別レイヤーの独立設計が必要な場合のみ追加 issue 起票）
 
 #### encoding boundary audit checklist (#656/#657/#662 教訓)
 
@@ -481,12 +489,15 @@ sweep は **「旧用語リスト更新 → sweep 前の実 tree で red を確�
 
 ## プロセス規律（採用事項）
 
-以下のプロセス規律を Zed + DeepSeek で採用する（元は Claude Code plugin `superpowers` の規律。Zed では手動で遵守）。
+以下のプロセス規律を採用する。基盤 5 スキル（`obra/superpowers` v7.1.0, MIT）と本 repo の収束スキル（`impact-converge`）を `.agents/skills/` に配置し、OpenCode / Codex / Zed 等の利用環境から呼び出して遵守する（#1236）。
 
-- **TDD**: HARD-GATE を全面採用。Red-Green-Refactor (NO PRODUCTION CODE WITHOUT FAILING TEST FIRST) を遵守する
-- **Brainstorming**: creative work (新規 feature / bug fix / refactor) 前に必ず行う
-- **Plan execution**: plan 実行時は fresh subagent + 2-stage review (spec + code quality) を採用する
-- **Code review**: `review-pr` skill が code quality 部分を subagent レビューへ委譲する。base sync / acceptance criteria gate / triage / post-merge handoff の project 固有部分は維持
+- **変更収束ループ (`impact-converge`)**: 影響確認 → 文書化（計画文書 / 最小 5 行変更メモ）→ 実装・テスト → 波及立ち戻り → 収束（SSoT: [`docs/l2-workflow.md`](docs/l2-workflow.md) §変更収束ワークフロー）
+- **Systematic Debugging (`systematic-debugging`)**: バグ・テスト失敗時は Phase 1 根本原因調査を完了するまで修正案を書かない（3 回失敗で設計再考）
+- **Plan & Execute (`writing-plans` / `executing-plans`)**: 変更前にファイル・インタフェース・テスト・波及ログを計画文書化し、段階実行する
+- **TDD (`test-driven-development`)**: HARD-GATE を全面採用。Red-Green-Refactor (NO PRODUCTION CODE WITHOUT FAILING TEST FIRST) を遵守する
+- **Verification (`verification-before-completion`)**: 完了・pass を主張する前に最新 HEAD で検証コマンドを実行し実測出力を確認する
+- **Brainstorming**: creative work (新規 feature / 大きな設計変更 / refactor) 前に必ず行う
+- **Code review**: `review-pr` / `iterate-review` と独立レビュー（Codex + [`docs/overview-review-guide.md`](docs/overview-review-guide.md)）で受け入れ条件・収束ゲート・波及収束を検証する
 - **Worktree**: 拠点・トリガー別に住み分け（[`docs/l2-workflow.md`](docs/l2-workflow.md) §二拠点並列開発）
 
 ## Codex 運用

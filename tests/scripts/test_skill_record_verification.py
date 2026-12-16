@@ -36,8 +36,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 CLOSE_ISSUE = REPO_ROOT / ".agents" / "skills" / "close-issue" / "SKILL.md"
 ITERATE_REVIEW = REPO_ROOT / ".agents" / "skills" / "iterate-review" / "SKILL.md"
 REVIEW_PR = REPO_ROOT / ".agents" / "skills" / "review-pr" / "SKILL.md"
+IMPACT_CONVERGE = REPO_ROOT / ".agents" / "skills" / "impact-converge" / "SKILL.md"
+SCOPE_GUARD = REPO_ROOT / ".agents" / "skills" / "scope-guard" / "SKILL.md"
+L2_WORKFLOW = REPO_ROOT / "docs" / "l2-workflow.md"
 AGENTS_MD = REPO_ROOT / "AGENTS.md"
-SKILLS = (CLOSE_ISSUE, ITERATE_REVIEW, REVIEW_PR)
+SKILLS = (CLOSE_ISSUE, ITERATE_REVIEW, REVIEW_PR, IMPACT_CONVERGE)
 
 # 発火点の自己標識。これを欠く行は (旧本文の飾り行を含め) 発火点とみなさない。
 SELF_MARKER = "本行が発火点"
@@ -262,6 +265,7 @@ _REVIEW_PR_CONVERGENCE_BULLETS = (
     "- **docs 同期**",
     "- **ID 単位のトリアージ**",
     "- **記録行**",
+    "- **計画・波及の収束**",
     "- **最終 HEAD の証拠**",
 )
 _ITERATE_REVIEW_CONVERGENCE_BULLETS = (
@@ -270,6 +274,7 @@ _ITERATE_REVIEW_CONVERGENCE_BULLETS = (
     "- **docs / help / CHANGELOG 同期**",
     "- **ID 単位のトリアージ**",
     "- **記録行**",
+    "- **計画・波及の収束**",
     "- **差分検証**",
 )
 _AGENTS_MD_CONVERGENCE_BULLETS = (
@@ -505,3 +510,91 @@ def test_agents_md_convergence_gate_firing_point_is_pinned() -> None:
         assert needle in text, (
             f"AGENTS.md に収束ゲートの参照 {needle!r} が無い (ae-eval4 N11)"
         )
+
+
+# --- 変更収束ワークフロー 3 点セット pin (#1236) ------------------------------
+
+_ADOPTED_SUPERPOWERS_SKILLS = (
+    "systematic-debugging",
+    "writing-plans",
+    "executing-plans",
+    "test-driven-development",
+    "verification-before-completion",
+)
+
+_CONVERGENCE_WORKFLOW_REQUIRED_TOKENS: dict[str, tuple[str, ...]] = {
+    "l2-workflow": (
+        "## 変更収束ワークフロー (#1236)",
+        "最小 5 行の軽量変更メモ",
+        "影響確認: 影響なし（純粋な誤字修正）",
+        "計画・波及収束:",
+        "impact-converge",
+    ),
+    "AGENTS.md": (
+        "NO UNDOCUMENTED SCOPE CREEP",
+        "最小 5 行の軽量変更メモ",
+        "影響確認: 影響なし（純粋な誤字修正）",
+        "計画・波及収束:",
+        "systematic-debugging",
+    ),
+    "scope-guard": (
+        "文書化済みの波及拡大",
+        "無計画なスコープ逸脱",
+        "scripts/check_scope.py",
+        "impact-converge",
+    ),
+}
+
+
+def test_impact_converge_requirements_are_pinned() -> None:
+    """impact-converge の固定要求 ID (R-W1〜R-W4) と発火行の同時消失を防ぐ (#1236)。"""
+    expected = {"R-W1", "R-W2", "R-W3", "R-W4"}
+    table = requirement_table(IMPACT_CONVERGE)
+    assert expected <= set(table), (
+        f"impact-converge の要求 ID が不足: {sorted(expected - set(table))}"
+    )
+    for req_id in sorted(expected):
+        tagged = [
+            line for line in firing_lines(IMPACT_CONVERGE) if req_id in tags(line)
+        ]
+        assert len(tagged) == 1, (
+            f"impact-converge: {req_id} の発火行が {len(tagged)} 行 (#1236)"
+        )
+
+
+def test_change_convergence_workflow_ssot_and_entries_pinned() -> None:
+    """変更収束ワークフローの SSoT・入口・scope-guard 整合と削除時の red を実証する (#1236)。"""
+    docs_map = {
+        "l2-workflow": L2_WORKFLOW.read_text(encoding="utf-8"),
+        "AGENTS.md": AGENTS_MD.read_text(encoding="utf-8"),
+        "scope-guard": SCOPE_GUARD.read_text(encoding="utf-8"),
+    }
+    for name, tokens in _CONVERGENCE_WORKFLOW_REQUIRED_TOKENS.items():
+        text = docs_map[name]
+        missing = [t for t in tokens if t not in text]
+        assert not missing, f"{name} に変更収束ワークフローの必須語 {missing} が無い"
+        # 赤の実証: 各語を含む行を除去したテキストでは検出される
+        for token in tokens:
+            stripped = "\n".join(
+                line for line in text.splitlines() if token not in line
+            )
+            assert token not in stripped, f"{name}: {token!r} の除去が機能していない"
+            assert [t for t in tokens if t not in stripped], (
+                f"{name}: {token!r} を削っても検出されない (= no-op)"
+            )
+
+
+@pytest.mark.parametrize("skill_name", _ADOPTED_SUPERPOWERS_SKILLS)
+def test_adopted_superpowers_skills_have_mit_license_and_attribution(
+    skill_name: str,
+) -> None:
+    """obra/superpowers 導入 5 スキルに SKILL.md・MIT LICENSE・出典表記が揃う (#1236)。"""
+    skill_dir = REPO_ROOT / ".agents" / "skills" / skill_name
+    skill_md = skill_dir / "SKILL.md"
+    license_file = skill_dir / "LICENSE"
+    assert skill_md.is_file(), f"{skill_name}/SKILL.md が存在しない"
+    assert license_file.is_file(), f"{skill_name}/LICENSE が存在しない"
+    license_text = license_file.read_text(encoding="utf-8")
+    assert "MIT License" in license_text and "Jesse Vincent" in license_text
+    md_text = skill_md.read_text(encoding="utf-8")
+    assert "obra/superpowers" in md_text and "MIT" in md_text

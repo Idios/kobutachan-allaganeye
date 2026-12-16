@@ -79,8 +79,9 @@ main (リリースタグのみ)
 
 | タスク種別 | 対応 skill / 手段 | 責務 |
 | --- | --- | --- |
-| 計画立案 | Plan モード + AskUserQuestion + TodoWrite | タスクの分解、リスク・曖昧点の事前洗い出し、実装前の計画合意 |
-| 実装 | 主エージェントの通常ツール (Edit/Write/Bash) + TodoWrite | 実装 + unit/integration テスト + 実機検証 (long-running / GPU / audio 統合は mock 不可) + PR 作成。スコープ逸脱時は Plan モードに戻る |
+| 計画立案・影響確認 | `writing-plans` + `impact-converge` + AskUserQuestion | 影響範囲の事前確認、リスク・曖昧点の洗い出し、計画文書（または最小 5 行の軽量変更メモ）作成と方針合意 |
+| バグ修正 | `systematic-debugging` + `impact-converge` + `test-driven-development` | 根本原因調査・類似箇所横展開 → 影響確認・文書化 → 再現テスト (RED→GREEN) → 波及立ち戻り → 実測確認 (`verification-before-completion`) |
+| 実装・テスト・収束 | `executing-plans` + `impact-converge` + `test-driven-development` + `verification-before-completion` + `scope-guard` | TDD による実装・unit/integration テスト・GUI E2E / 実機検証 + 波及判明時の計画文書立ち戻り + PR 作成 |
 | PR review-fix loop | `iterate-review` | PR 作成後の review-fix ループ自動化 (Round cap 5、(A) 強優先、握り潰し防止 validation、収束時 summary コメント 1 個投稿) |
 | PR レビュー | `review-pr` | PR レビュー + #367 受け入れ基準チェックリスト検証 + マージ判断 |
 | issue 起票 | `create-task` | issue 起票 (定型テンプレート適用) |
@@ -631,10 +632,10 @@ PR 本文・コミットメッセージに `Closes` / `Fixes` / `Resolves` キ�
 
 ### 1 PR = 1 scope
 
-進行中の PR にスコープ外の変更を追加しない。
+進行中の PR に無関係なスコープ外の変更（「ついで直し」）を混ぜない。
 
 - **Why**: 過去に 9 件の Issue を 1 PR に詰め込んでレビューで分割を指示された
-- **How**: 計画段階で PR 分割を決め、各 PR のスコープを超えるコミットは別 PR にする (`scope-guard` skill 連携)
+- **How**: 計画段階で PR 分割を決め、影響範囲外の無関係な変更は別 PR / 別 issue にする (`scope-guard` skill 連携)。一方で、影響確認・テスト・レビューで判明した**直接の波及先**は、計画文書（または軽量変更メモ）へ立ち戻って追記したうえで同 PR 内で収束させる（§変更収束ワークフロー、`impact-converge` skill）。大規模化（touched > 30 file / diff > 1000 line）時は Phase 分割を検討する
 
 ### コミットメッセージ session-id
 
@@ -783,14 +784,54 @@ grep -rnE '(別 ?issue|別途 ?issue|後続 ?issue|follow-?up issue)[^#]*(で|�
 
 ## 計画フェーズの運用
 
-実装着手前の曖昧点洗い出しを標準化する。主エージェントの plan モードを活用し、以下を必ず出力する:
+実装着手前の曖昧点洗い出しを標準化する。`writing-plans` / `impact-converge` を使い、以下を必ず出力する:
 
-1. **現状理解**: 対象 issue の本文を要約、依存 issue / 関連 PR の一覧
+1. **現状理解と影響確認**: 対象 issue の本文を要約、依存 issue / 関連 PR、およびコード・テスト・CI・ドキュメント・機械ガードへの波及先を一覧化
 2. **リスクと曖昧点**: 実装時に発生しうる不確実性 (API 選定、互換性、パフォーマンス、外部依存等) をリスト化
-3. **実装ステップ案**: タスクを 2-5 個のサブステップに分解
+3. **実装ステップ案**: タスクをサブステップに分解し、変更台帳と波及ログを用意
 4. **判断ポイント**: ユーザーに確認すべき方針選択肢を `AskUserQuestion` で提示
 
-ユーザーが方針承認後に実装へ移る。計画段階で未決事項が残る場合は plan mode を維持。
+ユーザーが方針承認後に実装へ移る。計画段階で未決事項が残る場合は実装に進まない。
+
+## 変更収束ワークフロー (#1236)
+
+本節は、Allagan Eye の**すべてのコード変更・設定変更・バグ修正**に適用する基本プロセス「**影響確認 → 文書化 → 実装・テスト → 波及立ち戻り → 収束**」の**単一の正 (SSoT)** である。
+
+### 適用境界 (S2)
+
+- **必須対象**: 機能追加・リファクタ・設定変更・CI / スクリプト / 規約変更・**すべてのバグ修正**
+  - **通常〜大規模変更**: `docs/superpowers/plans/YYYY-MM-DD-<topic>.md` を作成し、変更台帳 + 波及ログを持つ（`writing-plans`）
+  - **小規模変更**（単一バグ修正・設定 1 箇所変更等）: 以下の **最小 5 行の軽量変更メモ** を書いてから着手する
+    1. `目的`（バグ修正なら根本原因を 1 行）
+    2. `影響確認`（コード・テスト・CI・ドキュメント・機械ガードへの波及、類似箇所横展開）
+    3. `変更対象`（編集ファイル一覧）
+    4. `検証方法`（実行するテスト・lint・ガードコマンド、再現テスト RED→GREEN）
+    5. `波及ログ`（実装・テスト中に判明した追加波及と処置）
+- **唯一の省略例外**: 純粋な誤字修正（コード・設定・仕様・挙動・識別子を変えない自然言語の誤字のみ）は、`影響確認: 影響なし（純粋な誤字修正）` の 1 行確認のみで計画文書化を省略できる
+
+### 5 段階ループとスキルの役割分担
+
+| 段階 | 実施内容 | 担当スキル |
+| --- | --- | --- |
+| 1. 影響確認 | コード・呼び出し元・同種箇所・テスト・CI・ドキュメント・機械ガードへの波及を事前列挙。バグ修正は Phase 1–2 の根本原因調査＋類似箇所横展開をここで完了 | `impact-converge` + `systematic-debugging` |
+| 2. 文書化 | 変更台帳・波及先・検証方法を計画文書（または最小 5 行の軽量変更メモ）に記録してから編集に入る | `writing-plans` + `impact-converge` |
+| 3. 実装・テスト | 失敗テスト先行 (RED→GREEN→REFACTOR) で最小実装し、最新 HEAD でコマンドを実測実行して確認する | `executing-plans` + `test-driven-development` + `verification-before-completion` |
+| 4. 波及立ち戻り | 実装・テスト・レビュー中に未記載の波及が見つかったら**無記録に直さず計画文書へ立ち戻って追記**してから修正・テストを反復する | `impact-converge` + `scope-guard` |
+| 5. 収束判定 | ① 変更台帳全 ID 完了 ② 未処理波及 0 件 ③ 全チェック最新実測 pass ④ 取りこぼし横断 grep 0 件 のすべてを満たすまで 1〜4 を反復 | `impact-converge` + `verification-before-completion` + `review-pr` / `iterate-review` |
+
+> 上記 5 つの基盤スキル（`systematic-debugging`, `writing-plans`, `executing-plans`, `test-driven-development`, `verification-before-completion`）は `obra/superpowers` v7.1.0 (MIT) の本 repo 適合版として `.agents/skills/` に同梱し、`impact-converge` が波及立ち戻り・収束ループを統括する。
+
+### 波及によるスコープ拡大と無計画な「ついで直し」の境界 (Iron Law 3)
+
+- **受け入れる拡大（直接の波及）**: 影響確認・テスト・レビューで判明した呼び出し元・対になる層（CLI/GUI、Python/Rust）・既存テスト・CI・機械ガード・関連ドキュメント・同種バグ横展開の修正。必ず計画文書へ立ち戻って記録してから同 PR 内で収束させる
+- **拒否する逸脱（無計画なついで直し）**: 当該変更と因果関係のない改善・別課題・計画文書に未記録の拡大。`scope-guard` に従い別 issue 起票または revert する
+- **分割検討の境界**: 波及を含めて `touched > 30 file` または `diff > 1000 line` に達する場合、あるいは別レイヤーの独立設計（1 セッション超）を要する場合は `AskUserQuestion` でユーザーに Phase 分割 / 別 issue 分離を確認する
+
+### 規約・ガード導入の 3 点セット (G1-1) の充足
+
+1. **発火点**: `.agents/skills/impact-converge/SKILL.md`（要求 ID `R-W1`〜`R-W4`）、`.agents/skills/scope-guard/SKILL.md`、`.agents/skills/review-pr/SKILL.md` Step 5.2（`R-P1`）、`.agents/skills/iterate-review/SKILL.md` Step 2.4 / Step 3.1（`R-I11`）、`AGENTS.md` §Iron Law 3 / §開発ワークフロー / §バグ修正時の方針（living doc の行番号は `line-refs` 規約により書けないため Step 名・要求 ID + pin test で特定）
+2. **完了時・省略時の 1 行記録義務**: PR 本文（または完了報告）に `計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 0 件)` を残す。純粋な誤字修正で省略した場合は `影響確認: 影響なし（純粋な誤字修正）` を残す（空欄・無記載は未実施扱い）
+3. **発火側の red 実証**: `tests/scripts/test_skill_record_verification.py` が `impact-converge` の要求表（`R-W1`〜`R-W4`）の 1:1 束縛・keyword 削除 red 実証・`review-pr` / `iterate-review` の `計画・波及の収束` 箇条削除 red 実証・`AGENTS.md` / `docs/l2-workflow.md` / `scope-guard` の必須条項削除 red 実証を機械検査する。宣言台帳は `docs/declaration-catalog.md` の `change-convergence-workflow` 行
 
 ## Issue ラベル運用
 
@@ -918,11 +959,12 @@ node .github/scripts/<gate>.js <fixture>; echo "exit=$?"   # 非ゼロを期待
 | 層 | 実装 | 役割 |
 | --- | --- | --- |
 | 1 | `AGENTS.md` (project rules) | Iron Law + Red Flags をセッション先頭で常時読込 |
-| 2 | `enforce-acceptance-criteria` skill | `review-pr` から呼ばれる Gate Function。受け入れ条件の逐条検証 |
-| 3 | `scope-guard` skill + `scripts/check_scope.py` | スコープ逸脱検知（multi-scope / 未知パス検出）と確認手順の強制 |
-| 4 | `review-pr` skill | PR レビューのオーケストレーション。上記 2 を必ず呼び出す |
-| 5 | PR テンプレート (`.github/pull_request_template.md`) + `pr-checklist.yml` | Iron Law 1/3/4/6 の逐条チェックリストと CI 機械ゲート |
-| 6 | ユーザー最終承認 | マージは全て Idios が実行、未達 PR は差し戻し |
+| 2 | `impact-converge` + `obra/superpowers` 基盤 5 スキル | 影響確認・計画文書化・TDD・根本原因調査・波及立ち戻り・実測確認の実行 |
+| 3 | `enforce-acceptance-criteria` skill | `review-pr` から呼ばれる Gate Function。受け入れ条件の逐条検証 |
+| 4 | `scope-guard` skill + `scripts/check_scope.py` | 無計画なスコープ逸脱の検知（multi-scope / 未知パス検出）と波及拡大境界の強制 |
+| 5 | `review-pr` / `iterate-review` skill | PR レビューと収束ループのオーケストレーション |
+| 6 | PR テンプレート (`.github/pull_request_template.md`) + `pr-checklist.yml` | Iron Law 1/3/4/6 の逐条チェックリストと CI 機械ゲート |
+| 7 | ユーザー最終承認 | マージは全て Idios が実行、未達 PR は差し戻し |
 
 > Claude Code 専用の自動 hook 機構（SessionStart / PreToolUse / PostToolUse / Stop）は Claude 利用終了に伴い廃止した (#1236)。hook を使わない現行エージェント運用での強制力と代替手順は §Zed 期の強制・継続機構 に集約する。
 
@@ -937,7 +979,7 @@ Claude Code hook を持たない OpenCode / Zed 等のエージェント運用�
 | Iron Law / Red Flags のセッション注入 | `AGENTS.md` の project rules 常時読込 | 中 (毎 turn 読まれる) |
 | bulk 操作ゲート (Iron Law 2) | 主エージェントの散文 3 択確認（§Iron Law 2 (bulk 操作) の Zed 経路、bulk 閾値 (3 件) は `AGENTS.md` Iron Law 2 が SSoT） | 弱 (規律依存) |
 | multi-scope 逸脱ゲート (Iron Law 3 backstop) | `scripts/check_scope.py`（staged / `--base` / 明示パス検査）+ `scope-guard` skill | 弱 (手動 / スキル実行) |
-| PR マージの always gate | マージは user (Idios) が実行（§強制メカニズム の層 6） | 中 (人間が実行) |
+| PR マージの always gate | マージは user (Idios) が実行（§強制メカニズム の層 7） | 中 (人間が実行) |
 | worktree 残骸の掃除 | 手動 `git worktree remove <path>` / `git worktree prune` | 弱 |
 | local branch の掃除 | `scripts/cleanup-claude-branches.sh --apply` の手動実行（対象: `main` / `master` / `develop-*` 以外の全 local branch、#1067 Phase 2） | 弱 |
 | orphan commit 検出 | 手動 `git fsck --unreachable --no-reflogs` / PR 作成時の branch HEAD 確認 | 弱 |

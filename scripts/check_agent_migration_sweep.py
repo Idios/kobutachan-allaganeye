@@ -62,6 +62,13 @@ _SLASH_SKILLS = [
     "mutation-test-loop",
     # GUI 評価を WSL headless GUI E2E で実施する skill
     "gui-eval",
+    # #1236: 変更収束ワークフロー + obra/superpowers v7.1.0 (MIT) 導入 5 skill
+    "impact-converge",
+    "systematic-debugging",
+    "writing-plans",
+    "executing-plans",
+    "test-driven-development",
+    "verification-before-completion",
 ]
 _SLASH_RE = re.compile(
     r"(?<![a-z0-9._-])/(" + "|".join(_SLASH_SKILLS) + r")(?![a-z0-9._-])"
@@ -102,13 +109,14 @@ _CODEX_OLD_TERMS = [
 #
 # 上流 skill への **出典帰属 URL** (`https://github.com/obra/superpowers/tree/main/
 # skills/<name>/SKILL.md` 等) は維持対象のため、URL 内の一致は判定から除外する
-# (`_URL_RE`)。`.claude/skills` 等の repo 内 path とは違い、これら 4 語は上流の
+# (`_URL_RE`)。`.claude/skills` 等の repo 内 path とは違い、これら 3 語は上流の
 # 正当な名称でもあるため (Codex adversarial-review [P2])。
+# なお `systematic-debugging` は #1236 で `.agents/skills/systematic-debugging/` として
+# 正式導入したため本リストから除外し、slash 形式 (`/systematic-debugging`) は `_SLASH_SKILLS` で検出する。
 _PLUGIN_OLD_TERMS = [
     "superpowers:",
     "subagent-driven-development",
     "requesting-code-review",
-    "systematic-debugging",
     "GPT-5.4",
 ]
 
