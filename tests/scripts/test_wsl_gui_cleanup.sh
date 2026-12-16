@@ -675,6 +675,46 @@ else
   fail "e2e smoke stub exited non-zero"
 fi
 
+# ---------------------------------------------------------------------------
+# 13. wsl-gui-e2e.sh resolves .venv from main repo when run in a git worktree.
+# ---------------------------------------------------------------------------
+WT_MAIN="$E2E_WORK/wt-main"
+WT_LINKED="$E2E_WORK/wt-linked"
+mkdir -p "$WT_MAIN/scripts/e2e" "$WT_MAIN/.venv/bin" \
+  "$WT_MAIN/gui/src-tauri/target/debug" "$WT_MAIN/gui/node_modules" \
+  "$WT_MAIN/tests/fixtures" "$WT_MAIN/allaganeye"
+printf '[project]\n' > "$WT_MAIN/pyproject.toml"
+cp "$PROJECT_ROOT/scripts/wsl-gui-e2e.sh" "$WT_MAIN/scripts/wsl-gui-e2e.sh"
+cp "$PROJECT_ROOT/scripts/e2e/prepare_workflow.py" \
+  "$WT_MAIN/scripts/e2e/prepare_workflow.py"
+printf 'dummy' > "$WT_MAIN/tests/fixtures/smoke_3s.mp4"
+cp "$E2E_REPO/.venv/bin/python3" "$WT_MAIN/.venv/bin/python3"
+chmod +x "$WT_MAIN/.venv/bin/python3"
+
+git -C "$WT_MAIN" init -q
+git -C "$WT_MAIN" config user.email "test@example.com"
+git -C "$WT_MAIN" config user.name "Test"
+git -C "$WT_MAIN" add pyproject.toml scripts/wsl-gui-e2e.sh \
+  scripts/e2e/prepare_workflow.py tests/fixtures/smoke_3s.mp4
+git -C "$WT_MAIN" commit -q -m "init"
+git -C "$WT_MAIN" worktree add -q -b wt-branch "$WT_LINKED"
+mkdir -p "$WT_LINKED/allaganeye" "$WT_LINKED/gui/src-tauri/target/debug" \
+  "$WT_LINKED/gui/node_modules"
+printf 'dummy' > "$WT_LINKED/gui/src-tauri/target/debug/allaganeye-gui"
+chmod +x "$WT_LINKED/gui/src-tauri/target/debug/allaganeye-gui"
+
+E2E_TEST_LOG="$E2E_WORK/run-worktree.log"
+if PATH="$STUB_BIN:$PATH" E2E_TEST_LOG="$E2E_TEST_LOG" \
+  bash "$WT_LINKED/scripts/wsl-gui-e2e.sh" --workflow \
+  --fixture "$E2E_WORK/outside/video.mp4" --skip-build > "$OUT" 2>&1; then
+  check "worktree resolves main repo .venv for workflow" \
+    'grep -qx "workflow=1" "$E2E_TEST_LOG.node_env"'
+  check "worktree does not require local .venv" \
+    '[[ ! -e "$WT_LINKED/.venv" ]]'
+else
+  fail "worktree e2e workflow stub exited non-zero: $(cat "$OUT")"
+fi
+
 for pid in "${LIVE_PIDS[@]:-}"; do
   [[ -n "$pid" ]] || continue
   kill -KILL "$pid" 2>/dev/null || true

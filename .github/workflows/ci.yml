@@ -188,7 +188,12 @@ jobs:
         # tests/test_clips_cli.py has the long-output-path overwrite test
         # (ae-eval5 M1 / ae-eval6 docs-checks-01) that skips on ubuntu and
         # must run on Windows CI.
-        run: pytest tests/test_export_pool.py tests/test_export_ffmpeg_runner.py tests/test_clips_cli.py tests/test_path_schema_contracts.py tests/scripts/test_check_doc_code_refs.py -q -rs -k "not export_cli"
+        # The second pytest invocation runs the two win32 case-collision CLI
+        # tests (both mock ffmpeg/export_matches) without `-k "not export_cli"`,
+        # which would otherwise deselect `tests/test_export_cli.py` (#1236).
+        run: |
+          pytest tests/test_export_pool.py tests/test_export_ffmpeg_runner.py tests/test_clips_cli.py tests/test_path_schema_contracts.py tests/scripts/test_check_doc_code_refs.py -q -rs -k "not export_cli"
+          pytest tests/test_export_cli.py::test_export_rejects_case_only_identity_collision tests/test_minimap_command.py::test_minimap_rejects_case_only_identity_collision -q -rs
 
   hook-test:
     runs-on: ubuntu-latest

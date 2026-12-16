@@ -7,7 +7,8 @@
 # Default is dry-run (prints what would be removed/killed).
 #   --apply         actually kill stale processes and remove stale run dirs
 #   --build-cache   also remove gui/dist, gui/node_modules, gui/src-tauri/target
-#   --workspace DIR remove a WSL checkout under $HOME (run a copy from /tmp)
+#   --workspace DIR remove a disposable WSL clone under $HOME (run a copy from
+#                   /tmp; do NOT point this at your primary WSL dev checkout)
 #
 # Safety contract:
 #   - Repo-scoped actions require this script to live inside an Allaganeye

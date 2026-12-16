@@ -38,12 +38,35 @@ fi
 DIST_DIR="$REPO_ROOT/gui/dist"
 DIST_MARKER="$REPO_ROOT/gui/.dist-e2e-active"
 
+resolve_venv_bin() {
+  local repo_root="$1"
+  if [[ -x "$repo_root/.venv/bin/python3" ]]; then
+    printf '%s\n' "$repo_root/.venv/bin"
+    return 0
+  fi
+  local common_git_dir common_root
+  common_git_dir="$(git -C "$repo_root" rev-parse --git-common-dir 2>/dev/null || true)"
+  if [[ -n "$common_git_dir" ]]; then
+    if [[ "$common_git_dir" != /* ]]; then
+      common_git_dir="$repo_root/$common_git_dir"
+    fi
+    if [[ -d "$common_git_dir" ]]; then
+      common_root="$(cd "$common_git_dir/.." 2>/dev/null && pwd -P || true)"
+      if [[ -n "$common_root" && -x "$common_root/.venv/bin/python3" ]]; then
+        printf '%s\n' "$common_root/.venv/bin"
+        return 0
+      fi
+    fi
+  fi
+  printf '%s\n' "$repo_root/.venv/bin"
+}
+
 SKIP_BUILD=0
 KEEP_TEMP=0
 WORKFLOW=0
 FIXTURE_EXPLICIT=0
 FIXTURE="$REPO_ROOT/tests/fixtures/smoke_3s.mp4"
-VENV_BIN="$REPO_ROOT/.venv/bin"
+VENV_BIN="$(resolve_venv_bin "$REPO_ROOT")"
 
 while (( $# > 0 )); do
   case "$1" in
