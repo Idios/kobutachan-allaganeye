@@ -567,7 +567,7 @@ _CONVERGENCE_WORKFLOW_SECTIONS: tuple[
         "### バグ修正時の方針",
         "#### encoding boundary",
         (
-            "1. **根本原因調査・類似箇所横展開 (`systematic-debugging` Phase 1–2)**",
+            "1. **根本原因調査・類似箇所横展開 (`systematic-debugging` Phase 1-2)**",
             "2. **影響確認と計画文書化 (`impact-converge` / `writing-plans`)**",
             "3. **再現テスト先行 (`test-driven-development`)**",
             "4. **波及立ち戻り・収束 (`impact-converge` / `verification-before-completion`)**",
