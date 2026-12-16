@@ -32,7 +32,7 @@
 | **D6** | コード変更・バグ修正の基本プロセス | **確定**: 「影響確認 → 文書化 → 実装・テスト → 波及立ち戻り → 収束」をプロジェクトの基本とする。波及によるスコープ拡大を受け入れ、バグ修正も同様の対応を必須とし、ルール化・外部実績スキル採用を行う |
 | **C1** | `.claude/hooks/preuse.py` の残し方 | **(A) 確定**: `_PATH_SCOPE_MAP` 検証だけを汎用 CLI スクリプト（`scripts/check_scope.py`）へ切り出し、bulk 閾値 SSoT は `AGENTS.md` へ一本化 |
 | **C2** | `.claude/agents/*.md` の扱い | **(A) 確定**: `sonnet` / `haiku` は削除。`allaganeye-fable-consult.md` のモデル非依存レビュー観点だけを `.agents/skills/`（または `docs/`）へ移設して任意の高推論モデルで使える形にする |
-| **C3** | 「Fable 俯瞰レビュー (#945)」と `hook-test` CI ジョブ名 | **(A) 確定**: 「Fable 俯瞰レビュー」をモデル非依存の「俯瞰レビュー（別モデル / 独立セッション）」へ改称（`check-preflight-freshness.js` + PR テンプレート同時更新）。CI `hook-test` はジョブ名据え置きで中身を shell test 中心へ整理 |
+| **C3** | 「Fable 俯瞰レビュー (#945)」と `hook-test` CI ジョブ名 | **(A) 確定**: 「Fable 俯瞰レビュー」をモデル非依存の「俯瞰レビュー（別モデル / 独立セッション）」へ改称（`.github/scripts/check-pr-checklist.js` + `check-pr-checklist.test.js` + `.github/workflows/pr-checklist.yml` + PR テンプレート + `review-pr`/`release` スキル同時更新）。CI `hook-test` はジョブ名据え置きで中身を shell test 中心へ整理 |
 | **S1** | 採用する外部スキル基盤 | **(A) 確定**: `obra/superpowers`（MIT・CLI 不要: `systematic-debugging`, `writing-plans`, `executing-plans`, `test-driven-development`, `verification-before-completion`）を `.agents/skills/` へ導入し、本 repo の薄い収束ルール / スキル（`impact-converge`）＋ `scope-guard` / Iron Law 3 改訂で補完 |
 | **S2** | 小規模変更への適用境界 | **(A) 確定**: コード変更・設定変更・バグ修正は常に計画文書化（最小 5 行の軽量変更メモ可）＋影響確認を必須とし、純粋な誤字修正のみ「影響なし」1 行確認で省略可 |
 
@@ -83,10 +83,10 @@
 | ID | Phase | 対象ファイル | 変更要約 | 状態 |
 | --- | --- | --- | --- | --- |
 | `W1` | 1 | `.gitattributes` | `.sh` 等の `eol=lf` 固定・`.bat` CRLF 明示・`.ps1` BOM 互換維持 | `done` (PR 1) |
-| `W2` | 1 | `scripts/wsl-gui-e2e.sh` | worktree 時の `.venv/bin` 解決（`git-common-dir` フォールバック） | `done` (PR 1) |
-| `W3` | 1 | `docs/developer-setup.md` / `docs/wsl-gui-test.md` | WSL2 前提ツールに Linux 版 `pwsh` 導入手順を追加（D1 確定、`check_feature_announcement.py` 互換） | `todo` (PR 2 で文書化) |
+| `W2` | 1 | `scripts/wsl-gui-e2e.sh` | worktree 時の `.venv/bin` 解決（`git-common-dir` フォールバック + env/repo ガード） | `done` (PR 1) |
 | `W5` | 1 | `.github/workflows/ci.yml` | `python-windows-path-sandbox` へ `win32` 専用 CLI 衝突テスト 2 件を追加 | `done` (PR 1) |
 | `W6` | 1 | `scripts/wsl-gui-cleanup.sh` | `--workspace` ヘルプを「一時 clone 専用（常設 repo 対象外）」へ整理 | `done` (PR 1) |
+| `W3` | 2 | `docs/developer-setup.md` / `docs/wsl-gui-test.md` | WSL2 前提ツールに Linux 版 `pwsh` 導入手順を追加（D1 確定、`check_feature_announcement.py` 互換） | `todo` (PR 2) |
 | `W7` | 2 | `docs/l2-workflow.md` | 二拠点並列開発の SSoT 節新設・自動チェック表 / 実機検証表の境界整理 | `todo` |
 | `W8` | 2 | `AGENTS.md` | 二拠点並列運用ポインタ・`pyright` 両 OS 対応・サンプル動画文脈整理 | `todo` |
 | `W9` | 2 | `docs/declaration-catalog.md`, `tests/scripts/test_check_declarations.py` | `dual-env-workflow` 行追加と `EXPECTED_IDS` 同期 | `todo` |
@@ -98,21 +98,21 @@
 | `W15` | 3 | `.agents/skills/gui-eval/SKILL.md` + `eval/**` | WSL2 直接実行フローへ簡素化 + EPT 実施（D3 確定） | `todo` |
 | `W16` | 3 | `.agents/skills/{iterate-review,release,create-task,close-issue}/SKILL.md` | `pyright` 両 OS 対応、Windows + Git Bash / PowerShell 注記を補足化 | `todo` |
 
-> 旧 `W4`（`.claude/settings.json` の `python` 対応）は D2 / D5 により Track 2（`C1`〜`C3` / `D-*`）へ統合。
+> 旧 `W4`（`.claude/settings.json` の `python` 対応）は D2 / D5 により Track 2（`C1`〜`C3` / `CL1`〜`CL6`）へ統合。
 
 ### 3.2 Track 1 各項目の詳細（変更内容 / 影響・波及先 / 検証方法）
 
 #### W1: `.gitattributes`
 
-- **変更内容**: `*.sh text eol=lf` を明示。併せて Windows ↔ WSL2 間で CRLF 混入を防ぐテキスト拡張子（`*.py`, `*.ts`, `*.tsx`, `*.mjs`, `*.js`, `*.rs`, `*.toml`, `*.yml`, `*.yaml`, `*.md`, `*.json`, `*.css`）の LF 固定と `*.bat text eol=crlf` を設定。`.ps1` は `scripts/tests/build-portable-zip.Tests.ps1` の `File encoding (#704)` が UTF-8 BOM を pin しているため、BOM 保持を確認する。
+- **変更内容**: `*.sh text eol=lf` を明示。併せて Windows ↔ WSL2 間で CRLF 混入を防ぐテキスト拡張子（`*.awk`, `*.py`, `*.ts`, `*.tsx`, `*.js`, `*.jsx`, `*.mjs`, `*.css`, `*.html`, `*.rs`, `*.toml`, `Cargo.lock`, `*.yml`, `*.yaml`, `*.json`, `*.md`, `*.txt`）の LF 固定と `*.bat text eol=crlf` を設定。`.ps1` は `scripts/tests/build-portable-zip.Tests.ps1` の `File encoding (#704)` が UTF-8 BOM を pin しているため、BOM 保持を確認する。
 - **影響・波及先**: `scripts/tests/build-portable-zip.Tests.ps1`、`tests/scripts/test_*.sh`、`gui/scripts/mutation.mjs`、CI (`shellcheck`, `hook-test`, `installer-pester`)。
 - **検証方法**: `git check-attr -a` + `git diff --check` + `tests/scripts/test_*.sh` + CI `installer-pester`。
 
 #### W2: `scripts/wsl-gui-e2e.sh`
 
-- **変更内容**: `VENV_BIN` の解決を「`$REPO_ROOT/.venv/bin/python3` 不在時に `$(dirname "$(git -C "$REPO_ROOT" rev-parse --git-common-dir)")/.venv/bin` へフォールバック」へ拡張（非 git ディレクトリでも `set -euo pipefail` で落ちない安全ガード付き）。
-- **影響・波及先**: `tests/scripts/test_wsl_gui_cleanup.sh`（`FAKE_REPO` が `.git` を持たないため非 git 安全性確認 + worktree `.venv` 解決テスト追加）、`tests/scripts/test_wsl_gui_docs_drift.py`、`docs/wsl-gui-test.md` (`W12`)、CI (`shellcheck`, `hook-test`)。
-- **検証方法**: `shellcheck scripts/wsl-gui-e2e.sh` + `bash tests/scripts/test_wsl_gui_cleanup.sh` + worktree からの `bash scripts/wsl-gui-e2e.sh --workflow` 実測。
+- **変更内容**: `VENV_BIN` の解決を「`$REPO_ROOT/.venv/bin/python3` 不在時、かつ `[[ -e "$REPO_ROOT/.git" ]]` を満たす場合に `env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR git -C "$REPO_ROOT" rev-parse --git-common-dir` で main repo を特定し、Allaganeye チェックアウト (`pyproject.toml` + `allaganeye/`) であることを確認した上で `$common_root/.venv/bin` へフォールバック」へ拡張（非 git ディレクトリ・bare repo・外部 `GIT_DIR` でも安全にフォールバック）。
+- **影響・波及先**: `tests/scripts/test_wsl_gui_cleanup.sh`（`FAKE_REPO` 非 git 安全性確認 + worktree `.venv` 解決・`PATH` 上の `python3` 実解決・worktree ローカル `.venv` 優先・外部 `GIT_DIR` 耐性・親 git 誤解決防止テスト追加）、`tests/scripts/test_wsl_gui_docs_drift.py`、`docs/wsl-gui-test.md` (`W12`)、CI (`shellcheck`, `hook-test`)。
+- **検証方法**: `shellcheck scripts/wsl-gui-e2e.sh` + `bash tests/scripts/test_wsl_gui_cleanup.sh` + worktree からの `bash scripts/wsl-gui-e2e.sh` 実測。
 
 #### W3: `pwsh` 導入前提（D1 確定）
 
@@ -159,31 +159,31 @@
 | `.claude/hooks/post-merge-reload.sh` | `CLAUDE_TOOL_INPUT` 依存の 10 行通知 | **削除** | Claude Code 専用、汎用価値なし |
 | `.claude/hooks/session-start.sh` | `AGENTS.md` Iron Law 注入・`claude/` branch 検出 | **削除** | OpenCode / Codex / Zed は `AGENTS.md` を直接読むため不要 |
 | `.claude/hooks/stop.sh` | Claude Code Stop 時の cleanup 呼び出し + `author *laude*` orphan 検出 | **削除** | Stop hook 自体は不要。呼び出し先の `scripts/cleanup-claude-branches.sh` は既に全ブランチ対応済みのため単独維持可能 |
-| `.claude/hooks/preuse.py` | **★残す価値あり候補**: ① `_PATH_SCOPE_MAP`（path↔scope multi-scope 検出）② bulk 操作閾値（3 件 / 60s）の SSoT | **別途相談 (`C1`)** | Claude Code JSON 出力部分は不要だが、`_PATH_SCOPE_MAP` 検証ロジックは汎用スクリプト（例: `scripts/check_scope.py` や git pre-commit / `scope-guard` 補助）として流用可能。bulk 閾値 SSoT は `AGENTS.md` へ寄せるかスクリプトへ残すか決定が必要 |
-| `.claude/agents/allaganeye-fable-consult.md` | **★残す価値あり候補**: 俯瞰レビュー・相談ロール定義（設計方針 / UX / doc 整合 / AC 妥当性 vs Codex 技術レビューの棲み分け） | **別途相談 (`C2`)** | `model: fable` frontmatter は Claude 専用だが、本文のレビュー観点自体はモデル非依存。`.agents/skills/` または `docs/` にモデル非依存の「全体俯瞰レビュー手順」として残す価値がある |
-| `.claude/agents/allaganeye-sonnet-worker.md` | 中難度ワーカー定義 | **削除候補 (`C2`)** | `AGENTS.md` §モデルルーティングの表と重複、個別ファイル維持の価値が薄い |
-| `.claude/agents/allaganeye-haiku-worker.md` | 低難度ワーカー定義 | **削除候補 (`C2`)** | 同上 |
+| `.claude/hooks/preuse.py` | **残す価値あり**: ① `_PATH_SCOPE_MAP`（path↔scope multi-scope 検出）② bulk 操作閾値（3 件 / 60s）の SSoT | **移設 (`C1` (A) 確定)** | `_PATH_SCOPE_MAP` 検証だけを `scripts/check_scope.py` へ切り出し、bulk 閾値 SSoT は `AGENTS.md` へ一本化する |
+| `.claude/agents/allaganeye-fable-consult.md` | **残す価値あり**: 俯瞰レビュー・相談ロール定義（設計方針 / UX / doc 整合 / AC 妥当性 vs Codex 技術レビューの棲み分け） | **移設 (`C2` (A) 確定)** | `model: fable` 等の Claude 固有部分を落とし、モデル非依存の俯瞰レビュー観点だけを `.agents/skills/`（または `docs/`）へ移設する |
+| `.claude/agents/allaganeye-sonnet-worker.md` | 中難度ワーカー定義 | **削除 (`C2` (A) 確定)** | `AGENTS.md` §モデルルーティングの表と重複、個別ファイル維持の価値が薄い |
+| `.claude/agents/allaganeye-haiku-worker.md` | 低難度ワーカー定義 | **削除 (`C2` (A) 確定)** | 同上 |
 
 ### 4.2 `.claude/` 廃止に伴う波及先（事前全量洗い出し）
 
-単純に `.claude/` を消すと以下が red になるため、移設方針（`C1`〜`C3`）確定後に一括で整合を取る:
+単純に `.claude/` を消すと以下が red になるため、確定した方針（`C1`〜`C3`）に沿って一括で整合を取る:
 
 | ID | 波及先ファイル | 波及内容 |
 | --- | --- | --- |
-| `CL1` | `scripts/check_declarations.py`, `docs/declaration-catalog.md`, `tests/scripts/test_check_declarations.py` | `iron-law` (`session-start.sh`)、`bulk-threshold` (`preuse.py`)、`line-refs` / `path-refs` (`.claude/agents/*.md`, `_PATH_ALLOWLIST`)、`model-routing` (`.claude/agents/`)、`zed-hook-fallbacks` の 6 箇所を更新（削除または移設先へ付け替え、`EXPECTED_IDS` 同期） |
-| `CL2` | `.github/workflows/ci.yml` (`hook-test`), `tests/hooks/`, `docs/gui-development.md`, `docs/release-process.md` | `hook-test` は現在 `tests/hooks/` に加えて **`tests/scripts/test_*.sh` (`test_wsl_gui_cleanup.sh` / `test_check_error_hint_drift.sh`) と `schemas/cleanup-output.schema.json` 検証** も担っている。Claude hook テストを削除しても非 Claude の shell test 群は CI に残す必要があり、ジョブ再編（例: `shell-test` へ改名 or `hook-test` 名を維持しつつ中身整理。`docs/release-process.md` の required status checks との整合に注意）が必須 |
-| `CL3` | `scripts/cleanup-worktrees.sh`, `scripts/cleanup-claude-branches.sh`, `scripts/format-cleanup-log.sh` | `cleanup-worktrees.sh` は `.claude/worktrees/` 固定走査のため不要化候補（削除時は `tests/hooks/test_cleanup_worktrees.py` も整理）。`cleanup-claude-branches.sh` は既に `main`/`master`/`develop-*` 以外の全ブランチ掃除として有用なので維持（必要なら名称整理） |
-| `CL4` | `scripts/check_agent_migration_sweep.py`, `tests/scripts/test_check_agent_migration_sweep.py` | `_EXCLUDED_GLOBS` の `.claude/agents/**` 削除、`.claude/` 残存検出への拡張検討、および `AGENTS.md` §用語 sweep の同期 |
-| `CL5` | `AGENTS.md`, `docs/l2-workflow.md`, `docs/issue-policy.md`, `.github/pull_request_template.md`, `.github/scripts/check-preflight-freshness.js` | Claude Code / Fable / Sonnet / Haiku / `~/.claude/projects/.../memory/` / `Claude fallback notice` の記述整理。**重要**: PR テンプレートおよび `check-preflight-freshness.js` の「Fable 俯瞰レビュー (#945)」チェック項目をモデル非依存の「俯瞰レビュー」へ改名・再定義するか廃止するかを `C3` で決定する |
+| `CL1` | `scripts/check_declarations.py`, `docs/declaration-catalog.md`, `tests/scripts/test_check_declarations.py` | `iron-law` (`session-start.sh`)、`bulk-threshold` (`preuse.py` → `AGENTS.md`)、`line-refs` / `path-refs` (`.claude/agents/*.md`, `_PATH_ALLOWLIST`)、`model-routing` (`.claude/agents/`)、`zed-hook-fallbacks`、`sweep-exclusions` の各行を更新（削除または移設先へ付け替え、`EXPECTED_IDS` 同期） |
+| `CL2` | `.github/workflows/ci.yml` (`hook-test`), `tests/hooks/`, `docs/gui-development.md`, `docs/release-process.md` | `hook-test` は `tests/hooks/` に加えて **`tests/scripts/test_*.sh` (`test_wsl_gui_cleanup.sh` / `test_check_error_hint_drift.sh`) と `schemas/cleanup-output.schema.json` 検証** も担っている。`C3` (A) 確定どおり、ジョブ名 `hook-test` は required checks / ruleset 維持のため据え置き、中身から Claude hook テストを除去して shell test 中心へ整理する |
+| `CL3` | `scripts/cleanup-worktrees.sh`, `scripts/cleanup-claude-branches.sh`, `scripts/format-cleanup-log.sh` | `cleanup-worktrees.sh` は `.claude/worktrees/` 固定走査のため削除（`tests/hooks/test_cleanup_worktrees.py` も整理）。`cleanup-claude-branches.sh` は既に `main`/`master`/`develop-*` 以外の全ブランチ掃除として有用なので維持 |
+| `CL4` | `scripts/check_agent_migration_sweep.py`, `tests/scripts/test_check_agent_migration_sweep.py` | `_EXCLUDED_GLOBS` の `.claude/agents/**` 削除、`.claude/` 残存検出への拡張、`AGENTS.md` §用語 sweep および `docs/declaration-catalog.md` (`sweep-exclusions`) の同期 |
+| `CL5` | `AGENTS.md`, `docs/l2-workflow.md`, `docs/issue-policy.md`, `.github/pull_request_template.md`, `.github/scripts/check-pr-checklist.js`, `.github/scripts/check-pr-checklist.test.js`, `.github/workflows/pr-checklist.yml`, `.agents/skills/review-pr/SKILL.md`, `.agents/skills/release/SKILL.md` | Claude Code / Fable / Sonnet / Haiku / `~/.claude/projects/.../memory/` / `Claude fallback notice` の記述整理。`C3` (A) 確定どおり、「Fable 俯瞰レビュー (#945)」の CI ゲート本体 (`check-pr-checklist.js` の `FABLE_LABEL_RE` / `validateFableRow` + `check-pr-checklist.test.js` + `pr-checklist.yml`)・PR テンプレート・`review-pr` (optional 俯瞰レビュー)・`release` (Step 0a-2) をモデル非依存の「俯瞰レビュー」へ改称・同期する |
 | `CL6` | `.gitignore`, `.shellcheckignore`, `pyproject.toml`, `assets/js/site.js`, `docs/github-pages.md` | `.claude/` 関連の除外エントリ整理（`assets/js/site.js` / `docs/github-pages.md` の過去リンク用リダイレクト要否を確認） |
 
-### 4.3 Track 2 で相談・決定する論点（`C1`〜`C3`）
+### 4.3 Track 2 の決定事項（`C1`〜`C3`、承認済み）
 
-| # | 論点 | 選択肢 | 推奨 |
+| # | 論点 | 検討した選択肢 | 確定内容 |
 | --- | --- | --- | --- |
-| **C1** | `.claude/hooks/preuse.py` の価値ある部分（`_PATH_SCOPE_MAP` 検証 + bulk 閾値）の残し方 | (A) `_PATH_SCOPE_MAP` 検証だけを CLI 補助スクリプト（例: `scripts/check_scope.py`）へ切り出して `scope-guard` / 手動検証で使えるようにし、bulk 閾値 SSoT は `AGENTS.md` へ一本化する / (B) ロジックごと削除し、`docs/issue-policy.md` の表と `AGENTS.md`（規約）のみで運用する / (C) `scripts/check_scope.py` を git pre-commit hook として使える形にする | **(A)** — Track 3 でスコープ管理が重要になるため、機械的な path↔scope 分類器だけ `scripts/` に残すとコスパが高い |
-| **C2** | `.claude/agents/allaganeye-fable-consult.md`（および `sonnet`/`haiku` worker）の扱い | (A) `sonnet`/`haiku` は削除。`fable-consult.md` のモデル非依存レビュー観点だけを `.agents/skills/`（または `docs/` の俯瞰レビューチェックリスト）へ移設し、任意の高推論モデルで使える形にする / (B) 3 ファイルすべて削除し、`AGENTS.md` と `review-pr/SKILL.md` のみに統合する | **(A)** — 設計・doc 整合・AC 妥当性の俯瞰レビュー観点は Codex 技術レビューと補完関係にあり残す価値が高い |
-| **C3** | モデルルーティング・PR テンプレートの「Fable 俯瞰レビュー (#945)」および `hook-test` CI ジョブ名の扱い | (A) 「Fable 俯瞰レビュー」をモデル非依存の「俯瞰レビュー（別モデル / 独立セッション）」へ改称し、CI ゲート（`check-preflight-freshness.js`）と PR テンプレートも同期。`hook-test` は `shell-test` 等へ再編し `docs/release-process.md` / `gui-development.md` / required checks を同時更新 / (B) `hook-test` のジョブ名自体は required checks / ruleset 変更を避けるため据え置き、中身だけ Claude hook テスト除去 + shell test 維持にする | **(B) の `hook-test` 名据え置き or ruleset 同時更新をユーザー確認** + 「Fable」表記のモデル非依存化 |
+| **C1** | `.claude/hooks/preuse.py` の価値ある部分（`_PATH_SCOPE_MAP` 検証 + bulk 閾値）の残し方 | (A) `_PATH_SCOPE_MAP` 検証だけを `scripts/check_scope.py` へ切り出し、bulk 閾値 SSoT は `AGENTS.md` へ一本化 / (B) ロジックごと削除 / (C) git pre-commit hook 化 | **(A) 確定** |
+| **C2** | `.claude/agents/allaganeye-fable-consult.md`（および `sonnet`/`haiku` worker）の扱い | (A) `sonnet`/`haiku` は削除、`fable-consult.md` のモデル非依存レビュー観点だけを `.agents/skills/`（または `docs/`）へ移設 / (B) 3 ファイルすべて削除して `AGENTS.md` / `review-pr` へ統合 | **(A) 確定** |
+| **C3** | 「Fable 俯瞰レビュー (#945)」の改称と CI `hook-test` ジョブ名の扱い | (A) 「Fable 俯瞰レビュー」をモデル非依存の「俯瞰レビュー（別モデル / 独立セッション）」へ改称（`check-pr-checklist.js` + `check-pr-checklist.test.js` + `pr-checklist.yml` + PR テンプレート + `review-pr`/`release` 同時更新）。`hook-test` は required checks / ruleset 維持のためジョブ名据え置きで中身を shell test 中心へ整理 / (B) `hook-test` も `shell-test` へ改名し GitHub ruleset も同時更新 | **(A) 確定** |
 
 ## 5. Track 3: 変更収束ワークフロー（影響確認 → 文書化 → 実装・テスト → 波及立ち戻り → 収束）のルール・スキル化計画
 
@@ -213,16 +213,16 @@
 | --- | --- | --- |
 | `CW1` | `AGENTS.md` §Iron Law 3 & `.agents/skills/scope-guard/SKILL.md` | 従来の「着手 issue の範囲外は原則拒否 / 別 issue 分離」と、新方針「波及によるスコープ拡大を受け入れる」の境界を明文化する。影響範囲外の無計画な「ついで直し」は引き続き禁止しつつ、影響範囲調査・テストで判明した直接の波及先で**計画文書に立ち戻って影響・テストを文書化してから**実施する修正は正当な拡大として受け入れる（`scope-guard` の「整合性維持のための同 PR 修正」を一般化） |
 | `CW2` | `AGENTS.md` §バグ修正時の方針 & §プロセス規律 | バグ修正でも必ず「根本原因調査 → 影響範囲・類似箇所の確認 → 計画/変更文書化 → 再現テスト (RED→GREEN) → 波及立ち戻り → 収束」を通すことを基本ルール化 |
-| `CW3` | 外部スキル採用 + 収束オーケストレーション (`.agents/skills/`) | §5.4 の `S1` 選択結果に従い、外部スキル（MIT・出典明記）を導入し、本 repo 固有の「文書立ち戻り・波及ゼロ収束」ルールを発火点として接続する |
+| `CW3` | 外部スキル採用 + 収束オーケストレーション (`.agents/skills/`) | `S1` (A) 確定に従い、`obra/superpowers` コア 5 スキル（MIT・出典明記）を `.agents/skills/` へ導入し、本 repo 固有の「文書立ち戻り・波及ゼロ収束」ルールを発火点として接続する |
 | `CW4` | `docs/l2-workflow.md`, `docs/declaration-catalog.md`, `tests/scripts/test_check_declarations.py` | 新規約の SSoT 配置、規約・ガード導入の 3 点セット（① 発火点 ② 非実施時の 1 行記録 ③ red 実証テスト）を整備し、宣言カタログへ登録 |
 | `CW5` | `.agents/skills/review-pr/SKILL.md`, `.agents/skills/iterate-review/SKILL.md` | 既存の収束ゲート（`R-P1` / `R-I11`）と新しい「計画文書立ち戻り・波及ゼロ収束」を接続し、レビュー指摘修正時も波及があれば計画文書へ書き戻してから修正する流れを統一 |
 
-### 5.4 Track 3 で決定する論点（`S1`〜`S2`）
+### 5.4 Track 3 の決定事項（`S1`〜`S2`、承認済み）
 
-| # | 論点 | 選択肢 | 推奨 |
+| # | 論点 | 検討した選択肢 | 確定内容 |
 | --- | --- | --- | --- |
-| **S1** | 採用する外部スキル基盤 | **(A) `obra/superpowers`（MIT・CLI 不要）+ 本 repo 薄いルール/スキル補完**: `systematic-debugging` / `writing-plans` / `executing-plans` / `test-driven-development` / `verification-before-completion` を `.agents/skills/` へ導入し、本 repo の「影響確認 → 文書立ち戻り → 波及ゼロ収束」を `AGENTS.md` + `scope-guard` + 軽量スキル（例: `impact-converge`）で接続 / **(B) `Fission-AI/OpenSpec`（MIT・CLI 導入）+ `superpowers:systematic-debugging` 併用**: `openspec init` で `openspec-propose` / `openspec-update-change` / `openspec-apply-change` / `openspec-verify-change` を導入し、バグ修正調査に `systematic-debugging` を併用 / **(C) `OpenSpec` の設計思想だけ取り入れ、CLI 無しの純 Markdown スキルとして `.agents/skills/` に統合** | **(A)**（CLI 依存ゼロ・既存 `docs/superpowers/` と無摩擦・バグ修正に強い）または **(B)**（`openspec-update-change` / `verify-change` の既製品ワークフローを重視し `openspec` CLI 導入を許容する場合） |
-| **S2** | 小規模変更（1 ファイル typo 等）への適用境界 | **(A) 規模別の 2 段階**: コード変更・設定変更・バグ修正は常に計画文書化（最小 5 行の軽量変更メモ可）＋影響確認を必須とし、純粋な誤字修正のみ「影響なし」1 行確認で省略可 / **(B) 例外なし**: すべての変更で必ず計画文書を作成 | **(A)** — 形式主義による形骸化を防ぎつつ、コード・バグ修正の抜けをゼロにできる |
+| **S1** | 採用する外部スキル基盤 | (A) `obra/superpowers`（MIT・CLI 不要: `systematic-debugging` / `writing-plans` / `executing-plans` / `test-driven-development` / `verification-before-completion`）+ 本 repo の薄い収束ルール/スキル補完 / (B) `Fission-AI/OpenSpec`（MIT・CLI 導入）+ `superpowers:systematic-debugging` 併用 / (C) `OpenSpec` の設計思想のみ純 Markdown スキル化 | **(A) 確定** |
+| **S2** | 小規模変更（1 ファイル typo 等）への適用境界 | (A) コード変更・設定変更・バグ修正は常に計画文書化（最小 5 行の軽量変更メモ可）＋影響確認を必須、純粋な誤字修正のみ「影響なし」1 行確認で省略可 / (B) 例外なし | **(A) 確定** |
 
 ## 6. 対象外（今回変更しないもの・L5 着手時の予約項目）
 
@@ -236,18 +236,18 @@
 
 L5 (#1107) で新規ディレクトリ（例: `obs-plugin/`）を作成する PR で以下を同時対応する:
 
-- `docs/issue-policy.md` §path↔scope 対応表（および `C1` で残す場合は `scripts/check_scope.py`）への新規トップレベルディレクトリ登録
+- `docs/issue-policy.md` §path↔scope 対応表 および `scripts/check_scope.py`（`C1` (A) 移設先）への新規トップレベルディレクトリ登録
 - `.gitignore` / `pyproject.toml` (`[tool.pyright] exclude`) / `scripts/check_agent_migration_sweep.py` (`_SKIP_DIRS`) へのビルド成果物・外部 SDK 除外追加
 - `.github/workflows/ci.yml` への L5 専用 Windows ジョブ追加（`paths` フィルタ付き）
 
-## 7. 推奨 PR 分割と検証ゲート（D4 確定ベース）
+## 7. PR 分割と検証ゲート（D4 (A) 確定）
 
 | PR | 対象 Track / Phase | 内容 | 主な検証ゲート |
 | --- | --- | --- | --- |
-| **PR 1** | Track 1 Phase 1 (`W1`, `W2`, `W3`, `W5`, `W6`) | `.gitattributes`、`wsl-gui-e2e.sh` worktree `.venv` 対応、`wsl-gui-cleanup.sh`、`ci.yml` `python-windows-path-sandbox` 補強 | `shellcheck`, `test_wsl_gui_cleanup.sh`, `wsl-gui-e2e.sh --workflow`, Windows CI (`python-windows-path-sandbox`, `installer-pester`) |
-| **PR 2** | Track 1 Phase 2–3 (`W7`〜`W16`) | 二拠点並列開発の運用規約・開発 docs・PR テンプレート・スキル更新 + `gui-eval` EPT (D3) | 全 doc / skill / declaration ガード + `markdownlint` + `gui-eval` EPT レポート |
-| **PR 3** | Track 2 (`CL1`〜`CL6`、`C1`〜`C3` 確定後) | `.claude/` 廃止・残存資産の移設・`hook-test` / 宣言カタログ / sweep ガード・PR テンプレートの非 Claude 化 | `pytest`, `check_declarations.py`, `check_agent_migration_sweep.py`, `check_doc_code_refs.py`, `check-pr-checklist.test.js`, CI 全ジョブ |
-| **PR 4** | Track 3 (`CW1`〜`CW5`、`S1`〜`S2` 確定後) | 外部スキル採用 + 変更収束ワークフロー標準化（Iron Law 3 / `scope-guard` / バグ修正方針 / 収束ゲート接続 + 3 点セット pin テスト） | `pytest`, `check_declarations.py`, `test_skill_record_verification.py`, `check_agent_migration_sweep.py`, `markdownlint` + 必要に応じた EPT |
+| **PR 1** | Track 1 Phase 1 (`W1`, `W2`, `W5`, `W6`) | `.gitattributes`、`wsl-gui-e2e.sh` worktree `.venv` 対応、`wsl-gui-cleanup.sh`、`ci.yml` `python-windows-path-sandbox` 補強、本計画書 | `shellcheck`, `test_wsl_gui_cleanup.sh`, `wsl-gui-e2e.sh`, Windows CI (`python-windows-path-sandbox`, `installer-pester`) |
+| **PR 2** | Track 1 Phase 2–3 (`W3`, `W7`〜`W16`) | 二拠点並列開発の運用規約・開発 docs（`pwsh` 導入手順 `W3` 含む）・宣言カタログ・PR テンプレート・スキル更新 + `gui-eval` EPT (D3) | 全 doc / skill / declaration ガード + `markdownlint` + `gui-eval` EPT レポート |
+| **PR 3** | Track 2 (`CL1`〜`CL6`、`C1`〜`C3` 確定内容) | `.claude/` 廃止、`scripts/check_scope.py` 切り出し、`bulk-threshold` SSoT の `AGENTS.md` 一本化、俯瞰レビュー観点のモデル非依存移設、`hook-test` 整理（ジョブ名据え置き）、PR テンプレート・`check-pr-checklist.js`・`review-pr`/`release` の非 Claude 化 | `pytest`, `check_declarations.py`, `check_agent_migration_sweep.py`, `check_doc_code_refs.py`, `check-pr-checklist.test.js`, CI 全ジョブ |
+| **PR 4** | Track 3 (`CW1`〜`CW5`、`S1`〜`S2` 確定内容) | `obra/superpowers` コア 5 スキル採用 + 変更収束ワークフロー標準化（Iron Law 3 / `scope-guard` / バグ修正方針 / 収束ゲート接続 + 3 点セット pin テスト） | `pytest`, `check_declarations.py`, `test_skill_record_verification.py`, `check_agent_migration_sweep.py`, `markdownlint` + 必要に応じた EPT |
 
 ### 7.1 共通の自動チェック・機械ガード（WSL2 側）
 
@@ -296,3 +296,4 @@ bash scripts/wsl-gui-e2e.sh --workflow
 | 2026-12-16 | D6 反映 | 「波及によるスコープ拡大を受け入れる」新基本プロセスは既存の `AGENTS.md` §Iron Law 3 および `.agents/skills/scope-guard/SKILL.md` と衝突するため、無計画な「ついで直し」と計画立ち戻り経由の波及拡大を分離する改訂が必須 | Track 3 (`CW1`〜`CW5`, `S1`〜`S2`) として台帳化 | `documented` |
 | 2026-12-16 | `W5` 着手前確認 | `ci.yml` の `python-windows-path-sandbox` は `-k "not export_cli"` を持つため、同じ `pytest` 行に `tests/test_export_cli.py::...` を足すとファイル名マッチで deselected になる | `W5` 仕様を「`-k` なしの別 `pytest` 行で 2 nodeid を明示実行」へ更新 | `done` (PR 1) |
 | 2026-12-16 | PR 1 検証中 | `.github/scripts/check-pr-checklist.test.js` が base (`194eafd`) 時点で `実テンプレートは 24 box 中 13 box のみが gate 対象` (`25 !== 24`) で既存失敗しており、かつ `#945` の `Fable` 行テストが多数 pin されている | `W14` (PR 2) / `CL5` (PR 3) の波及対象へ `.github/scripts/check-pr-checklist.test.js` の同期を明記 | `documented` |
+| 2026-12-16 | PR 1 独立レビュー | 軸 1 (4 件): ① `#945` ゲート実体は `check-pr-checklist.js`（＋ `review-pr`/`release` 連動）② `C3` 記号矛盾・未決表現残存 ③ `W3` の PR 1/PR 2 割当不一致 ④ `D-*` 誤記・`*.awk` 記載漏れ。軸 2 (3 件): ⑤ `resolve_venv_bin` の `GIT_DIR` / 非 git 親遡り / bare repo 耐性 ⑥ セクション 13 の `PATH` 実解決・worktree 優先・`GIT_DIR` 耐性テスト強化 ⑦ `.gitattributes` の `*.txt`/`*.html`/`*.jsx`/`Cargo.lock` 追加 | 計画書・Issue `#1236`・`scripts/wsl-gui-e2e.sh`・`tests/scripts/test_wsl_gui_cleanup.sh`・`.gitattributes` へ全 7 件を PR 1 内で反映 | `done` (PR 1) |

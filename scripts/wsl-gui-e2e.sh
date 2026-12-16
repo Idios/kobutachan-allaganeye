@@ -44,17 +44,23 @@ resolve_venv_bin() {
     printf '%s\n' "$repo_root/.venv/bin"
     return 0
   fi
-  local common_git_dir common_root
-  common_git_dir="$(git -C "$repo_root" rev-parse --git-common-dir 2>/dev/null || true)"
-  if [[ -n "$common_git_dir" ]]; then
-    if [[ "$common_git_dir" != /* ]]; then
-      common_git_dir="$repo_root/$common_git_dir"
-    fi
-    if [[ -d "$common_git_dir" ]]; then
-      common_root="$(cd "$common_git_dir/.." 2>/dev/null && pwd -P || true)"
-      if [[ -n "$common_root" && -x "$common_root/.venv/bin/python3" ]]; then
-        printf '%s\n' "$common_root/.venv/bin"
-        return 0
+  if [[ -e "$repo_root/.git" ]]; then
+    local common_git_dir common_root
+    common_git_dir="$(
+      env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR \
+        git -C "$repo_root" rev-parse --git-common-dir 2>/dev/null || true
+    )"
+    if [[ -n "$common_git_dir" ]]; then
+      if [[ "$common_git_dir" != /* ]]; then
+        common_git_dir="$repo_root/$common_git_dir"
+      fi
+      if [[ -d "$common_git_dir" ]] &&
+        common_root="$(cd -- "$common_git_dir/.." 2>/dev/null && pwd -P)"; then
+        if [[ -f "$common_root/pyproject.toml" && -d "$common_root/allaganeye" &&
+          -x "$common_root/.venv/bin/python3" ]]; then
+          printf '%s\n' "$common_root/.venv/bin"
+          return 0
+        fi
       fi
     fi
   fi
