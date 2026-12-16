@@ -92,8 +92,11 @@ describe('computeNamePatternIssues: invalid Windows filename', () => {
       expect(got.map((i) => i.kind)).toEqual(['invalidWindowsName']);
       expect(got[0].message).toContain('末尾');
     }
-    // ドット・空白だけで構成された成分は CLI と同じく対象外 (末尾判定しない)
-    expect(issues('{type}', 'C:/videos/out', rows('...'))).toEqual([]);
+    // ドット・空白だけの名前は出力先フォルダ自身に解決されるため escape (ae-eval7 gf7-04)
+    for (const dotsOnly of ['...', '.. ', ' ', '. ', ' .', '....']) {
+      const got = issues('{type}', 'C:/videos/out', rows(dotsOnly));
+      expect(got.map((i) => i.kind)).toEqual(['escape']);
+    }
     // 内部のドットは許容する (末尾だけを見る)
     expect(issues('{type}', 'C:/videos/out', rows('a.b.mp4'))).toEqual([]);
     expect(issues('match_{idx:03}.mp4', 'C:/videos/out', rows('match'))).toEqual([]);
@@ -129,6 +132,16 @@ describe('computeNamePatternIssues: duplicate identity', () => {
 
   it('accepts two genuinely distinct names', () => {
     expect(issues('{type}.mp4', 'C:/videos/out', rows('clip_a', 'clip_b'))).toEqual([]);
+  });
+
+  it('matches CLI lowercasing for distinct Unicode letter pairs (ae-eval7 docs-checks-02)', () => {
+    // toUpperCase に変えると衝突扱いになる組 (CLI の lower と一致する)
+    expect(issues('{type}.mp4', 'C:/videos/out', rows('ß', 'ss'))).toEqual([]);
+    expect(issues('{type}.mp4', 'C:/videos/out', rows('ı', 'i'))).toEqual([]);
+    expect(issues('{type}.mp4', 'C:/videos/out', rows('ﬀ', 'FF'))).toEqual([]);
+    // ケルビン記号は小文字化で k と衝突する
+    const kelvin = issues('{type}.mp4', 'C:/videos/out', rows('\u212A', 'k'));
+    expect(kelvin.map((i) => i.kind)).toEqual(['collision']);
   });
 });
 

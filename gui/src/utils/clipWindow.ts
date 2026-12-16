@@ -174,6 +174,7 @@ function clampCore(
 function splitOverlapBoundary(
   aStart: number,
   aEnd: number,
+  aCoreStart: number,
   aCoreEnd: number,
   bStart: number,
   bEnd: number,
@@ -185,11 +186,10 @@ function splitOverlapBoundary(
   const overlapEndC = Math.round(Math.min(aEnd, bEnd) * 100);
   // overlap は 0.01 秒以上あるので midC / midC + 1 は重なりの中に収まる。
   const midC = Math.floor((overlapStartC + overlapEndC) / 2);
-  const validLow = Math.max(
-    overlapStartC,
-    aStartC + 1,
-    Math.round(aCoreEnd * 100),
-  );
+  let coreEndC = Math.round(aCoreEnd * 100);
+  // ADV-04: 左クリップの守る区間が 0 幅なら境界を 1 センチ秒後ろへずらす。
+  if (Math.round(aCoreStart * 100) === coreEndC) coreEndC += 1;
+  const validLow = Math.max(overlapStartC, aStartC + 1, coreEndC);
   const validHigh = Math.min(
     overlapEndC,
     bEndC - 1,
@@ -197,6 +197,32 @@ function splitOverlapBoundary(
   );
   if (validLow > validHigh) return null;
   return Math.min(Math.max(midC, validLow), validHigh) / 100;
+}
+
+/** 他のクリップに丸ごと包含されるクリップの位置 (CLI `_contained_unit_indexes` の鏡)。 */
+function containedUnitIndexes(
+  group: readonly { start: number; end: number }[],
+): Set<number> {
+  const order = group
+    .map((unit, index) => ({ unit, index }))
+    .sort((a, b) => a.unit.start - b.unit.start || b.unit.end - a.unit.end);
+  const contained = new Set<number>();
+  let bestStart: number | null = null;
+  let bestEnd = -Infinity;
+  for (const { unit, index } of order) {
+    if (
+      bestStart !== null &&
+      bestEnd >= unit.end &&
+      (bestStart < unit.start || bestEnd > unit.end)
+    ) {
+      contained.add(index);
+    }
+    if (bestStart === null || unit.end > bestEnd) {
+      bestStart = unit.start;
+      bestEnd = unit.end;
+    }
+  }
+  return contained;
 }
 
 /** 実際に書き出される区間を `metadata.events` の 1 始まり位置で引く map を作る。 */
@@ -590,7 +616,10 @@ export function sanitizeHighlightsForPlan(
  * 4. 重なりの分割 (ae-eval6 X1): 同じ試合のクリップを守る区間 (core) の順に
  *    並べ、その順で隣り合う組だけを対象に、双方の守る区間を保てる境界かつ
  *    分割前後で和集合が変わらない (映像が失われない) ときだけ中点で分ける。
- *    包含・守る区間の重なりは分けずに重なったまま残す。
+ *    他のクリップに丸ごと包含されるクリップは隣接判定から外し、その両隣を
+ *    調べる (ae-eval7 clip-plan7-01)。和集合が減る厳密な包含・守る区間の
+ *    重なりは分けずに重なったまま残す。0 幅の守る区間が左にある組は境界を
+ *    1 センチ秒ずらすか分けない (ADV-04)。
  * 5. クリップをスコア降順 (同点は試合・開始時刻順) に並べ、rank を 1 から振る。
  *
  * 試合区間の外・不正なイベントは CLI と同じく対象外にする。
@@ -840,16 +869,32 @@ export function planRankedHighlightClips(
   }
   for (const group of byMatch.values()) {
     group.sort(compareProtectedUnits);
+    const unitOrder = new Map<Unit, number>();
+    group.forEach((unit, index) => unitOrder.set(unit, index));
     let changed = true;
     while (changed) {
       changed = false;
-      for (let index = group.length - 2; index >= 0; index -= 1) {
-        const a = group[index];
-        const b = group[index + 1];
+      const contained = containedUnitIndexes(group);
+      const active = group.filter((_, index) => !contained.has(index));
+      const adjacentPairs: [Unit, Unit][] = [];
+      for (let index = 0; index < group.length - 1; index += 1) {
+        adjacentPairs.push([group[index], group[index + 1]]);
+      }
+      const bridgePairs: [Unit, Unit][] = [];
+      for (let index = 0; index < active.length - 1; index += 1) {
+        bridgePairs.push([active[index], active[index + 1]]);
+      }
+      const orderedPairs = [...adjacentPairs, ...bridgePairs];
+      const seenPairs = new Set<string>();
+      for (const [a, b] of orderedPairs) {
+        const key = `${unitOrder.get(a)}:${unitOrder.get(b)}`;
+        if (seenPairs.has(key)) continue;
+        seenPairs.add(key);
         if (a.end <= b.start) continue;
         const boundary = splitOverlapBoundary(
           a.start,
           a.end,
+          a.coreStart,
           a.coreEnd,
           b.start,
           b.end,

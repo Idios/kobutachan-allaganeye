@@ -20,11 +20,7 @@ from pathlib import Path
 from collections.abc import Callable
 
 from allaganeye.export.encoder import H264Encoder
-from allaganeye.export.paths import (
-    display_os_error,
-    os_path as _os_path,
-    resolve_for_check as _resolve_for_check,
-)
+from allaganeye.export.paths import display_os_error, os_path as _os_path
 from allaganeye.export.schema import ExportError, ExportResult
 from allaganeye.ffmpeg_path import find_ffmpeg
 
@@ -156,9 +152,11 @@ def _cleanup_stale_partials(output: Path, *, source: Path | None = None) -> None
     永久に残るため)。``_STALE_PARTIAL_MIN_AGE_SECONDS`` より古いものに限ることで、
     実行中の別 process の temp (新しい) は消さない。
 
-    Codex 再レビュー (2026-12-16): 入力動画 (``source``) と最終出力 (``output``)
-    自身が命名規則に一致して古い場合も消してはいけない。書き込み先を 1 箇所でも
-    消すと原本が失われるため、解決後の同一性で比較して保護する。
+    ae-eval7 runner7-01 / Codex 再レビュー: 入力動画 (``source``) と最終出力
+    (``output``) 自身が命名規則に一致して古い場合も消してはいけない。パスの
+    表記 (UNC ループバック等の別名) に左右されないよう、解決後の文字列ではなく
+    ファイルの実体 ``(st_dev, st_ino)`` で比較して保護する。stat できない候補は
+    消さない側に倒す。
     """
     suffix = _partial_suffix(output)
     name_re = re.compile(rf"^\.allaganeye-part\..+\.[0-9a-f]{{12}}{re.escape(suffix)}$")
@@ -166,8 +164,20 @@ def _cleanup_stale_partials(output: Path, *, source: Path | None = None) -> None
         candidates = list(_os_path(output.parent).iterdir())
     except OSError:
         return
+
+    def _file_identity(path: Path) -> tuple[int, int] | None:
+        try:
+            st = os.stat(_os_path(path))
+        except OSError:
+            return None
+        if st.st_ino == 0:
+            return None
+        return (st.st_dev, st.st_ino)
+
     protected = {
-        _resolve_for_check(path) for path in (output, source) if path is not None
+        identity
+        for path in (output, source)
+        if path is not None and (identity := _file_identity(path)) is not None
     }
     now = time.time()
     for candidate in candidates:
@@ -175,9 +185,10 @@ def _cleanup_stale_partials(output: Path, *, source: Path | None = None) -> None
             continue
         try:
             fs_candidate = _os_path(candidate)
-            if _resolve_for_check(candidate) in protected:
+            identity = _file_identity(candidate)
+            if identity is None or identity in protected:
                 continue
-            if now - fs_candidate.stat().st_mtime < _STALE_PARTIAL_MIN_AGE_SECONDS:
+            if now - os.stat(fs_candidate).st_mtime < _STALE_PARTIAL_MIN_AGE_SECONDS:
                 continue
             fs_candidate.unlink()
         except OSError:

@@ -1130,6 +1130,51 @@ def test_stale_partial_cleanup_preserves_output_matching_pattern(tmp_path: Path)
         partial.unlink(missing_ok=True)
 
 
+def test_stale_partial_cleanup_preserves_source_through_unc_alias(
+    tmp_path: Path,
+) -> None:
+    """ae-eval7 runner7-01: UNC ループバック名で渡した入力動画も実体で保護する。"""
+    if os.name != "nt":
+        pytest.skip("Windows loopback admin share")
+    source = tmp_path / ".allaganeye-part.recording.012345abcdef.part.mp4"
+    source.write_bytes(b"SOURCE")
+    old = time.time() - 7200
+    os.utime(source, (old, old))
+    drive = tmp_path.drive
+    unc_root = f"\\\\localhost\\{drive.rstrip(':')}$"
+    rel = str(tmp_path)[len(drive) :]
+    unc_source = Path(unc_root + rel) / source.name
+    try:
+        os.stat(unc_source)
+    except OSError:
+        pytest.skip("loopback admin share is not accessible")
+    output = tmp_path / "clip.mp4"
+    partial = _fr._partial_output_path(output, source=unc_source)
+    try:
+        assert source.read_bytes() == b"SOURCE"
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def test_stale_partial_cleanup_preserves_hardlink_to_source(tmp_path: Path) -> None:
+    """ae-eval7 runner7-01: 入力動画へのハードリンク名も実体で保護する。"""
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"SOURCE")
+    alias = tmp_path / ".allaganeye-part.alias.abcdef123456.part.mp4"
+    try:
+        os.link(source, alias)
+    except OSError:
+        pytest.skip("hardlink is not supported on this filesystem")
+    old = time.time() - 7200
+    os.utime(source, (old, old))
+    output = tmp_path / "clip.mp4"
+    partial = _fr._partial_output_path(output, source=source)
+    try:
+        assert alias.read_bytes() == b"SOURCE"
+    finally:
+        partial.unlink(missing_ok=True)
+
+
 @patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
 @pytest.mark.skipif(os.name != "nt", reason="Windows file-sharing semantics")
 def test_locked_output_fails_before_ffmpeg(mock_popen: MagicMock, tmp_path: Path):

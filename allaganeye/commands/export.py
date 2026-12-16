@@ -27,7 +27,11 @@ from allaganeye.exceptions import (
     InputFileError,
 )
 from allaganeye.export.encoder import enumerate_h264_encoders
-from allaganeye.export.paths import display_os_error, os_path as _os_path
+from allaganeye.export.paths import (
+    display_os_error,
+    os_path as _os_path,
+    path_error_note,
+)
 from allaganeye.export.pool import (
     ExportMatch,
     export_matches,
@@ -385,13 +389,8 @@ def register(app: typer.Typer) -> None:
             except OSError as exc:
                 detail = (
                     f"cannot create output directory {output_dir}: "
-                    f"{display_os_error(exc)}"
+                    f"{display_os_error(exc)}{path_error_note(output_dir, exc)}"
                 )
-                if (
-                    getattr(exc, "winerror", None) in (123, 206)
-                    or getattr(exc, "errno", None) == 36
-                ):
-                    detail += " (path is too long; shorten the output directory path)"
                 raise ConfigValidationError(detail) from exc
             summary = export_matches(
                 matches=filtered,

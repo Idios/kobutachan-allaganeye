@@ -188,14 +188,26 @@ export function computeNamePatternIssues(opts: {
 
   const results: RowResult[] = rows.map((row) => {
     const rendered = formatMatchFilename(pattern, row.index, row.type, row.startSec);
-    const candidate = winJoin(root, rendered);
+    const rawCandidate = winJoin(root, rendered);
+    // ae-eval7 gf7-04 / differential-07: Windows の解決はドット・空白だけの
+    // component を空として畳み込む (`...` / `. .` は出力先自身になる)。
+    const candidate = {
+      ...rawCandidate,
+      parts: rawCandidate.parts.filter((part) => !/^[. ]+$/.test(part)),
+    };
     // 1. containment (CLI: resolved == root または外 → escape)
     if (!isStrictlyInside(root, candidate)) {
+      const atRoot =
+        candidate.drive === root.drive &&
+        candidate.parts.length === root.parts.length &&
+        samePathCaseInsensitive(candidate, root);
       return {
         issue: {
           kind: 'escape',
           sampleName: rendered,
-          message: `"${rendered}" は出力先フォルダの外に解決されます。書き出し時に拒否されます ('..' / 絶対パス / ドライブ相対を除いてください。{type} は metadata の値をそのまま使うため注意)`,
+          message: atRoot
+            ? `"${rendered}" は出力先フォルダ自身に解決されます。書き出し時に拒否されます (ファイル名を指定してください。{type} は metadata の値をそのまま使うため注意)`
+            : `"${rendered}" は出力先フォルダの外に解決されます。書き出し時に拒否されます ('..' / 絶対パス / ドライブ相対を除いてください。{type} は metadata の値をそのまま使うため注意)`,
         },
       };
     }
@@ -213,7 +225,7 @@ export function computeNamePatternIssues(opts: {
     // ae-eval6 adversarial-07: 末尾のドット・空白は CLI (`_render_and_sandbox`) が
     // rendered の component に対して拒否する。GUI プレビューも同じ規則で警告する。
     for (const part of rendered.replace(/\\/g, '/').split('/')) {
-      if (!part || /^[. ]*$/.test(part)) continue;
+      if (!part || /^[. ]+$/.test(part)) continue;
       if (part.endsWith('.') || part.endsWith(' ')) {
         return {
           issue: {

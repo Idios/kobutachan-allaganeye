@@ -791,6 +791,43 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
     ]);
   });
 
+  it('splits around a contained short manual range (ae-eval7 clip-plan7-01)', () => {
+    const matches = [{ index: 1, start_time: 0, end_time: 600 }];
+    const events = [
+      event(79.2, 86.5),
+      event(108.1, 109.6, { clip_start: 108.1, clip_end: 109.6 }),
+      event(118.6, 120),
+    ];
+    const plan = planRankedHighlightClips(
+      events,
+      matches,
+      [highlight(1, 0.4, [1]), highlight(2, 0.3, [2]), highlight(3, 0.25, [3])],
+      0,
+      45,
+    );
+    expect(plan.map((clip) => [clip.start, clip.end])).toEqual([
+      [79.2, 118.6],
+      [108.1, 109.6],
+      [118.6, 165],
+    ]);
+  });
+
+  it('does not split zero-width events at the same timestamp (ae-eval7 ADV-04)', () => {
+    const matches = [{ index: 1, start_time: 0, end_time: 300 }];
+    const events = [event(100, 100), event(100, 100)];
+    const plan = planRankedHighlightClips(
+      events,
+      matches,
+      [highlight(1, 0.9, [1]), highlight(2, 0.5, [2])],
+      10,
+      10,
+    );
+    expect(plan.map((clip) => [clip.start, clip.end])).toEqual([
+      [90, 110],
+      [90, 110],
+    ]);
+  });
+
   it('leaves no overlaps for ranked clips without manual ranges (ae-eval6 X1)', () => {
     const matches = [{ index: 1, start_time: 0, end_time: 600 }];
     const timestamps = [120, 124, 135, 148, 155, 220, 260];

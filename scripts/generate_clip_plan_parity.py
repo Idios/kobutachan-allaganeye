@@ -345,6 +345,40 @@ def _scenarios() -> list[dict[str, Any]]:
         ],
     }
 
+    sandwich = {
+        "name": "sandwich",
+        "matches": [{"index": 1, "start_time": 0.0, "end_time": 600.0}],
+        "events": [
+            _event(79.2, 86.5),
+            _event(
+                108.1,
+                109.6,
+                signal_id="assist_indicator",
+                clip_start=108.1,
+                clip_end=109.6,
+            ),
+            _event(118.6, 120.0),
+        ],
+        "highlights": [
+            _highlight(1, 0.4, [1]),
+            _highlight(2, 0.3, [2]),
+            _highlight(3, 0.25, [3]),
+        ],
+        "cases": [
+            {"name": "sandwich_0_45", "pre": 0, "post": 45, "top": None},
+        ],
+    }
+
+    zero_width_equal = {
+        "name": "zero_width_equal",
+        "matches": [{"index": 1, "start_time": 0.0, "end_time": 300.0}],
+        "events": [_event(100.0, 100.0), _event(100.0, 100.0)],
+        "highlights": [_highlight(1, 0.9, [1]), _highlight(2, 0.5, [2])],
+        "cases": [
+            {"name": "zero_width_equal_default", "pre": 10, "post": 10, "top": None},
+        ],
+    }
+
     return [
         base,
         containment,
@@ -356,6 +390,8 @@ def _scenarios() -> list[dict[str, Any]]:
         invalid_subset,
         n17_normal,
         malformed_events,
+        sandwich,
+        zero_width_equal,
     ]
 
 

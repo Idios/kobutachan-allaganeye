@@ -427,6 +427,40 @@ N1–N11 修正後の最終差分に `codex review --base origin/develop-0.4.0` 
 
 未振り分けだった ae-eval4 info: `differential-04` = match_index 1.0（fixed）/ `runner-06` = 残骸掃除の残件（#1230）/ `gui-flows-07` = 一括後の別名重複（#1230 項目 2）/ `docs-checks-16` = #1230 の棚卸し詳細（#1230）。
 
+### 第 7 回レビュー（2026-12-16, ae-eval6）と対応
+
+ae-eval6 の X1 / X2・minor・P3 を修正した。作り込み要因は、X1 で「隣り合う組だけを守る区間順で見る」規則が包含クリップを挟む組やネストした分割順序を扱えていなかったこと、X2 で書き込み経路だけを `\\?\` パス対応に統一し、出力先チェックの `resolve()` を同じ変換に通さなかったこと。
+
+| ID | 対応 | 根拠 / テスト |
+| --- | --- | --- |
+| X1 rank の重なり分割が手動範囲なしでも重なる | fixed: 守る区間 (core) の順で隣り合う組だけを、和集合 (センチ秒整数) が変わらず両方正幅のときだけ中点分割 | `test_rank_split_grid_without_manual_ranges_has_no_overlaps` / `test_rank_split_x1_reproduction_pre30_post30` / `test_split_overlaps_random_manual_ranges_keep_union_and_cores` / GUI 格子テスト / 実録画 320 計画 |
+| X2 長い `-o` 内ジャンクションで元動画上書き | fixed: `paths.resolve_for_check` を共通化し、pool の resolve / stat / source 同一性を同じ変換に統一 | `test_render_and_sandbox_resolves_via_shared_path_helper` / `test_resolver_rejects_junction_escape_from_long_output_dir` / `test_os_path_uses_utf16_units_for_emoji_paths` |
+| runner-04 / docs-checks-02 minimap mkdir 失敗 | fixed: exit 5 + error 行、Rust `parse_planning_error_message` / `cli_exit_error` で日本語化 | `test_minimap_command.py` / Rust `export_and_minimap_mkdir_error_is_japanese_write_failed` |
+| docs-checks-01 / runner-05 長パス回帰テスト | fixed: 最終パスだけ長くする配置へ組み直し、CI Windows job に追加（CI は LongPathsEnabled=1 のため spy テストも併用） | `test_clips_refuses_to_overwrite_at_long_path` |
+| N19 / N5 / clip-plan-05 / gui-flows-03/04 / adversarial-02/06/07 | fixed: 失敗理由の分類、excluded 件数、rank 分割規則の docs、保存 stale ガード、フォルダを開く hint、末尾ドット規則の GUI 鏡 | `test_clips_manual_range_outside_match_is_not_misreported_as_top` / `test_rank_clips_does_not_count_excluded_events_as_merged` / GUI テスト |
+| N3 (docs-checks-08) / N10 / N11 | fixed / deferred: EPT 記録と pin 強化は実施、edge scenario 追加と docs 残は #1230 | PR 本文 EPT 節 / `test_skill_record_verification.py` |
+| Codex 最終再レビュー P2 残骸掃除が命名規則に一致する入力動画を消しうる | fixed: `source` を `_partial_output_path` に渡し、入力動画と最終出力を保護 | `test_stale_partial_cleanup_preserves_source_video` / `test_stale_partial_cleanup_preserves_output_matching_pattern` |
+| その他 P3 | deferred (#1230): 既存挙動・性能・制限事項 | #1230 |
+
+### 第 8 回レビュー（2026-12-16, ae-eval7）と対応
+
+作り込み要因: (1) `display_os_error` が `str(exc)` の repr に文字列置換をかけており、壊れたパスを出していた。(2) 書き出し・確認の両経路で同じ変換を使う方針を、パス表示・長さ判定・ファイル同一性の比較にまで広げていなかった。(3) 重なり分割の順序と包含の扱いを局所的に直しただけで、分割の順序依存と包含クリップを挟む組を同時に検証していなかった。(4) PR 本文・plan・#1230 の ID 振り分けと数値を最終状態へ同期する手順が不足していた。
+
+| ID | 対応 | 根拠 / テスト |
+| --- | --- | --- |
+| gf7-01 / runner7-02 / docs-checks-01 `display_os_error` が壊れたパスを出す | fixed: `strerror` / `winerror` / `filename` から文を組み立て直し、`strip_extended_prefix` を通す | `test_display_path_helpers_strip_extended_prefix`（期待文字列全体） / `test_display_os_error_reads_real_long_path_as_extended_stripped` |
+| gf7-02 / ADV-03 export・minimap の exit 5 に数値ヒント | fixed: `cli_error` があるときは stderr を連結せず、名前パターン拒否を `validation.path_invalid` + 日本語 hint に写す。minimap の `--region` は `range_invalid` を維持 | Rust `export_name_pattern_rejection_is_path_invalid_not_numeric_hint` / `minimap_region_exit_5_stays_validation_range_invalid` |
+| gf7-03 / ADV-02 / runner7-03 WinError 123 を長すぎると誤案内 | fixed: `path_error_note` で 206 / errno 36 と、123 は 260 UTF-16 単位以上のときだけ too long、短い場合は invalid characters。Rust で `io.path_too_long` / `validation.path_invalid` に写す | `test_path_error_note_distinguishes_too_long_and_invalid_characters` / `test_clips_output_dir_invalid_characters_is_not_reported_as_too_long` / Rust `mkdir_path_too_long_maps_to_io_path_too_long` / `mkdir_invalid_characters_maps_to_path_invalid` |
+| runner7-01 / ADV-01 UNC 別名で残骸掃除が入力動画を消す | fixed: 保護対象を `(st_dev, st_ino)` の集合にし、stat できない候補は消さない | `test_stale_partial_cleanup_preserves_source_through_unc_alias` / `test_stale_partial_cleanup_preserves_hardlink_to_source` |
+| clip-plan7-01 包含された短い手動範囲を挟む自動クリップの重なり | fixed: 包含されるクリップを隣接判定から外した両隣の組も検査し、ペアの処理順を開始側から左→右にして順序依存を除去 | `test_rank_splits_around_a_contained_short_manual_range` / GUI テスト / パリティフィクスチャ `sandwich` / 実録画 `run5_inside_tiny` の重なり 87.22→0.01 秒 |
+| ADV-04 同じ時刻の 0 幅イベントが分割で映像を失う | fixed: 左クリップの守る区間が 0 幅なら境界下限を 1 センチ秒ずらし、取れなければ分割しない | `test_rank_zero_width_events_at_same_time_are_not_split` / GUI テスト / パリティフィクスチャ `zero_width_equal` |
+| clip-plan7-02 0 幅で書かれないイベントに `--top` を案内 | fixed: トップ無し計画でも入らない場合は `has no positive-width clip inside its match interval` を返す | `test_clips_zero_width_event_is_not_misreported_as_top` |
+| differential-07 / gf7-04 ドット・空白だけの名前を GUI が警告しない | fixed: ドット・空白だけの成分を Windows 解決と同じく畳み込み、出力先自身に解決される名前を escape として警告 | `namePatternSandbox.test.ts` の 6 パターン |
+| differential-09 / gf7-05 / docs-checks-04 未振り分け ID と設計監査の記述 | fixed: 第7回表に `gui-flows-01` / `differential-01` / `adversarial-04` / `differential-04` を追加し、設計監査の主張を「GUI は zod が読み込みで拒否する」に修正 | 本 plan / PR 本文 |
+| docs-checks-02 等価でない mutation accept | fixed: `11mslq4axhh` (toLowerCase→toUpperCase) の accept を削除し、ß/ss・ı/i・K/k・ﬀ/FF のテストで kill | `matches CLI lowercasing for distinct Unicode letter pairs (ae-eval7 docs-checks-02)` / mutation 再計測 |
+| docs-checks-03 / 05 / 06 / 07 / 08 / gf7-06 / verify-plan-01 | fixed: 分割規則の docs・help・CHANGELOG を厳密な包含と端が揃う包含に合わせて更新。PR 本文の旧数値・空行・重複名・Fable 行を修正。CI の LongPathsEnabled 制約を記録。`skipif` 復元。export の Exit Codes 表を同期。フォルダ不在の日本語化。ドットだけのパターンの拒否文を「出力フォルダ自身」に修正 | docs 同期 / Rust `validate_open_folder_request_rejects_missing_path` / `test_resolve_output_paths_keeps_dots_only_component_distinct` |
+| differential-11（info、一部） | 一部 fixed / 残り deferred (#1230): パリティフィクスチャに `sandwich` / `zero_width_equal` を追加。GUI の乱数不変条件テストは #1230 | パリティフィクスチャ再生成 |
+
 ### 設計監査（2026-12-15、追加指摘予防）
 
 外部レビューを待たずに CLI/GUI の計画ロジック・入力境界・丸め・docs の契約を突き合わせ、以下の設計穴を本 PR 内で修正した。

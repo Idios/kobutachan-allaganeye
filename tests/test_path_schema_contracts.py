@@ -1320,6 +1320,10 @@ def test_resolve_output_paths_rejects_windows_trailing_dot_or_space_name_pattern
         assert "trailing dot/space" in str(exc_info.value)
 
 
+@pytest.mark.skipif(
+    sys.platform != "win32",
+    reason="Win32 strips trailing dots/spaces; POSIX keeps them literal",
+)
 def test_resolve_output_paths_keeps_dots_only_component_distinct(
     tmp_path: Path,
 ):
@@ -1448,7 +1452,7 @@ def test_render_and_sandbox_resolves_via_shared_path_helper(
 
 
 def test_display_path_helpers_strip_extended_prefix() -> None:
-    r"""ae-eval6 runner-02 / runner-03: 表示用ヘルパは `\\?\` を外す。"""
+    r"""ae-eval7 gf7-01 / runner7-02: 表示用ヘルパは `\\?\` を外し、正しいパスを出す。"""
     from allaganeye.export.paths import display_os_error, strip_extended_prefix
 
     assert str(strip_extended_prefix(Path("\\\\?\\C:\\x\\y"))) == "C:\\x\\y"
@@ -1457,8 +1461,47 @@ def test_display_path_helpers_strip_extended_prefix() -> None:
         == "\\\\srv\\share\\x"
     )
     err = OSError(13, "Permission denied", "\\\\?\\C:\\x\\out.mp4")
-    assert "\\\\?\\" not in display_os_error(err)
-    assert "Permission denied" in display_os_error(err)
+    assert display_os_error(err) == "[Errno 13] Permission denied: C:\\x\\out.mp4"
+    unc = PermissionError(13, "Permission denied", "\\\\?\\UNC\\srv\\share\\x.mp4")
+    assert (
+        display_os_error(unc) == "[Errno 13] Permission denied: \\\\srv\\share\\x.mp4"
+    )
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows extended path OSError")
+def test_display_os_error_reads_real_long_path_as_extended_stripped(
+    tmp_path: Path,
+) -> None:
+    """ae-eval7 gf7-01: 実際の長いパス OSError で壊れた表示にならない。"""
+    from allaganeye.export.paths import display_os_error, os_path
+
+    target = tmp_path / ("a" * 260)
+    with pytest.raises(OSError) as exc_info:
+        os.stat(os_path(target))
+    exc = exc_info.value
+    shown = display_os_error(exc)
+    assert "\\\\?\\" not in shown
+    assert "\\\\\\" not in shown
+    assert shown.endswith(str(target))
+    winerror = getattr(exc, "winerror", None)
+    if winerror is not None:
+        assert shown.startswith(f"[WinError {winerror}] {exc.strerror}: ")
+
+
+def test_path_error_note_distinguishes_too_long_and_invalid_characters() -> None:
+    """ae-eval7 runner7-03 / ADV-02: WinError 123 は短いパスなら invalid と案内する。"""
+    from allaganeye.export.paths import path_error_note
+
+    too_long = OSError(22, "filename or extension is too long")
+    too_long.winerror = 206  # type: ignore[attr-defined]
+    assert "path is too long" in path_error_note(Path("C:/short"), too_long)
+    if os.name == "nt":
+        invalid = OSError(22, "syntax invalid")
+        invalid.winerror = 123  # type: ignore[attr-defined]
+        assert "invalid characters" in path_error_note(Path("C:/a<b"), invalid)
+        long_invalid = Path("C:/" + "a" * 260)
+        assert "path is too long" in path_error_note(long_invalid, invalid)
+    assert path_error_note(Path("C:/short"), OSError(5, "access denied")) == ""
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows long paths")

@@ -799,6 +799,43 @@ def test_rank_does_not_split_a_containing_clip() -> None:
     ]
 
 
+def test_rank_splits_around_a_contained_short_manual_range() -> None:
+    """ae-eval7 clip-plan7-01: 包含された短い手動範囲を挟む自動クリップも分ける。"""
+    matches = [{"index": 1, "start_time": 0.0, "end_time": 600.0}]
+    events = [
+        _event(79.2, end=86.5),
+        {
+            **_event(108.1, end=109.6, signal_id="assist_indicator"),
+            "clip_start": 108.1,
+            "clip_end": 109.6,
+        },
+        _event(118.6, end=120.0),
+    ]
+    highlights = [
+        SimpleNamespace(event_positions=(1,), score=0.4),
+        SimpleNamespace(event_positions=(2,), score=0.3),
+        SimpleNamespace(event_positions=(3,), score=0.25),
+    ]
+    plan = plan_highlight_clips(events, matches, highlights, pre=0.0, post=45.0)
+    assert [(c.start, c.end, c.event_indexes) for c in plan.clips] == [
+        (79.2, 118.6, (1,)),
+        (108.1, 109.6, (2,)),
+        (118.6, 165.0, (3,)),
+    ]
+
+
+def test_rank_zero_width_events_at_same_time_are_not_split() -> None:
+    """ae-eval7 ADV-04: 同じ時刻の 0 幅イベントを分けると表示映像が外れる。"""
+    matches = [{"index": 1, "start_time": 0.0, "end_time": 300.0}]
+    events = [_event(100.0, end=100.0), _event(100.0, end=100.0)]
+    highlights = [
+        SimpleNamespace(event_positions=(1,), score=0.9),
+        SimpleNamespace(event_positions=(2,), score=0.5),
+    ]
+    plan = plan_highlight_clips(events, matches, highlights, pre=10.0, post=10.0)
+    assert [(c.start, c.end) for c in plan.clips] == [(90.0, 110.0), (90.0, 110.0)]
+
+
 def test_rank_splits_non_adjacent_overlaps() -> None:
     """ae-eval5 clip-plan-01: 間に別クリップが挟まっても重なりを分ける。"""
     matches = [{"index": 1, "start_time": 0.0, "end_time": 600.0}]
@@ -898,7 +935,7 @@ def test_rank_split_grid_without_manual_ranges_has_no_overlaps() -> None:
 def test_rank_split_x1_reproduction_pre30_post30() -> None:
     """ae-eval6 X1 の再現 (run5 --rank --pre 30 --post 30 相当)。
 
-    旧実装では 44.5 秒の重なりが残った。新規則では重なり 0、全イベント保持。
+    旧実装では重なりが残った。新規則では重なり 0、全イベント保持。
     """
     matches = [{"index": 1, "start_time": 0.0, "end_time": 600.0}]
     timestamps = [120.0, 124.0, 135.0, 148.0, 155.0]

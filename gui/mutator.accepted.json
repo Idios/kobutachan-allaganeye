@@ -3,10 +3,7 @@
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (open / draft / restore, metadataStore.ts:337/530/628/674) require the field via SystemInfoSchema (types/metadata.schema.ts:83-86), and the only unparsed ingress (loadSample, metadataStore.ts:599) loads sampleMetadata, which carries no system_info, so ExportScreen.tsx:194 returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:201:64 [] -> [\"Stryker was here!\"]"
   },
-  "11mslq4axhh": {
-    "reason": "equivalent: identityKey is equality-only; uniform upper-casing preserves case-insensitive collision detection",
-    "where": "src/utils/namePatternSandbox.ts:154:45 toLowerCase -> toUpperCase"
-  },
+
   "12ta6ibpmx0": {
     "reason": "equivalent: same as 676:27 - the empty-string reason is unused while the export control is enabled.",
     "where": "src/screens/PreviewScreen.tsx:676:53 '' -> 'Stryker was here!'"

@@ -14,11 +14,13 @@
   見せ場が上位 N を 2 本食わない (#1229 R3)。手動範囲があるハイライトはその範囲の
   包絡（最初の開始から最後の終了）に置き換え、包絡の外にある同じハイライトの
   イベントは書かない（件数と時刻を警告する、ae-eval4 N5）。同じ試合で重なる
-  クリップは、双方の守る区間（イベント区間 / 手動範囲）を保てる重なりの中点で
-  分ける（守る区間の順で隣り合う組だけを対象に、双方の守る区間を保てる境界で、
-  分割前後の和集合が変わらないときだけ分割する。守る区間が重なる・包含する組と
-  隣り合わない組は分けずに重なったまま残す。ae-eval4 N1 / ae-eval5 M3 /
-  ae-eval6 X1）。``--top`` では選んだ N 本の中だけで重なりを分ける
+  クリップは、守る区間（イベント区間 / 手動範囲）の順に並べ、他のクリップに
+  丸ごと包含されるクリップを除いた隣り合う組を対象に、双方の守る区間を保てる
+  境界（重なる部分の中点を守る区間の端で挟んだ秒数）で、分割前後の和集合が
+  変わらないときだけ分割する（和集合が減る厳密な包含・守る区間の重なり・
+  隣り合わない組は分けずに重なったまま残し、端が揃う包含・同一区間は分ける。
+  0 幅の守る区間は境界を 1 センチ秒ずらすか分けない。ae-eval4 N1 / ae-eval5 M3 /
+  ae-eval6 X1 / ae-eval7 clip-plan7-01 / ADV-04）。``--top`` では選んだ N 本の中だけで重なりを分ける
   （ae-eval4 N4）。
   ``--rank`` は ``--gap`` を使わない。``--rank`` は ``--window`` と併用でき、
   ``--event-index`` は ``--top`` と併用可（``--window`` とは組み合わせられない）
@@ -59,7 +61,11 @@ from allaganeye.export.clips import (
     plan_highlight_clips,
 )
 from allaganeye.export.encoder import enumerate_h264_encoders
-from allaganeye.export.paths import display_os_error, os_path as _os_path
+from allaganeye.export.paths import (
+    display_os_error,
+    os_path as _os_path,
+    path_error_note,
+)
 from allaganeye.export.pool import ExportMatch, export_matches, resolve_output_paths
 from allaganeye.export.schema import ExportSummary, ProgressEvent
 from allaganeye.export.wire import WireWriter
@@ -234,6 +240,10 @@ def _event_missing_reason(
     *,
     rank: bool,
     top: int | None,
+    pre: float = DEFAULT_PRE_SECONDS,
+    post: float = DEFAULT_POST_SECONDS,
+    gap: float = DEFAULT_GAP_SECONDS,
+    window: float | None = None,
 ) -> str:
     """`--event-index` がクリップにならなかった理由を分類する (ae-eval5 clip-plan-03/05)。"""
     events = payload.get("events")
@@ -280,6 +290,27 @@ def _event_missing_reason(
         return f"--event-index ({index}) is outside any match interval"
     # 手動範囲が試合区間と交わらない場合は planner が無効として自動範囲に戻す
     # (N17)。したがってここでは理由にしない。
+    # ae-eval7 clip-plan7-02: トップ無しで計画しても入らないイベント (0 幅に
+    # なる手動範囲・試合端の外など) に「--top を増やせ」と案内しない。
+    match_list = matches if isinstance(matches, list) else []
+    if rank:
+        highlights = (
+            highlights_from_events(events, window_seconds=window)
+            if window is not None
+            else load_highlights(dict(payload), events)
+        )
+        if highlights is None:
+            highlights = highlights_from_events(events)
+        full_plan = plan_highlight_clips(
+            events, match_list, highlights, pre=pre, post=post, top=None
+        )
+    else:
+        full_plan = plan_clips(events, match_list, pre=pre, post=post, gap=gap)
+    if not any(index in clip.event_indexes for clip in full_plan.clips):
+        return (
+            f"--event-index ({index}) has no positive-width clip inside its "
+            "match interval"
+        )
     if rank and top is not None:
         return (
             f"--event-index ({index}) is not among the top {top} clips "
@@ -304,6 +335,10 @@ def run_clip_plan(
     event_indexes: Sequence[int] | None = None,
     rank: bool = False,
     top: int | None = None,
+    pre: float = DEFAULT_PRE_SECONDS,
+    post: float = DEFAULT_POST_SECONDS,
+    gap: float = DEFAULT_GAP_SECONDS,
+    window: float | None = None,
 ) -> ExportSummary:
     """計画済みのクリップを書き出す。`AllaganEyeError` は呼び出し側が exit code に写す。"""
     if codec not in CLIP_CODECS:
@@ -337,7 +372,16 @@ def run_clip_plan(
             for index in event_indexes:
                 progress(
                     "no clips to write: "
-                    + _event_missing_reason(payload, index, rank=rank, top=top)
+                    + _event_missing_reason(
+                        payload,
+                        index,
+                        rank=rank,
+                        top=top,
+                        pre=pre,
+                        post=post,
+                        gap=gap,
+                        window=window,
+                    )
                 )
         else:
             progress("no clips to write (no events inside match intervals)")
@@ -392,12 +436,10 @@ def run_clip_plan(
         # `-o` が既存ファイル / 祖先がファイル / 書込み不可などは CLI の入力エラーに
         # 写す。ここで OSError を漏らすと traceback + exit 1 になり、`--json` の
         # 呼び手 (GUI) には何も返らない。
-        detail = f"cannot create output directory {target_dir}: {display_os_error(exc)}"
-        if (
-            getattr(exc, "winerror", None) in (123, 206)
-            or getattr(exc, "errno", None) == 36
-        ):
-            detail += " (path is too long; shorten the output directory path)"
+        detail = (
+            f"cannot create output directory {target_dir}: "
+            f"{display_os_error(exc)}{path_error_note(target_dir, exc)}"
+        )
         raise ConfigValidationError(detail) from exc
 
     summary = export_matches(
@@ -501,9 +543,10 @@ def register(app: typer.Typer) -> None:
                 help=(
                     "Plan one clip per L6 highlight (manual ranges replace the "
                     "highlight's clip with their envelope; overlapping clips "
-                    "split at a midpoint only for adjacent protected ranges "
-                    "(event interval / manual range), only when both keep their "
-                    "protected range and the union of windows is unchanged), "
+                    "split at a midpoint only for neighboring clips in protected "
+                    "range order, skipping clips contained in another clip, and "
+                    "only when both keep their protected range and the union of "
+                    "windows is unchanged), "
                     "order by highlight score (descending) and renumber from 1. "
                     "Changes the clip plan, not just the order; --gap is ignored. "
                     "Can be combined with --top and --window; --event-index can "
@@ -663,6 +706,10 @@ def register(app: typer.Typer) -> None:
                 event_indexes=event_indexes,
                 rank=rank or top is not None or window is not None,
                 top=top,
+                pre=pre,
+                post=post,
+                gap=gap,
+                window=window,
             )
         except AllaganEyeError as e:
             if writer is not None:

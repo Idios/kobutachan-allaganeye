@@ -958,6 +958,37 @@ def test_clips_invalid_event_is_not_misreported_as_top(
         metadata.unlink()
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows invalid path characters")
+def test_clips_output_dir_invalid_characters_is_not_reported_as_too_long(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval7 ADV-02 / runner7-03: 不正文字の -o に「長すぎる」と案内しない。"""
+    metadata = _metadata(tmp_path)
+    result = runner.invoke(
+        app, ["clips", str(metadata), "-o", str(tmp_path / "a<b"), "--json"]
+    )
+    assert result.exit_code == 5, result.output
+    assert "path is too long" not in result.output
+    assert "invalid characters" in result.output
+
+
+def test_clips_zero_width_event_is_not_misreported_as_top(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval7 clip-plan7-02: 0 幅で書かれないイベントに「--top を増やせ」と言わない。"""
+    events = _ranked_events()
+    events[0]["clip_start"] = 200.0
+    events[0]["clip_end"] = 200.004
+    metadata = _metadata(tmp_path, events=events)
+    result = runner.invoke(
+        app,
+        ["clips", str(metadata), "--rank", "--top", "3", "--event-index", "1"],
+    )
+    assert result.exit_code == 0, result.output
+    assert "no positive-width clip inside its match interval" in result.output
+    assert "not among the top" not in result.output
+
+
 def test_clips_rank_reports_events_excluded_by_manual_range(
     app: typer.Typer, tmp_path: Path, export_stub: _Call
 ) -> None:

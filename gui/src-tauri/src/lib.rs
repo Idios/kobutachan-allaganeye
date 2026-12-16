@@ -1919,9 +1919,9 @@ fn validate_open_folder_request(path: &str) -> Result<(), AppError> {
     if !Path::new(path).exists() {
         return Err(AppError::new(
             "io.file_not_found",
-            format!("path does not exist: {}", path),
+            format!("フォルダが見つかりません（{}）。", path),
         )
-        .with_default_hint());
+        .with_hint("保存先のフォルダが移動・削除されていないか確認してください"));
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -4673,6 +4673,32 @@ pub struct ClipsResult {
 ///   `subprocess.exit_failed` (CLI の `{"type":"error"}` 行の message を
 ///   detail に載せるので、`allaganeye indicators` を先に実行する等の
 ///   案内は GUI にそのまま届く)
+fn name_pattern_error(detail: &str) -> Option<AppError> {
+    let message = if detail.contains("--name-pattern must stay inside") {
+        "名前パターンが出力フォルダの外（またはフォルダ自身）を指しています。"
+    } else if detail.contains("--name-pattern would overwrite the source video") {
+        "名前パターンが元の動画と同じファイルを指しています。"
+    } else if detail.contains("duplicate output filenames")
+        || detail.contains("maps two matches onto the same output file")
+    {
+        "複数の試合が同じファイル名に書き出されます。"
+    } else if detail.contains("hardlink") {
+        "書き出し先が元の動画と同じファイル（ハードリンク）を指しています。"
+    } else if detail.contains("invalid Windows filename") || detail.contains("reserved device name")
+    {
+        "名前パターンに Windows で使えない名前が含まれています。"
+    } else if detail.contains("produced an unusable output path") {
+        "名前パターンから出力パスを作れませんでした。"
+    } else {
+        return None;
+    };
+    Some(
+        AppError::new("validation.path_invalid", message).with_hint(
+            "名前パターンと保存先を確認してください（書き出し先の外や元の動画と同じファイルには書けません）",
+        ),
+    )
+}
+
 fn cli_exit_error(
     program: &str,
     code: Option<i32>,
@@ -4680,14 +4706,15 @@ fn cli_exit_error(
     stderr_tail: &[u8],
 ) -> AppError {
     let tail = String::from_utf8_lossy(stderr_tail).trim().to_string();
-    let detail = match (cli_error, tail.is_empty()) {
-        (Some(message), true) => message.to_string(),
-        (Some(message), false) => format!("{}: {}", message, tail),
-        (None, true) => format!(
+    // ae-eval7 gf7-02: CLI 自身の error 行があるときは stderr の "Error: ..." を
+    // 連結しない (同じ英文が 2 回並ぶのを防ぐ)。
+    let detail = match cli_error {
+        Some(message) => message.to_string(),
+        None if tail.is_empty() => format!(
             "python {} subprocess exited unexpectedly (status: {:?})",
             program, code
         ),
-        (None, false) => format!(
+        None => format!(
             "python {} subprocess exited unexpectedly (status: {:?}): {}",
             program, code, tail
         ),
@@ -4695,46 +4722,82 @@ fn cli_exit_error(
     match code {
         // 読み取り前に metadata.json が外部変更された (--expected-mtime CAS)。
         Some(6) => AppError::new("state.mtime_conflict", detail).with_default_hint(),
-        // #1229 R6 / 2-4: 既存出力の拒否 (exit 5) は「数値が範囲外」ではないので、
-        // 専用 code + 日本語 hint に写す (CLI 自身の文言で判定する。OS の
-        // "Cannot create a file when that file already exists." を拾わない)。
-        Some(5) if detail.contains("clip output(s) already exist") => {
-            let count = detail
-                .split_whitespace()
-                .next()
-                .and_then(|s| s.parse::<usize>().ok())
-                .unwrap_or(0);
-            let example = detail
-                .split("(e.g. ")
-                .nth(1)
-                .and_then(|s| s.split(");").next())
-                .unwrap_or("");
-            let message = if example.is_empty() {
-                "既存のクリップがあります。".to_string()
-            } else {
-                format!("既存のクリップが {} 件あります（例: {}）。", count, example)
-            };
-            AppError::new("io.already_exists", message).with_hint(
-                "[上書きして切り抜く] で置き換えるか、既存のファイルを移動・削除してください",
-            )
+        Some(5) => {
+            // #1229 R6 / 2-4: 既存出力の拒否 (exit 5) は「数値が範囲外」ではないので、
+            // 専用 code + 日本語 hint に写す (CLI 自身の文言で判定する。OS の
+            // "Cannot create a file when that file already exists." を拾わない)。
+            if detail.contains("clip output(s) already exist") {
+                let count = detail
+                    .split_whitespace()
+                    .next()
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .unwrap_or(0);
+                let example = detail
+                    .split("(e.g. ")
+                    .nth(1)
+                    .and_then(|s| s.split(");").next())
+                    .unwrap_or("");
+                let message = if example.is_empty() {
+                    "既存のクリップがあります。".to_string()
+                } else {
+                    format!("既存のクリップが {} 件あります（例: {}）。", count, example)
+                };
+                return AppError::new("io.already_exists", message).with_hint(
+                    "[上書きして切り抜く] で置き換えるか、既存のファイルを移動・削除してください",
+                );
+            }
+            if detail.contains("cannot create output directory") {
+                let target = detail
+                    .strip_prefix("cannot create output directory ")
+                    .unwrap_or("")
+                    .split(": [")
+                    .next()
+                    .unwrap_or("")
+                    .trim();
+                if detail.contains("path is too long") {
+                    let message = if target.is_empty() {
+                        "出力フォルダのパスが長すぎます。".to_string()
+                    } else {
+                        format!("出力フォルダのパスが長すぎます（{}）。", target)
+                    };
+                    return AppError::new("io.path_too_long", message)
+                        .with_hint("保存先を短いパスにしてください");
+                }
+                if detail.contains("invalid characters") {
+                    let message = if target.is_empty() {
+                        "出力フォルダのパスに Windows で使えない文字が含まれています。".to_string()
+                    } else {
+                        format!(
+                            "出力フォルダのパスに Windows で使えない文字が含まれています（{}）。",
+                            target
+                        )
+                    };
+                    return AppError::new("validation.path_invalid", message)
+                        .with_hint("保存先の名前を確認してください");
+                }
+                let message = if target.is_empty() {
+                    "出力フォルダを作成できませんでした。".to_string()
+                } else {
+                    format!("出力フォルダを作成できませんでした（{}）。", target)
+                };
+                return AppError::new("io.write_failed", message).with_hint(
+                    "出力先に同名のファイルがないか、書き込み権限があるか確認してください",
+                );
+            }
+            if let Some(err) = name_pattern_error(&detail) {
+                return err;
+            }
+            if program == "minimap" && detail.contains("--region") {
+                return AppError::new("validation.range_invalid", detail).with_default_hint();
+            }
+            // export / minimap の exit 5 は名前パターン・保存先の拒否が中心。
+            // 「数値が範囲外」の hint を付けない (ae-eval7 gf7-02 / ADV-03)。
+            if program == "export" || program == "minimap" {
+                return AppError::new("validation.path_invalid", detail)
+                    .with_hint("名前パターンと保存先を確認してください");
+            }
+            AppError::new("validation.range_invalid", detail).with_default_hint()
         }
-        Some(5) if detail.contains("cannot create output directory") => {
-            let target = detail
-                .strip_prefix("cannot create output directory ")
-                .unwrap_or("")
-                .split(": [")
-                .next()
-                .unwrap_or("")
-                .trim();
-            let message = if target.is_empty() {
-                "出力フォルダを作成できませんでした。".to_string()
-            } else {
-                format!("出力フォルダを作成できませんでした（{}）。", target)
-            };
-            AppError::new("io.write_failed", message)
-                .with_hint("出力先に同名のファイルがないか、書き込み権限があるか確認してください")
-        }
-        Some(5) => AppError::new("validation.range_invalid", detail).with_default_hint(),
         Some(130) => AppError::new("subprocess.cancelled", detail).with_default_hint(),
         _ => AppError::new("subprocess.exit_failed", detail).with_default_hint(),
     }
@@ -6621,7 +6684,12 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let bogus = tmp.path().join("does-not-exist");
         let err = validate_open_folder_request(&bogus.to_string_lossy()).unwrap_err();
-        assert!(err.message.contains("does not exist"), "got: {}", err);
+        assert!(err.message.contains("見つかりません"), "got: {}", err);
+        assert!(
+            err.hint.as_deref().unwrap_or("").contains("移動・削除"),
+            "got: {:?}",
+            err.hint
+        );
     }
 
     /// #545 review #6: 存在するディレクトリは accept (Windows のみ Ok、
@@ -8732,6 +8800,62 @@ mod start_clips_tests {
             r#"{"type":"error","match_index":1,"error_kind":"x","error_message":"boom"}"#;
         assert_eq!(parse_planning_error_message(per_clip), None);
         assert_eq!(parse_planning_error_message("not json"), None);
+    }
+
+    #[test]
+    fn export_name_pattern_rejection_is_path_invalid_not_numeric_hint() {
+        for program in ["export", "minimap"] {
+            let err = cli_exit_error(
+                program,
+                Some(5),
+                Some("--name-pattern must stay inside the output directory: 'esc/src.mp4' resolves to C:/src.mp4"),
+                b"Error: --name-pattern must stay inside the output directory: 'esc/src.mp4' resolves to C:/src.mp4\n",
+            );
+            assert_eq!(err.code, "validation.path_invalid");
+            assert!(err.message.contains("名前パターン"));
+            assert!(!err.message.contains("Error: --name-pattern"));
+            let hint = err.hint.as_deref().unwrap_or("");
+            assert!(!hint.contains("数値"));
+            assert!(hint.contains("名前パターン"));
+        }
+    }
+
+    #[test]
+    fn mkdir_path_too_long_maps_to_io_path_too_long() {
+        for program in ["export", "clips", "minimap"] {
+            let err = cli_exit_error(
+                program,
+                Some(5),
+                Some("cannot create output directory E:/x: [WinError 206] name too long (path is too long; shorten the output directory path)"),
+                b"",
+            );
+            assert_eq!(err.code, "io.path_too_long");
+            assert!(err.message.contains("出力フォルダのパスが長すぎます"));
+            assert!(err.hint.as_deref().unwrap_or("").contains("短いパス"));
+        }
+    }
+
+    #[test]
+    fn mkdir_invalid_characters_maps_to_path_invalid() {
+        let err = cli_exit_error(
+            "export",
+            Some(5),
+            Some("cannot create output directory E:/a<b: [WinError 123] syntax (path contains invalid characters for Windows file names)"),
+            b"",
+        );
+        assert_eq!(err.code, "validation.path_invalid");
+        assert!(err.message.contains("使えない文字"));
+    }
+
+    #[test]
+    fn minimap_region_exit_5_stays_validation_range_invalid() {
+        let err = cli_exit_error(
+            "minimap",
+            Some(5),
+            Some("--region width must be >= 16, got 8"),
+            b"",
+        );
+        assert_eq!(err.code, "validation.range_invalid");
     }
 
     #[test]

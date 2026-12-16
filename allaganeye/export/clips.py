@@ -360,6 +360,7 @@ def _clamp_core(
 def _overlap_boundary(
     a_start: float,
     a_end: float,
+    a_core_start: float,
     a_core_end: float,
     b_start: float,
     b_end: float,
@@ -370,14 +371,21 @@ def _overlap_boundary(
     区間は 2 桁に丸め済みなので整数のセンチ秒で中点を求め、CLI と GUI で
     同じ境界になる。両方のクリップが守る区間 (イベント区間 / 手動範囲) を
     保てる境界が重なりの中に存在するときだけ返す。存在しない (区間が重なる /
-    包含する) ときは None を返し、呼び出し側は分割しない (ae-eval4 N1)。
+    厳密な包含) ときは None を返し、呼び出し側は分割しない (ae-eval4 N1)。
+
+    ADV-04: 左クリップの守る区間が 0 幅 (同じ時刻の 0 幅イベント) のとき、
+    境界をその時刻にすると左クリップがイベント時刻ちょうどで終わり、表示の
+    映像を含まない。下限を 1 センチ秒後ろにずらし、取れなければ分割しない。
     """
     a_start_c = round(a_start * 100)
     b_end_c = round(b_end * 100)
     overlap_start_c = round(b_start * 100)
     overlap_end_c = round(min(a_end, b_end) * 100)
     mid_c = (overlap_start_c + overlap_end_c) // 2
-    valid_low = max(overlap_start_c, a_start_c + 1, round(a_core_end * 100))
+    core_end_c = round(a_core_end * 100)
+    if round(a_core_start * 100) == core_end_c:
+        core_end_c += 1
+    valid_low = max(overlap_start_c, a_start_c + 1, core_end_c)
     valid_high = min(overlap_end_c, b_end_c - 1, round(b_core_start * 100))
     if valid_low > valid_high:
         return None
@@ -401,22 +409,51 @@ def _union_cents(intervals: list[tuple[float, float]]) -> int:
     return total
 
 
+def _contained_unit_indexes(group: list[_ClipUnit]) -> set[int]:
+    """他のクリップに丸ごと包含されるクリップの位置を返す (ae-eval7 clip-plan7-01)。
+
+    区間の順 (開始昇順) で走査し、それまでに見た最大終端が自分の終端以上なら
+    包含されている。同じ区間どうし (端が揃う・完全一致) はどちらも包含しない
+    (外側が内側を途中で終わらせない限り和集合が減らないため)。
+    """
+    order = sorted(range(len(group)), key=lambda i: (group[i].start, -group[i].end))
+    contained: set[int] = set()
+    best_start: float | None = None
+    best_end = -math.inf
+    for index in order:
+        unit = group[index]
+        if (
+            best_start is not None
+            and best_end >= unit.end
+            and (best_start < unit.start or best_end > unit.end)
+        ):
+            contained.add(index)
+        if best_start is None or unit.end > best_end:
+            best_start = unit.start
+            best_end = unit.end
+    return contained
+
+
 def _split_overlaps(units: list[_ClipUnit]) -> list[_ClipUnit]:
     """重なりを中点で分ける。ただし映像が失われない組に限る (ae-eval6 X1)。
 
     規則 (判断点 1 (a)):
 
-    1. 同じ試合のクリップを**守る区間** (core) の順に並べ、その順で**隣り合う
-       組だけ**を対象にする。開始時刻順で並べ替えながら全組を検査すると、
+    1. 同じ試合のクリップを**守る区間** (core) の順に並べ、その順で隣り合う
+       組だけを対象にする。開始時刻順で並べ替えながら全組を検査すると、
        分割で後ろの開始が間のクリップを越えて順序が逆転し、かえって
        隣り合わない組が重なったまま残る (ae-eval6 X1)。
+       他のクリップに丸ごと包含されるクリップ (短い手動範囲など) は隣接の
+       判定から外し、その両隣を隣り合う組として調べる (ae-eval7 clip-plan7-01)。
     2. 双方の守る区間を保てる境界 (`_overlap_boundary`) があり、分割前後で
        和集合が変わらず、両方のクリップが正幅のときだけ採用する。和集合が
-       減る (包含・守る区間の重なり) 組は分けずに重なったまま残す。
+       減る (内側が外側の途中で終わる厳密な包含・守る区間の重なり) 組は
+       分けずに重なったまま残す。守る区間が 0 幅の組は境界を 1 センチ秒
+       ずらすか分割しない (ADV-04)。
     3. 収束するまで繰り返す。採用した分割は必ず幅の合計を減らすので停止する。
 
-    手動範囲がほかを包含する場合、隣り合わない組の重なりが残ることがあるが、
-    映像は失われない。
+    映像は失われない。重なりが残るのは、和集合が減る包含・守る区間の重なり
+    の場合に限る。
     """
     groups: dict[int, list[_ClipUnit]] = {}
     for unit in units:
@@ -426,13 +463,31 @@ def _split_overlaps(units: list[_ClipUnit]) -> list[_ClipUnit]:
         changed = True
         while changed:
             changed = False
-            for index in range(len(group) - 2, -1, -1):
-                a = group[index]
-                b = group[index + 1]
+            contained = _contained_unit_indexes(group)
+            active = [u for i, u in enumerate(group) if i not in contained]
+            adjacent_pairs: list[tuple[_ClipUnit, _ClipUnit]] = [
+                (group[i], group[i + 1]) for i in range(len(group) - 1)
+            ]
+            bridge_pairs: list[tuple[_ClipUnit, _ClipUnit]] = [
+                (active[i], active[i + 1]) for i in range(len(active) - 1)
+            ]
+            ordered_pairs = adjacent_pairs + bridge_pairs
+            seen_pairs: set[tuple[int, int]] = set()
+            for a, b in ordered_pairs:
+                key = (id(a), id(b))
+                if key in seen_pairs:
+                    continue
+                seen_pairs.add(key)
                 if a.end <= b.start:
                     continue
                 boundary = _overlap_boundary(
-                    a.start, a.end, a.core_end, b.start, b.end, b.core_start
+                    a.start,
+                    a.end,
+                    a.core_start,
+                    a.core_end,
+                    b.start,
+                    b.end,
+                    b.core_start,
                 )
                 if boundary is None or (a.end == boundary and b.start == boundary):
                     continue
@@ -472,9 +527,11 @@ def plan_highlight_clips(
       (最初の開始から最後の終了) に置き換える。包絡の外にある同じハイライトの
       イベントは書かず、``excluded_events`` で返す (ae-eval4 N5)。
     - **重なりの分割 (判断点 1 (a))**: 守る区間 (core) の順で隣り合う組だけを、
-      双方の守る区間を保てる中点境界で分ける。ただし分割前後で区間の和集合が
-      変わらない (映像が失われない) ときだけ。包含・守る区間の重なりは分けずに
-      重なったまま残す (ae-eval4 N1 / ae-eval5 M3 / ae-eval6 X1)。
+      双方の守る区間を保てる境界 (中点を守る区間で挟んだ秒数) で分ける。
+      ただし分割前後で区間の和集合が変わらない (映像が失われない) ときだけ。
+      包含されるクリップは隣接判定から外し、和集合が減る厳密な包含・守る
+      区間の重なりは分けずに重なったまま残す (ae-eval4 N1 / ae-eval5 M3 /
+      ae-eval6 X1 / ae-eval7 clip-plan7-01)。
     - **上位 N の選択 (判断点 2 (a))**: ``top`` があれば分割の前に上位 N 本を
       選び、選んだ N 本の中だけで重なりを分ける (ae-eval4 N4)。
     - どのハイライトにも属さないイベントは個別クリップにする (スコア 0)。

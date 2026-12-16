@@ -144,9 +144,14 @@ def _render_and_sandbox(
         ) from e
 
     if resolved == root or not resolved.is_relative_to(root):
+        where = (
+            f"the output directory itself ({root})"
+            if resolved == root
+            else f"{resolved} (outside {root})"
+        )
         raise ConfigValidationError(
             f"--name-pattern must stay inside the output directory: {rendered!r} "
-            f"resolves to {resolved} (outside {root}). Remove '..' segments and "
+            f"resolves to {where}. Remove '..' segments and "
             "absolute/drive-relative paths (note: the {type} token is taken "
             "verbatim from metadata.json)"
         )

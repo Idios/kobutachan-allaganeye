@@ -9,8 +9,10 @@ ae-eval6 X2)。呼び出し側ごとに ``Path`` を直接触ると、書き込�
   ``\\\\?\\`` (UNC は ``\\\\?\\UNC\\``) を付ける。既に付いていればそのまま。
 - :func:`resolve_for_check` -- 出力先チェック用の解決。``os_path`` と同じ変換の
   パスを ``resolve()`` してから接頭辞を外す。比較する両辺で同じ正規形になる。
-- :func:`display_os_error` -- 利用者向けメッセージ用。OSError の文字列に現れる
-  ``\\\\?\\`` 接頭辞を除く。
+- :func:`display_os_error` -- 利用者向けメッセージ用。OSError の repr に頼らず
+  ``strerror`` と ``filename`` から組み立て、``\\\\?\\`` 接頭辞を除く。
+- :func:`path_error_note` -- 出力フォルダ作成失敗に添える原因メモ (長すぎる /
+  使えない文字)。WinError 123 は長さを見てから判定する。
 """
 
 from __future__ import annotations
@@ -67,5 +69,55 @@ def resolve_for_check(path: Path) -> Path:
 
 
 def display_os_error(exc: BaseException) -> str:
-    r"""利用者向けメッセージに埋め込む OS エラー文字列 (`\\?\` を除く)。"""
-    return str(exc).replace("\\\\?\\UNC\\", "\\\\").replace("\\\\?\\", "")
+    r"""利用者向けメッセージに埋め込む OS エラー文字列 (`\\?\` を除く)。
+
+    ``str(exc)`` はファイル名を repr で埋め込むため、バックスラッシュが二重に
+    なった文字列を置換すると壊れたパス (``'\\\E:\\...'``) が残る
+    (ae-eval7 gf7-01 / runner7-02)。``strerror`` と ``filename`` / ``filename2``
+    から組み立て直し、パスだけを接頭辞なしの表示形にする。
+    """
+    if not isinstance(exc, OSError):
+        return str(exc)
+
+    def _clean(value: object) -> str | None:
+        if isinstance(value, (str, os.PathLike)):
+            raw = os.fspath(value)
+            if isinstance(raw, bytes):
+                raw = os.fsdecode(raw)
+            return str(strip_extended_prefix(Path(raw)))
+        return None
+
+    head = exc.strerror or str(exc)
+    winerror = getattr(exc, "winerror", None)
+    if winerror is not None:
+        head = f"[WinError {winerror}] {head}"
+    elif exc.errno is not None:
+        head = f"[Errno {exc.errno}] {head}"
+    first = _clean(exc.filename)
+    second = _clean(getattr(exc, "filename2", None))
+    if first is not None and second is not None:
+        return f"{head}: {first} -> {second}"
+    if first is not None:
+        return f"{head}: {first}"
+    return head
+
+
+def path_error_note(path: Path, exc: BaseException) -> str:
+    """出力フォルダ作成 OSError に添える短い原因メモ (ae-eval7 runner7-03 / ADV-02)。
+
+    WinError 206 / errno 36 は長さ超過。WinError 123 (ERROR_INVALID_NAME) は
+    構文エラー全般なので、パスが実際に 260 UTF-16 単位以上あるときだけ長さ超過と
+    みなし、短いパスなら使えない文字を含む旨にする。呼び出し側 3 コマンド
+    (export / clips / minimap) で同じ判定を使う。
+    """
+    winerror = getattr(exc, "winerror", None)
+    errno = getattr(exc, "errno", None)
+    if winerror == 206 or errno in (36, 206):
+        return " (path is too long; shorten the output directory path)"
+    if winerror == 123:
+        if os.name == "nt":
+            absolute = os.path.abspath(str(path))
+            if _utf16_units(absolute) >= 260:
+                return " (path is too long; shorten the output directory path)"
+        return " (path contains invalid characters for Windows file names)"
+    return ""
