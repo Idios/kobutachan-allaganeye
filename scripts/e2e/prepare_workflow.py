@@ -127,11 +127,13 @@ def _probe_video(video: Path) -> ProbeInfo:
 
 
 def _ko_events(duration: float) -> list[dict[str, object]]:
-    # Two separated KO events (1/3 and 2/3 of the match) so the workflow can
-    # exercise distinct highlight scenes and the top-N batch cut. Keep the
-    # default 10s pre/post margins inside the single match.
-    if duration >= 6.0:
-        timestamps = [duration / 3.0, duration * 2.0 / 3.0]
+    # Two separated KO events (1/4 and 3/4 of the match) so the workflow can
+    # exercise distinct highlight scenes and the top-N batch cut. The 1/2-span
+    # separation exceeds the default bundle width max(gap, pre + post) = 20s
+    # on the 60s synthetic fixture, and the default 10s margins stay inside the
+    # single match.
+    if duration >= 8.0:
+        timestamps = [duration / 4.0, duration * 3.0 / 4.0]
     else:
         timestamps = [max(1.0, duration / 2.0)]
     return [
