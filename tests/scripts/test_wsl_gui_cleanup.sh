@@ -704,7 +704,9 @@ mkdir -p "$WT_LINKED/allaganeye" "$WT_LINKED/gui/src-tauri/target/debug" \
 printf 'dummy' > "$WT_LINKED/gui/src-tauri/target/debug/allaganeye-gui"
 chmod +x "$WT_LINKED/gui/src-tauri/target/debug/allaganeye-gui"
 
+# shellcheck disable=SC2034 # referenced inside eval'd check() expressions below.
 WT_MAIN_REAL="$(cd -- "$WT_MAIN" && pwd -P)"
+# shellcheck disable=SC2034 # referenced inside eval'd check() expressions below.
 WT_LINKED_REAL="$(cd -- "$WT_LINKED" && pwd -P)"
 
 # 13a: worktree falls back to main repo .venv even with spaces & bogus GIT_DIR.
