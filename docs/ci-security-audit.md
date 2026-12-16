@@ -217,6 +217,13 @@ cd gui && npm audit --json
 **解除トリガー**: eslint / typescript-eslint / @babel が上記 patched 版以上へ依存した時点で、
 対応する override を削除する。
 
+### serde_json の 2026-12 advisory 対応 (2026-12-16)
+
+`cargo audit` が `serde_json 1.0.149` に対して RUSTSEC-2026-0659 / 0649 / 0650
+(いずれも patched >= 1.0.157) を検出したため、`gui/src-tauri/Cargo.toml` の exact pin を
+`=1.0.157` へ更新し、`Cargo.lock` を再生成した。serde_json は runtime 依存 (出荷物に含まれる)
+のため、ignore せず patched 版へ上げる。
+
 ### tauri 2.11 transitive 制約 (PR #760 v0.2.1 Track A)
 
 tauri 2.10.3 → 2.11.1 bump (PR #760) を実施したが、以下の transitive 依存は新版へ解決できなかった:
