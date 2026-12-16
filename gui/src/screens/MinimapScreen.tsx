@@ -30,7 +30,7 @@ import { NamePatternWarnings } from '../components/NamePatternWarnings';
 import { fmtMatchDuration, fmtTime } from '../utils/time';
 import { formatMatchFilename } from '../utils/filename';
 import { computeNamePatternIssues } from '../utils/namePatternSandbox';
-import { isAbsoluteWindowsPath, splitPath, stripExtendedPathPrefix } from '../utils/path';
+import { isAbsoluteOutputPath, splitPath, stripExtendedPathPrefix } from '../utils/path';
 import { elementRectToSourcePx, validateRegionPx, type RegionPx } from '../utils/region';
 import { deriveDefaultOutDir } from './ExportScreen';
 import { minimapReducer } from './reducers/minimap';
@@ -442,11 +442,11 @@ export function MinimapScreen() {
     // #1193: 手入力の `E:` / 相対パスは開始時に拒否する。これらは spawn された
     // CLI のプロセス cwd 基準で解決され、`ffmpeg -y` が意図しない場所を
     // 上書きしうる。理由を idle のまま表示し、start_minimap は呼ばない。
-    if (!outDir || !isAbsoluteWindowsPath(outDir)) {
+    if (!outDir || !isAbsoluteOutputPath(outDir)) {
       setStartError({
         message: '出力先は絶対パスで指定してください。',
         hint:
-          '「参照…」でフォルダを選ぶか、`E:\\videos` のようなドライブ文字から始まる絶対パスを入力してください（`E:` や相対パスは実行時にアプリの作業フォルダ基準で解決されます）。',
+          '「参照…」でフォルダを選ぶか、絶対パス（Windows は `E:\\videos`、Linux は `/home/user/videos` のような形）を入力してください（相対パスや `E:` は実行時にアプリの作業フォルダ基準で解決されます）。',
         code: 'validation.path_not_absolute',
       });
       return;
@@ -885,7 +885,7 @@ export function MinimapScreen() {
             {'切り抜きを中断しました。出力フォルダに .part.mp4（書きかけ）が残っている場合は削除して構いません。同じフォルダで次回書き出すと、1 時間より古い残骸は自動で掃除されます。'}
           </div>
         )}
-        {startError && startError.code === 'validation.path_not_absolute' && !isAbsoluteWindowsPath(outDir) && (
+        {startError && startError.code === 'validation.path_not_absolute' && !isAbsoluteOutputPath(outDir) && (
           <div className={styles.errorMessage} role="alert">
             {startError.message}
             <InlineErrorHint hint={startError.hint} />

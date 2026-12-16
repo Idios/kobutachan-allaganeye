@@ -197,6 +197,34 @@ cd gui && npm audit --json
 
 **解除トリガー**: eslint / typescript-eslint が `minimatch >= 11.0.1` に依存した時点で `overrides` を削除する (残すと upstream の更新を黙って上書きし続ける)。
 
+### minimatch / semver の 2026-12 advisory 対応 (2026-12-16)
+
+`npm audit --audit-level=moderate` が新規 advisory 2 件で fail したため、`gui/package.json` の
+`overrides` を更新した。
+
+| advisory | severity | 影響範囲 | patched | 経路 (すべて dev) | override |
+| --- | --- | --- | --- | --- | --- |
+| GHSA-3924-r96c-gp9w (minimatch) | low | `>=11.0.6 <=11.0.9` | 11.0.10 | eslint / typescript-eslint | `minimatch: 11.0.10` |
+| GHSA-rfgr-cjwv-66j6 (semver) | moderate | `6.0.0-6.3.1` / `7.0.0-7.8.5` | 6.3.2 / 7.8.6 | @babel/core 系 (6) / typescript-estree (7) | `semver: 6.3.2` + `@typescript-eslint/typescript-estree.semver: 7.8.6` |
+
+**判断**: 前回の minimatch override (11.0.8) を patched の 11.0.10 へ上げ、semver は 6 系を
+グローバル override、typescript-estree 配下の 7 系を nested override でそれぞれ patched 版へ固定する。
+すべて dev 依存で出荷物 (Portable ZIP) には入らないが、`--omit=dev` で gate を黙らせることはしない。
+
+**検証 (2026-12-16)**: `npm ci` → `npm audit --audit-level=moderate` が `0 vulnerabilities`。
+`npm run lint` / `npm run typecheck` / `npm test` / `npm run build` がすべて green。
+
+**解除トリガー**: eslint / typescript-eslint / @babel が上記 patched 版以上へ依存した時点で、
+対応する override を削除する。
+
+### serde_json の 2026-12 advisory 対応 (2026-12-16)
+
+`cargo audit` が `serde_json 1.0.149` に対して RUSTSEC-2026-0659 / 0649 / 0650
+(いずれも patched >= 1.0.157) を検出したため、`gui/src-tauri/Cargo.toml` の exact pin を
+`=1.0.157` へ更新し、`Cargo.lock` を再生成した。serde_json は runtime 依存 (出荷物に含まれる)
+のため、ignore せず patched 版へ上げる。あわせて yanked になった `pin-project-lite 0.2.17` を
+非 yanked の 0.2.19 へ更新した。
+
 ### tauri 2.11 transitive 制約 (PR #760 v0.2.1 Track A)
 
 tauri 2.10.3 → 2.11.1 bump (PR #760) を実施したが、以下の transitive 依存は新版へ解決できなかった:

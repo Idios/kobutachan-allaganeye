@@ -279,4 +279,9 @@ jobs:
         # `gui/package.json` の `overrides` で minimatch を patched の 11.0.8 に
         # 固定した。判断と検証の記録は docs/ci-security-audit.md
         # §「minimatch の GHSA-g3hv-75wg-m249 対応」を参照。
+        #
+        # 2026-12-16 追記: 新規 advisory (minimatch GHSA-3924-r96c-gp9w low /
+        # semver GHSA-rfgr-cjwv-66j6 moderate) で再び fail したため、overrides を
+        # minimatch 11.0.10 / semver 6.3.2 (typescript-estree 配下は 7.8.6) へ更新した。
+        # 記録は docs/ci-security-audit.md §「minimatch / semver の 2026-12 advisory 対応」を参照。
         run: npm audit --audit-level=moderate

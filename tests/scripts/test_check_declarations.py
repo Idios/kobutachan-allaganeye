@@ -61,6 +61,7 @@ EXPECTED_IDS = {
     "rust-audit-ignores",
     "layer-model",
     "mutation-gate-scope",
+    "gui-eval",
     "pages-site",
     "convergence-gate",
 }

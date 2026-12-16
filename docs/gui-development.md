@@ -87,17 +87,22 @@ cd gui && find src -name '*.test.ts' -o -name '*.test.tsx' | wc -l
 
 ## CI 構成
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) に 12 ジョブが定義されている:
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) に 17 ジョブが定義されている:
 
 | ジョブ | OS | 役割 |
 | --- | --- | --- |
 | `python` | ubuntu-latest | ruff / pyright / pytest |
+| `python-windows-path-sandbox` | windows-latest | Windows path sandbox / metadata contracts / doc-code-refs のテスト |
 | `hook-test` | ubuntu-latest | `.claude/hooks/` のシェルフック検証 |
 | `gui-frontend` | ubuntu-latest | npm ci → lint → typecheck → build → `gui/dist/` をアーティファクト保存 |
-| `gui-rust` | windows-latest | `gui-frontend` のアーティファクトを取得して `cargo check` |
+| `mutation-baseline` | ubuntu-latest | mutation baseline が現行 GUI source をカバーしているか検査 |
+| `gui-rust` | windows-latest | `cargo test --lib --no-default-features` |
+| `gui-rust-linux` | ubuntu-latest | Linux WebKitGTK 依存を入れて `cargo test --lib --no-default-features`（WSL2 E2E と同経路） |
 | `doc-tauri-commands-drift` | ubuntu-latest | Tauri command 一覧と doc の drift 検出 |
 | `doc-error-hint-drift` | ubuntu-latest | エラーヒント文言と doc の drift 検出 |
 | `doc-code-refs` | ubuntu-latest | doc → code 参照 (link / symbol / spawn 網羅) の解決検査 (#912 / #910) |
+| `doc-agent-migration-sweep` | ubuntu-latest | エージェント移行 sweep の旧用語残存検査 |
+| `doc-declaration-catalog` | ubuntu-latest | `docs/declaration-catalog.md` の自己整合検査 |
 | `feature-announcement` | ubuntu-latest | 同梱 README.txt / 入口 doc に CLI サブコマンドの告知漏れが無いかの検査 (#944) |
 | `screenshot-freshness` | ubuntu-latest | README スクショが現行 GUI source から撮られているかの検査 (#944) |
 | `changelog-style` | ubuntu-latest | CHANGELOG entry の記述規約検査 (内部用語 / `### Internal` 節、#952) |
@@ -105,6 +110,9 @@ cd gui && find src -name '*.test.ts' -o -name '*.test.tsx' | wc -l
 | `installer-pester` | windows-latest | `scripts/build-portable-zip.ps1` の Pester テスト |
 
 `gui-rust` が Windows runner なのは **L2 の Windows 専用ターゲット (#451) に合わせるため**。`gui-frontend` を ubuntu 分離しているのはコスト最適化 (Windows runner は低速)。
+
+Linux 向けのビルド・単体テストは `gui-rust-linux` が ubuntu-latest で検証する。WSL2 + Xvfb + WebDriver で実バイナリを操作する GUI E2E (`scripts/wsl-gui-e2e.sh --workflow`) が **GUI 変更の評価の標準機構** で、
+[`docs/wsl-gui-test.md`](wsl-gui-test.md) と skill `gui-eval` を参照 (CI ではなくローカル開発者向け)。mock / unit test や `npm run tauri dev` の目視だけで GUI 評価を完了扱いにしない (`AGENTS.md` §Iron Law 6)。
 
 ## アーキテクチャ概要
 

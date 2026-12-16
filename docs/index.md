@@ -34,6 +34,7 @@ Allagan Eye の公開ドキュメント索引です。リポジトリ内の Mark
 ## 開発
 
 - [GUI 開発ガイド](gui-development.md) — Tauri / React / Vite の開発手順
+- [WSL GUI E2E テスト](wsl-gui-test.md) — WSL2 + Xvfb + WebDriver のヘッドレス GUI テストとクリーンアップ
 - [テスト実行ガイド](testing-guide.md) — pytest / vitest / mutation testing
 - [コーディング規約](coding-conventions.md) — 命名、テスト配置、ドキュメント SSoT
 - [L2 ワークフロー](l2-workflow.md) — issue / PR / レビューの運用

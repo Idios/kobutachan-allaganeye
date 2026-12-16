@@ -624,6 +624,8 @@ describe('IN / OUT video seek sync', () => {
     enterFpsFixture(120, 0, 10);
     render(<PreviewScreen />);
     const outVideo = await findVideo('OUT (end) video');
+    // Wait for the mount/videoUrl effect to settle before replacing currentTime.
+    await waitFor(() => expect(outVideo.currentTime).toBeCloseTo(10, 3));
 
     let ct = 0;
     const setSpy = vi.fn((value: number) => {

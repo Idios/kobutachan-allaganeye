@@ -55,6 +55,7 @@ _SLASH_POSITIVE: list[tuple[str, str]] = [
     ("space-wrapped", "-> /release [patch|minor|major] で bump"),
     ("leading", "/iterate-review <PR#> で処理"),
     ("paren", "(/scope-guard を呼ぶ)"),
+    ("gui-eval", "(/gui-eval を呼ぶ)"),
 ]
 
 # (label, text) -- いずれも「slash command と誤検出してはならない」。
