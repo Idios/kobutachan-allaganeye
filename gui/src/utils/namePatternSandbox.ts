@@ -221,7 +221,7 @@ export function computeNamePatternIssues(opts: {
     // 3. Windows 不正名 (CLI: `:` は resolved component 内で禁止 / 末尾のドット・空白 / 予約デバイス名)
     // ae-eval6 adversarial-07: 末尾のドット・空白は CLI (`_render_and_sandbox`) が
     // rendered の component に対して拒否する。GUI プレビューも同じ規則で警告する。
-    const finalPart = rendered.replace(/\\/g, '/').split('/').pop() ?? '';
+    const finalPart = rendered.replace(/\\/g, '/').split('/').at(-1)!;
     if (/^\.allaganeye-part\..+\.[0-9a-f]{12}\.part(?:\..*)?$/.test(finalPart)) {
       return {
         issue: {
