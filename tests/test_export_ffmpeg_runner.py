@@ -6,6 +6,11 @@ is_gpu_encoder_failure coverage, see #591/#761). Heavy mocking around subprocess
 
 from __future__ import annotations
 
+import errno
+import os
+import stat
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -22,6 +27,23 @@ from allaganeye.export.ffmpeg_runner import (
     run_export_attempt,
 )
 from allaganeye.export.schema import ExportError
+
+
+# The @patch("...ffmpeg_runner.subprocess.Popen") decorators replace the shared
+# `subprocess` module attribute for the whole test. A test that needs a REAL
+# child process must spawn it through this snapshot taken at import time
+# (before any patching happens).
+_REAL_POPEN = subprocess.Popen
+
+
+@pytest.fixture(autouse=True)
+def _stub_find_ffmpeg(monkeypatch: pytest.MonkeyPatch) -> None:
+    """単体テストは Popen を mock するので、ffmpeg バイナリの有無に依存させない。
+
+    Windows CI (python-windows-path-sandbox) には ffmpeg が入っておらず、
+    実ロック / 読み取り専用の事前検査テストまで巻き添えで落ちる (2026-12-15)。
+    """
+    monkeypatch.setattr(_fr, "find_ffmpeg", lambda: "ffmpeg")
 
 
 # --- is_gpu_encoder_failure ---
@@ -118,7 +140,7 @@ def test_run_export_attempt_nvenc_success(mock_popen: MagicMock, tmp_path: Path)
     )
     proc.wait = MagicMock(return_value=0)
     proc.returncode = 0
-    mock_popen.return_value = proc
+    mock_popen.side_effect = _popen_writing(proc)
 
     progress_calls: list[tuple[float, str]] = []
 
@@ -172,7 +194,7 @@ def test_run_export_attempt_nvenc_init_fail_falls_back_to_libx264(
     proc_libx264.wait = MagicMock(return_value=0)
     proc_libx264.returncode = 0
 
-    mock_popen.side_effect = [proc_nvenc, proc_libx264]
+    mock_popen.side_effect = _popen_sequence(proc_nvenc, proc_libx264)
 
     fallback_calls: list[tuple[H264Encoder, H264Encoder, str]] = []
     result = run_export_attempt(
@@ -377,7 +399,7 @@ def test_run_export_attempt_both_attempts_fail(mock_popen: MagicMock, tmp_path: 
     proc_libx264.wait = MagicMock(return_value=1)
     proc_libx264.returncode = 1
 
-    mock_popen.side_effect = [proc_nvenc, proc_libx264]
+    mock_popen.side_effect = _popen_sequence(proc_nvenc, proc_libx264)
 
     with pytest.raises(ExportError) as exc_info:
         run_export_attempt(
@@ -530,7 +552,7 @@ def test_run_export_attempt_nvenc_argv_includes_hwaccel_cuda(
     )
     proc.wait = MagicMock(return_value=0)
     proc.returncode = 0
-    mock_popen.return_value = proc
+    mock_popen.side_effect = _popen_writing(proc)
 
     run_export_attempt(
         video=tmp_path / "in.mp4",
@@ -588,7 +610,7 @@ def test_run_export_attempt_libx264_fallback_argv_lacks_hwaccel(
     proc_libx264.wait = MagicMock(return_value=0)
     proc_libx264.returncode = 0
 
-    mock_popen.side_effect = [proc_nvenc, proc_libx264]
+    mock_popen.side_effect = _popen_sequence(proc_nvenc, proc_libx264)
 
     run_export_attempt(
         video=tmp_path / "in.mp4",
@@ -648,7 +670,7 @@ def test_run_export_attempt_nvdec_decode_failure_triggers_libx264_retry(
     proc_libx264.wait = MagicMock(return_value=0)
     proc_libx264.returncode = 0
 
-    mock_popen.side_effect = [proc_nvenc, proc_libx264]
+    mock_popen.side_effect = _popen_sequence(proc_nvenc, proc_libx264)
 
     fallback_calls: list[tuple[H264Encoder, H264Encoder, str]] = []
     result = run_export_attempt(
@@ -689,15 +711,37 @@ def _make_proc(returncode: int, stderr_lines: list[bytes]) -> MagicMock:
     return proc
 
 
+def _popen_writing(proc: MagicMock):
+    """#1132: fake Popen that also writes the partial output ffmpeg would create."""
+
+    def side(*args, **kwargs):  # type: ignore[no-untyped-def]
+        Path(args[0][-1]).write_bytes(b"partial")
+        return proc
+
+    return side
+
+
+def _popen_sequence(*procs: MagicMock):
+    """#1132: sequential fake Popen; each attempt writes the partial it would create."""
+    iterator = iter(procs)
+
+    def side(*args, **kwargs):  # type: ignore[no-untyped-def]
+        proc = next(iterator)
+        Path(args[0][-1]).write_bytes(b"partial")
+        return proc
+
+    return side
+
+
 @patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
 def test_partial_cleanup_success_1st_attempt_output_kept(
     mock_popen: MagicMock, tmp_path: Path
 ):
-    """I-5 safety (1): successful 1st attempt MUST NOT delete the output."""
+    """I-5 safety (1): successful 1st attempt MUST publish the final output."""
     output = tmp_path / "out.mp4"
 
     def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
-        output.write_bytes(b"real output")  # simulate ffmpeg writing the file
+        Path(args[0][-1]).write_bytes(b"real output")
         return _make_proc(0, [b"out_time_ms=1000000\n", b"progress=end\n"])
 
     mock_popen.side_effect = popen_side
@@ -713,15 +757,22 @@ def test_partial_cleanup_success_1st_attempt_output_kept(
         fallback_cb=None,
         cancel_event=threading.Event(),
     )
+    partial = Path(mock_popen.call_args.args[0][-1])
     assert result.encoder_used == H264Encoder.LIBX264.value
-    assert output.exists(), "output must NOT be deleted on success"
+    assert result.output_path == output
+    assert output.read_bytes() == b"real output"
+    assert not partial.exists(), "the temp file must be moved to the final name"
+    # codex P1: ffmpeg へ渡すのは出力先と同じ dir の一意な予約 path。
+    assert partial != output
+    assert partial.parent == tmp_path
+    assert partial.name.endswith(".part.mp4")
 
 
 @patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
 def test_partial_cleanup_gpu_fail_retry_success_output_kept(
     mock_popen: MagicMock, tmp_path: Path
 ):
-    """I-5 safety (2): GPU fail -> libx264 retry success -> output MUST NOT be deleted."""
+    """I-5 safety (2): GPU fail -> libx264 retry success -> output published."""
     output = tmp_path / "out.mp4"
     call_count = 0
 
@@ -730,12 +781,12 @@ def test_partial_cleanup_gpu_fail_retry_success_output_kept(
         call_count += 1
         if call_count == 1:
             # 1st attempt (NVENC): writes partial then fails
-            output.write_bytes(b"partial")
+            Path(args[0][-1]).write_bytes(b"partial")
             return _make_proc(
                 1, [b"[h264_nvenc @ 0xfff] No NVENC capable devices found\n"]
             )
         # 2nd attempt (libx264): rewrites and succeeds
-        output.write_bytes(b"real output")
+        Path(args[0][-1]).write_bytes(b"real output")
         return _make_proc(0, [b"out_time_ms=1000000\n", b"progress=end\n"])
 
     mock_popen.side_effect = popen_side
@@ -751,22 +802,27 @@ def test_partial_cleanup_gpu_fail_retry_success_output_kept(
         fallback_cb=lambda f, t, m: None,
         cancel_event=threading.Event(),
     )
+    first = mock_popen.call_args_list[0].args[0][-1]
+    second = mock_popen.call_args_list[1].args[0][-1]
+    assert first == second, "retry must reuse the reserved temp path"
+    partial = Path(second)
     assert result.encoder_used == H264Encoder.LIBX264.value
-    assert output.exists(), "output must NOT be deleted after successful retry"
+    assert output.read_bytes() == b"real output"
+    assert not partial.exists()
 
 
 @patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
 def test_partial_cleanup_final_failure_output_deleted(
     mock_popen: MagicMock, tmp_path: Path
 ):
-    """I-5 safety (3): both attempts fail -> partial output MUST be deleted."""
+    """I-5 safety (3): both attempts fail -> neither final nor temp remains."""
     output = tmp_path / "out.mp4"
     call_count = 0
 
     def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
         nonlocal call_count
         call_count += 1
-        output.write_bytes(b"partial")  # simulate partial write on each attempt
+        Path(args[0][-1]).write_bytes(b"partial")
         if call_count == 1:
             return _make_proc(
                 1, [b"[h264_nvenc @ 0xfff] No NVENC capable devices found\n"]
@@ -788,18 +844,21 @@ def test_partial_cleanup_final_failure_output_deleted(
             cancel_event=threading.Event(),
         )
     assert exc_info.value.kind == "ffmpeg.exit_failed"
-    assert not output.exists(), "partial output MUST be deleted on final failure"
+    assert not output.exists(), "final output MUST NOT exist"
+    assert [p.name for p in tmp_path.iterdir()] == [], (
+        "temp output MUST be deleted on final failure"
+    )
 
 
 @patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
 def test_partial_cleanup_cancel_output_deleted(mock_popen: MagicMock, tmp_path: Path):
-    """I-5 safety (4): cancel -> partial output MUST be deleted."""
+    """I-5 safety (4): cancel -> neither final nor temp remains."""
     output = tmp_path / "out.mp4"
     cancel = threading.Event()
     cancel.set()  # cancel immediately
 
     def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
-        output.write_bytes(b"partial")  # simulate partial write
+        Path(args[0][-1]).write_bytes(b"partial")
         return _make_proc(-9, [])
 
     mock_popen.side_effect = popen_side
@@ -817,7 +876,528 @@ def test_partial_cleanup_cancel_output_deleted(mock_popen: MagicMock, tmp_path: 
             cancel_event=cancel,
         )
     assert exc_info.value.kind == "cancelled"
-    assert not output.exists(), "partial output MUST be deleted on cancel"
+    assert not output.exists(), "final output MUST NOT exist"
+    assert [p.name for p in tmp_path.iterdir()] == [], (
+        "temp output MUST be deleted on cancel"
+    )
+
+
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+def test_preexisting_part_named_file_is_not_touched(
+    mock_popen: MagicMock, tmp_path: Path
+):
+    """codex P1: a predictable `<stem>.part.mp4` must not be truncated."""
+    output = tmp_path / "out.mp4"
+    decoy = tmp_path / "out.part.mp4"
+    decoy.write_bytes(b"keep me")
+
+    def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
+        Path(args[0][-1]).write_bytes(b"new")
+        return _make_proc(0, [b"progress=end\n"])
+
+    mock_popen.side_effect = popen_side
+
+    run_export_attempt(
+        video=tmp_path / "in.mp4",
+        start=0.0,
+        end=10.0,
+        output=output,
+        codec="h264",
+        encoder=H264Encoder.LIBX264,
+        progress_cb=lambda p, s: None,
+        fallback_cb=None,
+        cancel_event=threading.Event(),
+    )
+    partial = Path(mock_popen.call_args.args[0][-1])
+    assert partial != decoy
+    assert decoy.read_bytes() == b"keep me"
+    assert output.read_bytes() == b"new"
+
+
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+def test_success_replaces_a_preexisting_final_output(
+    mock_popen: MagicMock, tmp_path: Path
+):
+    """#1132: --overwrite-style success replaces the final name atomically."""
+    output = tmp_path / "out.mp4"
+    output.write_bytes(b"old")
+
+    def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
+        Path(args[0][-1]).write_bytes(b"new")
+        return _make_proc(0, [b"progress=end\n"])
+
+    mock_popen.side_effect = popen_side
+
+    run_export_attempt(
+        video=tmp_path / "in.mp4",
+        start=0.0,
+        end=10.0,
+        output=output,
+        codec="copy",
+        encoder=H264Encoder.LIBX264,
+        progress_cb=lambda p, s: None,
+        fallback_cb=None,
+        cancel_event=threading.Event(),
+    )
+    assert output.read_bytes() == b"new"
+    assert [p.name for p in tmp_path.iterdir()] == ["out.mp4"]
+
+
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+def test_temp_creation_permission_error_fails_fast(
+    mock_popen: MagicMock, tmp_path: Path
+):
+    """#1229 review 1-4a: 書き込み拒否を mkstemp の再試行で潰さない (即失敗)。"""
+    output = tmp_path / "out.mp4"
+    calls = {"n": 0}
+
+    def deny_create(path, flags, mode=0o777):  # type: ignore[no-untyped-def]
+        if flags & os.O_CREAT:
+            calls["n"] += 1
+            raise PermissionError(13, "Permission denied")
+        return real_open(path, flags, mode)
+
+    real_open = os.open
+    with patch("allaganeye.export.ffmpeg_runner.os.open", side_effect=deny_create):
+        with pytest.raises(ExportError) as exc_info:
+            run_export_attempt(
+                video=tmp_path / "in.mp4",
+                start=0.0,
+                end=10.0,
+                output=output,
+                codec="copy",
+                encoder=H264Encoder.LIBX264,
+                progress_cb=lambda p, s: None,
+                fallback_cb=None,
+                cancel_event=threading.Event(),
+            )
+    assert exc_info.value.kind == "output.temp_create_failed"
+    assert calls["n"] == 1, "must not retry PermissionError"
+    mock_popen.assert_not_called()
+    assert not output.exists()
+
+
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+def test_name_pattern_subfolder_is_created(mock_popen: MagicMock, tmp_path: Path):
+    """#1229 review 1-4c: `sub/out.mp4` のような subfolder を書ける。"""
+    output = tmp_path / "sub" / "out.mp4"
+
+    def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
+        Path(args[0][-1]).write_bytes(b"new")
+        return _make_proc(0, [b"progress=end\n"])
+
+    mock_popen.side_effect = popen_side
+
+    run_export_attempt(
+        video=tmp_path / "in.mp4",
+        start=0.0,
+        end=10.0,
+        output=output,
+        codec="copy",
+        encoder=H264Encoder.LIBX264,
+        progress_cb=lambda p, s: None,
+        fallback_cb=None,
+        cancel_event=threading.Event(),
+    )
+    assert output.read_bytes() == b"new"
+
+
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+def test_stale_partial_for_the_same_output_is_removed(
+    mock_popen: MagicMock, tmp_path: Path
+):
+    """#1229 review 1-4b + codex P1 + R2 (判断点 4 (a)): 固有接頭辞の古い残骸だけを消す。"""
+    output = tmp_path / "out.mp4"
+    stale = tmp_path / ".allaganeye-part.out.deadbeef1234.part.mp4"
+    stale.write_bytes(b"orphan")
+    old = time.time() - 7200
+    os.utime(stale, (old, old))
+
+    # 無関係な file (固有接頭辞が無い) と、直前の別 process が使っている temp は残す。
+    decoy = tmp_path / ".out.backup.part.mp4"
+    decoy.write_bytes(b"other")
+    # ae-eval3 R2: 同じ形に見える利用者のファイル (接頭辞無し) も消さない。
+    user_file = tmp_path / ".my holiday video.0a1b2c3d4e5f.part.mp4"
+    user_file.write_bytes(b"keep")
+    os.utime(user_file, (old, old))
+    recent = tmp_path / ".allaganeye-part.out.cafebabe1234.part.mp4"
+    recent.write_bytes(b"live")
+
+    def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
+        Path(args[0][-1]).write_bytes(b"new")
+        return _make_proc(0, [b"progress=end\n"])
+
+    mock_popen.side_effect = popen_side
+
+    run_export_attempt(
+        video=tmp_path / "in.mp4",
+        start=0.0,
+        end=10.0,
+        output=output,
+        codec="copy",
+        encoder=H264Encoder.LIBX264,
+        progress_cb=lambda p, s: None,
+        fallback_cb=None,
+        cancel_event=threading.Event(),
+    )
+    assert not stale.exists(), "stale temp for this output must be removed"
+    assert decoy.read_bytes() == b"other", "unrelated files are untouched"
+    assert user_file.read_bytes() == b"keep", (
+        "user files without our prefix are untouched"
+    )
+    assert recent.read_bytes() == b"live", "live temp files are untouched"
+    assert output.read_bytes() == b"new"
+
+
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+def test_stale_partial_for_a_renamed_output_is_removed(
+    mock_popen: MagicMock, tmp_path: Path
+):
+    """#1229 R2: 別名で再実行しても、前の名前の残骸を掃除する。"""
+    output = tmp_path / "new-name.mp4"
+    orphan = tmp_path / ".allaganeye-part.old-name.deadbeef1234.part.mp4"
+    orphan.write_bytes(b"orphan")
+    old = time.time() - 7200
+    os.utime(orphan, (old, old))
+
+    def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
+        Path(args[0][-1]).write_bytes(b"new")
+        return _make_proc(0, [b"progress=end\n"])
+
+    mock_popen.side_effect = popen_side
+
+    run_export_attempt(
+        video=tmp_path / "in.mp4",
+        start=0.0,
+        end=10.0,
+        output=output,
+        codec="copy",
+        encoder=H264Encoder.LIBX264,
+        progress_cb=lambda p, s: None,
+        fallback_cb=None,
+        cancel_event=threading.Event(),
+    )
+    assert not orphan.exists(), "renamed-output temp is removed on the next run"
+
+
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+def test_stale_partial_cleanup_preserves_source_video(
+    mock_popen: MagicMock, tmp_path: Path
+):
+    """Codex 再レビュー: 入力動画が一時ファイル命名規則に一致し古くても消さない。"""
+    source = tmp_path / ".allaganeye-part.recording.012345abcdef.part.mp4"
+    source.write_bytes(b"SOURCE")
+    old = time.time() - 7200
+    os.utime(source, (old, old))
+    output = tmp_path / "clip.mp4"
+    orphan = tmp_path / ".allaganeye-part.clip.deadbeef1234.part.mp4"
+    orphan.write_bytes(b"orphan")
+    os.utime(orphan, (old, old))
+
+    def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
+        assert source.read_bytes() == b"SOURCE", "source must exist when ffmpeg runs"
+        Path(args[0][-1]).write_bytes(b"new")
+        return _make_proc(0, [b"progress=end\n"])
+
+    mock_popen.side_effect = popen_side
+
+    run_export_attempt(
+        video=source,
+        start=0.0,
+        end=10.0,
+        output=output,
+        codec="copy",
+        encoder=H264Encoder.LIBX264,
+        progress_cb=lambda p, s: None,
+        fallback_cb=None,
+        cancel_event=threading.Event(),
+    )
+    assert source.read_bytes() == b"SOURCE", "source video must not be deleted"
+    assert not orphan.exists(), "stale temp of this tool is still removed"
+    assert output.read_bytes() == b"new"
+
+
+def test_stale_partial_cleanup_preserves_output_matching_pattern(tmp_path: Path):
+    """Codex 再レビュー: 既存の最終出力自身も残骸として消さない。"""
+    output = tmp_path / ".allaganeye-part.out.abcdef123456.part.mp4"
+    output.write_bytes(b"previous")
+    old = time.time() - 7200
+    os.utime(output, (old, old))
+    partial = _fr._partial_output_path(output)
+    try:
+        assert output.read_bytes() == b"previous"
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def test_stale_partial_cleanup_preserves_source_through_unc_alias(
+    tmp_path: Path,
+) -> None:
+    """ae-eval7 runner7-01: UNC ループバック名で渡した入力動画も実体で保護する。"""
+    if os.name != "nt":
+        pytest.skip("Windows loopback admin share")
+    source = tmp_path / ".allaganeye-part.recording.012345abcdef.part.mp4"
+    source.write_bytes(b"SOURCE")
+    old = time.time() - 7200
+    os.utime(source, (old, old))
+    drive = tmp_path.drive
+    unc_root = f"\\\\localhost\\{drive.rstrip(':')}$"
+    rel = str(tmp_path)[len(drive) :]
+    unc_source = Path(unc_root + rel) / source.name
+    try:
+        os.stat(unc_source)
+    except OSError:
+        pytest.skip("loopback admin share is not accessible")
+    output = tmp_path / "clip.mp4"
+    partial = _fr._partial_output_path(output, source=unc_source)
+    try:
+        assert source.read_bytes() == b"SOURCE"
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def test_stale_partial_cleanup_preserves_hardlink_to_source(tmp_path: Path) -> None:
+    """ae-eval7 runner7-01: 入力動画へのハードリンク名も実体で保護する。"""
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"SOURCE")
+    alias = tmp_path / ".allaganeye-part.alias.abcdef123456.part.mp4"
+    try:
+        os.link(source, alias)
+    except OSError:
+        pytest.skip("hardlink is not supported on this filesystem")
+    old = time.time() - 7200
+    os.utime(source, (old, old))
+    output = tmp_path / "clip.mp4"
+    partial = _fr._partial_output_path(output, source=source)
+    try:
+        assert alias.read_bytes() == b"SOURCE"
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+@pytest.mark.skipif(os.name != "nt", reason="Windows file-sharing semantics")
+def test_locked_output_fails_before_ffmpeg(mock_popen: MagicMock, tmp_path: Path):
+    """#1229 R1: 別プロセスが開いている実ファイルはエンコード前に output.locked で止まる。
+
+    代理物 (出力先をディレクトリにする) ではなく、別プロセスが ``open(rb)`` で
+    実際に保持したまま検査する。 Windows の ``os.replace`` は、開いている側が
+    ``FILE_SHARE_DELETE`` を許していないと失敗するため、``O_WRONLY`` では
+    検出できない (旧実装の欠陥)。
+    """
+
+    output = tmp_path / "out.mp4"
+    output.write_bytes(b"prior")
+    ready = tmp_path / "ready"
+    holder = tmp_path / "holder.py"
+    holder.write_text(
+        "import sys, time\n"
+        "f = open(sys.argv[1], 'rb')\n"
+        "open(sys.argv[2], 'w').write('ready')\n"
+        "time.sleep(60)\n",
+        encoding="utf-8",
+    )
+    # 事前検査が壊れたら ffmpeg を起動せず即失敗させる (MagicMock のままだと
+    # readline が終わらずハングする)。
+    mock_popen.side_effect = AssertionError("ffmpeg must not run when output is locked")
+    child = _REAL_POPEN([sys.executable, str(holder), str(output), str(ready)])
+    try:
+        deadline = time.time() + 20
+        while not ready.exists() and time.time() < deadline:
+            time.sleep(0.05)
+        assert ready.exists(), "holder did not open the file"
+
+        with pytest.raises(ExportError) as exc_info:
+            run_export_attempt(
+                video=tmp_path / "in.mp4",
+                start=0.0,
+                end=10.0,
+                output=output,
+                codec="copy",
+                encoder=H264Encoder.LIBX264,
+                progress_cb=lambda p, s: None,
+                fallback_cb=None,
+                cancel_event=threading.Event(),
+            )
+        assert exc_info.value.kind == "output.locked"
+        mock_popen.assert_not_called()
+        assert output.read_bytes() == b"prior"
+    finally:
+        child.kill()
+        child.wait()
+
+
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+def test_output_file_name_over_255_fails_before_ffmpeg(
+    mock_popen: MagicMock, tmp_path: Path
+):
+    """ae-eval4 N7/N8: 255 文字超のファイル名はエンコード前に理由付きで止まる。"""
+    mock_popen.side_effect = AssertionError(
+        "ffmpeg must not run for an over-long file name"
+    )
+    output = tmp_path / ("a" * 256 + ".mp4")
+    with pytest.raises(ExportError) as exc_info:
+        run_export_attempt(
+            video=tmp_path / "in.mp4",
+            start=0.0,
+            end=10.0,
+            output=output,
+            codec="copy",
+            encoder=H264Encoder.LIBX264,
+            progress_cb=lambda p, s: None,
+            fallback_cb=None,
+            cancel_event=threading.Event(),
+        )
+    assert exc_info.value.kind == "output.temp_create_failed"
+    assert "too long" in exc_info.value.message
+    assert "Shorten" in (exc_info.value.hint or "")
+    mock_popen.assert_not_called()
+
+
+def test_wide_characters_count_as_two_units_for_file_name_limit(
+    tmp_path: Path,
+):
+    """ae-eval5 adversarial-07: surrogate pair は UTF-16 で 2 単位として数える。"""
+    output = tmp_path / (chr(0x1F600) * 128 + ".mp4")
+    with pytest.raises(ExportError) as exc_info:
+        _fr._partial_output_path(output)
+    assert exc_info.value.kind == "output.temp_create_failed"
+    assert "260 units" in exc_info.value.message
+
+
+def test_publish_output_message_omits_extended_prefix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """ae-eval5 runner-02: 利用者向けメッセージに `\\\\?\\` を出さない。"""
+    partial = tmp_path / ".allaganeye-part.out.0123456789ab.part.mp4"
+    output = tmp_path / "out.mp4"
+
+    def _replace(src: object, dst: object) -> None:
+        raise OSError(
+            13,
+            "Permission denied",
+            "\\\\?\\E:\\very\\long\\out.mp4",
+            None,
+            "\\\\?\\E:\\very\\long\\out.mp4",
+        )
+
+    monkeypatch.setattr(_fr.os, "replace", _replace)
+    with pytest.raises(ExportError) as exc_info:
+        _fr._publish_output(partial, output)
+    assert "\\\\?\\" not in exc_info.value.message
+    assert "Permission denied" in exc_info.value.message
+
+
+def test_assert_output_replaceable_treats_enametoolong_as_absent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """POSIX は 255 文字超の名前の stat で ENAMETOOLONG を投げる (CI python job 回帰)。
+
+    存在し得ない名前なので事前検査は素通りし、_partial_output_path の名前長検証が
+    理由付きで止める。
+    """
+
+    def _raise(self: Path, *args: object, **kwargs: object) -> bool:
+        raise OSError(errno.ENAMETOOLONG, "File name too long")
+
+    monkeypatch.setattr(Path, "exists", _raise)
+    _fr._assert_output_replaceable(tmp_path / "out.mp4")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows long paths")
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+def test_long_output_path_succeeds_with_extended_prefix(
+    mock_popen: MagicMock, tmp_path: Path
+):
+    """ae-eval4 N7/N8: 260 文字を超える出力パスも書き出せる。"""
+    root = tmp_path / ("d" * 50) / ("e" * 50) / ("f" * 50)
+    _fr._os_path(root).mkdir(parents=True, exist_ok=True)
+    output = root / ("o" * 60 + ".mp4")
+    assert len(str(output)) > 260
+    seen_output: list[str] = []
+
+    def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
+        seen_output.append(args[0][-1])
+        Path(args[0][-1]).write_bytes(b"new")
+        return _make_proc(0, [b"progress=end\n"])
+
+    mock_popen.side_effect = popen_side
+    try:
+        run_export_attempt(
+            video=tmp_path / "in.mp4",
+            start=0.0,
+            end=10.0,
+            output=output,
+            codec="copy",
+            encoder=H264Encoder.LIBX264,
+            progress_cb=lambda p, s: None,
+            fallback_cb=None,
+            cancel_event=threading.Event(),
+        )
+        assert _fr._os_path(output).read_bytes() == b"new"
+        assert seen_output and seen_output[0].startswith("\\\\?\\")
+    finally:
+        import shutil
+
+        shutil.rmtree(_fr._os_path(root), ignore_errors=True)
+
+
+def test_partial_name_fits_ntfs_component_limit_for_long_stem(tmp_path: Path):
+    """Codex review (2026-12-15): 長い出力名でも一時名が 255 文字を超えない。"""
+    output = tmp_path / ("a" * 230 + ".mp4")
+    partial = _fr._partial_output_path(output)
+    try:
+        assert len(partial.name) <= 255
+        assert partial.name.startswith(".allaganeye-part.")
+        assert partial.name.endswith(".part.mp4")
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def test_unlocked_output_passes_precheck(tmp_path: Path):
+    """ロックされていない既存ファイルは事前検査を通る (#1229 R1 の偽陽性防止)。"""
+    output = tmp_path / "out.mp4"
+    output.write_bytes(b"x")
+    _fr._assert_output_replaceable(output)
+
+
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+@pytest.mark.skipif(os.name != "nt", reason="Windows read-only attribute")
+def test_readonly_output_fails_before_ffmpeg(mock_popen: MagicMock, tmp_path: Path):
+    """#1229 R1 回帰 (ae-eval3): 読み取り専用の既存出力はエンコード前に止まる。"""
+    output = tmp_path / "out.mp4"
+    output.write_bytes(b"prior")
+    os.chmod(output, stat.S_IREAD)
+    mock_popen.side_effect = AssertionError(
+        "ffmpeg must not run when output is read-only"
+    )
+    try:
+        with pytest.raises(ExportError) as exc_info:
+            run_export_attempt(
+                video=tmp_path / "in.mp4",
+                start=0.0,
+                end=10.0,
+                output=output,
+                codec="copy",
+                encoder=H264Encoder.LIBX264,
+                progress_cb=lambda p, s: None,
+                fallback_cb=None,
+                cancel_event=threading.Event(),
+            )
+        assert exc_info.value.kind == "output.locked"
+        mock_popen.assert_not_called()
+    finally:
+        os.chmod(output, stat.S_IWRITE | stat.S_IREAD)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX O_WRONLY on a directory fails")
+def test_posix_directory_output_fails_precheck(tmp_path: Path):
+    """POSIX 分岐: ディレクトリは O_WRONLY で開けず output.locked になる。"""
+    output = tmp_path / "out.mp4"
+    output.mkdir()
+    with pytest.raises(ExportError) as exc_info:
+        _fr._assert_output_replaceable(output)
+    assert exc_info.value.kind == "output.locked"
 
 
 # --- run_export_attempt: ownership-safe cleanup (Finding 1) ---
@@ -1050,6 +1630,8 @@ def _run(monkeypatch, tmp_path, outcomes):  # type: ignore[no-untyped-def]
     ) -> _AttemptOutcome:
         captured.append(list(args))
         rc, err = next(it)
+        if rc == 0:
+            Path(args[-1]).write_bytes(b"partial")
         return _AttemptOutcome(returncode=rc, stderr_tail=err)
 
     monkeypatch.setattr(_fr, "_run_single_attempt", fake_attempt)

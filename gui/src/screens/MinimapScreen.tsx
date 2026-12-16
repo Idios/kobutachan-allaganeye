@@ -136,6 +136,8 @@ export function MinimapScreen() {
   // #1182: 開始失敗 (reject) の理由。summary 経路の失敗は per-match の
   // listError に出るのでここには持たない。
   const [startError, setStartError] = useState<ErrorState | null>(null);
+  /** 中断時に .part.mp4 の後始末を案内する (CLI は消さないと掃除しない)。 */
+  const [cancelNotice, setCancelNotice] = useState(false);
 
   const running = phase === 'running';
   const completed = phase === 'completed';
@@ -303,6 +305,8 @@ export function MinimapScreen() {
 
   /** Update a single numeric field from the inputs */
   const onFieldChange = (field: keyof RegionPx, rawValue: string) => {
+    // #1229 review 1-5: 領域を直したら「開始できません」の案内は解消済みなので消す。
+    setDetectNotice(null);
     const num = parseInt(rawValue, 10);
     const value = Number.isFinite(num) ? num : 0;
     const next: RegionPx = { ...(region ?? { x: 0, y: 0, w: 0, h: 0 }), [field]: value };
@@ -352,8 +356,15 @@ export function MinimapScreen() {
       } else {
         setDetectNotice('自動検出できませんでした。動画を見ながら手動で範囲を指定してください。');
       }
-    } catch {
-      setDetectNotice('自動検出に失敗しました。手動で範囲を指定してください。');
+    } catch (e) {
+      // #1200: 失敗理由と hint を捨てない。自動検出は補助操作なので
+      // role="status" の非 assertive 通知のまま（§2.6.3）。
+      const state = toErrorState(e);
+      setDetectNotice(
+        state.hint
+          ? `自動検出に失敗しました: ${state.message}（参考: ${state.hint}）`
+          : `自動検出に失敗しました: ${state.message}`,
+      );
     } finally {
       setDetecting(false);
     }
@@ -373,6 +384,7 @@ export function MinimapScreen() {
   }
 
   function toggleMatchExclusion(matchIndex: number) {
+    setDetectNotice(null);
     setExcluded((prev) => {
       const next = new Set(prev);
       if (next.has(matchIndex)) {
@@ -386,6 +398,7 @@ export function MinimapScreen() {
 
   function toggleSelectAll(selectAll: boolean) {
     if (!metadata) return;
+    setDetectNotice(null);
     setExcluded((prev) => {
       const next = new Set(prev);
       for (const m of metadata.matches) {
@@ -414,6 +427,8 @@ export function MinimapScreen() {
    * reject, because write-back precedes encode in the Python subprocess.
    */
   async function handleStartCrop(overwrite = false) {
+    // #1229 review 1-5: 前回の「開始できません」/ 検出失敗の案内は持ち越さない。
+    setDetectNotice(null);
     // Dirty guard: unsaved preview edits would be silently lost after
     // minimap write-back reloads metadata. Force user to apply/discard first.
     if (useMetadataStore.getState().dirty) {
@@ -437,6 +452,7 @@ export function MinimapScreen() {
       return;
     }
 
+    setCancelNotice(false);
     dispatch({ type: 'START_CLICKED' });
 
     // Initialize per-match states
@@ -476,6 +492,7 @@ export function MinimapScreen() {
         },
       );
       if (summary.cancelled) {
+        setCancelNotice(true);
         dispatch({ type: 'CANCEL_CONFIRMED' });
       } else if (summary.success === 0 && summary.failure > 0) {
         dispatch({ type: 'EXPORT_ERROR' });
@@ -516,7 +533,14 @@ export function MinimapScreen() {
     try {
       await invoke('open_folder_in_explorer', { path: outDir });
     } catch (e) {
-      setOpenFolderError(isAppError(e) ? e.message : String(e));
+      const state = toErrorState(e);
+      setOpenFolderError(
+        isAppError(e)
+          ? state.hint
+            ? `${state.message}（${state.hint}）`
+            : state.message
+          : String(e),
+      );
     }
   }
 
@@ -856,6 +880,11 @@ export function MinimapScreen() {
 
       {/* ── Execute + progress ───────────────────────────────────────────── */}
       <div className={styles.executeSection}>
+        {cancelNotice && (
+          <div className={styles.cancelNote} role="status" data-testid="minimap-cancel-note">
+            {'切り抜きを中断しました。出力フォルダに .part.mp4（書きかけ）が残っている場合は削除して構いません。同じフォルダで次回書き出すと、1 時間より古い残骸は自動で掃除されます。'}
+          </div>
+        )}
         {startError && startError.code === 'validation.path_not_absolute' && !isAbsoluteOutputPath(outDir) && (
           <div className={styles.errorMessage} role="alert">
             {startError.message}
@@ -907,8 +936,17 @@ export function MinimapScreen() {
               <button
                 type="button"
                 className={styles.primaryButton}
-                onClick={() => { void handleStartCrop(); }}
-                disabled={startDisabled}
+                onClick={() => {
+                  // #1224: disabled 属性だとクリック自体が発火せず、理由が
+                  // hover / focus しない利用者に伝わらない。aria-disabled で
+                  // 見た目と意味を揃え、押下時は理由を detectNotice に出す。
+                  if (startDisabled) {
+                    setDetectNotice(`切り抜きを開始できません: ${startReason}`);
+                    return;
+                  }
+                  void handleStartCrop();
+                }}
+                aria-disabled={startDisabled || undefined}
                 aria-label="切抜き開始"
                 {...p}
               >

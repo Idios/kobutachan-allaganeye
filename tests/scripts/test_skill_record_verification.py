@@ -35,16 +35,18 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CLOSE_ISSUE = REPO_ROOT / ".agents" / "skills" / "close-issue" / "SKILL.md"
 ITERATE_REVIEW = REPO_ROOT / ".agents" / "skills" / "iterate-review" / "SKILL.md"
-SKILLS = (CLOSE_ISSUE, ITERATE_REVIEW)
+REVIEW_PR = REPO_ROOT / ".agents" / "skills" / "review-pr" / "SKILL.md"
+AGENTS_MD = REPO_ROOT / "AGENTS.md"
+SKILLS = (CLOSE_ISSUE, ITERATE_REVIEW, REVIEW_PR)
 
 # 発火点の自己標識。これを欠く行は (旧本文の飾り行を含め) 発火点とみなさない。
 SELF_MARKER = "本行が発火点"
 
 # 要求表の 1 行: | R-C1 | 義務 | `語1` / `語2` |
 _REQUIREMENT_ROW = re.compile(
-    r"^\|\s*(R-[CI]\d+)\s*\|((?:[^|`]|`[^`]*`)*)\|((?:[^|`]|`[^`]*`)*)\|\s*$"
+    r"^\|\s*(R-[A-Z]\d+)\s*\|((?:[^|`]|`[^`]*`)*)\|((?:[^|`]|`[^`]*`)*)\|\s*$"
 )
-_REQUIREMENT_TAG = re.compile(r"\[(R-[CI]\d+)\]")
+_REQUIREMENT_TAG = re.compile(r"\[(R-[A-Z]\d+)\]")
 _KEYWORD = re.compile(r"`([^`]+)`")
 
 
@@ -244,6 +246,142 @@ def test_body_edit_operational_steps_present() -> None:
     assert not missing, f"body-edit の運用ステップ {missing} が無い (#1188)"
 
 
+# --- 収束ゲートの箇条 (ae-eval5 docs-checks-06 / ae-eval6 docs-checks-05) ----
+# 発火行だけでなく、Step 5.2 / iterate-review の箇条そのものが消されたら落ちる。
+# 「語が section のどこかにある」だけでは要約行にも現れて no-op になるので、
+# **各項目が箇条（行頭 `- **...**` / `N. **...**`）として存在すること**を検査する。
+
+_REVIEW_PR_CONVERGENCE_BULLETS = (
+    "- **不変条件の維持**",
+    "- **旧 vs 新の差分実測**",
+    "- **層間一致**",
+    "- **OS 境界の実挙動**",
+    "- **最終差分の Codex adversarial-review**",
+    "- **再現条件の再現**",
+    "- **挙動変更の副作用列挙**",
+    "- **docs 同期**",
+    "- **ID 単位のトリアージ**",
+    "- **記録行**",
+    "- **最終 HEAD の証拠**",
+)
+_ITERATE_REVIEW_CONVERGENCE_BULLETS = (
+    "- **再現条件の再現**",
+    "- **挙動変更の副作用列挙**",
+    "- **docs / help / CHANGELOG 同期**",
+    "- **ID 単位のトリアージ**",
+    "- **記録行**",
+    "- **差分検証**",
+)
+_AGENTS_MD_CONVERGENCE_BULLETS = (
+    "1. **再現条件の再現 (repro-fidelity)**",
+    "2. **挙動変更の副作用列挙 (side-effect enumeration)**",
+    "3. **docs / help / CHANGELOG 同期**",
+    "4. **ID 単位のトリアージ**",
+    "1. **不変条件の維持**",
+    "2. **旧 vs 新の差分実測**",
+    "3. **層間一致**",
+    "4. **OS 境界の実挙動**",
+    "5. **最終差分の Codex adversarial-review**",
+    "6. **最終 HEAD の証拠**",
+    "- **非実施時の記録義務**",
+)
+
+
+def _section(text: str, start_marker: str, end_marker: str) -> str:
+    lines = text.splitlines()
+    start = next((n for n, line in enumerate(lines) if start_marker in line), None)
+    if start is None:
+        return ""
+    end = next(
+        (n for n, line in enumerate(lines) if n > start and end_marker in line),
+        None,
+    )
+    return "\n".join(lines[start + 1 : end])
+
+
+def _missing_bullets(section: str, bullets: tuple[str, ...]) -> list[str]:
+    lines = [line.strip() for line in section.splitlines()]
+    return [
+        bullet
+        for bullet in bullets
+        if not any(line.startswith(bullet) for line in lines)
+    ]
+
+
+def _missing_convergence_bullets(
+    text: str, start_marker: str, end_marker: str, bullets: tuple[str, ...]
+) -> list[str]:
+    return _missing_bullets(_section(text, start_marker, end_marker), bullets)
+
+
+def test_review_pr_convergence_steps_present() -> None:
+    missing = _missing_convergence_bullets(
+        REVIEW_PR.read_text(encoding="utf-8"),
+        "#### 5.2 変更の差分検証",
+        "### 5a.",
+        _REVIEW_PR_CONVERGENCE_BULLETS,
+    )
+    assert not missing, f"review-pr Step 5.2 の収束ゲート箇条 {missing} が無い"
+
+
+def test_iterate_review_convergence_steps_present() -> None:
+    missing = _missing_convergence_bullets(
+        ITERATE_REVIEW.read_text(encoding="utf-8"),
+        "#### 収束ゲート",
+        "#### Step 3.2",
+        _ITERATE_REVIEW_CONVERGENCE_BULLETS,
+    )
+    assert not missing, f"iterate-review 収束ゲート箇条 {missing} が無い"
+
+
+def test_agents_md_convergence_bullets_present() -> None:
+    missing = _missing_bullets(
+        AGENTS_MD.read_text(encoding="utf-8"), _AGENTS_MD_CONVERGENCE_BULLETS
+    )
+    assert not missing, f"AGENTS.md の収束ゲート箇条 {missing} が無い"
+
+
+def test_removing_convergence_bullets_is_detected() -> None:
+    """赤の実証: 箇条を 1 行消したら検出できる (section 内の語一致だけでは no-op)。"""
+    text = REVIEW_PR.read_text(encoding="utf-8")
+    for bullet in _REVIEW_PR_CONVERGENCE_BULLETS:
+        lines = [
+            line for line in text.splitlines() if not line.strip().startswith(bullet)
+        ]
+        missing = _missing_convergence_bullets(
+            "\n".join(lines),
+            "#### 5.2 変更の差分検証",
+            "### 5a.",
+            _REVIEW_PR_CONVERGENCE_BULLETS,
+        )
+        assert missing == [bullet], f"{bullet} を消しても検出できない"
+
+    iterate_text = ITERATE_REVIEW.read_text(encoding="utf-8")
+    for bullet in _ITERATE_REVIEW_CONVERGENCE_BULLETS:
+        lines = [
+            line
+            for line in iterate_text.splitlines()
+            if not line.strip().startswith(bullet)
+        ]
+        missing = _missing_convergence_bullets(
+            "\n".join(lines),
+            "#### 収束ゲート",
+            "#### Step 3.2",
+            _ITERATE_REVIEW_CONVERGENCE_BULLETS,
+        )
+        assert missing == [bullet], f"iterate-review: {bullet} を消しても検出できない"
+
+    agents_text = AGENTS_MD.read_text(encoding="utf-8")
+    for bullet in _AGENTS_MD_CONVERGENCE_BULLETS:
+        lines = [
+            line
+            for line in agents_text.splitlines()
+            if not line.strip().startswith(bullet)
+        ]
+        missing = _missing_bullets("\n".join(lines), _AGENTS_MD_CONVERGENCE_BULLETS)
+        assert missing == [bullet], f"AGENTS.md: {bullet} を消しても検出できない"
+
+
 def test_removing_the_preparation_block_is_detected() -> None:
     """赤の実証: 準備ブロックを削ると検出できる (旧 test は同じ入力で通っていた)。"""
     text = CLOSE_ISSUE.read_text(encoding="utf-8")
@@ -334,3 +472,36 @@ def test_contaminated_scenario_text_is_detected() -> None:
     contaminated = "## 要件チェックリスト\n1. [critical] 発火点を持つ"
     leaked = [token for token in _EVALUATOR_ONLY_TOKENS if token in contaminated]
     assert leaked
+
+
+# --- 収束ゲートの pin 強化 (ae-eval4 N11) ------------------------------------
+
+
+def test_convergence_gate_requirements_are_pinned() -> None:
+    """要求表の行と発火行を同時に消す退行を検出する (固定 ID 集合)。"""
+    assert "R-I11" in requirement_table(ITERATE_REVIEW), (
+        "iterate-review の収束ゲート要求 R-I11 が消えた (ae-eval4 N11)"
+    )
+    assert "R-P1" in requirement_table(REVIEW_PR), (
+        "review-pr の収束ゲート要求 R-P1 が消えた (ae-eval4 N11)"
+    )
+    for skill, req_id in ((ITERATE_REVIEW, "R-I11"), (REVIEW_PR, "R-P1")):
+        tagged = [line for line in firing_lines(skill) if req_id in tags(line)]
+        assert len(tagged) == 1, (
+            f"{skill.parent.name}: {req_id} の発火行が {len(tagged)} 行 (ae-eval4 N11)"
+        )
+
+
+def test_agents_md_convergence_gate_firing_point_is_pinned() -> None:
+    """AGENTS.md の発火点 (review-pr / iterate-review の参照) の消失を検出する。"""
+    text = AGENTS_MD.read_text(encoding="utf-8")
+    assert "**発火点**" in text, "AGENTS.md の発火点の行が消えた (ae-eval4 N11)"
+    for needle in (
+        ".agents/skills/review-pr/SKILL.md",
+        ".agents/skills/iterate-review/SKILL.md",
+        "R-I11",
+        "収束ゲート",
+    ):
+        assert needle in text, (
+            f"AGENTS.md に収束ゲートの参照 {needle!r} が無い (ae-eval4 N11)"
+        )

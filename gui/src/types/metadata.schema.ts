@@ -188,6 +188,23 @@ export const HighlightEventSchema = z
   .passthrough();
 
 /**
+ * #135 -- L6 scored highlight streak (`schemas/metadata.schema.json` の
+ * `$defs/Highlight`). `index` はスコア降順の 1 始まり順位で、`event_positions`
+ * は `events[]` の 1 始まり位置。未知フィールドを落とさないため passthrough。
+ */
+export const HighlightSchema = z
+  .object({
+    index: z.number().int().min(1),
+    match_index: z.number().int().min(1).nullable(),
+    start: z.number().min(0),
+    end: z.number().min(0),
+    score: z.number().min(0).max(1),
+    event_positions: z.array(z.number().int().min(1)).min(1),
+    signal_ids: z.array(z.string().min(1)),
+  })
+  .passthrough();
+
+/**
  * #465 review: default frame rate when ``source_fps`` is missing. Pre-#465
  * legacy metadata.json files don't include the field, so we keep a
  * conservative 60fps assumption (the most common OBS recording cadence).
@@ -269,5 +286,11 @@ export const MetadataSchema = z
      * spread で保持するため round-trip する。
      */
     events: z.array(HighlightEventSchema).optional(),
+    /**
+     * #135 -- L6 scored highlight streaks. `allaganeye detect` / `split` /
+     * `indicators` が `events[]` と同じ write で書く。未実行・pre-0.4.0
+     * metadata は持たないので optional。`index` はスコア降順の順位。
+     */
+    highlights: z.array(HighlightSchema).optional(),
   })
   .passthrough();

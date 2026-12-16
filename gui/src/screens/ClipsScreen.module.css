@@ -355,12 +355,39 @@
   letter-spacing: 1px;
 }
 
+/* #135 -- L6 スコア / ハイライト順位のバッジ。 */
+.scoreBadge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border: 1px solid var(--ae-gold-bright);
+  color: var(--ae-gold-bright);
+  font-family: var(--ae-font-mono);
+  font-size: 9px;
+  letter-spacing: 0.5px;
+}
+
 .clipRange {
   flex: 1;
   min-width: 0;
   font-family: var(--ae-font-mono);
   font-size: 10px;
   color: var(--ae-text-dim);
+}
+
+.bulkRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 6px 0 2px;
+}
+
+.failureList {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-family: var(--ae-font-mono);
+  font-size: 10px;
+  color: var(--ae-danger);
 }
 
 .secondaryButton {

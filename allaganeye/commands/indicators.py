@@ -49,6 +49,7 @@ from allaganeye.exceptions import (
     ConfigValidationError,
     MetadataConflictError,
 )
+from allaganeye.highlights.selection import highlight_payloads
 from allaganeye.video.probe import probe_video
 
 __all__ = [
@@ -447,6 +448,8 @@ def run_indicators(
             payload["events"] = _with_clip_overrides(
                 report.events, payload.get("events")
             )
+            # #135: L6 スコアも同じ write に載せる (clip_start/end はスコアに影響しない)。
+            payload["highlights"] = highlight_payloads(payload["events"])
             # #1141: 単体コマンドで走査した経路も「検出済み」を残す。GUI の
             # クリップ画面はこの値で「未実行 / スキップ / 失敗」と区別する。
             payload["indicator_status"] = INDICATOR_STATUS_DETECTED

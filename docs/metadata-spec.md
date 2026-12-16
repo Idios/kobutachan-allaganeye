@@ -242,8 +242,8 @@ metadata.json（未実行 / `skipped` / `failed`）は持たない（optional）
 | `score` | number [0,1] | ✓ | 検出の確信度（区間内の最大テンプレートマッチスコア） |
 | `evidence` | object | ✓ | 検出根拠。文書化キーは `samples`（連続ヒットした走査サンプル数）。追加キーは自由 |
 | `match_index` | integer >= 1 または null | ✓ | 属する試合の `matches[].index`。試合外は `null`（イベント自体は捨てない） |
-| `clip_start` | number >= 0 | | ユーザー指定のクリップ開始（絶対秒、#1139）。`clip_end` と揃って初めて有効 |
-| `clip_end` | number >= 0 | | ユーザー指定のクリップ終端（同じ時間基準）。揃っていれば `allaganeye clips` は `--pre` / `--post` ではなくこの区間を切り抜く |
+| `clip_start` | number >= 0 | | ユーザー指定のクリップ開始（絶対秒、#1139）。`clip_end` と揃って初めて有効。試合区間と交わらない区間は無視して自動範囲に戻る（通常表示 / `--rank` 共通、ae-eval5 N17） |
+| `clip_end` | number >= 0 | | ユーザー指定のクリップ終端（同じ時間基準）。揃っていれば `allaganeye clips` は `--pre` / `--post` ではなくこの区間を切り抜く（通常表示は束ね対象外。`--rank` は同じハイライトの手動範囲の包絡（最初の開始〜最後の終了）をクリップ区間にする。詳細は [cli-spec.md](cli-spec.md) の `--rank`） |
 
 **互換ルール**: producer はフィールドを追加してよい（event item は
 `additionalProperties: true`）。consumer は未知フィールドと未知の `signal_id` を
@@ -289,6 +289,41 @@ KO / ASSIST ステージの結果。`events[]` の有無だけでは「未実行
 > root を spread で保持し、match 配列を組み直しても `events` は落ちない。
 > `events` は zod `HighlightEventSchema`（event は passthrough）で読み、
 > 未知の `signal_id` は画面に描画しない。
+
+### `highlights` 配列 (#135)
+
+L6 の rule-based スコアで束ねたハイライト（ストリーク）列。`events[]` を書く経路が
+**同じ atomic write** で書く。**この文書は意味の要約で、形の正は
+`schemas/metadata.schema.json` の `$defs/Highlight`**、設計の正は
+[L7 scored highlight selection design](superpowers/specs/2026-12-12-l7-scored-highlight-selection-design.md)。
+
+| フィールド | 型 | 必須 | 意味 |
+| --- | --- | --- | --- |
+| `index` | integer >= 1 | ✓ | **スコア降順の 1 始まり順位**。`events[]` の位置ではない |
+| `match_index` | integer >= 1 または null | ✓ | 属する試合。全イベントが試合外なら `null` |
+| `start` | number >= 0 | ✓ | 活動区間の開始（最初のイベント開始）。絶対秒 |
+| `end` | number >= 0 | ✓ | 活動区間の終端（最後のイベント終了）。前後マージンは含まない |
+| `score` | number [0,1] | ✓ | L6 の rule-based スコア（小数 3 桁） |
+| `event_positions` | integer[] >= 1 | ✓ | 構成する `events[]` の **1 始まりの位置**（スコア順ではない） |
+| `signal_ids` | string[] | ✓ | 含まれる信号（重複なし、出現順） |
+
+**互換ルール**: root では optional。pre-0.4.0 の metadata.json は持たない。
+読み手は `highlights[]` が無いとき `events[]` から再計算してよい（`clips` は既定窓
+±10 秒で再計算する）。未知フィールドは無視する。
+
+**書き込みパス別の挙動**:
+
+| 経路 | 書き込み |
+| --- | --- |
+| `allaganeye indicators`（`--write`、既定） | ✓ `events[]` と同じ write |
+| `allaganeye indicators --no-write` | ✗ 書かない |
+| `allaganeye detect` / `split`（`--indicators`、既定 ON） | ✓ 境界・`events[]` と同じ **1 回の atomic write** |
+| `allaganeye split --from-metadata` | ✓ 妥当な値を preserve。無い / 壊れている場合は `events[]` から既定窓で再計算 |
+| `allaganeye export` / `minimap` | ✗ 書かない |
+
+**GUI 側の扱い**: `highlights[]` があればクリップ画面がスコア順 / 発生順の切替と
+「上位 N 件」を提供する。無い場合は発生順のまま（スコア列は非表示）。
+TS 側でスコアを再計算しない（Python の純関数が SSoT）。
 
 ### `Gap` オブジェクト (`gaps[]`)
 

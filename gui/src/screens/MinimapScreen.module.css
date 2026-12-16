@@ -325,7 +325,8 @@
   cursor: pointer;
 }
 
-.primaryButton:disabled {
+.primaryButton:disabled,
+.primaryButton[aria-disabled='true'] {
   background: var(--ae-gold-dim, #9a7e3a);
   cursor: default;
 }
@@ -548,4 +549,13 @@
   font-family: var(--ae-font-ui, sans-serif);
   font-size: 11px;
   cursor: pointer;
+}
+
+.cancelNote {
+  padding: 8px;
+  background: rgba(var(--ae-bg-rgb), 0.4);
+  border: 1px solid rgba(var(--ae-gold-rgb), 0.18);
+  color: var(--ae-text-dim);
+  font-family: var(--ae-font-body);
+  font-size: 12px;
 }

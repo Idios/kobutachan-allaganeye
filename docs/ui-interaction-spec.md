@@ -948,10 +948,10 @@ global toast への昇格は Phase 2.5 / [#569](https://github.com/Idios/kobutac
 | --- | --- |
 | 種類 | PreviewScreen の**画面状態の差し替え** (`data-testid="clip-range-view"`)。`appStateStore.clipRange.matchIndex` が開いている試合と一致するとき、試合境界エディタの代わりに早期 return で描画する。動画ペインと TC 入力は共通部品 `TimecodePane` を流用。**2 セクション構成** (`映像と操作対象 ⸱ VIEW` / `結果 ⸱ RESULT`)。端ごとに「ペイン + nudge」を 1 列にまとめ、右の余白 300px に結果ブロックを置く（幅 1200px 以下では結果が下段に回る） |
 | 状態 | `clipRange.start` / `end` を local state の初期値にし、編集中は local state だけが動く（`metadata.events` は [保存] まで触らない）。**nudge は端ごとの行見出し `IN (開始)` / `OUT (終了)` で束縛**され、行のボタンはその端だけを動かす（±10s / ±1s / ±0.1s）。**操作対象** (←→ が効く端) は `● 操作対象: IN (開始)` の行に文字で出て、ペインのクリック / TC 入力のフォーカスで切り替わる。マウント直後の IN ペインは **クリップ IN**（= TC と同時刻）にシークし、イベントの発生時刻は `イベント発生 H:MM:SS.FF` の静的な行で示す（#1156 で #1139 の「イベント開始へシーク」を置換） |
-| 遷移トリガー | TC 入力 / 行ごとの nudge（IN は `OUT - 0.01` で止まり追い越さない）/ **キーボード**: `←` `→` = active な端を ±1s、`Shift` = ±10s、`Alt` = ±1 frame、`Space` = active ペインの再生 / 停止（境界エディタ §2.4.7 と同じ割当）/ [自動範囲に戻す] = local を `clipRange.baseline` へ / [⬦ この範囲を保存] → `setEventClipRange(position, {start, end})` + `apply()` / [保存せず戻る]・[◀ クリップ一覧へ] → `navigate('clips')` |
+| 遷移トリガー | TC 入力 / 行ごとの nudge（IN は `OUT - 0.01` で止まり追い越さない）/ **キーボード**: `←` `→` = active な端を ±1s、`Shift` = ±10s、`Alt` = ±1 frame、`Space` = active ペインの再生 / 停止（境界エディタ §2.4.7 と同じ割当）/ [自動範囲に戻す] = local を `clipRange.baseline` へ / [⬦ この範囲を保存] → `setEventClipRange(position, {start, end})` + `apply()`（ハイライト単位 `clipRange.scopePositions` があるときは、その全 position の既存手動範囲を新しい範囲へまとめて付け替え、baseline 一致ならまとめて削除する。`scopePositions` は「手動範囲を持つイベント全部」と「保存先 1 件」）。**初期値は手動範囲があれば保存済みの範囲で開き、上位 N 表示は行の書き出し区間（包絡）で開く（ae-eval4 N2 / ae-eval5 M2）**。**変更がないとき（手動範囲がなく baseline と同じときを除く）は [保存] を無効化し、無編集保存で範囲が変わらない**。上位 N 表示では保存後に `clipRange.planned`（切り抜き対象の計画区間）も保存した区間へ更新する / [保存せず戻る]・[◀ クリップ一覧へ] → `navigate('clips')` |
 | store mutation | `metadataStore.setEventClipRange` (`events[position-1].clip_start` / `clip_end` を書いて `dirty`) + `apply()`、`appStateStore.setClipRange` |
-| 例外 / edge case | 試合境界のエディタとは **状態を共有しない**（部品だけ共有）。`clipRange` が `null` で直接来たときは「クリップ範囲が選択されていません」+ [◀ クリップ一覧へ]。`position === null` は TC / nudge / 保存を無効（`clip-range-unlinked`）だが**再生は許可**（値を変える経路が無い）。sample mode (`filePath === null`) は read-only。`events[position-1]` に `clip_start` があるときは結果行に `手動指定` タグ（`clip-range-manual`）。時刻表示は TC が `fmtPreciseTime`（`H:MM:SS.FF`、**FF = フレーム番号**）で結果行が `fmtClockTenths`（`HH:MM:SS.d`、0.1 秒精度） |
-| 結果ブロック (#1156) | `クリップ N.N 秒 HH:MM:SS.d → HH:MM:SS.d` / `自動範囲 …`（`clipRange.baseline` があるときだけ）/ `差 長さ ±N.N 秒（開始 ±N.N 秒 / 終了 ±N.N 秒）` / `近接 N 件の共通範囲。手動で保存するとこのイベントは分離されます。`（`baseline.bundled > 1` のときだけ）。**`baseline` は保存後も保持**し、自動範囲と一致する値で保存したときは `setEventClipRange(position, null)` で上書きを消す（結果行は `自動範囲のまま`） |
+| 例外 / edge case | 試合境界のエディタとは **状態を共有しない**（部品だけ共有）。`clipRange` が `null` で直接来たときは「クリップ範囲が選択されていません」+ [◀ クリップ一覧へ]。`position === null` は TC / nudge / 保存を無効（`clip-range-unlinked`）だが**再生は許可**（値を変える経路が無い）。sample mode (`filePath === null`) は read-only。`events[position-1]` に `clip_start` があるときは結果行に `手動指定` タグ（`clip-range-manual`）。時刻表示は TC が `fmtPreciseTime`（`H:MM:SS.FF`、**FF = フレーム番号**）で結果行が `fmtClockTenths`（`HH:MM:SS.d`、0.1 秒精度）。`clipRange.planned` があるときは「切り抜き対象の計画区間」を注記する（`clip-range-planned`）。 |
+| 結果ブロック (#1156) | `クリップ N.N 秒 HH:MM:SS.d → HH:MM:SS.d` / `自動範囲 …`（`clipRange.baseline` があるときだけ）/ `差 長さ ±N.N 秒（開始 ±N.N 秒 / 終了 ±N.N 秒）` / `近接 N 件の共通範囲。手動で保存するとこのイベントは分離されます。`（`baseline.bundled > 1` のときだけ。上位 N 表示 `scope: 'highlight'` では「このハイライトのクリップを置き換えます（手動範囲は包絡です）。」に差し替え）。**`baseline` は保存後も保持**し、自動範囲と一致する値で保存したときは `setEventClipRange(position, null)` で上書きを消す（結果行は `自動範囲のまま`）。手動範囲が自動範囲と同じ値でも [保存] は無効化せず、保存で上書きを削除できる（ae-eval5 N2 / Codex P2）。 |
 | 保存の意味 | `apply()` は metadata **全体**を書く（他の未保存編集も一緒に書かれる。入場時に `dirty` ならその旨を注記）。動画は生成しないので、ボタン近傍に「切り抜きは [クリップ一覧] の [切り抜く] から」を常時表示する |
 | 保存の成否 | `apply()` は失敗を catch して `applyErrorState` / `conflictErrorState` に入れ、**例外を投げずに resolve する**。成否は store の状態で判定し、失敗時は成功注記を出さず `clipRange` も更新しない（local 編集と dirty を残す） |
 | 試合区間クランプ (#1156) | 編集値は対象試合の `[start_time, end_time]` へ clamp する。CLI は手動区間も試合区間へ clamp し、潰れたらクリップごと捨てるため、ここで揃えないと「画面の数字」と「出力される区間」が食い違う |
@@ -982,7 +982,7 @@ global toast への昇格は Phase 2.5 / [#569](https://github.com/Idios/kobutac
 **エラー表示**: §1.5 inline 中心。export 画面の主要エラー源:
 
 - `errorMessage` (phase=`error`、全試合 fail) → inline `role="alert"` ([ExportScreen.tsx](../gui/src/screens/ExportScreen.tsx) の `styles.errorMessage`)
-- per-match `s.error` → listItem 内 inline `role="alert"` ([ExportScreen.tsx](../gui/src/screens/ExportScreen.tsx) の `styles.listError`、120 文字 slice)
+- per-match `s.error` → listItem 内 inline `role="alert"` ([ExportScreen.tsx](../gui/src/screens/ExportScreen.tsx) の `styles.listError`、全文表示。`title` に同文を入れる。MinimapScreen は 120 文字 slice のまま §2.6.16)
 - per-match `s.fallbackNotice` (#591 GPU encoder fallback 通知) → listItem 内 `role="status"` ([ExportScreen.tsx](../gui/src/screens/ExportScreen.tsx) の `fallback-notice-` prefix を持つ `data-testid`、エラーではなく info)
 - `openFolderError` ([フォルダを開く] 失敗) → primary button 直下に inline `role="alert"` ([ExportScreen.tsx](../gui/src/screens/ExportScreen.tsx) の `styles.openFolderError` + `data-testid="open-folder-error-hint"`)
 
@@ -999,8 +999,8 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | --- | --- |
 | 種類 | button ([ExportScreen.tsx](../gui/src/screens/ExportScreen.tsx) の `styles.backButton`) |
 | 状態 | `idle` / `disabled` (`running \|\| cancelling`) |
-| 遷移トリガー | `onClick` → `navigate('preview')` |
-| store mutation | `appStateStore.screen='preview'` |
+| 遷移トリガー | `onClick` → `setClipRange(null)` + `navigate('preview')` |
+| store mutation | `appStateStore.clipRange=null` / `appStateStore.screen='preview'` (残っている clipRange で境界エディタが ClipRangeView に化けるのを防ぐ。#1229 review 1-3、`openPreviewFor` 経由と同等) |
 | 例外 / edge case | running / cancelling 中の navigate を物理的に防ぐ (kill_tracked_processes が必要、§2.5.10 [中断] 経由でないと安全に止まれない)。§1.2 disabled 理由 tooltip「書き出し中はプレビューに戻れません。先に [中断] してください」 ([#633](https://github.com/Idios/kobutachan-allaganeye/issues/633) で実装済) |
 
 #### §2.5.2 header (caption + title)
@@ -1021,7 +1021,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | 状態 | `idle` / `disabled` (`running \|\| cancelling \|\| isSample`。sample mode disabled + tooltip 理由「サンプル動画では保存できません」、[#633](https://github.com/Idios/kobutachan-allaganeye/issues/633) → §1.4) |
 | 遷移トリガー | `onChange` → 即時 `setOutDir(value)` (local state) |
 | store mutation | なし (session-local config、§1.1 例外: metadata 編集ではない設定値は store に上げない)。ただし **[⬦ 書き出し開始] 時のみ** `handleStartExport` が `appStateStore.setLastExportOutputDir(outDir)` を呼び、minimap 画面 (§2.6.9) の出力先 default として引き継ぐ ([#893](https://github.com/Idios/kobutachan-allaganeye/issues/893)) |
-| 例外 / edge case | default 値は `deriveDefaultOutDir(videoSource)` ([ExportScreen.tsx](../gui/src/screens/ExportScreen.tsx)) = **`dirname(videoSource)` (source 動画の親ディレクトリそのもの)**。[#680](https://github.com/Idios/kobutachan-allaganeye/issues/680) で旧実装の `<parent>/output` を廃止した (export 画面到達時点で `<parent>/output` は物理的に存在せず「存在しないフォルダが default にプリセットされている」混乱を招いたため、必ず存在する `<parent>` に変更)。videoSource 欠損時は空文字列で必須選択。動画がドライブの直下にあるときは、ドライブ相対の `E:` ではなく区切り文字を残した `E:\` / `E:/` を返す ([#1172](https://github.com/Idios/kobutachan-allaganeye/issues/1172))。Windows extended-length path prefix (`\\?\`) は `stripExtendedPathPrefix` で除去。出力先のフォルダが存在しない場合は、上位のフォルダも含めて CLI が `mkdir(parents=True, exist_ok=True)` で作成する（Rust 側の `validate_output_parent_exists` は `#[cfg(test)]` の test 専用で、`start_export` の subprocess 化以降の呼び出し元は tests のみ）。手入力の `E:`（ドライブ相対）や相対パスは開始時に拒否し理由を表示する（`E:\videos` のような絶対パスか UNC のみ許可、[#1193](https://github.com/Idios/kobutachan-allaganeye/issues/1193)。spawn された CLI がプロセス cwd 基準で解決し `ffmpeg -y` が意図しない場所を上書きするのを防ぐ） |
+| 例外 / edge case | default 値は `deriveDefaultOutDir(videoSource)` ([ExportScreen.tsx](../gui/src/screens/ExportScreen.tsx)) = **`dirname(videoSource)` (source 動画の親ディレクトリそのもの)**。[#680](https://github.com/Idios/kobutachan-allaganeye/issues/680) で旧実装の `<parent>/output` を廃止した (export 画面到達時点で `<parent>/output` は物理的に存在せず「存在しないフォルダが default にプリセットされている」混乱を招いたため、必ず存在する `<parent>` に変更)。videoSource 欠損時は空文字列で必須選択。動画がドライブの直下にあるときは、ドライブ相対の `E:` ではなく区切り文字を残した `E:\` / `E:/` を返す ([#1172](https://github.com/Idios/kobutachan-allaganeye/issues/1172))。Windows extended-length path prefix (`\\?\`) は `stripExtendedPathPrefix` で除去。出力先のフォルダが存在しない場合は、上位のフォルダも含めて CLI が `mkdir(parents=True, exist_ok=True)` で作成する（作成できない場合は CLI が exit 5 と理由を返し `errorMessage` に表示する。Rust 側の `validate_output_parent_exists` は `#[cfg(test)]` の test 専用で、`start_export` の subprocess 化以降の呼び出し元は tests のみ）。手入力の `E:`（ドライブ相対）や相対パスは開始時に拒否し理由を表示する（`E:\videos` のような絶対パスか UNC のみ許可、[#1193](https://github.com/Idios/kobutachan-allaganeye/issues/1193)。spawn された CLI がプロセス cwd 基準で解決し `ffmpeg -y` が意図しない場所を上書きするのを防ぐ） |
 
 #### §2.5.4 [参照…] dir picker button
 
@@ -1037,11 +1037,11 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 | 項目 | 内容 |
 | --- | --- |
-| 種類 | text input + display hint ([ExportScreen.tsx](../gui/src/screens/ExportScreen.tsx) の `styles.nameInput` + `styles.nameHint`、`aria-label="name pattern"`)。default `match_{idx:03}.mp4` |
-| 状態 | input: `idle` / `disabled` (`running \|\| cancelling \|\| isSample`。sample mode disabled + tooltip 理由「サンプル動画では保存できません」、[#633](https://github.com/Idios/kobutachan-allaganeye/issues/633) → §1.4)。hint: `displayOnly` |
+| 種類 | text input + display hint ([ExportScreen.tsx](../gui/src/screens/ExportScreen.tsx) の `styles.nameInput` + `styles.nameHint`、`aria-label="name pattern"`)。default `match_{idx:03}.mp4`。変数一覧 (`{idx}` / `{idx:03}` / `{start}` / `{type}` / `{date}`) と、`NamePatternWarnings` ([NamePatternWarnings.tsx](../gui/src/components/NamePatternWarnings.tsx)、`role="status"`、`data-testid="name-pattern-warning"`) によるプレビュー警告 |
+| 状態 | input: `idle` / `disabled` (`running \|\| cancelling \|\| isSample`。sample mode disabled + tooltip 理由「サンプル動画では保存できません」、[#633](https://github.com/Idios/kobutachan-allaganeye/issues/633) → §1.4)。hint: `displayOnly`。警告: `issues.length === 0` なら非 render |
 | 遷移トリガー | input `onChange` → 即時 `setNamePattern(value)` |
 | store mutation | なし (session-local) |
-| 例外 / edge case | `formatName` で `{idx}` / `{idx:03}` / `{type}` / `{start}` / `{date}` を置換。`{start}` は `formatStartForFilename` で `MM-SS` / `H-MM-SS` 形式 (Windows filename で `:` 不可のため `-` 置換)。未知トークン (`{foo}` 等) は置換されず literal のまま出るだけで syntax error にはしない。ただし **置換キーなし等で 2 つ以上の match が同一ファイルに解決する pattern は、CLI 側の `resolve_output_paths` が ffmpeg 起動前 (mkdir よりも前) に検出し、1 件も書き出さずに exit 5** (#930 / #938)。GUI も `--stdin` で同じ `export` command を呼ぶため同じ preflight を通り、invoke reject → `EXPORT_ERROR` (§2.5.7) になる。**前回 run が残した同名ファイルへの上書き** (ffmpeg `-y`) は従来どおりで拒否対象ではない (§2.5.12)。拒否 5 条件の正は [cli-spec.md](cli-spec.md) の `--name-pattern` |
+| 例外 / edge case | `formatName` で `{idx}` / `{idx:03}` / `{type}` / `{start}` / `{date}` を置換。`{start}` は `formatStartForFilename` で `MM-SS` / `H-MM-SS` 形式 (Windows filename で `:` 不可のため `-` 置換)。未知トークン (`{foo}` 等) は置換されず literal のまま出るだけで syntax error にはしない。ただし **置換キーなし等で 2 つ以上の match が同一ファイルに解決する pattern は、CLI 側の `resolve_output_paths` が ffmpeg 起動前 (mkdir よりも前) に検出し、1 件も書き出さずに exit 5** (#930 / #938)。GUI も `--stdin` で同じ `export` command を呼ぶため同じ preflight を通り、invoke reject → `EXPORT_ERROR` (§2.5.7) になる。**前回 run が残した同名ファイルへの上書き**は従来どおりで拒否対象ではない (§2.5.12)。既存の最終ファイルは一時ファイル経由で `os.replace` されるため先に truncate されない。**プレビュー警告**: `computeNamePatternIssues` ([namePatternSandbox.ts](../gui/src/utils/namePatternSandbox.ts)) が CLI preflight (`pool.py` 層 1) を mirror し、脱出 / source 上書き / Windows 不正名 / 衝突をプレビュー時点で `NamePatternWarnings` に表示する (`data-issue-kind` = `escape` / `overwriteSource` / `invalidWindowsName` / `collision`)。警告は書き出しをブロックしない (最終 gate は CLI の exit 5)。[output-spec.md](output-spec.md) §ユーザーに提示するパスの契約 参照。拒否条件の正は [cli-spec.md](cli-spec.md) の `--name-pattern` |
 
 #### §2.5.6 コーデック selector (copy / h264 buttons)
 
@@ -1091,7 +1091,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | 状態 | `idle` (running 中のみ render され activated) |
 | 遷移トリガー | `onClick` → `handleCancelClicked()` → `dispatch(CANCEL_CLICKED)` (running→cancelling) + `void invoke('kill_tracked_processes')` |
 | store mutation | なし |
-| 例外 / edge case | `kill_tracked_processes` は tracked process tree (Python + ffmpeg) を即時 kill (Windows は Job Object hard-kill、[#523](https://github.com/Idios/kobutachan-allaganeye/issues/523))。失敗は silent (`.catch(() => undefined)`)。`start_export` 完了が cancel を追い越した race では `PROGRESS_COMPLETE` で `cancelling → completed` ([#837](https://github.com/Idios/kobutachan-allaganeye/issues/837) / P2-14)、それ以外は `CANCEL_CONFIRMED` → idle 復帰。書き出し済み match は完了状態を保持。**中断時に書き出し中だった partial .mp4 はディスクに残置する** (hard-kill で Python の cleanup が走らないため、#837 / P3-b) |
+| 例外 / edge case | `kill_tracked_processes` は tracked process tree (Python + ffmpeg) を即時 kill (Windows は Job Object hard-kill、[#523](https://github.com/Idios/kobutachan-allaganeye/issues/523))。失敗は silent (`.catch(() => undefined)`)。`start_export` 完了が cancel を追い越した race では `PROGRESS_COMPLETE` で `cancelling → completed` ([#837](https://github.com/Idios/kobutachan-allaganeye/issues/837) / P2-14)、それ以外は `CANCEL_CONFIRMED` → idle 復帰。書き出し済み match は完了状態を保持。**中断時に書き出し中だった partial .mp4 はディスクに残置する** (hard-kill で Python の cleanup が走らないため、#837 / P3-b)。中断後に `data-testid="export-cancel-note"` で `.part.mp4`（実際の一時ファイル名は `.allaganeye-part.<名前>.<12桁hex>.part<suffix>`）は削除してよいことと、同じフォルダで次回の書き出し時に 1 時間より古い残骸（`.allaganeye-part.` 接頭辞）が自動で掃除されることを案内する |
 
 #### §2.5.11 [✓ 完了 — フォルダを開く] + openFolderError
 
@@ -1099,9 +1099,9 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | --- | --- |
 | 種類 | button + inline alert ([ExportScreen.tsx](../gui/src/screens/ExportScreen.tsx) の `styles.primaryButton` → `handleOpenFolder` + `styles.openFolderError`)。`completed` のみ render |
 | 状態 | button: `idle` / inline alert: `displayOnly` (`openFolderError !== null` 時のみ) |
-| 遷移トリガー | `onClick` → `handleOpenFolder()` → `invoke('open_folder_in_explorer', { path: outDir })` → 失敗時 `setOpenFolderError(message)` |
+| 遷移トリガー | `onClick` → `handleOpenFolder()` → `invoke('open_folder_in_explorer', { path: outDir })` → 失敗時 `setOpenFolderError(message)` / `setOpenFolderErrorHint(hint)` |
 | store mutation | なし |
-| 例外 / edge case | `shell.open` は default scope が URL のみ許可で local path で正規表現 fail するため、Rust 側に専用 command `open_folder_in_explorer` を追加 (#545 review #6)。完了後 navigate しない (旧実装は `navigate('complete')` で Explorer が開く前に画面遷移する不具合あり)。§1.5 文言は技術詳細 (canonical: より行動指針的に「フォルダを開けませんでした: <理由>。手動で `<path>` を開いてください」) |
+| 例外 / edge case | `shell.open` は default scope が URL のみ許可で local path で正規表現 fail するため、Rust 側に専用 command `open_folder_in_explorer` を追加 (#545 review #6)。完了後 navigate しない (旧実装は `navigate('complete')` で Explorer が開く前に画面遷移する不具合あり)。失敗時は `フォルダを開けませんでした: <message>` と、hint があれば `InlineErrorHint` (`data-testid="open-folder-error-hint"`) を並べて表示する (§1.5) |
 
 #### §2.5.12 [設定変更して再書き出し] (completed)
 
@@ -1141,7 +1141,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | 状態 | checkbox: `checked` (`isIncluded`) / `unchecked` (`isAdHocExcluded`) / `disabled` (`isPersistSkip \|\| isPostMatch \|\| running \|\| cancelling`)。statusMark: `pending(○) / running(●) / done(✓) / error(!) / skipped(—)` (post_match 行は常に `—`)。per-match progress bar: `running \|\| completed \|\| done \|\| error` で表示。post_match 行は `listItemPostMatch` (dimmed) + `data-post-match="true"` + badge「試合後」([#805](https://github.com/Idios/kobutachan-allaganeye/issues/805) Phase 2) |
 | 遷移トリガー | checkbox `onChange` → `toggleMatchExclusion(matchIndex)` (`excludedIndexes` add/delete)。Tauri event `export-progress` payload `{match_index, percent, stage, message, fallback_from}` で `matchStates[index]` 更新 |
 | store mutation | なし |
-| 例外 / edge case | duration 表示は `m.edited` がある場合 `effectiveEnd - effectiveStart` を `fmtMatchDuration` で再計算 (旧実装は CLI 初期値 `m.duration_display` 固定、preview 編集が反映されないバグの修正)。`s.error` は 120 文字で slice (UI が崩れないため)。`fallbackNotice` は GPU encoder fail で libx264 retry した試合に `role="status"` で表示 (エラーではない info、color は [tokens.css](../gui/src/styles/tokens.css) の `--ae-gold-bright`)。あわせて status を `running` に倒す (NVENC の初期化失敗は 1 frame も encode せずに落ちるため fallback がその match の**最初の** event になるのが通常ケースで、prior を保つと `○` (pending) のまま「libx264 で再試行中」と出る矛盾表示になる)。minimap の §2.6.16 と同型。checkbox tooltip で永続 skip (`preview 画面で skip 設定済 (変更不可)`) / post_match (`試合後の映像のため書き出し対象外です`、[#805](https://github.com/Idios/kobutachan-allaganeye/issues/805) Phase 2) / 通常選択 (`書き出し対象から除外/復帰`) を区別。post_match の機能的な export 除外は Phase 1 の `export.py` skip が正で、本行は表示・選択 UX のみ。post_match 行の name 表示も通常行と同じ命名規則 template 由来のファイル名形式のまま (書き出されないが専用表記はしない、[#891](https://github.com/Idios/kobutachan-allaganeye/issues/891)) — 書き出し対象外の伝達は checkbox disabled + tooltip + mark `—` + badge が担う |
+| 例外 / edge case | duration 表示は `m.edited` がある場合 `effectiveEnd - effectiveStart` を `fmtMatchDuration` で再計算 (旧実装は CLI 初期値 `m.duration_display` 固定、preview 編集が反映されないバグの修正)。`s.error` は全文表示し、`title={s.error}` に同文を入れる (長文はレイアウト側で折り返す。MinimapScreen の §2.6.16 は 120 文字 slice のまま)。`fallbackNotice` は GPU encoder fail で libx264 retry した試合に `role="status"` で表示 (エラーではない info、color は [tokens.css](../gui/src/styles/tokens.css) の `--ae-gold-bright`)。あわせて status を `running` に倒す (NVENC の初期化失敗は 1 frame も encode せずに落ちるため fallback がその match の**最初の** event になるのが通常ケースで、prior を保つと `○` (pending) のまま「libx264 で再試行中」と出る矛盾表示になる)。minimap の §2.6.16 と同型。checkbox tooltip で永続 skip (`preview 画面で skip 設定済 (変更不可)`) / post_match (`試合後の映像のため書き出し対象外です`、[#805](https://github.com/Idios/kobutachan-allaganeye/issues/805) Phase 2) / 通常選択 (`書き出し対象から除外/復帰`) を区別。post_match の機能的な export 除外は Phase 1 の `export.py` skip が正で、本行は表示・選択 UX のみ。post_match 行の name 表示も通常行と同じ命名規則 template 由来のファイル名形式のまま (書き出されないが専用表記はしない、[#891](https://github.com/Idios/kobutachan-allaganeye/issues/891)) — 書き出し対象外の伝達は checkbox disabled + tooltip + mark `—` + badge が担う |
 
 #### §2.5.16 emptyNote
 
@@ -1205,7 +1205,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | --- | --- |
 | 種類 | `input type="number"` × 4 (`styles.regionInputs` 内の `styles.regionField`、`aria-label="region x"` / `"region y"` / `"region width"` / `"region height"`) |
 | 状態 | 常時編集可能 (`isSample` / `running` / `cancelling` でも disabled にならない。§2.6 ヘッダ「他画面との非対称」参照)。値が不正な場合は §2.6.4 [⬦ 切抜き開始] が disabled になり、理由が DisabledTooltip に出る (§1.2) |
-| 遷移トリガー | `onChange` → `onFieldChange(field, rawValue)` が `parseInt` (非数値は `0` に丸め) で local `region` を更新し、`validateRegionPx` の結果を `regionError` に格納する。§2.6.1 drag-select からの値も同じフィールドに反映される |
+| 遷移トリガー | `onChange` → `onFieldChange(field, rawValue)` が `parseInt` (非数値は `0` に丸め) で local `region` を更新し、`validateRegionPx` の結果を `regionError` に格納し、`detectNotice` をクリアする (§2.6.3、#1229 review 1-5)。§2.6.1 drag-select からの値も同じフィールドに反映される |
 | store mutation | なし (local state) |
 | 例外 / edge case | validation は [region.ts](../gui/src/utils/region.ts) の `validateRegionPx` (CLI `_parse_region` と同一境界): 負値 / 非有限 → `座標は 0 以上で指定してください`、`w < 16` → `幅 (W) は 16px 以上にしてください`、`h < 16` → `高さ (H) は 16px 以上にしてください`、`x + w > frameW` / `y + h > frameH` → フレーム超過エラー。エラーは `styles.regionError` の `role="alert"` で inline 表示する (§1.5)。frame 寸法が未取得 (`videoWidth === 0`) の間は `frameW / frameH = Infinity` で呼び、境界超過の検査のみ先送りする |
 
@@ -1217,17 +1217,17 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | 状態 | `disabled={detecting \|\| isSample \|\| phase === 'running' \|\| phase === 'cancelling'}`。[中止] は `detecting` 中のみ render され常時 enabled |
 | 遷移トリガー | `onClick` → `handleAutoDetect()` が Tauri `detect_minimap_regions` command を invoke (`metadataPath` + `excludedIndexes` を渡し、内部で `allaganeye minimap <metadata.json>` 提案モードを実行して `{ matchIndex, region, confidence, scattered }` の配列を返す)。[中止] は `handleCancelDetect()` → `invoke('kill_tracked_processes')` (reject は握り潰す) |
 | store mutation | なし (local `region` / `regionError` / `detecting` / `detectNotice` のみ) |
-| 例外 / edge case | **選択規則**: `region !== null` の提案のうち **frame match select (§2.6.8) で選択中の match の提案を最優先**し、無い場合のみ `confidence` 降順の先頭を採る (「常に最高 confidence」ではない)。`scattered: true` のときは値を反映したうえで `detectNotice` に `警告: 試合中に領域が揺れています。手動で微調整してください。` を出す。提案が 1 件もない場合は `自動検出できませんでした。動画を見ながら手動で範囲を指定してください。`、invoke が reject した場合は `自動検出に失敗しました。手動で範囲を指定してください。`。いずれも **inline エラー (`role="alert"`) ではなく `role="status"` の非 assertive 通知**として同じ `styles.detectNotice` に出る。`filePath === null` (sample mode) では即 return する。`detecting` は `finally` で必ず解除される。この通知領域は §2.6 ヘッダの dirty guard メッセージと共用 |
+| 例外 / edge case | **選択規則**: `region !== null` の提案のうち **frame match select (§2.6.8) で選択中の match の提案を最優先**し、無い場合のみ `confidence` 降順の先頭を採る (「常に最高 confidence」ではない)。`scattered: true` のときは値を反映したうえで `detectNotice` に `警告: 試合中に領域が揺れています。手動で微調整してください。` を出す。提案が 1 件もない場合は `自動検出できませんでした。動画を見ながら手動で範囲を指定してください。`、invoke が reject した場合は **`toErrorState(e)` の `message` / `hint` を捨てず**に `自動検出に失敗しました: <message>（参考: <hint>）` として同じ notice に出す ([#1200](https://github.com/Idios/kobutachan-allaganeye/issues/1200))。いずれも **inline エラー (`role="alert"`) ではなく `role="status"` の非 assertive 通知**として同じ `styles.detectNotice` に出る (自動検出は補助操作であり、明示操作の開始失敗 §2.6.12 とは即時性の要求が違う — 仕様判断)。`filePath === null` (sample mode) では即 return する。`detecting` は `finally` で必ず解除される。この通知領域は §2.6 ヘッダの dirty guard メッセージと共用 |
 
 #### §2.6.4 [⬦ 切抜き開始] ボタン
 
 | 項目 | 内容 |
 | --- | --- |
 | 種類 | button (主要 CTA、`styles.primaryButton` + `aria-label="切抜き開始"`)。`!completed && !error` のときのみ render。ラベルは phase により `⬦ 切抜き開始` / `切り抜き中…` (`running`) / `中断中…` (`cancelling`) |
-| 状態 | `startDisabled` = `isSample \|\| detecting \|\| running \|\| cancelling \|\| !region \|\| regionError !== null \|\| countedMatches.length === 0`。`DisabledTooltip ... inlineHint` で `startReason` (`サンプル動画では保存できません` / `自動検出中です` / `領域を指定してください` / `` 領域エラー: `` + 詳細 / `切り抜き対象が 0 件です` / `切り抜き中です` / `中断処理中です`) を表示する (§1.2) |
-| 遷移トリガー | `onClick` → `handleStartCrop()` → `START_CLICKED` → `running`。Tauri `start_minimap` を invoke (`metadataPath` / `region` (`"X,Y,W,H"`) / `outputDir` / `namePattern` / `excludedIndexes` / `expectedMtimeMs` / `overwrite`)。進捗は `minimap-progress` イベントで受け取る |
+| 状態 | `startDisabled` = `isSample \|\| detecting \|\| running \|\| cancelling \|\| !region \|\| regionError !== null \|\| countedMatches.length === 0`。無効の表現は **`disabled` 属性ではなく `aria-disabled="true"`** を使い、**押下時に `detectNotice` へ `切り抜きを開始できません: <startReason>` を表示して return** する ([#1224](https://github.com/Idios/kobutachan-allaganeye/issues/1224)。`disabled` 属性だとクリックが発火せず、hover / focus しないユーザーには理由が伝わらない。inlineHint と同文にならないよう接頭辞を付ける)。`DisabledTooltip ... inlineHint` の常時表示と併用する。`startReason` (`サンプル動画では保存できません` / `自動検出中です` / `領域を指定してください` / `` 領域エラー: `` + 詳細 / `切り抜き対象が 0 件です` / `切り抜き中です` / `中断処理中です`) を表示する (§1.2)。見た目は CSS の `.primaryButton[aria-disabled='true']` で無効時と同じにする |
+| 遷移トリガー | `onClick` → `startDisabled` なら `setDetectNotice` に `切り抜きを開始できません: ${startReason}` を渡すだけで subprocess を起動しない。enabled なら `handleStartCrop()` → `START_CLICKED` → `running`。Tauri `start_minimap` を invoke (`metadataPath` / `region` (`"X,Y,W,H"`) / `outputDir` / `namePattern` / `excludedIndexes` / `expectedMtimeMs` / `overwrite`)。進捗は `minimap-progress` イベントで受け取る |
 | store mutation | resolve した `summary` に応じて `CANCEL_CONFIRMED` (`summary.cancelled`) / `EXPORT_ERROR` (`success === 0 && failure > 0`) / `PROGRESS_COMPLETE` (それ以外) を dispatch。**resolve / reject を問わず `finally` で `metadataStore.reloadFromDisk()`** (write-back が encode に先行するため) |
-| 例外 / edge case | **dirty guard**: `metadataStore.dirty` なら subprocess を起動せず `detectNotice` で案内して return (§2.6 ヘッダ)。**exit 6 (CAS 衝突)**: `AppError('state.mtime_conflict')` を catch して ConflictModal (§2.6.17) を表示しつつ `CONFLICT_RESOLVED` で `idle` に戻す。`overwrite` は明示的な意図フラグで、通常経路は `overwrite: false` + `loadedMtimeMs`、ConflictModal の [上書きして再実行] のみ `handleStartCrop(true)` = `overwrite: true` + mtime 省略 (Rust 側は `overwrite: false` かつ mtime 欠落を fail-closed で reject する)。**GPU fallback**: `stage === 'fallback'` の progress で per-match notice を立てる (§2.6.16、[#899](https://github.com/Idios/kobutachan-allaganeye/issues/899))。起動時に `post_match` / `type_override === 'skip'` / `excluded` の match は `status: 'skipped'` で初期化する |
+| 例外 / edge case | 開始時に前回の `detectNotice` / `cancelNotice` をクリアする。**dirty guard**: `metadataStore.dirty` なら subprocess を起動せず `detectNotice` で案内して return (§2.6 ヘッダ)。**exit 6 (CAS 衝突)**: `AppError('state.mtime_conflict')` を catch して ConflictModal (§2.6.17) を表示しつつ `CONFLICT_RESOLVED` で `idle` に戻す。`overwrite` は明示的な意図フラグで、通常経路は `overwrite: false` + `loadedMtimeMs`、ConflictModal の [上書きして再実行] のみ `handleStartCrop(true)` = `overwrite: true` + mtime 省略 (Rust 側は `overwrite: false` かつ mtime 欠落を fail-closed で reject する)。**GPU fallback**: `stage === 'fallback'` の progress で per-match notice を立てる (§2.6.16、[#899](https://github.com/Idios/kobutachan-allaganeye/issues/899))。起動時に `post_match` / `type_override === 'skip'` / `excluded` の match は `status: 'skipped'` で初期化する |
 
 #### §2.6.5 [中断] ボタン
 
@@ -1237,7 +1237,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | 状態 | `running` のときのみ render。`cancelling` では disabled ではなく **非 render** になることで 2 度押しを防ぐ |
 | 遷移トリガー | `onClick` → `handleCancelCrop()` = `CANCEL_CLICKED` を dispatch (`running` → `cancelling`) し、Tauri `kill_tracked_processes` を invoke する (minimap 専用の cancel command はなく、追跡中の子プロセスを一括 kill する共通 command を使う。reject は握り潰す) |
 | store mutation | `start_minimap` が `summary.cancelled` で resolve すると `CANCEL_CONFIRMED` → `idle`。`reloadFromDisk()` は §2.6.4 の `finally` で共通に実行される |
-| 例外 / edge case | §1.3 dirty guard の対象外 (crop は match 編集を伴わない append-only 操作。中断時点で完了した match のみ `minimap_regions` に write-back 済み)。kill が間に合わず subprocess が完走した場合は `cancelling` → `completed` (`PROGRESS_COMPLETE`) に落ちる |
+| 例外 / edge case | §1.3 dirty guard の対象外 (crop は match 編集を伴わない append-only 操作。中断時点で完了した match のみ `minimap_regions` に write-back 済み)。kill が間に合わず subprocess が完走した場合は `cancelling` → `completed` (`PROGRESS_COMPLETE`) に落ちる。中断後は `data-testid="minimap-cancel-note"` で `.part.mp4`（実際の一時ファイル名は `.allaganeye-part.<名前>.<12桁hex>.part<suffix>`）の削除可と、同じフォルダの次回書き出しで 1 時間より古い残骸を自動掃除することを案内する |
 
 #### §2.6.6 progressBox
 
@@ -1293,11 +1293,11 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 | 項目 | 内容 |
 | --- | --- |
-| 種類 | text input (`styles.nameInput`、`aria-label="name pattern"`) + `styles.nameHint` の変数一覧 (`{idx}` / `{idx:03}` / `{start}` / `{type}`) |
-| 状態 | `disabled={isSample \|\| running \|\| cancelling}`。`DisabledTooltip disabled={isSample} reason={sampleReason} inlineHint` |
+| 種類 | text input (`styles.nameInput`、`aria-label="name pattern"`) + `styles.nameHint` の変数一覧 (`{idx}` / `{idx:03}` / `{start}` / `{type}` / `{date}`) + `NamePatternWarnings` ([NamePatternWarnings.tsx](../gui/src/components/NamePatternWarnings.tsx)、`role="status"`、`data-testid="name-pattern-warning"`) によるプレビュー警告 |
+| 状態 | `disabled={isSample \|\| running \|\| cancelling}`。`DisabledTooltip disabled={isSample} reason={sampleReason} inlineHint`。警告: `issues.length === 0` なら非 render |
 | 遷移トリガー | `onChange` → `setNamePattern`。default は `{idx:03}_{type}_{start}_minimap.mp4` |
 | store mutation | なし (§1.1 例外の session-local config) |
-| 例外 / edge case | 実際のファイル名生成は CLI (`allaganeye minimap`) 側が行い、GUI は文字列を渡すだけで validation しない。一覧 (§2.6.16) の表示名は [filename.ts](../gui/src/utils/filename.ts) の `formatMatchFilename` で `namePattern` を展開した結果 (export の §2.5.5 と同一ロジックを共有、#932) |
+| 例外 / edge case | 実際のファイル名生成は CLI (`allaganeye minimap`) 側が行う。GUI は `computeNamePatternIssues` ([namePatternSandbox.ts](../gui/src/utils/namePatternSandbox.ts)) で CLI preflight (層 1) を mirror した `NamePatternWarnings` をプレビュー表示するが、**書き出しはブロックしない** (最終 gate は CLI の exit 5、export の §2.5.5 と共通)。行は実際に CLI へ渡る `countedMatches` と同一の値で展開する。一覧 (§2.6.16) の表示名は [filename.ts](../gui/src/utils/filename.ts) の `formatMatchFilename` で `namePattern` を展開した結果 (export の §2.5.5 と同一ロジックを共有、#932) |
 
 #### §2.6.12 errorMessage
 
@@ -1317,7 +1317,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | 状態 | button は `phase === 'completed'` のみ render。alert は phase 非依存で `openFolderError !== null` のときに render される (本ボタン以外に `openFolderError` を立てる経路がないため、実際には `completed` 中にのみ現れる) |
 | 遷移トリガー | `onClick` → `handleOpenFolder()` = Tauri `open_folder_in_explorer` に `outDir` を渡す |
 | store mutation | なし (local `openFolderError`) |
-| 例外 / edge case | 呼び出し前に `openFolderError` を clear し、reject 時は `AppError.message` (非 AppError は `String(e)`) をそのまま表示する。export の §2.5.11 と同型だが、minimap 側は専用の `styles.openFolderError` を持たず汎用 `styles.errorMessage` を使う |
+| 例外 / edge case | 呼び出し前に `openFolderError` を clear し、reject 時は `toErrorState(e)` の message (hint があれば `（hint）` を併記) を表示し、非 AppError は `String(e)` を表示する。export の §2.5.11 と同型だが、minimap 側は専用の `styles.openFolderError` を持たず汎用 `styles.errorMessage` を使う |
 
 #### §2.6.14 [再切り抜き] / [再試行] ボタン
 
@@ -1335,7 +1335,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | --- | --- |
 | 種類 | `styles.listHeaderRow`: `styles.listCaption` (`切り抜き一覧 ⸱ N ファイル`) + `styles.listBulkActions` 内の [全選択] / [全解除] button (`styles.listBulkButton`、`aria-label="select all matches"` / `"deselect all matches"`) |
 | 状態 | `bulkDisabled` = `isSample \|\| running \|\| cancelling \|\| eligibleCount === 0` (`eligibleCount` = `type_override !== 'skip'` かつ `post_match !== true` の件数)。`DisabledTooltip` の理由は `サンプル動画では保存できません` / `切り抜き中は変更できません` |
-| 遷移トリガー | `onClick` → `toggleSelectAll(true \| false)` が `excluded` から eligible な match を一括削除 / 一括追加する |
+| 遷移トリガー | `onClick` → `toggleSelectAll(true \| false)` が `excluded` から eligible な match を一括削除 / 一括追加し、`detectNotice` をクリアする |
 | store mutation | なし (local `excluded`) |
 | 例外 / edge case | caption の件数は `countedMatches` (skip / post_match / excluded を除いた実行対象) の件数。bulk 操作は `type_override === 'skip'` と `post_match` の match を飛ばすため、それらの checkbox 状態は変わらない。`metadata === null` のときは `styles.listSection` ごと render されない (§2.6.7) |
 
@@ -1345,7 +1345,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | --- | --- |
 | 種類 | `<li className={styles.listItem}>` (`data-testid="minimap-row-${index}"`)。include checkbox (`styles.listCheckbox`、`aria-label="include match ${index}"`) / 状態マーク (`styles.listMark` + `listMarkDone` / `listMarkError`) / ファイル名 (`styles.listName`) / `styles.postMatchBadge` (`試合後`) / 長さ (`styles.listDur`) / 進捗バー (`styles.listProgress` + `listProgressFill` / `listProgressFillDone`) / per-match エラー (`styles.listError`、`role="alert"`) / fallbackNotice (`styles.listError`、`role="status"`、`data-testid="minimap-fallback-notice-${index}"`) |
 | 状態 | マークは `post_match` → `—` / `done` → `✓` / `running` → `●` / `error` → `!` / `skipped` → `—` / それ以外 → `○`。checkbox は `disabled={isSample \|\| type_override === 'skip' \|\| post_match \|\| running \|\| cancelling}` で、`checked` は skip / post_match / excluded のいずれにも該当しないときのみ true。進捗バーは `running \|\| completed \|\| status === 'done' \|\| status === 'error'` のときだけ render される。`post_match` 行は `styles.listItemPostMatch` (減光) + `data-post-match="true"` |
-| 遷移トリガー | checkbox `onChange` → `toggleMatchExclusion(index)` が local `excluded` の in/out を切り替える。進捗 / エラー / fallbackNotice は `minimap-progress` イベント由来 |
+| 遷移トリガー | checkbox `onChange` → `toggleMatchExclusion(index)` が local `excluded` の in/out を切り替え、`detectNotice` をクリアする。進捗 / エラー / fallbackNotice は `minimap-progress` イベント由来 |
 | store mutation | なし (local `excluded` / `matchStates`) |
 | 例外 / edge case | **GPU fallback notice** ([#899](https://github.com/Idios/kobutachan-allaganeye/issues/899)): `stage === 'fallback'` の progress を受けると `message` (無ければ `` `${fallback_from ?? 'GPU encoder'} 失敗、libx264 で再試行` ``) を per-match に刻む。あわせて status を `running` に倒す (NVENC の初期化失敗は 1 frame も encode せずに落ちるため fallback がその match の**最初の** event になるのが通常ケースで、prior を保つと `○` (pending) のまま「libx264 で再試行中」と出る矛盾表示になる)。libx264 で encode をやり直すため進捗が 0% に戻ること自体は正しい挙動。`role="status"` の非 assertive 通知として [tokens.css](../gui/src/styles/tokens.css) の `--ae-gold-bright` 色で表示する。per-match エラー文字列は 120 文字で切り詰める。表示ファイル名は §2.6.11 の `namePattern` を `formatMatchFilename` ([filename.ts](../gui/src/utils/filename.ts)) で展開した結果 (`{idx:03}` / `{idx}` / `{type}` / `{start}` / `{date}` を置換。`{start}` は `MM-SS` / `H-MM-SS` 形式で、`m.edited` があるときは編集後の `start_time` を使う、#932) |
 
@@ -1482,8 +1482,8 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | --- | --- |
 | 種類 | `match_index` ごとのグループ (container の `data-testid="indicators-group-<index>"`。試合外は `indicators-group-outside`) + `<ul>` 内の行。行は `<button>` (試合に属する行) 又は `<div data-navigable="false">` (試合外) |
 | 状態 | `complete` かつ `events.length > 0` のとき描画。`events.length === 0` は §2.7.10 の明示的な空メッセージ |
-| 遷移トリガー | 行の `onClick` / Enter / Space (button の既定挙動) → `setClipRange({...window, matchIndex, position})` + `setPendingSeekSeconds(event.timestamp)` → `openPreviewFor(match_index)`。**#1139 以降は試合境界ではなくクリップ範囲モードで開く**（`position` は `metadata.events` の 1 始まり位置、`window` は保存済みの上書き → 無ければ既定の前後 10 秒）。グループ順は match index 昇順 + 試合外 (`null`) が末尾、グループ内は `timestamp` 昇順 |
-| store mutation | `appStateStore.pendingSeekSeconds` (積む) / `openPreviewFor` 経由で `selectedMatchIndex` + `screen='preview'` |
+| 遷移トリガー | 行の `onClick` / Enter / Space (button の既定挙動) → `openPreviewFor(match_index)` → `setClipRange({...window, matchIndex, position, baseline})` + `setPendingSeekSeconds(event.timestamp)`（`openPreviewFor` が `clipRange` を落とすので後に設定する、#1229 review 1-3）。**#1139 以降は試合境界ではなくクリップ範囲モードで開く**（`position` は `metadata.events` の 1 始まり位置。`window` は `planClipWindows()` の計画区間（保存済みの手動上書き → 無ければ前後マージン・束ね・試合区間クランプ込み）で、plan の値が無ければ `eventClipWindow()` にフォールバック。`baseline` は `planClipBaseline()` の自動範囲）。グループ順は match index 昇順 + 試合外 (`null`) が末尾、グループ内は `timestamp` 昇順 |
+| store mutation | `appStateStore.pendingSeekSeconds` / `setClipRange` / `openPreviewFor` (`selectedMatchIndex` + `screen='preview'`) |
 | 例外 / edge case | §2.4.17 の one-shot seek で消費される。`match_index === null` (試合外) の行は遷移先が無いため button にせず keyboard でも到達しない (tooltip で理由を出す)。行は `role="button"` を持つので Tab / Enter で全件操作できる (a11y: button の可視名は `KO 00:00:12 - 00:00:13 をプレビューで開く`)。時刻は `fmtEventTime` で `hh:mm:ss` (#127)。**未知の `signal_id` のイベントは行ごと描画しない** (前方互換、#127 §4-3)。`clipRange.position` は `signal_id` + `timestamp` で `metadata.events` から引く（未適用の検出結果では見つからず `position: null` = 参照のみ） |
 
 #### §2.7.6 領域フォーム (X / Y / W / H + [この領域で再実行])
@@ -1550,19 +1550,19 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 **status**: `idle | running | complete | error`。画面ローカルの reducer ではなく [`clipsStore.ts`](../gui/src/state/clipsStore.ts) の `ClipsStatus` をそのまま表示する (§2.7 と同じ設計)。
 
-- `idle` → `running`: 行の [⬦ 切り抜く] (§2.8.3) が `start(req)` を呼ぶ
+- `idle` → `running`: 行の [⬦ 切り抜く] (§2.8.3) または一括の [⬦ 上位 N 件を切り抜く] が `start(req)` を呼ぶ
 - `running` → `complete`: `start_clips` が summary で resolve (`failure > 0` でも resolve し、結果ボックスで件数を見せる)
 - `running` → `error`: 非 0 exit で reject (`subprocess.exit_failed` / `validation.range_invalid` / `subprocess.cancelled` 等)
 - `complete` / `error` → `running`: 別の行の [⬦ 切り抜く] / §2.8.6 の [上書きして切り抜く] が再び `start(req)` を呼ぶ (`reset()` は挟まない)
 - `running` 中の `start()` / `reset()` は store が拒否する (code `clips.busy`)。run を重ねると run id を持たない進捗 payload が混線するため
 
-**store**: `clipsStore` から `status` / `metadataPath` / `progress` / `result` / `error` を読み `start` / `cancel` を呼ぶ。`appStateStore` から `navigate` / `setPendingSeekSeconds` / `setClipRange` / `openPreviewFor` / `selectedVideoPath` を、`metadataStore` から `metadata` (`events`) / `filePath` / `dirty` を読む。
+**store**: `clipsStore` から `status` / `metadataPath` / `progress` / `result` / `error` / `failures` を読み `start` / `cancel` を呼ぶ。`appStateStore` から `navigate` / `setPendingSeekSeconds` / `setClipRange` / `openPreviewFor` / `selectedVideoPath` を、`metadataStore` から `metadata` (`events`) / `filePath` / `dirty` を読む。
 
 **候補の正は `metadata.events`**: `indicatorsStore.events` ではなく metadata.json を SSoT にする (再起動しても候補が残る)。`collectClipCandidates()` は 1. 未知の `signal_id` (§1.5 の前方互換 §4-3)、2. `match_index === null` (`試合区間へクランプできない`) を落とし、`position` は **元の `events[]` の 1 始まり位置** を保つ。
 
-**実行は 1 件ずつ (Q2 C)**: `eventIndexes: [position]` を渡す。CLI は索引を含むクリップ全体 (束ねられた仲間を含む) を書き出し、クリップ番号は計画時のまま (振り直さない — 別のイベントが同じ `{idx}` を指して既存ファイルを潰さないため)。
+**実行の単位 (Q2 C)**: 通常表示の行は `eventIndexes: [position]` を渡し、CLI は索引を含むクリップ全体 (束ねられた仲間を含む) を書き出し、クリップ番号は計画時のまま (振り直さない — 別のイベントが同じ `{idx}` を指して既存ファイルを潰さないため)。上位 N 表示の行は `rank: true` + `top: N` + `eventIndexes: [position]` で、同じ N の一括計画から該当するハイライト単位のクリップを rank 番号のまま 1 本切る (CLI `--rank --top N --event-index`)。一括は `--rank --top N` でまとめて書き出す。
 
-**session-local config**: 前後秒数 (`pre` / `post`)・束ね幅 (`gap`)・形式 (`codec`) は match 編集ではない一時設定なので `metadataStore` に commit しない (§3.4 の §1.1 例外と同じ扱い)。ただし前後秒数と束ね幅は **`appStateStore.clipMargins` に置く** (#1156): `ClipsScreen` の local state にすると preview へ遷移して戻る間に既定値へ戻り、クリップ範囲エディタが表示した「自動範囲」と実際に切り抜く区間が食い違う。形式 (`codec`) は同画面に留まる設定なので local state のまま。
+**session-local config**: 前後秒数 (`pre` / `post`)・束ね幅 (`gap`)・形式 (`codec`)・並び順・上位 N の入力値は match 編集ではない一時設定なので `metadataStore` に commit しない (§3.4 の §1.1 例外と同じ扱い)。ただし前後秒数と束ね幅は **`appStateStore.clipMargins` に置く** (#1156)、並び順と上位 N の入力値も **`appStateStore.clipSortMode` / `clipTopText` に置く** (Codex review 2026-12-15): `ClipsScreen` の local state にすると preview へ遷移して戻る間に既定値へ戻り、クリップ範囲エディタが表示した「自動範囲」と実際に切り抜く区間が食い違う / 上位 N 表示の行から切り抜く要求が通常の `--event-index` に戻る。形式 (`codec`) は同画面に留まる設定なので local state のまま。
 
 **dirty / sample mode**: [⬦ 切り抜く] は `filePath === null` (§1.4) または `dirty === true` で disabled。CLI は **disk の metadata.json** を読むため、未適用の編集があると in-memory の `events[]` と位置がずれて**別のイベントを切り抜き得る**。理由文は §2.8.2 のノートに出す。
 
@@ -1570,7 +1570,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 **CLI 側の read-time CAS**: 上の照合と spawn の間にも外部変更は入り得るので、`start_clips` は `expectedMtime` (CLI `--expected-mtime`) を**常に**渡し、CLI が metadata.json の読み取り前後の mtime 一致を検証する。不一致は CLI exit 6 → `state.mtime_conflict` で、位置が古いまま別のイベントを切り抜く経路は閉じている。
 
-**表示する範囲 = 実際に書かれる範囲**: 行の「範囲」とプレビューの `clipRange` は `planClipWindows()` の戻り値を使う（`events[].clip_start` / `clip_end` が両方あればその区間を優先し、束ねの対象外にする — #1139）。これは CLI (`allaganeye/export/clips.py` の `plan_clips`) の **近接束ね (`--gap` 既定 5 秒、GUI の束ね入力で変更可) + 試合区間クランプ** を GUI 側で鏡にしたもの (codex review 2026-11-17)。単独イベントの前後だけを見せると「表示と違う長さのファイルが出る」ため。**四捨五入はしない** (JS の half-up と Python の half-even が 0.005 秒の端で食い違い、GUI だけが範囲外と判定する差になる)。鏡にしている都合上、CLI 側の束ね / クランプ規則を変えたら本関数も同時に直す必要がある。
+**表示する範囲 = 実際に書かれる範囲**: 行の「範囲」とプレビューの `clipRange` は、通常表示では `planClipWindowsDetailed()` の戻り値を使う（`events[].clip_start` / `clip_end` が両方あればその区間を優先し、束ねの対象外にする — #1139）。これは CLI (`allaganeye/export/clips.py` の `plan_clips`) の **近接束ね (束ね幅 `max(gap, pre + post)`、既定 20 秒。GUI の束ね入力で変更可。`--gap` は不足分を足す値) + 試合区間クランプ** を GUI 側で鏡にしたもの (codex review 2026-11-17)。**上位 N 表示**では `planRankedHighlightClips()`（CLI `plan_highlight_clips` + `rank_clips` の鏡）を `top` 付きで使い、1 ハイライト = 1 クリップの区間と順位（ファイル番号）を表示する（#1229 ae-eval3 M2/M3 / ae-eval4 N4）。手動範囲はそのハイライトのクリップを**包絡**（最初の開始〜最後の終了）に置き換え、包絡の外のイベントは書かず行に件数と時刻を注記する（ae-eval4 N5）。重なりの分割は**選んだ N 本の中だけ**で、守る区間（イベント区間 / 手動範囲）の順に並べ、他のクリップに丸ごと包含されるクリップを除いた隣り合う組を対象に、双方の守る区間を保てる境界（重なる部分の中点を守る区間の端で挟んだ秒数）で、分割前後の和集合が変わらないときだけ分ける（和集合が減る厳密な包含・守る区間の重なり・隣り合わない組は重なったまま残し、端が揃う包含・同一区間は分ける。0 幅の守る区間は境界を 1 センチ秒ずらすか分けない、ae-eval4 N1/N4 / ae-eval6 X1 / ae-eval7 clip-plan7-01 / ADV-04）。単独イベントの前後だけを見せると「表示と違う長さのファイルが出る」ため。**通常表示・上位 N 表示とも CLI と同じ 0.01 秒丸め**（Python の `round(..., 2)` 相当の偶数丸め `round2`）を両端に適用し、**丸めた後**の両端で 0 幅（`end <= start`）を判定する（N20 / 設計監査。JS の half-up では 0.005 秒の端で CLI と食い違うため）。鏡にしている都合上、CLI 側の束ね / クランプ規則を変えたら本関数も同時に直す必要がある。
 
 #### §2.8.0 画面を開く前提 / 開いた後の定常状態 (#1141)
 
@@ -1597,7 +1597,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 導線はどの分岐も `navigate('indicators')` (§2.7)。sample mode ではボタンを出さない (§1.4)。`events[]` 内の試合外件数は別途 §2.8.2 のノートで出す (理由表 5 行目と重なるときは両方出す)。
 
-**開いた後の定常状態**: `idle` (run 無し)。前後秒数 10 / 10・束ね 5・形式 `copy` のフォーム (§2.8.1)、候補の試合別一覧 (§2.8.3)。前回の run 結果は `clipsStore.metadataPath === metadataStore.filePath` のときだけ `complete` として残る (§2.8 ヘッダ)。
+**開いた後の定常状態**: `idle` (run 無し)。前後秒数 10 / 10・束ね 0・形式 `copy` のフォーム (§2.8.1)、候補の試合別一覧 (§2.8.3)。前回の run 結果は `clipsStore.metadataPath === metadataStore.filePath` のときだけ `complete` として残る (§2.8 ヘッダ)。
 
 **前提を満たす操作 (ユーザー操作)**: 候補が無いときは空状態の導線で §2.7 に移り検出する (write-back 後は `refreshFromDiskPreservingEdits()` で metadata が追従するので、戻ると候補が並ぶ)。`dirty` のときは preview で [適用] してから戻る (§1.3)。外部プロセスが metadata.json を書き換えた場合は、[⬦ 切り抜く] の spawn 前 mtime 照合が読み直しを促す (§2.8 ヘッダ)。
 
@@ -1605,13 +1605,24 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 | 項目 | 内容 |
 | --- | --- |
-| 種類 | 数値入力 ×3 (`aria-label` は `前 (秒)` / `後 (秒)` / `束ね (秒)`) + セレクト (`aria-label="形式"`、`無劣化 (copy)` / `再エンコード (h264)`)。初期値は `appStateStore.clipMargins` (既定 10 / 10 / 5 秒) と `copy` |
+| 種類 | 数値入力 ×3 (`aria-label` は `前 (秒)` / `後 (秒)` / `束ね (秒)`) + セレクト (`aria-label="形式"`、`無劣化 (copy)` / `再エンコード (h264)`)。初期値は `appStateStore.clipMargins` (既定 10 / 10 / 0 秒) と `copy` |
 | 状態 | 常時 enabled (走行中も値を変えられるが、実行中の run には影響しない) |
 | 遷移トリガー | 入力 → local state (文字列のまま保持) → §2.8.2 / §2.8.3 のクリック時に `validateMargins()` / `validateGap()` で検証。**3 値がすべて妥当なら `appStateStore.setClipMargins` に載せ**、表示中の `planClipWindows()` に即時反映する |
 | store mutation | `appStateStore.setClipMargins` (#1156)。`metadataStore` には書かない (§2.8 ヘッダ) |
 | 例外 / edge case | 受理値は 3 つとも `^\d+(\.\d+)?$` (0 以上の整数 / 小数)。負値・空・指数表記は CLI が exit 5 で拒否するため、GUI が先に弾く。違反は §2.8.4 の `role="alert"` に出す。**不正な入力中は store の直前の有効値を維持する** (クリップ範囲エディタの baseline 計算に使うため) |
 
 **copy のキーフレーム丸め注記 (#1131 受け入れ条件)**: `codec === 'copy'` のときフォームの下に `data-testid="clips-copy-note"` の注記を出す — 「無劣化 (copy) はキーフレーム単位で切るため、指定した秒数より前後することがあります。厳密に指定したいときは『再エンコード (h264)』を選んでください」。`h264` に切り替えると非表示になる (`copy` が既定のため、既定表示)。
+
+#### §2.8.1b スコア順 / 上位 N 件 (#135)
+
+| 項目 | 内容 |
+| --- | --- |
+| 種類 | セレクト (`aria-label="並び順"`、`data-testid="clips-sort"`) + 数値入力 (`aria-label="上位 N 件"`、`data-testid="clips-top"`)。`metadata.highlights[]` が 1 件以上あるときだけ描画（未定義 / 空配列は `clips-no-scores` を出して非表示） |
+| 初期値 | 並び順 = スコア順、上位 N = 空 (通常表示)。空のときは上位 N 計画を使わず通常の束ね計画で全候補を出す |
+| 状態 | 入力は常時 enabled。`highlights[]` が無い metadata では両方非表示 + `data-testid="clips-no-scores"` の注記を出す。`[⬦ 上位 N 件を切り抜く]` は `topCount === null`（空 / 不正 / ハイライト数超過）のとき disabled |
+| 遷移トリガー | 並び順: グループ内を「スコア降順 -> 時刻順」/「時刻順」に切替。上位 N: 1 以上の整数のとき、`planRankedHighlightClips(..., topCount)`（CLI `plan_highlight_clips(top=N)` + `rank_clips` の鏡）で **選んだ N 本の中だけで重なりを分けて** 1 ハイライト = 1 クリップの上位 N 場面を表示する。**空のときは上位 N 表示にせず通常表示**（`planClipWindowsDetailed()` の束ね計画で全候補を表示）で、`[⬦ 上位 N 件を切り抜く]` も disabled になり `clips-cut-top-reason` に N 入力を促す。範囲・バッジの番号（ファイル番号）はその計画の値を使う。不正値は `data-testid="clips-top-error"` に出す（10 進整数のみ。ハイライト数より大きい N、`1e1` / `0x3` は不可） |
+| store mutation | `appStateStore.setClipSortMode` / `setClipTopText`（preview 往復で保持するため。画面ローカルではない） |
+| 例外 / edge case | スコアは CLI と同じくハイライトのスコアを使う。GUI にも CLI `sanitize_highlights` の鏡があり、範囲外・重複 position、`end < start`、不正な score / signal_ids のハイライトは丸ごと落とす。1 件以上あって全件が落ちた場合は CLI と同じく `events[]` から再計算する（`recomputeHighlightsFromEvents`、ae-eval4 Codex P2 / ae-eval5 differential-03/05。空配列は再計算せず `clips-no-scores` として非表示）。表示順・`maxTop`・`hasHighlights` も sanitize（または再計算）後のハイライト列を使う。同じイベントが複数ハイライトに含まれる場合、先に処理したハイライトが取得し、最大スコアは `rank_clips` と同じく採る。手動範囲があるハイライトはその範囲の**包絡**（最初の開始〜最後の終了）に置き換え、包絡の外のイベント（手動範囲を持つイベント自身のイベント区間も含む）は書かず行に件数と時刻を注記する。同一ハイライトの残りイベントは含まれる扱い。同じ試合で重なるクリップは、守る区間（イベント区間 / 手動範囲）の順に並べ、他のクリップに丸ごと包含されるクリップを除いた隣り合う組を対象に、双方の守る区間を保てる境界（重なる部分の中点を守る区間の端で挟んだ秒数）で、分割前後の和集合が変わらないときだけ分割する（和集合が減る厳密な包含・守る区間の重なり・隣り合わない組は重なったまま残し、端が揃う包含・同一区間は分ける。0 幅の守る区間は境界を 1 センチ秒ずらすか分割しない。映像は失われない）。試合区間の外など使えないイベントだけのハイライトは飛ばす（CLI と同じ。未知 signal のイベントだけのハイライトも CLI は切るので行が出る）。試合区間と交わらない手動範囲は無効として自動範囲に戻す（通常表示 / 上位 N 表示とも、ae-eval5 N17）。上位 N で 0 件になったときは `data-testid="clips-top-empty"` を出す。[⬦ 上位 N 件を切り抜く] は CLI の `--rank --top N` を呼び、1 回で N 本を書き出す。上位 N 表示の行の [⬦ 切り抜く] は `--rank --top N --event-index` を呼び、一括と同じハイライト単位のクリップを同じ番号（ファイル名）で 1 本だけ書き出す。上位 N 表示の行同士はクリップを共有しない |
 
 #### §2.8.2 実行不可ノート / 試合外ノート
 
@@ -1627,11 +1638,11 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 | 項目 | 内容 |
 | --- | --- |
-| 種類 | `match_index` ごとのグループ (`data-testid="clips-group-<index>"`) + `<li data-testid="clips-candidate-<position>">`。行内は badge (`KO` / `ASSIST`) + イベントの時刻範囲 (`hh:mm:ss - hh:mm:ss`) + 切り抜き範囲 (`範囲 hh:mm:ss - hh:mm:ss ・ N 秒`) + [この範囲を確認] (secondary) + [⬦ 切り抜く] (primary) |
-| 状態 | 候補が 1 件以上のとき常時描画。走行中は [⬦ 切り抜く] のみ disabled (別行の実行中に別の run を重ねない)。`planClipWindows()` が区間を返さない行 (クランプで 0 幅) は範囲を `範囲外` とし、両ボタンを disabled にする。`events[].clip_start` / `clip_end` を持つ行は範囲の隣に `手動` バッジを出す (#1139) |
-| 遷移トリガー | [この範囲を確認] → `planClipWindows()` の区間と `planClipBaseline()` の「自動範囲」(束ね件数込み) を `appStateStore.clipRange` (`{start, end, matchIndex, position, baseline}`) に入れ、`pendingSeekSeconds = range.start` → `openPreviewFor(match_index)`。 [⬦ 切り抜く] → `cutOne(position, overwrite=false)` |
+| 種類 | `match_index` ごとのグループ (`data-testid="clips-group-<index>"`) + `<li data-testid="clips-candidate-<position>">`。行内は badge (`KO` / `ASSIST`) + イベントの時刻範囲 (`hh:mm:ss - hh:mm:ss`) + L6 スコア / 順位バッジ (`data-testid="clips-score-<position>"`、`highlights[]` がある行だけ。通常表示はハイライト順位 `#k`、上位 N 表示は書き出し順（ファイル番号）) + 切り抜き範囲 (`範囲 hh:mm:ss - hh:mm:ss ・ N 秒`) + [この範囲を確認] (secondary) + [⬦ 切り抜く] (primary) |
+| 状態 | 候補が 1 件以上のとき常時描画。走行中は [⬦ 切り抜く] と [⬦ 上位 N 件を切り抜く] を disabled にする (別行の実行中に別の run を重ねず、上書き再実行の対象もすり替えない)。区間が返らない行 (クランプで 0 幅) は範囲を `範囲外` とし、両ボタンを disabled にする。有効な `events[].clip_start` / `clip_end`（試合区間と交わるもの）を持つ行は範囲の隣に `手動` バッジを出す (#1139 / ae-eval6 adversarial-02)。通常表示では同じクリップを共有する 2 行目以降は [⬦ 切り抜く] を disabled にし、「同じクリップに含まれます（先頭の行で切り抜けます）」を出す (#1229 R6)。共有の代表は画面に出ている候補だけから選び、同じ手動範囲の 2 行は CLI でも別クリップなので共有にしない。上位 N 表示は 1 行 = 1 クリップなので共有しない |
+| 遷移トリガー | [この範囲を確認] → `openPreviewFor(match_index)` → 表示と同じ計画の区間（通常表示は `planClipWindowsDetailed()`、上位 N 表示は `planRankedHighlightClips()`）と `planClipBaseline()` / `planHighlightClipBaseline()` の「自動範囲」(束ね件数込み。上位 N 表示はハイライト全体の手動範囲を外し top 付きで計算) を `appStateStore.clipRange` (`{start, end, matchIndex, position, baseline, scope?, scopePositions?, planned?}`) に設定 → `setPendingSeekSeconds(range.start)`（`openPreviewFor` は `clipRange` を落とすので後に設定する — #1229 review 1-3）。通常表示で手動範囲があるイベントは保存済みの範囲で開き、何も変えずに保存できない（ae-eval4 N2）。上位 N 表示から開いたときは行の書き出し区間（手動範囲の包絡 = `planned`）で開き、`scope: 'highlight'` / `scopePositions`（そのハイライトの events[] 位置）と計画区間 `planned` を参考表示する（ae-eval5 M2）。手動範囲を持つイベントを保存先 `position` にし（N6）、保存時は同じハイライトの既存の手動範囲をまとめて新しい範囲に付け替え、[自動範囲に戻す] 保存時はまとめて削除する。保存の完了を待つ間に選択が開き直された場合は、選択オブジェクトの同一性を確認して古い結果で上書きしない（ae-eval6 gui-flows-03）。 [⬦ 切り抜く] → `cutOne(position, rank=上位 N 表示か, top=上位 N 表示の N)` |
 | store mutation | `appStateStore.setClipRange` / `setPendingSeekSeconds` / `openPreviewFor`、または `clipsStore.start()` |
-| 例外 / edge case | 時刻は両方とも `hh:mm:ss` (1 秒切り捨て、出所は `utils/time.ts` の `fmtClockTime`)。`clipRange` の終端は `start` より前にならず、`start` は 0 秒でクランプする。試合区間へのクランプと近接イベントの束ねは `planClipWindows()` が担う (§2.8 ヘッダ)。**`clipRange.baseline` は `planClipBaseline()` の「自動範囲」(束ね件数込み)** で、クリップ範囲の調整画面の差分表示と [自動範囲に戻す] の基準になる (#1156)。`clipRange.matchIndex` はクリップ範囲の調整画面 (§2.4.18) のスコープキーで、別の試合を開くと試合境界のエディタに戻る。ボタンの可視名は `KO 00:08:13 の範囲をプレビューで確認` / `KO 00:08:13 を切り抜く` |
+| 例外 / edge case | 時刻は両方とも `hh:mm:ss` (1 秒切り捨て、出所は `utils/time.ts` の `fmtClockTime`)。`clipRange` の終端は `start` より前にならず、`start` は 0 秒でクランプする。試合区間へのクランプと近接イベントの束ねは `planClipWindows()` が担う (§2.8 ヘッダ)。**`clipRange.baseline` は通常表示では `planClipBaseline()`、上位 N 表示では `planHighlightClipBaseline()` の「自動範囲」(束ね件数込み)** で、クリップ範囲の調整画面の差分表示と [自動範囲に戻す] の基準になる (#1156)。`clipRange.matchIndex` はクリップ範囲の調整画面 (§2.4.18) のスコープキーで、別の試合を開くと試合境界のエディタに戻る。ボタンの可視名は `KO 00:08:13 の範囲をプレビューで確認` / `KO 00:08:13 を切り抜く` |
 
 #### §2.8.4 前後秒数 / 束ねの検証エラー
 
@@ -1647,21 +1658,21 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 
 | 項目 | 内容 |
 | --- | --- |
-| 種類 | `running` 時は `role="status"` の progress block (`data-testid="clips-progress"`) + [中断]、`complete` 時は件数 (`data-testid="clips-result"`) + 書き出した絶対パスの一覧 |
-| 状態 | `running` / `complete` のときのみ。`complete` の結果は `clipsStore.metadataPath === metadataStore.filePath` のときだけ出す (§2.7 と同じスコープ則) |
-| 遷移トリガー | `clips-progress` event (`{ match_index, percent, stage, message?, fallback_from? }` — export と同じ wire)。`stage` は `encoding` / `done` / `error` / `fallback` |
+| 種類 | `running` 時は `role="status"` の progress block (`data-testid="clips-progress"`) + [中断]、`complete` 時は件数 (`data-testid="clips-result"`) + 書き出した絶対パスの一覧 + 保存先行 (`data-testid="clips-output-dir"`、`\` 区切り表示) + [フォルダを開く] (`data-testid="clips-open-folder"`、失敗時は `data-testid="clips-open-folder-error"`)。失敗一覧 (`data-testid="clips-failures-block"` / `clips-failures`) は `complete` / `error` 時に出す |
+| 状態 | 結果ボックスは `running` / `complete` のときのみ。`complete` の結果は `clipsStore.metadataPath === metadataStore.filePath` のときだけ出す (§2.7 と同じスコープ則)。保存先行は 1 本以上書き出したときだけ出す |
+| 遷移トリガー | `clips-progress` event (`{ match_index, percent, stage, message?, fallback_from? }` — export と同じ wire)。`stage` は `encoding` / `done` / `error` / `fallback`。[フォルダを開く] → `open_folder_in_explorer({ path: 保存先 })` (Rust が `\` 区切りに正規化し、**常に二重引用符で囲んで** `raw_arg` で渡す。259 UTF-16 単位超は `io.path_too_long` で拒否し、別の場所を開かない — ae-eval4 N9 / ae-eval5 gui-flows-04) |
 | store mutation | なし (表示のみ) |
-| 例外 / edge case | `match_index` は**クリップ番号** (計画順) なので `clip 003` のように飛ぶことがある (§2.8 ヘッダ)。`failure > 0` でも store は `complete` に着地し、件数で失敗を見せる (`export` と同じ契約)。`fallback` は `message` に `h264_nvenc -> libx264` が入る |
+| 例外 / edge case | `match_index` は**クリップ番号** (計画順) なので `clip 003` のように飛ぶことがある (§2.8 ヘッダ)。`failure > 0` でも store は `complete` に着地し、件数で失敗を見せる (`export` と同じ契約)。`fallback` は `message` に `h264_nvenc -> libx264` が入る。失敗一覧の `クリップ N` はクリップ番号。保存先は `output_paths[0]` の親で、`/` を `\` に直して表示・invoke する。開けない場合は `フォルダを開けませんでした: <message>（<hint>）` を inline alert (`clips-open-folder-error`) に出す |
 
 #### §2.8.6 errorMessage / 上書き再実行 / 中断ノート
 
 | 項目 | 内容 |
 | --- | --- |
 | 種類 | `role="alert"` のエラーボックス (`data-testid="clips-error"`、`error.message` + hint) + 条件付き [上書きして切り抜く] (`data-testid="clips-overwrite-retry"`)。中断は `role="status"` の中立ノート (`data-testid="clips-cancelled"`) |
-| 状態 | `status === 'error'` のとき。上書き再実行は `error.message` に `already exist` を含むとき**だけ**出す |
-| 遷移トリガー | [上書きして切り抜く] → 直前に実行した `position` を `overwrite: true` で再実行 |
+| 状態 | `status === 'error'` のとき。上書き再実行は Rust の `io.already_exists` または CLI 自身の文言 `clip output(s) already exist` のとき**だけ**出す（OS の `already exists.` は拾わない） |
+| 遷移トリガー | [上書きして切り抜く] → 直前に実行したアクション（通常の 1 件は `position`、上位 N 表示の行は `rank` + `top` + `position`、一括は `top`）を `overwrite: true` で `executeCut()` へ直接再送する |
 | store mutation | `clipsStore.start()` |
-| 例外 / edge case | CLI は既存出力を既定で拒否する (exit 5、無確認の truncate 防止)。exit 5 はオプション値不正と共用なので、`already exist` の文言でのみ上書き導線を出す (秒数のミスで勝手に上書きしない)。上書き再実行も `cutOne()` を通るので、`dirty` / mtime 不一致 / sample mode では同じく止まる (§2.8 ヘッダ)。exit 6 (read-time CAS) は `state.mtime_conflict` として `error.message` に出る。中断で書きかけの MP4 が残る件は [#1132](https://github.com/Idios/kobutachan-allaganeye/issues/1132) |
+| 例外 / edge case | CLI は既存出力を既定で拒否する (exit 5、無確認の truncate 防止)。exit 5 はオプション値不正と共用なので、`io.already_exists` / CLI 文言でのみ上書き導線を出す (秒数のミスで勝手に上書きしない)。上書き再実行も `executeCut()` のガードを通るので、`dirty` / mtime 不一致 / sample mode では同じく止まる (§2.8 ヘッダ)。exit 6 (read-time CAS) は `state.mtime_conflict` として `error.message` に出る。中断ノートは `.part.mp4`（実際のファイル名は `.allaganeye-part.<名前>.<12桁hex>.part<suffix>`）を削除してよいこと、保存先（既定は metadata と同じフォルダの `clips`）と、同じフォルダで次回の書き出し時に 1 時間より古い残骸（`.allaganeye-part.` 接頭辞の一時ファイル）が自動掃除されることを伝える（入力動画と書き出し先そのものは消さない。[#1132](https://github.com/Idios/kobutachan-allaganeye/issues/1132) / #1229 R2） |
 
 #### §2.8.7 [◀ 一覧へ] / [⬦ KO / ASSIST を検出] / header
 

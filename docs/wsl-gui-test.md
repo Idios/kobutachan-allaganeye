@@ -28,10 +28,11 @@ E2E スモーク (`gui-smoke.mjs`) が確認する内容:
 `--workflow` 指定時は `gui-smoke.mjs` が以下の実操作を順に実行し、出力 MP4 を
 `ffprobe` で検証する (スクリーンショットは `artifacts/`):
 
-1. DropScreen → 検知確認 → 検知完了 (`detect` は事前シードした `.detection_cache.json` で cache hit、bootstrap metadata の `indicator_layout` / `events` を `reuse_indicators` が再利用)
+1. DropScreen → 検知確認 → 検知完了 (`detect` は事前シードした `.detection_cache.json` で cache hit、bootstrap metadata の `indicator_layout` / `events` 2 件を `reuse_indicators` が再利用)
 2. ExportScreen: 出力先を指定して `書き出し開始` → `match_001.mp4` が生成される
 3. MinimapScreen: 領域 `0,0,160,90` を指定して `切抜き開始` → 切り抜き MP4 が生成される
 4. ClipsScreen: KO イベント 1 件を `切り抜く` → クリップ MP4 が生成され `成功 1 / 失敗 0` が表示される
+5. ClipsScreen: 上位 N 件に `2` を入力して `上位 2 件を切り抜く` → ハイライトごとの 2 本 (`clip_001_*` / `clip_002_*`) が生成され `成功 2 / 失敗 0` が表示される
 
 `VITE_E2E_SEAM=1` はテスト専用フック (`window.__ALLAGANEYE_E2E_OPEN_DIALOG__` /
 `window.__ALLAGANEYE_E2E_EMIT_DRAG__`) を有効にする。通常の build では seam は無効。

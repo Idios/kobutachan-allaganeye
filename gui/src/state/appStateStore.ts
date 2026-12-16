@@ -13,7 +13,7 @@ export interface ClipMargins {
   pre: number;
   /** イベント終端の何秒後まで切り抜くか (CLI `--post`)。 */
   post: number;
-  /** この秒数以内に始まるイベントを同じクリップへ束ねる (CLI `--gap`)。 */
+  /** CLI `--gap` (束ね幅は `max(gap, pre + post)`。既定 0 で前後が重なる分だけ束ねる)。 */
   gap: number;
 }
 
@@ -169,6 +169,14 @@ export interface AppState {
      * 計算して積む。引けない (クリップにならない等) 場合は `null` / 省略。
      */
     baseline?: ClipBaseline | null;
+    /** ae-eval4 N6: 上位 N 表示から開いたとき、保存はハイライトのクリップを
+     * 置き換える。注記の文言を切り替える。 */
+    scope?: 'highlight';
+    /** 切り抜き計画上の区間 (手動範囲で開いたときの参考表示)。 */
+    planned?: { start: number; end: number } | null;
+    /** 上位 N 表示から開いたとき、そのハイライトに属する events[] の位置。
+     * 保存/リセットで既存の手動範囲をまとめて付け替える。 */
+    scopePositions?: number[];
   } | null;
 
   /**
@@ -179,6 +187,17 @@ export interface AppState {
    * `ClipsScreen` の入力 / baseline 計算 / `start_clips` の引数がこの 1 つを見る。
    */
   clipMargins: ClipMargins;
+
+  /**
+   * クリップ画面の並び順と上位 N の入力値。
+   *
+   * preview へ遷移して戻る間に local state が消えると、上位 N 表示の行から
+   * 切り抜く要求が通常の `--event-index` に戻り、プレビューで見た区間と違う
+   * クリップを書き出す (Codex review 2026-12-15)。`clipMargins` と同じく
+   * appStateStore に置いて往復で保持する。
+   */
+  clipSortMode: 'score' | 'time';
+  clipTopText: string;
 
   /** Switch to a different screen. */
   navigate: (screen: AppScreen) => void;
@@ -204,10 +223,17 @@ export interface AppState {
       matchIndex: number;
       position: number | null;
       baseline?: ClipBaseline | null;
+      scope?: 'highlight';
+      planned?: { start: number; end: number } | null;
+      scopePositions?: number[];
     } | null,
   ) => void;
   /** Patch the clip margins / gap (#1156). */
   setClipMargins: (patch: Partial<ClipMargins>) => void;
+  /** Update the clip list sort mode (persisted across preview navigation). */
+  setClipSortMode: (mode: 'score' | 'time') => void;
+  /** Update the top-N input text (persisted across preview navigation). */
+  setClipTopText: (text: string) => void;
   /** Reset everything back to a freshly launched state (screen = 'drop'). */
   reset: () => void;
 }
@@ -221,11 +247,16 @@ export const useAppStateStore = create<AppState>((set) => ({
   pendingSeekSeconds: null,
   clipRange: null,
   clipMargins: { ...DEFAULT_CLIP_MARGINS },
+  clipSortMode: 'score',
+  clipTopText: '',
 
   navigate: (screen) => set({ screen }),
   selectMatch: (selectedMatchIndex) => set({ selectedMatchIndex }),
+  // #1229 review 1-3: 試合境界エディタを開く経路では clipRange を必ず落とす。
+  // 残っていると PreviewScreen が「クリップ範囲エディタ」を描画し、その試合の
+  // 境界をどこからも直せなくなる (ファイルを開き直すまで抜けられない)。
   openPreviewFor: (index) =>
-    set({ selectedMatchIndex: index, screen: 'preview' }),
+    set({ selectedMatchIndex: index, screen: 'preview', clipRange: null }),
   // #545 review (2026-04-25): Tauri dialog/drag-drop が Windows で返す
   // `\\?\` extended-length path prefix を保存前に正規化する。これで
   // selectedVideoPath を読む全 consumer (ExportScreen の videoSource、
@@ -248,6 +279,8 @@ export const useAppStateStore = create<AppState>((set) => ({
   setClipRange: (clipRange) => set({ clipRange }),
   setClipMargins: (patch) =>
     set((s) => ({ clipMargins: { ...s.clipMargins, ...patch } })),
+  setClipSortMode: (clipSortMode) => set({ clipSortMode }),
+  setClipTopText: (clipTopText) => set({ clipTopText }),
   reset: () =>
     set({
       screen: 'drop',
@@ -258,5 +291,7 @@ export const useAppStateStore = create<AppState>((set) => ({
       pendingSeekSeconds: null,
       clipRange: null,
       clipMargins: { ...DEFAULT_CLIP_MARGINS },
+      clipSortMode: 'score',
+      clipTopText: '',
     }),
 }));

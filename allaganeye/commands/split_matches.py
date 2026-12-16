@@ -41,6 +41,7 @@ from allaganeye.detection.metadata_writer import (
     resolve_source_path,
     write_metadata_atomic,
 )
+from allaganeye.highlights.selection import highlight_payloads, sanitize_highlights
 from allaganeye.detection.progress_emitter import ProgressEmitter
 from allaganeye.detection.warnings import build_warnings, sanitize_warnings
 from allaganeye.exceptions import (
@@ -708,6 +709,21 @@ def run_split_from_metadata(
             metadata_path,
         )
 
+    # #135 -- highlights[] も preserve する。妥当な値が無い場合は events[] から
+    # 既定窓で再計算する (再検知しないだけで、スコアは events の純関数)。
+    # Codex review P2: events の sanitize で要素が落ちると position がずれるので、
+    # 件数が変わったら preserve せず再計算する。
+    events_changed = isinstance(old_events, list) and (
+        preserve_events is None or len(preserve_events) != len(old_events)
+    )
+    preserve_highlights = (
+        []
+        if events_changed
+        else sanitize_highlights(payload.get("highlights"), preserve_events)
+    )
+    if not preserve_highlights and preserve_events is not None:
+        preserve_highlights = highlight_payloads(preserve_events)
+
     # #1141 -- `indicator_status` も同じ preserve パターン。本ランは走査しないので、
     # 「未実行 / スキップ済み / 失敗 / 検出済み」の区別は元 metadata が SSoT。
     old_status = payload.get("indicator_status")
@@ -724,6 +740,8 @@ def run_split_from_metadata(
             target["indicator_layout"] = dict(preserve_layout)
         if preserve_events is not None:
             target["events"] = [dict(event) for event in preserve_events]
+        if preserve_highlights and preserve_events is not None:
+            target["highlights"] = [dict(entry) for entry in preserve_highlights]
 
     split_start = time.monotonic()
     _split_and_write_metadata(

@@ -228,6 +228,37 @@ describe('ClipRangeView', () => {
     expect(screen.getByTestId('clip-range-manual')).toBeInTheDocument();
     expect(tcSeconds('IN ⸱ 開始')).toBeCloseTo(491.2, 1);
     expect(tcSeconds('OUT ⸱ 終了')).toBeCloseTo(496.5, 1);
+    // ae-eval4 N2: 保存済みの範囲を開いただけでは保存ボタンは無効。
+    expect(
+      screen.getByRole('button', { name: 'この範囲を保存' }),
+    ).toBeDisabled();
+  });
+
+  it('allows saving an unchanged override at the baseline to clear it (Codex P2)', async () => {
+    const user = userEvent.setup();
+    setupMetadata({ clip_start: CLIP_START, clip_end: CLIP_END });
+    selectClipRange();
+    render(<ClipRangeView />);
+
+    const save = screen.getByRole('button', { name: 'この範囲を保存' });
+    expect(save).toBeEnabled();
+    await user.click(save);
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(1));
+    const event = useMetadataStore.getState().metadata!.events![0];
+    expect(event.clip_start).toBeUndefined();
+    expect(event.clip_end).toBeUndefined();
+  });
+
+  it('disables save while metadata apply is in flight', async () => {
+    const user = userEvent.setup();
+    render(<ClipRangeView />);
+    await user.click(screen.getByRole('button', { name: 'clip in +1s' }));
+    act(() => {
+      useMetadataStore.setState({ applying: true });
+    });
+    const save = screen.getByRole('button', { name: 'この範囲を保存' });
+    expect(save).toBeDisabled();
+    expect(save).toHaveTextContent('保存中…');
   });
 
   it('disables editing when the event is not persisted (position: null)', () => {
@@ -285,7 +316,6 @@ describe('ClipRangeView', () => {
   // そのまま保存すると JSON 化で null になった `clip_end` が metadata に
   // 書かれる。既存の malformed 入力と同じく **入力ごと捨てて直前の値を保つ**。
   it('ignores a non-finite endpoint instead of corrupting the range', async () => {
-    const user = userEvent.setup();
     render(<ClipRangeView />);
 
     const out = screen.getByLabelText('OUT ⸱ 終了 timecode');
@@ -299,9 +329,9 @@ describe('ClipRangeView', () => {
       '21.5 秒',
     );
 
-    await user.click(screen.getByRole('button', { name: 'この範囲を保存' }));
-    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(1));
-    // 値が変わっていないので [保存] は手動上書きを書かない (自動範囲のまま)。
+    // ae-eval4 N2: 値が変わっていないので [保存] は無効 (無編集の保存で範囲を変えない)。
+    expect(screen.getByRole('button', { name: 'この範囲を保存' })).toBeDisabled();
+    expect(applyMock).not.toHaveBeenCalled();
     const event = useMetadataStore.getState().metadata!.events![0];
     expect(event.clip_start).toBeUndefined();
     expect(event.clip_end).toBeUndefined();
@@ -320,6 +350,16 @@ describe('ClipRangeView', () => {
     expect(useAppStateStore.getState().screen).toBe('clips');
   });
 
+  it('clears clipRange when leaving through the header back button (#1229 review 1-3)', async () => {
+    const user = userEvent.setup();
+    render(<ClipRangeView />);
+
+    await user.click(screen.getByRole('button', { name: '◀ クリップ一覧へ' }));
+
+    expect(useAppStateStore.getState().screen).toBe('clips');
+    expect(useAppStateStore.getState().clipRange).toBeNull();
+  });
+
   it('returns to the clips list without saving', async () => {
     const user = userEvent.setup();
     render(<ClipRangeView />);
@@ -328,6 +368,8 @@ describe('ClipRangeView', () => {
     await user.click(screen.getByRole('button', { name: '保存せず戻る' }));
 
     expect(useAppStateStore.getState().screen).toBe('clips');
+    // #1229 review 1-3: 戻る操作で clipRange を残さない (次の境界編集を塞がない)。
+    expect(useAppStateStore.getState().clipRange).toBeNull();
     const event = useMetadataStore.getState().metadata!.events![0];
     expect(event.clip_start).toBeUndefined();
     expect(applyMock).not.toHaveBeenCalled();
@@ -488,6 +530,207 @@ describe('ClipRangeView', () => {
     );
   });
 
+  it('does not show the planned range note unless one is supplied', () => {
+    setupMetadata({ clip_start: 3020, clip_end: 3030 });
+    render(<ClipRangeView />);
+    expect(screen.queryByTestId('clip-range-planned')).not.toBeInTheDocument();
+  });
+
+  it('shows the planned range note when supplied (ae-eval4 N6)', () => {
+    setupMetadata({ clip_start: 3020, clip_end: 3030 });
+    useAppStateStore.getState().setClipRange({
+      start: CLIP_START,
+      end: CLIP_END,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      planned: { start: 3000, end: 3035 },
+    });
+    render(<ClipRangeView />);
+    expect(screen.getByTestId('clip-range-planned')).toHaveTextContent(
+      '切り抜き対象の計画区間: 0:50:00.00',
+    );
+  });
+
+  it('leaves planned unset after saving without a top-N plan (ae-eval5 M2)', async () => {
+    const user = userEvent.setup();
+    render(<ClipRangeView />);
+    await user.click(screen.getByRole('button', { name: 'clip in +1s' }));
+    await user.click(screen.getByRole('button', { name: 'この範囲を保存' }));
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(1));
+    expect(useAppStateStore.getState().clipRange?.planned).toBeUndefined();
+  });
+
+  it('explains why reset is disabled when the baseline is unavailable', () => {
+    useAppStateStore.getState().setClipRange({
+      start: CLIP_START,
+      end: CLIP_END,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: null,
+    });
+    render(<ClipRangeView />);
+    expect(
+      screen.getByRole('button', { name: '自動範囲に戻す' }).getAttribute('title'),
+    ).toContain('自動範囲を計算できません');
+  });
+
+  it('explains why reset is disabled at the automatic baseline', () => {
+    render(<ClipRangeView />);
+    expect(
+      screen.getByRole('button', { name: '自動範囲に戻す' }).getAttribute('title'),
+    ).toBe('すでに自動範囲です');
+  });
+
+  it('updates planned after saving a changed range (ae-eval5 M2)', async () => {
+    const user = userEvent.setup();
+    render(<ClipRangeView />);
+    useAppStateStore.getState().setClipRange({
+      start: CLIP_START,
+      end: CLIP_END,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      planned: { start: 3000, end: 3035 },
+    });
+    await user.click(screen.getByRole('button', { name: 'clip in +1s' }));
+    await user.click(screen.getByRole('button', { name: 'この範囲を保存' }));
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(1));
+    const current = useAppStateStore.getState().clipRange;
+    expect(current?.planned).toEqual({
+      start: CLIP_START + 1,
+      end: CLIP_END,
+    });
+  });
+
+  it('does not overwrite a reopened selection after a slow save (ae-eval6)', async () => {
+    const user = userEvent.setup();
+    let resolveApply: (() => void) | null = null;
+    applyMock.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveApply = resolve;
+        }),
+    );
+    render(<ClipRangeView />);
+    await user.click(screen.getByRole('button', { name: 'clip in +1s' }));
+    await user.click(screen.getByRole('button', { name: 'この範囲を保存' }));
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(1));
+    const reopened = {
+      start: CLIP_START,
+      end: CLIP_END,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      scope: 'highlight' as const,
+      planned: { start: 1, end: 2 },
+    };
+    useAppStateStore.getState().setClipRange(reopened);
+    await act(async () => {
+      resolveApply?.();
+      await Promise.resolve();
+    });
+    expect(useAppStateStore.getState().clipRange).toBe(reopened);
+  });
+
+  it('explains why reset is disabled for a null baseline in top-N scope (ae-eval5)', () => {
+    useAppStateStore.getState().setClipRange({
+      start: CLIP_START,
+      end: CLIP_END,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      scope: 'highlight',
+    });
+    render(<ClipRangeView />);
+    expect(screen.queryByTestId('clip-range-baseline')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '自動範囲に戻す' }).getAttribute('title'),
+    ).toContain('上位 N 件に入りません');
+  });
+
+  it('explains that a top-N save replaces the highlight clip (ae-eval4 N6)', () => {
+    useAppStateStore.getState().setClipRange({
+      start: CLIP_START,
+      end: CLIP_END,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: { start: CLIP_START, end: CLIP_END, bundled: 2 },
+      scope: 'highlight',
+    });
+    render(<ClipRangeView />);
+
+    expect(screen.getByTestId('clip-range-bundled').textContent).toContain(
+      'このハイライトのクリップを置き換えます',
+    );
+  });
+
+  it('updates every existing override in the highlight when saving (Codex P2)', async () => {
+    const user = userEvent.setup();
+    setupMetadata();
+    const base = useMetadataStore.getState().metadata!;
+    const template = base.events![0];
+    useMetadataStore.setState({
+      metadata: {
+        ...base,
+        events: [
+          { ...template, timestamp: 3020, end: 3021.5, clip_start: 3010, clip_end: 3031.5 },
+          { ...template, timestamp: 3040, end: 3041.5, clip_start: 2990, clip_end: 3000 },
+          { ...template, timestamp: 3050, end: 3051.5 },
+        ],
+      },
+    });
+    useAppStateStore.getState().setClipRange({
+      start: 3010,
+      end: 3031.5,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: { start: CLIP_START, end: CLIP_END, bundled: 1 },
+      scope: 'highlight',
+      scopePositions: [1, 2, 3],
+    });
+    render(<ClipRangeView />);
+    await user.click(screen.getByRole('button', { name: 'clip in +1s' }));
+    await user.click(screen.getByRole('button', { name: 'この範囲を保存' }));
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(1));
+    const events = useMetadataStore.getState().metadata!.events!;
+    expect(events[0].clip_start).toBeCloseTo(3011, 6);
+    expect(events[0].clip_end).toBeCloseTo(3031.5, 6);
+    expect(events[1].clip_start).toBeCloseTo(3011, 6);
+    expect(events[1].clip_end).toBeCloseTo(3031.5, 6);
+    // 上書きを持たないイベントには新しく付けない。
+    expect(events[2].clip_start).toBeUndefined();
+    expect(events[2].clip_end).toBeUndefined();
+  });
+
+  it('clears every override in the highlight when saving at the baseline (Codex P2)', async () => {
+    const user = userEvent.setup();
+    setupMetadata();
+    const base = useMetadataStore.getState().metadata!;
+    const template = base.events![0];
+    useMetadataStore.setState({
+      metadata: {
+        ...base,
+        events: [
+          { ...template, timestamp: 3020, end: 3021.5, clip_start: 3010, clip_end: 3031.5 },
+          { ...template, timestamp: 3040, end: 3041.5, clip_start: 3010, clip_end: 3031.5 },
+        ],
+      },
+    });
+    useAppStateStore.getState().setClipRange({
+      start: 3010,
+      end: 3031.5,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: { start: CLIP_START, end: CLIP_END, bundled: 1 },
+      scope: 'highlight',
+      scopePositions: [1, 2],
+    });
+    render(<ClipRangeView />);
+    await user.click(screen.getByRole('button', { name: 'この範囲を保存' }));
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(1));
+    const events = useMetadataStore.getState().metadata!.events!;
+    expect(events[0].clip_start).toBeUndefined();
+    expect(events[1].clip_start).toBeUndefined();
+    expect(events[1].clip_end).toBeUndefined();
+  });
+
   it('resets to the baseline and removes the override on save', async () => {
     const user = userEvent.setup();
     setupMetadata({ clip_start: 3020, clip_end: 3030 });
@@ -637,6 +880,7 @@ describe('ClipRangeView', () => {
     });
     render(<ClipRangeView />);
 
+    await user.click(screen.getByRole('button', { name: 'clip in +1s' }));
     await user.click(screen.getByRole('button', { name: 'この範囲を保存' }));
     // 保存中にユーザーが別イベントの範囲確認を開いた
     useAppStateStore.getState().setClipRange({

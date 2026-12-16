@@ -157,6 +157,23 @@ class HighlightEvent(TypedDict):
     clip_end: NotRequired[float]
 
 
+EventPosition: TypeAlias = int
+
+
+class Highlight(TypedDict):
+    """
+    One L6 scored highlight streak (#135). Produced by allaganeye/highlights/scoring.py::to_highlights / Highlight.to_payload. `index` is the score-descending 1-based rank (not an `events[]` position); `event_positions` are 1-based positions in `events[]`. `start` / `end` are the activity interval (first event start .. last event end) without `--pre` / `--post`. Unknown fields are allowed (forward compat).
+    """
+
+    index: int
+    match_index: int | None
+    start: float
+    end: float
+    score: float
+    event_positions: list[EventPosition]
+    signal_ids: list[str]
+
+
 class Metadata(TypedDict):
     """
     metadata.json contract between allaganeye CLI and the L2a Tauri GUI (#463). Machine-readable source of truth (#612). The human-readable counterpart lives in docs/metadata-spec.md; refine-style semantic constraints (e.g. end_time >= start_time) are enforced by zod (GUI) and InputFileError checks (CLI), not by this schema.
@@ -181,3 +198,4 @@ class Metadata(TypedDict):
     indicator_layout: NotRequired[IndicatorLayout]
     indicator_status: NotRequired[Literal["detected", "skipped", "failed"]]
     events: NotRequired[list[HighlightEvent]]
+    highlights: NotRequired[list[Highlight]]

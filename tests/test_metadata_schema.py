@@ -516,3 +516,90 @@ def test_indicator_status_rejects_unknown_values(bad: object):
     sample["indicator_status"] = bad
     with pytest.raises(jsonschema.ValidationError):
         Draft202012Validator(schema).validate(sample)
+
+
+# ---------------------------------------------------------------------------
+# highlights (#135)
+# ---------------------------------------------------------------------------
+
+
+def _highlight_sample() -> dict:
+    return {
+        "index": 1,
+        "match_index": 1,
+        "start": 493.4,
+        "end": 518.2,
+        "score": 0.812,
+        "event_positions": [12, 13],
+        "signal_ids": ["ko_indicator", "assist_indicator"],
+    }
+
+
+def test_highlights_valid_sample_passes():
+    schema = _load_schema()
+    sample = _valid_sample()
+    sample["highlights"] = [_highlight_sample()]
+    Draft202012Validator(schema).validate(sample)
+
+
+def test_highlights_omitted_accepted():
+    # pre-0.4.0 metadata.json / 未検出の run は field 欠落 = valid (後方互換)。
+    schema = _load_schema()
+    sample = _valid_sample()
+    assert "highlights" not in sample
+    Draft202012Validator(schema).validate(sample)
+
+
+def test_highlights_accepts_null_match_index():
+    schema = _load_schema()
+    sample = _valid_sample()
+    entry = _highlight_sample()
+    entry["match_index"] = None
+    sample["highlights"] = [entry]
+    Draft202012Validator(schema).validate(sample)
+
+
+@pytest.mark.parametrize(
+    ("override", "description"),
+    [
+        ({"index": 0}, "index < 1"),
+        ({"match_index": 0}, "match_index < 1"),
+        ({"start": -1}, "start < 0"),
+        ({"end": -1}, "end < 0"),
+        ({"score": 1.5}, "score > 1"),
+        ({"score": -0.1}, "score < 0"),
+        ({"event_positions": []}, "event_positions empty"),
+        ({"event_positions": [0]}, "event_positions < 1"),
+        ({"signal_ids": [""]}, "empty signal id"),
+    ],
+)
+def test_highlights_reject_bad_values(override: dict, description: str):
+    schema = _load_schema()
+    sample = _valid_sample()
+    entry = _highlight_sample()
+    entry.update(override)
+    sample["highlights"] = [entry]
+    with pytest.raises(jsonschema.ValidationError):
+        Draft202012Validator(schema).validate(sample)
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [
+        "index",
+        "match_index",
+        "start",
+        "end",
+        "score",
+        "event_positions",
+        "signal_ids",
+    ],
+)
+def test_highlights_require_all_keys(missing: str):
+    schema = _load_schema()
+    sample = _valid_sample()
+    entry = _highlight_sample()
+    del entry[missing]
+    sample["highlights"] = [entry]
+    with pytest.raises(jsonschema.ValidationError):
+        Draft202012Validator(schema).validate(sample)

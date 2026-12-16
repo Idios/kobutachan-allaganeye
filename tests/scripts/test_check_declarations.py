@@ -63,6 +63,7 @@ EXPECTED_IDS = {
     "mutation-gate-scope",
     "gui-eval",
     "pages-site",
+    "convergence-gate",
 }
 
 

@@ -8,6 +8,7 @@ ffmpeg は起動せず、`export_matches` をスタブして「計画 -> 書き�
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -128,6 +129,42 @@ def export_stub(monkeypatch: pytest.MonkeyPatch) -> _Call:
 
     monkeypatch.setattr(clips_cmd, "export_matches", fake_export_matches)
     return call
+
+
+def test_clips_copy_reports_copy_not_the_encoder(
+    app: typer.Typer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1229 review (docs#4): copy 経路の完了行に encoder 名を出さない。"""
+
+    def fake_export_matches(
+        matches: list[Any],
+        slots: list[Any],
+        *,
+        source_video: Path,
+        output_dir: Path,
+        codec: str,
+        name_pattern: str,
+        progress_cb: Any,
+        cancel_event: Any,
+    ) -> ExportSummary:
+        for match in matches:
+            progress_cb(
+                ProgressEvent.result(
+                    match.index,
+                    output_dir / f"clip_{match.index:03d}.mp4",
+                    12,
+                    # real runner は slot の encoder を返す (copy でも NVENC slot)。
+                    "h264_nvenc",
+                )
+            )
+        return ExportSummary(success=len(matches))
+
+    monkeypatch.setattr(clips_cmd, "export_matches", fake_export_matches)
+    metadata = _metadata(tmp_path)
+    result = runner.invoke(app, ["clips", str(metadata), "--codec", "copy"])
+    assert result.exit_code == 0, result.output
+    assert "(copy)" in result.output
+    assert "h264_nvenc" not in result.output
 
 
 def test_clips_writes_one_clip_per_merged_group(
@@ -270,7 +307,7 @@ def test_clips_reports_merged_events(
     metadata = _metadata(tmp_path)
     result = runner.invoke(app, ["clips", str(metadata)])
     assert result.exit_code == 0, result.output
-    assert "merged into a neighbouring clip" in result.output
+    assert "share a clip with other events" in result.output
 
 
 def test_clips_no_clip_runs_summary_without_export(
@@ -404,6 +441,93 @@ def test_clips_overwrite_flag_allows_replacement(
 
     assert result.exit_code == 0, result.output
     assert export_stub.matches
+
+
+def test_clips_existing_check_uses_extended_path_conversion(
+    app: typer.Typer,
+    tmp_path: Path,
+    export_stub: _Call,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ae-eval5 M1: 既存確認は書き出しと同じ `_os_path` 変換を通る。"""
+    metadata = _metadata(tmp_path)
+    out = tmp_path / "clips"
+    out.mkdir()
+    existing = out / "clip_001_assist_ko_03-10.mp4"
+    existing.write_bytes(b"previous run")
+    checked: list[Path] = []
+    original = clips_cmd._os_path
+
+    def spy(path: Path) -> Path:
+        checked.append(path)
+        return original(path)
+
+    monkeypatch.setattr(clips_cmd, "_os_path", spy)
+    result = runner.invoke(app, ["clips", str(metadata)])
+    assert result.exit_code == 5
+    assert existing in checked
+    assert existing.read_bytes() == b"previous run"
+    assert export_stub.matches == []
+
+
+def test_clips_creates_output_dir_through_extended_path_conversion(
+    app: typer.Typer,
+    tmp_path: Path,
+    export_stub: _Call,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ae-eval5 M1: 出力先の mkdir も `_os_path` 変換を通る。"""
+    metadata = _metadata(tmp_path)
+    out = tmp_path / "clips"
+    created: list[Path] = []
+    original = clips_cmd._os_path
+
+    def spy(path: Path) -> Path:
+        created.append(path)
+        return original(path)
+
+    monkeypatch.setattr(clips_cmd, "_os_path", spy)
+    result = runner.invoke(app, ["clips", str(metadata)])
+    assert result.exit_code == 0, result.output
+    assert out in created
+    assert out.is_dir()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows long paths")
+def test_clips_refuses_to_overwrite_at_long_path(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval5 M1 / ae-eval6 docs-checks-01: 最終パス 260 文字以上でも既存を置き換えない。
+
+    出力フォルダ自体は短くし、`--name-pattern` のサブフォルダで最終パスだけを
+    260〜280 文字にする。こうすると旧実装は mkdir で失敗せずに既存確認を素通りして
+    exit 0 になるため、「修正前 fail / 修正後 pass」が成立する (以前は長い `-o` の
+    mkdir 失敗で偶然 exit 5 になっていた)。
+    """
+    from allaganeye.export.paths import os_path
+
+    metadata = _metadata(tmp_path)
+    out = tmp_path / "clips"
+    sub = Path("d" * 80) / ("e" * 80) / ("f" * 80)
+    target = out / sub / "clip_001_assist_ko_03-10.mp4"
+    assert len(str(target)) > 260
+    assert len(str(out)) < 200
+    os_path(out / sub).mkdir(parents=True, exist_ok=True)
+    os_path(target).write_bytes(b"previous run")
+    pattern = sub.as_posix() + "/clip_{idx:03}_assist_ko_03-10.mp4"
+    try:
+        result = runner.invoke(
+            app,
+            ["clips", str(metadata), "-o", str(out), "--name-pattern", pattern],
+        )
+        assert result.exit_code == 5, result.output
+        assert "already exist" in result.output
+        assert os_path(target).read_bytes() == b"previous run"
+        assert export_stub.matches == []
+    finally:
+        import shutil
+
+        shutil.rmtree(os_path(out), ignore_errors=True)
 
 
 @pytest.mark.parametrize(
@@ -565,4 +689,392 @@ def test_clips_reports_output_dir_creation_failure(
     result = runner.invoke(app, ["clips", str(metadata), "-o", str(blocker)])
     assert result.exit_code == 5
     assert "cannot create output directory" in result.output
+    assert export_stub.matches == []
+
+
+# #135 -- score-driven selection (`--rank` / `--top` / `--window`)
+
+
+def _ranked_events() -> list[dict[str, Any]]:
+    """200 秒の単独 KO と、700/703 秒の 2 連 KO (後者の方が高スコア)。"""
+    return [
+        {
+            "signal_id": "ko_indicator",
+            "timestamp": 200.0,
+            "end": 201.5,
+            "score": 0.9,
+            "evidence": {"samples": 15},
+            "match_index": 1,
+        },
+        {
+            "signal_id": "ko_indicator",
+            "timestamp": 700.0,
+            "end": 701.5,
+            "score": 0.9,
+            "evidence": {"samples": 15},
+            "match_index": 2,
+        },
+        {
+            "signal_id": "ko_indicator",
+            "timestamp": 703.0,
+            "end": 704.5,
+            "score": 0.9,
+            "evidence": {"samples": 15},
+            "match_index": 2,
+        },
+    ]
+
+
+def test_clips_rank_orders_by_highlight_score(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(app, ["clips", str(metadata), "--rank"])
+    assert result.exit_code == 0, result.output
+    # 700/703 の 2 連 KO が単独 KO より高い -> 先に番号を振り直す。
+    assert [(m.index, m.start) for m in export_stub.matches] == [(1, 690.0), (2, 190.0)]
+    assert "score=" in result.output
+    assert "rank=1" in result.output
+
+
+def test_clips_top_keeps_only_the_highest_scored_clip(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(app, ["clips", str(metadata), "--top", "1"])
+    assert result.exit_code == 0, result.output
+    assert [(m.index, m.start) for m in export_stub.matches] == [(1, 690.0)]
+
+
+def test_clips_top_counts_distinct_scenes(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """#1229 review 1-1: `--top N` は N クリップでなく N 場面を数える。
+
+    200/208 は gap (5s) を超えるが margin (10+10) 込みで重なるので 1 本にまとまる。
+    分けたままだと同じ見せ場が top の枠を 2 つ消費する (実測で発生)。
+    """
+    events = [
+        {
+            "signal_id": "ko_indicator",
+            "timestamp": ts,
+            "end": ts + 1.5,
+            "score": 0.9,
+            "evidence": {"samples": 15},
+            "match_index": 1,
+        }
+        for ts in (200.0, 208.0, 300.0, 380.0)
+    ]
+    metadata = _metadata(tmp_path, events=events)
+    result = runner.invoke(app, ["clips", str(metadata), "--rank", "--top", "2"])
+    assert result.exit_code == 0, result.output
+    assert [(m.index, m.start) for m in export_stub.matches] == [
+        (1, 190.0),
+        (2, 290.0),
+    ]
+    # 2 本の区間は重ならない (同じ映像を 2 回書かない)。
+    assert export_stub.matches[0].end <= export_stub.matches[1].start
+
+
+def test_clips_rank_uses_stored_highlights(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    payload = json.loads(metadata.read_text(encoding="utf-8"))
+    payload["highlights"] = [
+        {
+            "index": 1,
+            "match_index": 1,
+            "start": 200.0,
+            "end": 201.5,
+            "score": 0.99,
+            "event_positions": [1],
+            "signal_ids": ["ko_indicator"],
+        },
+        {
+            "index": 2,
+            "match_index": 2,
+            "start": 700.0,
+            "end": 704.5,
+            "score": 0.10,
+            "event_positions": [2, 3],
+            "signal_ids": ["ko_indicator"],
+        },
+    ]
+    metadata.write_text(json.dumps(payload), encoding="utf-8")
+
+    result = runner.invoke(app, ["clips", str(metadata), "--rank"])
+    assert result.exit_code == 0, result.output
+    # 再計算せず、metadata の score (0.99 > 0.10) に従う。
+    assert [(m.index, m.start) for m in export_stub.matches] == [(1, 190.0), (2, 690.0)]
+
+
+def test_clips_window_recomputes_scores(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(
+        app,
+        [
+            "clips",
+            str(metadata),
+            "--rank",
+            "--window",
+            "0",
+            "--gap",
+            "0",
+            # #1229 review 1-1: 既定の pre/post (10/10) は margin 込みの区間が
+            # 重なるイベントを束ねる。窓 0 の分離を見るため margin も 0 にする。
+            "--pre",
+            "0",
+            "--post",
+            "0",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    # 窓 0 では 700/703 が別ストリークになり、スコアは単独 KO と同じ 0.4。
+    # 同点は match_index -> start の順で安定する。
+    assert [(m.index, m.start) for m in export_stub.matches] == [
+        (1, 200.0),
+        (2, 700.0),
+        (3, 703.0),
+    ]
+
+
+def test_clips_rank_rejects_event_index_with_window(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(
+        app, ["clips", str(metadata), "--event-index", "1", "--window", "10"]
+    )
+    assert result.exit_code == 5
+    assert export_stub.matches == []
+
+
+def test_clips_top_reports_when_fewer_clips_than_requested(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval4 N28: --top が利用可能なクリップ数を上回る場合に note を出す。"""
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(app, ["clips", str(metadata), "--rank", "--top", "5"])
+    assert result.exit_code == 0, result.output
+    assert "--top 5 requested, but only 2 clip(s) are available" in result.output
+
+
+def test_clips_event_index_out_of_range_explains_the_index(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval4 N19: 範囲外の --event-index は原因が分かる文言で 0 件終了する。"""
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(app, ["clips", str(metadata), "--event-index", "99"])
+    assert result.exit_code == 0, result.output
+    assert "--event-index (99) is out of range" in result.output
+
+
+def test_clips_rank_top_event_index_explains_not_in_top(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval5 clip-plan-03: 上位 N に入らない理由を区別して案内する。"""
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(
+        app,
+        ["clips", str(metadata), "--rank", "--top", "1", "--event-index", "1"],
+    )
+    assert result.exit_code == 0, result.output
+    assert "--event-index (1) is not among the top 1 clips" in result.output
+
+
+def test_clips_rank_event_index_excluded_by_manual_range_notes_reason(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval5 clip-plan-05: 除外されたイベントを指定したら理由を出す。"""
+    events = [
+        {
+            "signal_id": "ko_indicator",
+            "timestamp": 200.0,
+            "end": 201.5,
+            "score": 0.9,
+            "evidence": {"samples": 15},
+            "match_index": 1,
+            "clip_start": 190.0,
+            "clip_end": 200.0,
+        }
+    ]
+    metadata = _metadata(tmp_path, events=events)
+    payload = json.loads(metadata.read_text(encoding="utf-8"))
+    payload["highlights"] = [
+        {
+            "index": 1,
+            "match_index": 1,
+            "start": 190.0,
+            "end": 200.0,
+            "score": 0.9,
+            "event_positions": [1],
+            "signal_ids": ["ko_indicator"],
+        }
+    ]
+    metadata.write_text(json.dumps(payload), encoding="utf-8")
+    result = runner.invoke(
+        app, ["clips", str(metadata), "--rank", "--event-index", "1"]
+    )
+    assert result.exit_code == 0, result.output
+    assert "--event-index (1) is outside the manual range" in result.output
+    assert "share a clip" not in result.output
+
+
+def test_clips_manual_range_outside_match_is_not_misreported_as_top(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval6 N19: 試合外の手動範囲は自動範囲に戻るので理由は top N 外。"""
+    events = _ranked_events()
+    events[0]["clip_start"] = 800.0
+    events[0]["clip_end"] = 900.0
+    metadata = _metadata(tmp_path, events=events)
+    result = runner.invoke(
+        app,
+        ["clips", str(metadata), "--rank", "--top", "1", "--event-index", "1"],
+    )
+    assert result.exit_code == 0, result.output
+    assert "is not among the top 1 clips" in result.output
+    assert "manual range outside" not in result.output
+
+
+def test_clips_invalid_event_is_not_misreported_as_top(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval6 N19: 空 signal_id / 文字列 timestamp は無効イベントとして案内する。"""
+    for override in ({"signal_id": ""}, {"timestamp": "200.0"}):
+        events = _ranked_events()
+        events[0].update(override)
+        metadata = _metadata(tmp_path, events=events)
+        result = runner.invoke(
+            app,
+            ["clips", str(metadata), "--rank", "--top", "1", "--event-index", "1"],
+        )
+        assert result.exit_code == 0, result.output
+        assert "does not point to a valid event" in result.output
+        assert "not among the top" not in result.output
+        metadata.unlink()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows invalid path characters")
+def test_clips_output_dir_invalid_characters_is_not_reported_as_too_long(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval7 ADV-02 / runner7-03: 不正文字の -o に「長すぎる」と案内しない。"""
+    metadata = _metadata(tmp_path)
+    result = runner.invoke(
+        app, ["clips", str(metadata), "-o", str(tmp_path / "a<b"), "--json"]
+    )
+    assert result.exit_code == 5, result.output
+    assert "path is too long" not in result.output
+    assert "invalid characters" in result.output
+
+
+def test_clips_zero_width_event_is_not_misreported_as_top(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval7 clip-plan7-02: 0 幅で書かれないイベントに「--top を増やせ」と言わない。"""
+    events = _ranked_events()
+    events[0]["clip_start"] = 200.0
+    events[0]["clip_end"] = 200.004
+    metadata = _metadata(tmp_path, events=events)
+    result = runner.invoke(
+        app,
+        ["clips", str(metadata), "--rank", "--top", "3", "--event-index", "1"],
+    )
+    assert result.exit_code == 0, result.output
+    assert "no positive-width clip inside its match interval" in result.output
+    assert "not among the top" not in result.output
+
+
+def test_clips_rank_reports_events_excluded_by_manual_range(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval4 N5: 包絡の外のイベントは書かず、件数と時刻を note で知らせる。"""
+    events = [
+        {
+            "signal_id": "ko_indicator",
+            "timestamp": 200.0,
+            "end": 201.5,
+            "score": 0.9,
+            "evidence": {"samples": 15},
+            "match_index": 1,
+            "clip_start": 190.0,
+            "clip_end": 200.0,
+        },
+        {
+            "signal_id": "ko_indicator",
+            "timestamp": 206.4,
+            "end": 207.9,
+            "score": 0.9,
+            "evidence": {"samples": 15},
+            "match_index": 1,
+        },
+    ]
+    metadata = _metadata(tmp_path, events=events)
+    payload = json.loads(metadata.read_text(encoding="utf-8"))
+    payload["highlights"] = [
+        {
+            "index": 1,
+            "match_index": 1,
+            "start": 190.0,
+            "end": 200.0,
+            "score": 0.9,
+            "event_positions": [1, 2],
+            "signal_ids": ["ko_indicator"],
+        }
+    ]
+    metadata.write_text(json.dumps(payload), encoding="utf-8")
+    result = runner.invoke(app, ["clips", str(metadata), "--rank"])
+    assert result.exit_code == 0, result.output
+    assert "fall outside the manual range" in result.output
+    assert "00:03:26" in result.output
+
+
+def test_clips_rank_allows_event_index_with_top(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """ae-eval4 N4 (判断点 2 (a)): --top と --event-index を併用できる。"""
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(
+        app,
+        [
+            "clips",
+            str(metadata),
+            "--rank",
+            "--top",
+            "1",
+            "--event-index",
+            "2",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert len(export_stub.matches) == 1
+
+
+def test_clips_rank_event_index_cuts_the_highlight_unit_clip(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    """判断点 2 (a): --rank --event-index はハイライト単位のクリップを rank 番号で切る。"""
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(
+        app, ["clips", str(metadata), "--rank", "--event-index", "2"]
+    )
+    assert result.exit_code == 0, result.output
+    assert len(export_stub.matches) == 1
+    match = export_stub.matches[0]
+    # 700/703 のハイライトが rank 1（最高スコア）。event-index 2 はその片方。
+    assert match.index == 1
+    assert match.start == pytest.approx(690.0)
+    assert match.end == pytest.approx(714.5)
+
+
+def test_clips_top_rejects_zero(
+    app: typer.Typer, tmp_path: Path, export_stub: _Call
+) -> None:
+    metadata = _metadata(tmp_path, events=_ranked_events())
+    result = runner.invoke(app, ["clips", str(metadata), "--top", "0"])
+    assert result.exit_code == 5
     assert export_stub.matches == []

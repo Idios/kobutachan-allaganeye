@@ -278,6 +278,7 @@ export function ClipRangeView() {
     editable &&
     filePath !== null &&
     !applying &&
+    (changed || dirty || (manual && isAtBaseline)) &&
     Number.isFinite(startT) &&
     Number.isFinite(endT) &&
     endT - startT >= 0.01;
@@ -287,7 +288,9 @@ export function ClipRangeView() {
     : !editable
       ? 'metadata に保存されていないイベントは編集できません'
       : baseline === null
-        ? '自動範囲を計算できません'
+        ? clipRange?.scope === 'highlight'
+          ? '自動範囲では上位 N 件に入りません（手動範囲を外すと対象から外れます）'
+          : '自動範囲を計算できません'
         : 'すでに自動範囲です';
 
   function handleReset(): void {
@@ -302,10 +305,19 @@ export function ClipRangeView() {
     if (!Number.isFinite(startT) || !Number.isFinite(endT)) return;
     setSavedNotice(null);
     // 自動範囲と同じ値なら上書きを残さない (一覧に無意味な「手動」バッジを残さない)。
-    setEventClipRange(
-      position,
-      isAtBaseline ? null : { start: startT, end: endT },
-    );
+    const nextRange = isAtBaseline ? null : { start: startT, end: endT };
+    if (clipRange.scopePositions) {
+      // ハイライト単位の編集は、同じハイライトの既存の手動範囲もまとめて
+      // 付け替える/消す (残すと古い範囲が包絡に残り、表示と書き出しがずれる)。
+      const events = useMetadataStore.getState().metadata?.events ?? [];
+      const overridden = clipRange.scopePositions.filter(
+        (p) => events[p - 1]!.clip_start !== undefined,
+      );
+      const targets = Array.from(new Set([...overridden, position]));
+      for (const target of targets) setEventClipRange(target, nextRange);
+    } else {
+      setEventClipRange(position, nextRange);
+    }
     await apply();
     // `apply()` は失敗を catch して state に入れ、**例外を投げずに resolve する**
     // (`metadataStore.runApply`)。成否は store の状態で判定する。
@@ -313,20 +325,26 @@ export function ClipRangeView() {
     if (state.applyErrorState !== null || state.conflictErrorState !== null) {
       return;
     }
-    // codex review 2026-11-24 (P2): 保存の完了を待つ間にユーザーが別のイベント /
-    // 一覧へ移ることがある。その状態で古い選択を書き戻すと、表示中のイベントと
-    // 保存先 (`position`) がずれるので、選択が変わっていないときだけ更新する。
+    // codex review 2026-11-24 (P2) + ae-eval6 gui-flows-03: 保存の完了を待つ間に
+    // ユーザーが別のイベント / 一覧へ移る、または上位 N 表示で同じ行を別 scope で
+    // 開き直すことがある。選択オブジェクトの同一性 (`current === clipRange`) で
+    // 判定し、開き直された古い保存結果で計画区間や注記を上書きしない。
     const current = useAppStateStore.getState().clipRange;
-    if (
-      current === null ||
-      current.position !== position ||
-      current.matchIndex !== clipRange.matchIndex
-    ) {
+    if (current !== clipRange) {
       return;
     }
     // `baseline` を保持したまま新しい区間を積む。ここで組み立て直すと
     // 結果ブロックが消える (#1156 レビュー指摘 2)。
-    setClipRange({ ...current, start: startT, end: endT });
+    // ae-eval5 M2: 保存後は書き出し対象の計画区間も保存した区間へ更新する
+    // (古い planned を残すと「計画区間」の注記が実態と食い違う)。
+    setClipRange({
+      ...current,
+      start: startT,
+      end: endT,
+      ...(current.planned
+        ? { planned: { start: startT, end: endT } }
+        : {}),
+    });
     setSavedNotice(isAtBaseline ? 'removed' : 'saved');
   }
 
@@ -359,7 +377,10 @@ export function ClipRangeView() {
         <button
           type="button"
           className={styles.backButton}
-          onClick={() => navigate('clips')}
+          onClick={() => {
+            setClipRange(null);
+            navigate('clips');
+          }}
         >
           ◀ クリップ一覧へ
         </button>
@@ -480,7 +501,14 @@ export function ClipRangeView() {
 
             {baseline !== null && baseline.bundled > 1 && (
               <div className={styles.resultNote} data-testid="clip-range-bundled">
-                近接 {baseline.bundled} 件の共通範囲。手動で保存するとこのイベントは分離されます。
+                {clipRange.scope === 'highlight'
+                  ? 'このハイライトのクリップを置き換えます（手動範囲は包絡です）。'
+                  : `近接 ${baseline.bundled} 件の共通範囲。手動で保存するとこのイベントは分離されます。`}
+              </div>
+            )}
+            {clipRange.planned && (
+              <div className={styles.resultNote} data-testid="clip-range-planned">
+                {`切り抜き対象の計画区間: ${fmtPreciseTime(clipRange.planned.start, fps)} → ${fmtPreciseTime(clipRange.planned.end, fps)}`}
               </div>
             )}
 
@@ -568,7 +596,10 @@ export function ClipRangeView() {
         <button
           type="button"
           className={styles.secondaryButton}
-          onClick={() => navigate('clips')}
+          onClick={() => {
+            setClipRange(null);
+            navigate('clips');
+          }}
         >
           保存せず戻る
         </button>

@@ -85,18 +85,66 @@ describe('computeNamePatternIssues: invalid Windows filename', () => {
   it('accepts a reserved name with an extension (measured ordinary file)', () => {
     expect(issues('{type}', 'C:/videos/out', rows('NUL.mp4'))).toEqual([]);
   });
+
+  it('rejects a trailing dot or space component (ae-eval6 adversarial-07)', () => {
+    for (const bad of ['clip.', 'clip ', 'sub./clip.mp4', 'sub.\\clip.mp4']) {
+      const got = issues('{type}', 'C:/videos/out', rows(bad));
+      expect(got.map((i) => i.kind)).toEqual(['invalidWindowsName']);
+      expect(got[0].message).toContain('末尾');
+    }
+    // ドット・空白だけの名前は出力先フォルダ自身に解決されるため escape (ae-eval7 gf7-04)
+    for (const dotsOnly of ['...', '.. ', ' ', '. ', ' .', '....']) {
+      const got = issues('{type}', 'C:/videos/out', rows(dotsOnly));
+      expect(got.map((i) => i.kind)).toEqual(['escape']);
+      expect(got[0].message).toContain('出力先フォルダ自身');
+    }
+    // 外に抜ける名前は従来どおり外のメッセージ (自身の文言と取り違えない)
+    expect(issues('../victim.mp4', 'C:/videos/out', rows('x'))[0].message).toContain(
+      '外に解決されます',
+    );
+    // 先頭がドットでも末尾のドットは別途拒否する (skip 条件を末尾一致に保つ)
+    const leadingDot = issues('{type}', 'C:/videos/out', rows('.clip.'));
+    expect(leadingDot.map((i) => i.kind)).toEqual(['invalidWindowsName']);
+    // 一時ファイルの命名規則に一致する最終名は予約名として拒否 (ae-eval7 Codex P2)
+    for (const reservedName of [
+      '.allaganeye-part.match_001.0123456789ab.part.mp4',
+      '.allaganeye-part.match_001.0123456789ab.part',
+      'dir\\.allaganeye-part.match_001.0123456789ab.part.mp4',
+    ]) {
+      const reserved = issues('{type}', 'C:/videos/out', rows(reservedName));
+      expect(reserved.map((i) => i.kind)).toEqual(['invalidWindowsName']);
+      expect(reserved[0].message).toContain('予約');
+    }
+    // 先頭一致・末尾一致でない名前は予約に当たらない
+    for (const okName of [
+      '.allaganeye-part.note.mp4',
+      'foo.allaganeye-part.match_001.0123456789ab.part.mp4',
+      '.allaganeye-part.match_001.0123456789ab.partX.mp4',
+    ]) {
+      expect(issues('{type}', 'C:/videos/out', rows(okName))).toEqual([]);
+    }
+    // 内部のドットは許容する (末尾だけを見る)
+    expect(issues('{type}', 'C:/videos/out', rows('a.b.mp4'))).toEqual([]);
+    expect(issues('match_{idx:03}.mp4', 'C:/videos/out', rows('match'))).toEqual([]);
+  });
 });
 
 describe('computeNamePatternIssues: duplicate identity', () => {
+  it('keeps distinct component boundaries in the identity key (ae-eval6)', () => {
+    expect(
+      issues('{type}', 'C:/videos/out', rows('a/bc.mp4', 'ab/c.mp4')),
+    ).toEqual([]);
+  });
+
   it('rejects two matches mapping to one file (case difference)', () => {
     const got = issues('{type}.mp4', 'C:/videos/out', rows('Clip', 'clip'));
     expect(got.map((i) => i.kind)).toEqual(['collision']);
     expect(got[0].message).toContain('{idx}');
   });
 
-  it('rejects two matches mapping to one file (trailing dot fold)', () => {
+  it('rejects a trailing dot component before collision (CLI precedence, ae-eval6)', () => {
     const got = issues('{type}', 'C:/videos/out', rows('clip.mp4', 'clip.mp4.'));
-    expect(got.map((i) => i.kind)).toEqual(['collision']);
+    expect(got.map((i) => i.kind)).toEqual(['invalidWindowsName']);
   });
 
   it('accepts the default patterns that carry {idx}', () => {
@@ -110,6 +158,16 @@ describe('computeNamePatternIssues: duplicate identity', () => {
 
   it('accepts two genuinely distinct names', () => {
     expect(issues('{type}.mp4', 'C:/videos/out', rows('clip_a', 'clip_b'))).toEqual([]);
+  });
+
+  it('matches CLI lowercasing for distinct Unicode letter pairs (ae-eval7 docs-checks-02)', () => {
+    // toUpperCase に変えると衝突扱いになる組 (CLI の lower と一致する)
+    expect(issues('{type}.mp4', 'C:/videos/out', rows('ß', 'ss'))).toEqual([]);
+    expect(issues('{type}.mp4', 'C:/videos/out', rows('ı', 'i'))).toEqual([]);
+    expect(issues('{type}.mp4', 'C:/videos/out', rows('ﬀ', 'FF'))).toEqual([]);
+    // ケルビン記号は小文字化で k と衝突する
+    const kelvin = issues('{type}.mp4', 'C:/videos/out', rows('\u212A', 'k'));
+    expect(kelvin.map((i) => i.kind)).toEqual(['collision']);
   });
 });
 

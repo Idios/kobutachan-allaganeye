@@ -1987,12 +1987,19 @@ fn resolve_linux_open_target(path: &str) -> Result<PathBuf, AppError> {
 /// - Windows / Linux 以外では unsupported エラー
 /// - 上記をパスしたら Ok (caller は spawn を試みる)
 fn validate_open_folder_request(path: &str) -> Result<(), AppError> {
+    if explorer_path_too_long(path) {
+        return Err(AppError::new(
+            "io.path_too_long",
+            "フォルダのパスが長すぎてエクスプローラーで開けません。",
+        )
+        .with_hint("エクスプローラーで直接開くか、保存先を短いパスにしてください"));
+    }
     if !Path::new(path).exists() {
         return Err(AppError::new(
             "io.file_not_found",
-            format!("path does not exist: {}", path),
+            format!("フォルダが見つかりません（{}）。", path),
         )
-        .with_default_hint());
+        .with_hint("保存先のフォルダが移動・削除されていないか確認してください"));
     }
     #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
@@ -2037,6 +2044,25 @@ fn validate_open_folder_request(path: &str) -> Result<(), AppError> {
 ///
 /// Windows は explorer.exe、Linux は xdg-open (xdg-utils) で分岐する
 /// (macOS は未対応)。
+/// `explorer.exe` に渡すパスを Windows の区切り (`\`) に正規化する。
+/// `/` 区切りのまま渡すと explorer が別の場所 (例: ドキュメント) を開くことがある。
+/// エラーにならないので気付きにくい (ae-eval3 M4)。
+fn explorer_path(path: &str) -> String {
+    path.replace('/', "\\")
+}
+
+/// `explorer.exe` に渡す引数 (常に二重引用符で囲む)。
+/// カンマを含み空白を含まないパス (`a,b`) は explorer が区切りと解釈して
+/// ドキュメントを開くため、/ 区切りだけでなく引用符も必要 (ae-eval4 N9)。
+fn explorer_arg(path: &str) -> String {
+    format!("\"{}\"", explorer_path(path))
+}
+
+/// Explorer のコマンドラインで開けない長さか (ae-eval5 gui-flows-04)。
+/// MAX_PATH (260) を超えると explorer は別の場所 (ドキュメント) を開いてしまう。
+fn explorer_path_too_long(path: &str) -> bool {
+    explorer_path(path).encode_utf16().count() > 259
+}
 #[tauri::command]
 async fn open_folder_in_explorer(path: String) -> Result<(), AppError> {
     validate_open_folder_request(&path)?;
@@ -2052,7 +2078,7 @@ async fn open_folder_in_explorer(path: String) -> Result<(), AppError> {
         // outlive this Tauri app; Windows has no zombie process model so
         // the drop is safe.
         tokio::process::Command::new("explorer.exe")
-            .arg(&path)
+            .raw_arg(explorer_arg(&path))
             .spawn()
             .map_err(|e| {
                 AppError::new(
@@ -3246,6 +3272,20 @@ fn parse_wire_event(line: &str) -> Option<WireEvent> {
     serde_json::from_str(trimmed).ok()
 }
 
+/// 計画段階の `{"type":"error","message":"..."}` 行 (match_index なし) を拾う。
+/// export / minimap / clips の `--json` は `AllaganEyeError` をこの形で 1 行出す
+/// (ae-eval6 runner-04)。per-clip の error 行 (match_index 付き) は対象外。
+fn parse_planning_error_message(line: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(line.trim()).ok()?;
+    if value.get("type")?.as_str()? != "error" {
+        return None;
+    }
+    if value.get("match_index").is_some() {
+        return None;
+    }
+    value.get("message")?.as_str().map(|s| s.to_string())
+}
+
 /// #761 -- Request shape for `start_export` Tauri command.
 #[derive(Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -3623,6 +3663,7 @@ async fn start_export(
     let tracked_id = track_child(tracked).await;
 
     let mut summary_capture: Option<ExportSummary> = None;
+    let mut planning_error: Option<String> = None;
     if let Some(stdout) = stdout {
         // #761 / #656 -- defensive byte-level read with lossy UTF-8 decode
         // to mirror start_detect's pattern. PYTHONIOENCODING=utf-8:replace
@@ -3640,6 +3681,9 @@ async fn start_export(
                         line_buf.pop();
                     }
                     let line = String::from_utf8_lossy(&line_buf);
+                    if planning_error.is_none() {
+                        planning_error = parse_planning_error_message(&line);
+                    }
                     match parse_wire_event(&line) {
                         Some(WireEvent::Progress {
                             match_index,
@@ -3791,22 +3835,15 @@ async fn start_export(
         });
     }
 
-    // Non-zero exit + no summary = Python crashed. Surface the stderr tail
-    // (#837 / P2-15) so the GUI shows the traceback instead of just a status code.
-    let tail = String::from_utf8_lossy(&stderr_tail).trim().to_string();
-    let detail = if tail.is_empty() {
-        format!(
-            "python export subprocess exited unexpectedly (status: {:?}) without emitting summary",
-            status.code()
-        )
-    } else {
-        format!(
-            "python export subprocess exited unexpectedly (status: {:?}) without emitting summary: {}",
-            status.code(),
-            tail
-        )
-    };
-    Err(AppError::new("subprocess.exit_failed", detail).with_default_hint())
+    // Non-zero exit + no summary = Python crashed (or planning error). Surface the
+    // CLI's error line / stderr tail so the GUI shows the reason and hint
+    // (ae-eval6 runner-04).
+    Err(cli_exit_error(
+        "export",
+        status.code(),
+        planning_error.as_deref(),
+        &stderr_tail,
+    ))
 }
 
 /// #893 -- Launch `allaganeye minimap <path> --json …` as a child process and
@@ -3915,6 +3952,7 @@ async fn start_minimap(
     let tracked_id = track_child(tracked).await;
 
     let mut summary_capture: Option<ExportSummary> = None;
+    let mut planning_error: Option<String> = None;
     if let Some(stdout) = stdout {
         // #761 / #656 -- defensive byte-level read with lossy UTF-8 decode
         // to mirror start_detect / start_export pattern. PYTHONIOENCODING=utf-8:replace
@@ -3932,6 +3970,9 @@ async fn start_minimap(
                         line_buf.pop();
                     }
                     let line = String::from_utf8_lossy(&line_buf);
+                    if planning_error.is_none() {
+                        planning_error = parse_planning_error_message(&line);
+                    }
                     match parse_wire_event(&line) {
                         Some(WireEvent::Progress {
                             match_index,
@@ -4089,22 +4130,15 @@ async fn start_minimap(
         });
     }
 
-    // Non-zero exit + no summary = Python crashed. Surface the stderr tail
-    // so the GUI shows the traceback instead of just a status code.
-    let tail = String::from_utf8_lossy(&stderr_tail).trim().to_string();
-    let detail = if tail.is_empty() {
-        format!(
-            "python minimap subprocess exited unexpectedly (status: {:?}) without emitting summary",
-            status.code()
-        )
-    } else {
-        format!(
-            "python minimap subprocess exited unexpectedly (status: {:?}) without emitting summary: {}",
-            status.code(),
-            tail
-        )
-    };
-    Err(AppError::new("subprocess.exit_failed", detail).with_default_hint())
+    // Non-zero exit + no summary = Python crashed (or planning error). Surface the
+    // CLI's error line / stderr tail so the GUI shows the reason and hint
+    // (ae-eval6 runner-04).
+    Err(cli_exit_error(
+        "minimap",
+        status.code(),
+        planning_error.as_deref(),
+        &stderr_tail,
+    ))
 }
 
 /// #893 -- Launch `allaganeye minimap <path> --json` in proposal mode (no
@@ -4682,6 +4716,11 @@ pub struct StartClipsRequest {
     #[serde(default)]
     pub name_pattern: Option<String>,
     #[serde(default)]
+    pub rank: Option<bool>,
+    /// CLI `--top N` (implies `--rank`). 上位 N **場面**を 1 回で切り抜く。
+    #[serde(default)]
+    pub top: Option<u32>,
+    #[serde(default)]
     pub event_indexes: Vec<u32>,
     #[serde(default)]
     pub overwrite: bool,
@@ -4763,6 +4802,13 @@ fn build_clips_argv(req: &StartClipsRequest) -> Vec<String> {
         argv.push("--name-pattern".to_string());
         argv.push(pattern.clone());
     }
+    if req.rank == Some(true) || req.top.is_some() {
+        argv.push("--rank".to_string());
+    }
+    if let Some(top) = req.top {
+        argv.push("--top".to_string());
+        argv.push(top.to_string());
+    }
     for index in &req.event_indexes {
         argv.push("--event-index".to_string());
         argv.push(index.to_string());
@@ -4792,34 +4838,153 @@ pub struct ClipsResult {
 ///
 /// - exit 6 (metadata.json の read-time CAS 不一致 = 読み取り前に外部変更) →
 ///   `state.mtime_conflict` (GUI は候補を読み直して再クリックを促す)
-/// - exit 5 (オプション値不正 / 既存出力があり `--overwrite` 未指定) →
-///   `validation.range_invalid` (message に CLI の理由文がそのまま入る)
+/// - exit 5 (オプション値不正) → `validation.range_invalid` (message に CLI の理由文がそのまま入る)
+/// - exit 5 で既存出力の拒否 (`clip output(s) already exist`) → `io.already_exists` + 上書き/出力先変更の日本語 hint (#1229 R6 / 2-4)
 /// - exit 130 (Ctrl+C / kill による中断) → `subprocess.cancelled`
 /// - exit 2 (metadata 不在 / `events` 無し / source 不在) とその他 →
 ///   `subprocess.exit_failed` (CLI の `{"type":"error"}` 行の message を
 ///   detail に載せるので、`allaganeye indicators` を先に実行する等の
 ///   案内は GUI にそのまま届く)
-fn clips_exit_error(code: Option<i32>, cli_error: Option<&str>, stderr_tail: &[u8]) -> AppError {
-    let tail = String::from_utf8_lossy(stderr_tail).trim().to_string();
-    let detail = match (cli_error, tail.is_empty()) {
-        (Some(message), true) => message.to_string(),
-        (Some(message), false) => format!("{}: {}", message, tail),
-        (None, true) => format!(
-            "python clips subprocess exited unexpectedly (status: {:?})",
-            code
+fn name_pattern_error(detail: &str) -> Option<AppError> {
+    let message = if detail.contains("--name-pattern must stay inside") {
+        "名前パターンが出力フォルダの外（またはフォルダ自身）を指しています。"
+    } else if detail.contains("--name-pattern would overwrite the source video") {
+        "名前パターンが元の動画と同じファイルを指しています。"
+    } else if detail.contains("duplicate output filenames")
+        || detail.contains("maps two matches onto the same output file")
+    {
+        "複数の試合が同じファイル名に書き出されます。"
+    } else if detail.contains("hardlink") {
+        "書き出し先が元の動画と同じファイル（ハードリンク）を指しています。"
+    } else if detail.contains("invalid Windows filename") || detail.contains("reserved device name")
+    {
+        "名前パターンに Windows で使えない名前が含まれています。"
+    } else if detail.contains("produced an unusable output path") {
+        "名前パターンから出力パスを作れませんでした。"
+    } else {
+        return None;
+    };
+    Some(
+        AppError::new("validation.path_invalid", message).with_hint(
+            "名前パターンと保存先を確認してください（書き出し先の外や元の動画と同じファイルには書けません）",
         ),
-        (None, false) => format!(
-            "python clips subprocess exited unexpectedly (status: {:?}): {}",
-            code, tail
+    )
+}
+
+fn cli_exit_error(
+    program: &str,
+    code: Option<i32>,
+    cli_error: Option<&str>,
+    stderr_tail: &[u8],
+) -> AppError {
+    let tail = String::from_utf8_lossy(stderr_tail).trim().to_string();
+    // ae-eval7 gf7-02: CLI 自身の error 行があるときは stderr の "Error: ..." を
+    // 連結しない (同じ英文が 2 回並ぶのを防ぐ)。
+    let detail = match cli_error {
+        Some(message) => message.to_string(),
+        None if tail.is_empty() => format!(
+            "python {} subprocess exited unexpectedly (status: {:?})",
+            program, code
+        ),
+        None => format!(
+            "python {} subprocess exited unexpectedly (status: {:?}): {}",
+            program, code, tail
         ),
     };
     match code {
         // 読み取り前に metadata.json が外部変更された (--expected-mtime CAS)。
         Some(6) => AppError::new("state.mtime_conflict", detail).with_default_hint(),
-        Some(5) => AppError::new("validation.range_invalid", detail).with_default_hint(),
+        Some(5) => {
+            // #1229 R6 / 2-4: 既存出力の拒否 (exit 5) は「数値が範囲外」ではないので、
+            // 専用 code + 日本語 hint に写す (CLI 自身の文言で判定する。OS の
+            // "Cannot create a file when that file already exists." を拾わない)。
+            if detail.contains("clip output(s) already exist") {
+                let count = detail
+                    .split_whitespace()
+                    .next()
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .unwrap_or(0);
+                let example = detail
+                    .split("(e.g. ")
+                    .nth(1)
+                    .and_then(|s| s.split(");").next())
+                    .unwrap_or("");
+                let message = if example.is_empty() {
+                    "既存のクリップがあります。".to_string()
+                } else {
+                    format!("既存のクリップが {} 件あります（例: {}）。", count, example)
+                };
+                return AppError::new("io.already_exists", message).with_hint(
+                    "[上書きして切り抜く] で置き換えるか、既存のファイルを移動・削除してください",
+                );
+            }
+            if detail.contains("cannot create output directory") {
+                let target = detail
+                    .strip_prefix("cannot create output directory ")
+                    .unwrap_or("")
+                    .split(": [")
+                    .next()
+                    .unwrap_or("")
+                    .trim();
+                if detail.contains("path is too long") {
+                    let message = if target.is_empty() {
+                        "出力フォルダのパスが長すぎます。".to_string()
+                    } else {
+                        format!("出力フォルダのパスが長すぎます（{}）。", target)
+                    };
+                    return AppError::new("io.path_too_long", message)
+                        .with_hint("保存先を短いパスにしてください");
+                }
+                if detail.contains("invalid characters") {
+                    let message = if target.is_empty() {
+                        "出力フォルダのパスに Windows で使えない文字が含まれています。".to_string()
+                    } else {
+                        format!(
+                            "出力フォルダのパスに Windows で使えない文字が含まれています（{}）。",
+                            target
+                        )
+                    };
+                    return AppError::new("validation.path_invalid", message)
+                        .with_hint("保存先の名前を確認してください");
+                }
+                let message = if target.is_empty() {
+                    "出力フォルダを作成できませんでした。".to_string()
+                } else {
+                    format!("出力フォルダを作成できませんでした（{}）。", target)
+                };
+                return AppError::new("io.write_failed", message).with_hint(
+                    "出力先に同名のファイルがないか、書き込み権限があるか確認してください",
+                );
+            }
+            if let Some(err) = name_pattern_error(&detail) {
+                return err;
+            }
+            if program == "minimap" && detail.contains("--region") {
+                return AppError::new("validation.range_invalid", detail).with_default_hint();
+            }
+            // export / minimap の exit 5 は名前パターン・保存先の拒否が中心。
+            // 「数値が範囲外」の hint を付けない (ae-eval7 gf7-02 / ADV-03)。
+            if program == "export" || program == "minimap" {
+                return AppError::new("validation.path_invalid", detail)
+                    .with_hint("名前パターンと保存先を確認してください");
+            }
+            AppError::new("validation.range_invalid", detail).with_default_hint()
+        }
         Some(130) => AppError::new("subprocess.cancelled", detail).with_default_hint(),
         _ => AppError::new("subprocess.exit_failed", detail).with_default_hint(),
     }
+}
+
+fn clips_exit_error(code: Option<i32>, cli_error: Option<&str>, stderr_tail: &[u8]) -> AppError {
+    cli_exit_error("clips", code, cli_error, stderr_tail)
+}
+
+/// 判断点 2 (a): `--event-index` は `--rank` / `--top` と併用可 (同じ N の
+/// 計画から、そのイベントを含むクリップを rank 番号のまま 1 本切る)。
+/// `--window` との排他は CLI が exit 5 で拒否する。
+fn validate_start_clips_request(req: &StartClipsRequest) -> Result<(), AppError> {
+    let _ = req;
+    Ok(())
 }
 
 /// #1131 -- Launch `allaganeye clips <path> --json ...` and stream
@@ -4834,6 +4999,7 @@ async fn start_clips(
     app: tauri::AppHandle,
     req: StartClipsRequest,
 ) -> Result<ClipsResult, AppError> {
+    validate_start_clips_request(&req)?;
     let cmd_spec = resolve_allaganeye_command(&app);
     let mut cmd = tokio::process::Command::new(&cmd_spec.program);
     for arg in &cmd_spec.prefix_args {
@@ -6698,7 +6864,12 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let bogus = tmp.path().join("does-not-exist");
         let err = validate_open_folder_request(&bogus.to_string_lossy()).unwrap_err();
-        assert!(err.message.contains("does not exist"), "got: {}", err);
+        assert!(err.message.contains("見つかりません"), "got: {}", err);
+        assert!(
+            err.hint.as_deref().unwrap_or("").contains("移動・削除"),
+            "got: {:?}",
+            err.hint
+        );
     }
 
     /// #545 review #6: 存在するディレクトリは accept (Windows のみ Ok、
@@ -6725,6 +6896,44 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let err = validate_open_folder_request(&tmp.path().to_string_lossy()).unwrap_err();
         assert!(err.message.contains("Windows"), "got: {}", err);
+    }
+
+    /// ae-eval3 M4: `explorer.exe` に `/` 区切りのパスを渡すと別の場所
+    /// (ドキュメント) が開く。Windows 区切りへ正規化する。
+    #[test]
+    fn explorer_path_converts_forward_slashes() {
+        assert_eq!(explorer_path("E:/tmp/out/clips"), "E:\\tmp\\out\\clips");
+        assert_eq!(explorer_path("E:\\tmp\\out"), "E:\\tmp\\out");
+    }
+
+    #[test]
+    fn explorer_path_too_long_uses_utf16_units() {
+        assert!(!explorer_path_too_long(&"a".repeat(259)));
+        assert!(explorer_path_too_long(&"a".repeat(260)));
+        assert!(explorer_path_too_long(&"\u{1f600}".repeat(130)));
+    }
+
+    #[test]
+    fn explorer_arg_always_quotes_comma_paths() {
+        assert_eq!(explorer_arg("E:/tmp/a,b/clips"), "\"E:\\tmp\\a,b\\clips\"");
+    }
+
+    /// ae-eval6 gui-flows-04: 長すぎるパスの拒否は日本語で hint を返す。
+    #[test]
+    fn validate_open_folder_request_long_path_is_japanese_with_hint() {
+        let long = format!("C:\\{}", "a".repeat(300));
+        let err = validate_open_folder_request(&long).unwrap_err();
+        assert_eq!(err.code, "io.path_too_long");
+        assert!(
+            err.message.contains("パスが長すぎて"),
+            "got: {}",
+            err.message
+        );
+        assert!(err
+            .hint
+            .as_deref()
+            .unwrap_or("")
+            .contains("エクスプローラー"));
     }
 
     #[cfg(target_os = "linux")]
@@ -8666,6 +8875,8 @@ mod start_clips_tests {
             gap: None,
             codec: None,
             name_pattern: None,
+            rank: None,
+            top: None,
             event_indexes: Vec::new(),
             overwrite: false,
             expected_mtime: None,
@@ -8683,6 +8894,8 @@ mod start_clips_tests {
         assert_eq!(req.metadata_path, "C:/x/metadata.json");
         assert!(req.output_dir.is_none());
         assert!(req.event_indexes.is_empty());
+        assert!(req.rank.is_none());
+        assert!(req.top.is_none());
         assert!(!req.overwrite);
     }
 
@@ -8721,6 +8934,8 @@ mod start_clips_tests {
             gap: Some(2.0),
             codec: Some("h264".into()),
             name_pattern: Some("clip_{idx:03}.mp4".into()),
+            rank: None,
+            top: None,
             event_indexes: vec![7],
             overwrite: true,
             expected_mtime: Some(1_700_000_000_123),
@@ -8743,6 +8958,37 @@ mod start_clips_tests {
         assert!(argv
             .windows(2)
             .any(|w| w[0] == "--expected-mtime" && w[1] == "1700000000123"));
+    }
+
+    /// `--rank` / `--top N` が CLI のフラグ名・値にそのまま対応することを pin する。
+    #[test]
+    fn argv_emits_rank_and_top() {
+        let mut req = base_request();
+        req.rank = Some(true);
+        req.top = Some(3);
+        let argv = build_clips_argv(&req);
+        assert!(argv.iter().any(|a| a == "--rank"));
+        assert!(argv.windows(2).any(|w| w[0] == "--top" && w[1] == "3"));
+    }
+
+    /// `--top` は `--rank` を含意する (rank 未指定でも `--rank` を出す)。
+    #[test]
+    fn argv_top_implies_rank() {
+        let mut req = base_request();
+        req.top = Some(2);
+        let argv = build_clips_argv(&req);
+        assert!(argv.iter().any(|a| a == "--rank"));
+        assert!(argv.windows(2).any(|w| w[0] == "--top" && w[1] == "2"));
+    }
+
+    /// `rank: Some(false)` 単独では CLI の順位付けを有効にしない。
+    #[test]
+    fn argv_rank_false_alone_omits_rank() {
+        let mut req = base_request();
+        req.rank = Some(false);
+        let argv = build_clips_argv(&req);
+        assert!(!argv.iter().any(|a| a == "--rank"));
+        assert!(!argv.iter().any(|a| a == "--top"));
     }
 
     /// `--event-index` は索引ごとに 1 回ずつ出す (CLI 側は repeatable)。
@@ -8876,14 +9122,76 @@ mod start_clips_tests {
 
     #[test]
     fn exit_5_maps_to_validation_range_invalid() {
+        let err = clips_exit_error(Some(5), Some("--pre must be >= 0, got -1"), b"");
+        assert_eq!(err.code, "validation.range_invalid");
+        assert!(err.message.contains("--pre"));
+        assert!(err.hint.is_some());
+    }
+
+    #[test]
+    fn exit_5_already_exists_maps_to_io_already_exists() {
+        // #1229 R6 / 2-4: 既存出力の拒否を「数値が範囲外」と誤案内しない。
         let err = clips_exit_error(
             Some(5),
             Some("1 clip output(s) already exist; pass --overwrite"),
             b"",
         );
+        assert_eq!(err.code, "io.already_exists");
+        assert!(err.hint.as_deref().unwrap_or("").contains("上書き"));
+        assert!(!err.hint.as_deref().unwrap_or("").contains('⬦'));
+    }
+
+    /// ae-eval3 2-4: OS の "... already exists." を CLI の既存出力拒否と
+    /// 取り違えない (英語版 Windows で上書き再実行を繰り返す経路を閉じる)。
+    #[test]
+    fn exit_5_os_file_exists_message_is_not_io_already_exists() {
+        let err = clips_exit_error(
+            Some(5),
+            Some("Cannot create a file when that file already exists."),
+            b"",
+        );
         assert_eq!(err.code, "validation.range_invalid");
-        assert!(err.message.contains("--overwrite"));
-        assert!(err.hint.is_some());
+    }
+
+    #[test]
+    fn exit_5_already_exists_message_is_japanese_with_count_and_example() {
+        let err = clips_exit_error(
+            Some(5),
+            Some("2 clip output(s) already exist (e.g. C:/out/clip_001.mp4); pass --overwrite"),
+            b"",
+        );
+        assert_eq!(err.code, "io.already_exists");
+        assert!(err.message.contains("2 件"));
+        assert!(err.message.contains("C:/out/clip_001.mp4"));
+    }
+
+    #[test]
+    fn exit_5_cannot_create_output_directory_maps_to_write_failed() {
+        let err = clips_exit_error(
+            Some(5),
+            Some("cannot create output directory C:/out: [WinError 183] Cannot create a file"),
+            b"",
+        );
+        assert_eq!(err.code, "io.write_failed");
+        assert!(err.message.contains("出力フォルダ"));
+        assert!(err.message.contains("C:/out"));
+        assert_ne!(err.hint.as_deref(), Some(err.message.as_str()));
+    }
+
+    #[test]
+    fn start_clips_validation_allows_rank_with_event_index() {
+        let mut req = base_request();
+        req.rank = Some(true);
+        req.event_indexes = vec![3];
+        validate_start_clips_request(&req).unwrap();
+    }
+
+    #[test]
+    fn start_clips_validation_allows_top_with_event_index() {
+        let mut req = base_request();
+        req.top = Some(2);
+        req.event_indexes = vec![3];
+        validate_start_clips_request(&req).unwrap();
     }
 
     /// exit 2 (metadata 不在 / `events` 無し) は専用 code がないため
@@ -8922,5 +9230,95 @@ mod start_clips_tests {
         assert_eq!(err.code, "subprocess.exit_failed");
         assert!(err.message.contains("status: Some(1)"));
         assert!(err.message.contains("ffmpeg: boom"));
+    }
+
+    /// ae-eval6 runner-04: export / minimap の計画段階 error 行を読む。
+    #[test]
+    fn parses_planning_error_message_without_match_index() {
+        let line = r#"{"type":"error","message":"cannot create output directory C:/out"}"#;
+        assert_eq!(
+            parse_planning_error_message(line).as_deref(),
+            Some("cannot create output directory C:/out")
+        );
+        // per-clip の error 行は対象外
+        let per_clip =
+            r#"{"type":"error","match_index":1,"error_kind":"x","error_message":"boom"}"#;
+        assert_eq!(parse_planning_error_message(per_clip), None);
+        assert_eq!(parse_planning_error_message("not json"), None);
+    }
+
+    #[test]
+    fn export_name_pattern_rejection_is_path_invalid_not_numeric_hint() {
+        for program in ["export", "minimap"] {
+            let err = cli_exit_error(
+                program,
+                Some(5),
+                Some("--name-pattern must stay inside the output directory: 'esc/src.mp4' resolves to C:/src.mp4"),
+                b"Error: --name-pattern must stay inside the output directory: 'esc/src.mp4' resolves to C:/src.mp4\n",
+            );
+            assert_eq!(err.code, "validation.path_invalid");
+            assert!(err.message.contains("名前パターン"));
+            assert!(!err.message.contains("Error: --name-pattern"));
+            let hint = err.hint.as_deref().unwrap_or("");
+            assert!(!hint.contains("数値"));
+            assert!(hint.contains("名前パターン"));
+        }
+    }
+
+    #[test]
+    fn mkdir_path_too_long_maps_to_io_path_too_long() {
+        for program in ["export", "clips", "minimap"] {
+            let err = cli_exit_error(
+                program,
+                Some(5),
+                Some("cannot create output directory E:/x: [WinError 206] name too long (path is too long; shorten the output directory path)"),
+                b"",
+            );
+            assert_eq!(err.code, "io.path_too_long");
+            assert!(err.message.contains("出力フォルダのパスが長すぎます"));
+            assert!(err.hint.as_deref().unwrap_or("").contains("短いパス"));
+        }
+    }
+
+    #[test]
+    fn mkdir_invalid_characters_maps_to_path_invalid() {
+        let err = cli_exit_error(
+            "export",
+            Some(5),
+            Some("cannot create output directory E:/a<b: [WinError 123] syntax (path contains invalid characters for Windows file names)"),
+            b"",
+        );
+        assert_eq!(err.code, "validation.path_invalid");
+        assert!(err.message.contains("使えない文字"));
+    }
+
+    #[test]
+    fn minimap_region_exit_5_stays_validation_range_invalid() {
+        let err = cli_exit_error(
+            "minimap",
+            Some(5),
+            Some("--region width must be >= 16, got 8"),
+            b"",
+        );
+        assert_eq!(err.code, "validation.range_invalid");
+    }
+
+    #[test]
+    fn export_and_minimap_mkdir_error_is_japanese_write_failed() {
+        let cli_error = "cannot create output directory C:/out: [WinError 5] Access is denied";
+        for program in ["export", "minimap"] {
+            let err = cli_exit_error(program, Some(5), Some(cli_error), b"");
+            assert_eq!(err.code, "io.write_failed");
+            assert!(err.message.contains("出力フォルダを作成できませんでした"));
+            assert!(err.message.contains("C:/out"));
+            assert!(err.hint.as_deref().unwrap_or("").contains("確認"));
+        }
+    }
+
+    #[test]
+    fn export_failure_without_cli_error_names_export() {
+        let err = cli_exit_error("export", Some(1), None, b"boom");
+        assert_eq!(err.code, "subprocess.exit_failed");
+        assert!(err.message.contains("python export subprocess"));
     }
 }

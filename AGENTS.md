@@ -81,8 +81,8 @@ FF14 PvPコンテンツ「フロントライン」の長時間録画動画（OBS
 | L3: 配信形式対応 + 性能改善 | minimap 切抜き / masked (チャット欄画像マスク) 品質 / export 並列・ZIP size・detect 高速化 | OpenCV / template matching / NVENC・QSV・AMF / Tauri | **リリース済み** (v0.3.0) |
 | L4 (former L3): メタデータ化 | 自プレイヤーの KO / ASSIST 発生をタイムスタンプ化（初期信号）＋**前後秒数を指定した切り抜き** | テンプレートマッチ（OpenCV の masked NCC）+ numpy（検出）/ FFmpeg（切り抜き、`clips`）（#1116 / #1118 / #1128 / #1130）。L6 / L7 の採用技術は未確定（#1046 で選定）。 | イベント抽出は実装済み（#1106 完了 2026-11-16）。切り抜きは CLI を PR #1130、GUI（ClipsScreen + プレビュー範囲確認）を #1131 Phase B2 で実装。リリースは 0.4.0 |
 | L5: OBS プラグイン統合 | **要件: OBS 上で作業を完結できること**。現時点の第一候補は OBS プラグイン（既存 GUI / CLI は継続サポートで、置き換えではない） | **未確定**（#1107 で方式比較） | 未着手 |
-| L6 (former L4): 価値評価 | 抽出イベントを rule-based でスコアリング（ML は精度検証後） | **採用技術は未確定**（#1046）。初期方式は rule-based と確定済み | 未着手 |
-| L7 (former L5): 自動編集 | **L6 の評価で価値の高いシーンを自動判別**して切り抜く（L4 の前後指定切り抜きの発展形だが**別物**。手動の前後秒数指定は L4 側） | 切り出しは FFmpeg（既存依存）。その他は #1046 で選定 | 未着手 |
+| L6 (former L4): 価値評価 | 抽出イベントを rule-based でスコアリング（ML は精度検証後） | Python 純関数（`allaganeye/highlights/scoring.py`、#1049）。`metadata.highlights[]` を `events[]` と同じ write で書く | **実装済み**（0.4.0。rule-based。ML は精度検証後） |
+| L7 (former L5): 自動編集 | **L6 の評価で価値の高いシーンを自動判別**して切り抜く（L4 の前後指定切り抜きの発展形だが**別物**。手動の前後秒数指定は L4 側） | FFmpeg（切り出し）+ Python の選択関数（`highlights/selection.py`、#135） | **実装済み**（0.4.0。`clips --rank/--top` + GUI スコア順 / 上位 N 件） |
 
 **拡張レイヤー（L8、暫定）**
 
@@ -135,7 +135,7 @@ allaganeye minimap <metadata.json> --region X,Y,W,H [-o DIR]    # 指定領域�
 allaganeye export <metadata.json> -o <dir>                       # metadata から並列書き出し (#761、default codec=copy)
 allaganeye export <metadata.json> -o <dir> --codec h264           # H.264 再エンコード（NVENC/QSV/AMF/libx264 を自動選択）
 allaganeye indicators <metadata.json> [-o events.json] [--json]   # KO / ASSIST インジケータ検出 (#1106、0.1 秒刻み。indicator_layout を metadata に write-back)
-allaganeye clips <metadata.json> [-o DIR] [--pre SEC] [--post SEC] [--gap SEC]  # L4 イベントの前後を切り抜く (#135/#1050。既定 copy、--codec h264 で再エンコード)
+allaganeye clips <metadata.json> [-o DIR] [--pre SEC] [--post SEC] [--gap SEC] [--rank] [--top N] [--window SEC]  # L4 イベントの前後を切り抜く。--rank/--top は L6 スコア順 (#135/#1050。既定 copy、--codec h264 で再エンコード)
 
 # GUI (L2a Tauri、#483 で bootstrap)
 # 詳細は docs/gui-development.md を参照
@@ -188,9 +188,11 @@ MP4/MKV入力 → probe.py（ffprobe でメタデータ取得）
 | `export/encoder.py` | H.264 エンコーダ選択ロジック (#761)。GUI Rust 側から移植し CLI / GUI で単一の正を共有 |
 | `export/nvenc_probe.py` | SKU テーブルによる NVENC 物理エンジン数の推定 (#761)。live な `nvidia-smi` probe は不採用 |
 | `export/pool.py` | 並列 export オーケストレータ (#761)。`ThreadPoolExecutor` で N ワーカーを起動し、`cancel_event` で in-flight ffmpeg を kill |
+| `export/paths.py` | 書き出しパスの共通ヘルパ (#1229)。長い Windows パスの `\\?\` 変換 (`os_path`) / 確認用の解決 (`resolve_for_check`) / OSError 表示の `\\?\` 除去 (`display_os_error`) / パス長・不正文字の注釈 (`path_error_note`)。書き出し・事前確認・ロック検査のすべてが同じ変換を通るよう集約する |
 | `export/clips.py` | L4 イベントから切り抜きクリップを計画する純関数 (#135 / #1050 Phase A)。近接イベントの束ね（`--gap`）/ 前後マージン（`--pre` / `--post`）/ 試合区間へのクランプを担い、ffmpeg は呼ばない。設計の正は [docs/superpowers/specs/2026-11-16-l4-event-output-format-design.md](docs/superpowers/specs/2026-11-16-l4-event-output-format-design.md) と同じ `events[]` |
 | `export/ffmpeg_runner.py` | 単一 match の ffmpeg 起動 + libx264 fallback retry (#761)。NVDEC/NVENC 失敗パターン検知は `_nvenc_decode_stage_failure` (#791 / #899) |
-| `highlights/scoring.py` | L6 価値評価 (#1049)。`events[]` の KO / ASSIST を時間窓（既定 ±10 秒、`window_seconds` で変更可）でストリークに束ね、重み付き長さ（KO > ASSIST）+ 密度で 0..1 にスコア化する純関数。束ねは `match_index` ごとに分ける。`metadata.highlights[]` の write-back は L7 (#135)。設計と GT 検証（Spearman / 上限 / 限界）は [docs/superpowers/specs/2026-11-25-l6-streak-scoring-design.md](docs/superpowers/specs/2026-11-25-l6-streak-scoring-design.md)。GT 裁定用のコンタクトシート生成は `scripts/highlights_gt_sheets.py`（dev 専用、`output/` は gitignore） |
+| `highlights/scoring.py` | L6 価値評価 (#1049)。`events[]` の KO / ASSIST を時間窓（既定 ±10 秒、`window_seconds` で変更可）でストリークに束ね、重み付き長さ（KO > ASSIST）+ 密度で 0..1 にスコア化する純関数。束ねは `match_index` ごとに分ける。設計と GT 検証（Spearman / 上限 / 限界）は [docs/superpowers/specs/2026-11-25-l6-streak-scoring-design.md](docs/superpowers/specs/2026-11-25-l6-streak-scoring-design.md)。GT 裁定用のコンタクトシート生成は `scripts/highlights_gt_sheets.py`（dev 専用、`output/` は gitignore） |
+| `highlights/selection.py` | L7 のスコア駆動選択 (#135)。`events[]` から `highlights[]` を作る純関数、preserve sanitizer、クリップのスコア降順並べ替え / 上位 N 件 (`rank_clips`)。I/O を持たない。設計は [docs/superpowers/specs/2026-12-12-l7-scored-highlight-selection-design.md](docs/superpowers/specs/2026-12-12-l7-scored-highlight-selection-design.md) |
 | `export/schema.py` | stdout JSON Lines の wire protocol dataclass (#761)。Rust `start_export` が `ExportProgress` イベントへ変換 |
 | `export/wire.py` | thread-safe な stdout JSON Lines emitter (#761)。`threading.Lock` で 1 行 emit の原子性を保証 |
 | `audio/extract.py` | ffmpeg で音声 PCM 抽出 |
@@ -208,7 +210,7 @@ MP4/MKV入力 → probe.py（ffprobe でメタデータ取得）
 | `detection/` | 検知パイプラインの共有ヘルパ (#463)。`format.py` (フォーマッタ) / `metadata_writer.py` (atomic read/write) / `migrations.py` (`schema_version` 検証 + 前方 migration、#515) / `progress_emitter.py` (`--progress-format json` の JSON Lines emitter、#569) / `warnings.py` (metadata `warnings` の payload scaffold、#518) |
 | `tools/regen_audio_refs.py` | 同梱参照特徴量 (`audio/refs/*.npz`) をメンテナ手元の録画から再生成する開発用スクリプト |
 | `gui/` | L2a Tauri GUI (React 19 + TS + Vite + Zustand + zod)。`#483` で bootstrap、`#463` で data 層、`#464` で画面骨格 + CSS Modules、`#516` で `[元に戻す]` 機能、`#514` で排他管理 (mtime 検知 + ConflictModal)、`#587` で a11y polish (focus trap / Escape / DisabledTooltip / jest-axe)、`#893` で minimap crop GUI 統合 (MinimapScreen + `start_minimap` Tauri command、GUI 完結)。詳細は [docs/gui-development.md](docs/gui-development.md) / [docs/design/README.md](docs/design/README.md) / [docs/ui-architecture.md](docs/ui-architecture.md) / [docs/ui-interaction-spec.md](docs/ui-interaction-spec.md) (#590, UI 部品ごとの操作 → 状態遷移 / store mutation / 例外処理) / [docs/a11y-policy.md](docs/a11y-policy.md) (#587, screen reader scope / キーボード全機能 / focus visible 等) |
-| `gui/src/screens/` | 8 画面 (drop / detecting / complete / preview / export / minimap / indicators / clips) + phase reducer。#464 で追加、#893 で MinimapScreen 追加（minimap crop GUI 統合、drag-select + 数値入力 + 自動検出 + 進捗表示）、#1106 Phase 2 で IndicatorsScreen 追加（KO / ASSIST 検出 + 探索領域の手動指定 fallback + preview へのシーク引き渡し）、#1131 Phase B2 で ClipsScreen 追加（KO / ASSIST の前後秒数を指定した 1 件ずつの切り抜き + clipRange 経由の preview 範囲確認） |
+| `gui/src/screens/` | 8 画面 (drop / detecting / complete / preview / export / minimap / indicators / clips) + phase reducer。#464 で追加、#893 で MinimapScreen 追加（minimap crop GUI 統合、drag-select + 数値入力 + 自動検出 + 進捗表示）、#1106 Phase 2 で IndicatorsScreen 追加（KO / ASSIST 検出 + 探索領域の手動指定 fallback + preview へのシーク引き渡し）、#1131 Phase B2 で ClipsScreen 追加（KO / ASSIST の前後秒数を指定した 1 件ずつの切り抜き / スコア上位 N 件の一括切り抜き + clipRange 経由の preview 範囲確認） |
 | `gui/src/components/` | 共通 UI コンポーネント (AllaganCorner / AllaganFrame / AllaganSigil / StateSwitcher / BrightnessTimeline / FrameStrip / MatchThumb / RestoreButton / SampleModeBanner / ConflictModal / DraftRestoreModal / ErrorModal / DisabledTooltip 等)。#464 で追加、#633 で sample mode 全画面 read-only。カスタム title bar は不採用 (prototype の `WindowChrome` は未実装。Windows-only #451 のため Tauri ネイティブ title bar に一本化 — 正は [docs/ui-architecture.md](docs/ui-architecture.md) §コンポーネント階層) |
 | `gui/src/state/` | Zustand store (`appStateStore` = screen + selection + detectionParams + `pendingSeekSeconds` + `clipRange` / `metadataStore` = load/apply/restore/loadSample / `indicatorsStore` = indicators の実行状態 #1106 / `clipsStore` = clips の実行状態 #1131 / `recentStore` = `<install dir>/recent.json` 履歴 #571 + PR #655 Round 2 で exe ディレクトリ配置に変更) |
 | `gui/src/styles/tokens.css` | `aetherTheme` の CSS 変数定義 (#464 で追加) |
@@ -354,6 +356,47 @@ L2 からは**単一ワークツリー + skill ベースディスパッチ**を�
 ### `iterate-review` workflow と (A) 強優先方針
 
 PR 作成後は `iterate-review` skill (<PR#>) で review-fix ループを自走させる (user 手動 or agent 自動)。本 skill は **「指摘は原則すべて PR 内対応」** の (A) 強優先方針 + (B) 厳格 3 条件 AND + 握り潰し防止 validation により、CI failure / latent issue / 隣接 lint 違反 等を当 PR 内で消化し、派生 issue 数を最小化する (issue 数収束)。
+
+### レビュー収束の定義（収束しない原因と必須検証手順）
+
+外部レビューの指摘が繰り返し残るのは、**「diff を直した」ことと「元の再現条件で直った」ことが別**だから。PR #1229 (v0.4.0 完了) では、Codex の diff レビューが 0 件 + CI green を「収束」と誤認し、上記 (A) ループを回したのに、再現条件・副作用・docs 同期・指摘 ID の振り分けが漏れて 2 巡した。以下を **収束ゲート** とし、`review-pr` / `iterate-review` の終了条件に含める。
+
+**収束の定義**: レビューの全 finding（**ID 単位**、`1-4b` / `R3` のような番号）が (a) 修正済み、(b) 別 issue へ handoff 済み（issue # 付き）、(c) 対応しない（理由付き）のいずれかに振り分けられ、かつ (a) の各項目が下記 1–4 を満たすこと。「未着手」「検討中」「コメントだけ」を残さない。
+
+1. **再現条件の再現 (repro-fidelity)**: 修正は「レビューが示した元の再現手順」で再現させ、`修正前 fail / 修正後 pass` を実測する。**代理物でのテストは禁止**（例: 実ファイルロックの代わりに出力先をディレクトリにする / mock だけ）。代理で通ったテストは「何も確かめていない」ものとして扱う。
+2. **挙動変更の副作用列挙 (side-effect enumeration)**: 既定値以外の入力辺（`--pre/--post/--gap/--window`、手動の `clip_start/end`、複数試合、GUI の短い/長い値）を列挙し、既定・最小・最大・手動の各条件でテストする。既定値だけで「直った」と結論しない。
+3. **docs / help / CHANGELOG 同期**: ユーザーに見える挙動を変えたら、`--help`（docstring）・`docs/cli-spec.md`・`docs/output-spec.md`・README / quickstart / 同梱 README・`docs/ui-interaction-spec.md`・`CHANGELOG.md`・`docs/tauri-commands.md` / `docs/system-architecture.md`（該当時）を同じ PR で更新する。**コード+テストだけで「修正完了」にしない**。
+4. **ID 単位のトリアージ**: レビューが付けた全 ID を表にし、行の消失を許さない（`docs/l2-workflow.md` §triage と同じ規律）。
+
+**新設した削除・掃除・上書きコードは §destructive write boundary audit の対象**（入力境界だけでなく、新しくファイルを消す/上書きする経路も 4 問に答える）。
+
+#### 変更時の差分検証（壊さないための必須手順）
+
+修正が既存の挙動を壊していないことを、**単体テストと CI green だけでは判断しない**。PR #1229 の再検証 (ae-eval3) では、R1–R7 の修正が新しい major 4 件を生んだ（手動範囲で rank が悪化 / 上位 N 表示の範囲と書き出しの不一致 / 上位 N で表示外の行を理由に［切り抜く］が無効 / explorer に `/` 区切りを渡して「ドキュメント」が開く）。以下を修正バッチの終了前に実施する。
+
+1. **不変条件の維持**: 過去の修正が守った性質（例: 使用中・読み取り専用の出力はエンコード前に止まる / 守る区間（イベント区間 / 手動範囲）を失わない・正幅 / 表示区間 = 書き出し区間 / 上位 N は異なる N 場面 / 1 行 = 1 クリップ）を列挙し、対応する回帰テストが **CI で走る**ことを確認する。守るテストを消す・弱めるなら、同じ PR で新しい規則の代替テストを置く。
+2. **旧 vs 新の差分実測**: 変更した振る舞いを、同じ入力（実ファイル / 実 metadata / 実 CLI）で**旧と新の両方**を実行し、差分が意図したものだけか（退行 0）を確かめる。
+3. **層間一致**: CLI と GUI の鏡（例: `plan_clips` / `plan_highlight_clips` と `clipWindow.ts`）を、同じ metadata × パラメータ格子（既定 / 短い / 長い / 手動範囲 / 複数試合）で突き合わせ、選択と範囲が一致するテストを持つ。
+4. **OS 境界の実挙動**: パス区切り（explorer に渡す `/` と `\`）、ファイル属性（読み取り専用）、ロックの共有モード（`FILE_SHARE_DELETE`）は、mock の invoke 期待値ではなく **実 OS の挙動**で確認する（Tauri 実機 1 回を含む）。
+5. **最終差分の Codex adversarial-review**: 修正群の後、最終 diff に `codex review --base <base>` を回す（差分が大きく複数ファイルに跨る場合は省略しない）。
+6. **最終 HEAD の証拠**: PR 本文の数値・チェックは**最終 HEAD で再計測**する。未実施に `[x]` を付けない。deferred は issue # 必須。全指摘 ID（P3 含む）の対応表を置く。
+
+- **発火点**: `.agents/skills/review-pr/SKILL.md` §Step 5.2「変更の差分検証」 / `.agents/skills/iterate-review/SKILL.md` §Step 2.4 と §Step 3.1「差分検証ゲート」（要求 ID `R-I11`、`tests/scripts/test_skill_record_verification.py` が発火行を pin。living doc の行番号は `check_declarations.py` の line-refs 規約で書けないため Step 名 + pin test で特定する） / ユーザーに見える挙動変更を含む PR の Pre-flight Step 5 後
+- **非実施時の記録義務**: PR 本文に 1 行 `収束ゲート: 再現 <実測> / 差分検証 <旧vs新・層間一致・OS境界> / docs <更新先> / ID トリアージ <fixed|deferred(#)|won't-fix(理由)>` を置く（空欄・無記載は未実施扱い）
+- **red 実証**: 本節は PR #1229 の 2 巡（Codex 0 件でも R1–R7 残存）と ae-eval3 の再検証（修正が新たな退行を生んだ）を根拠に新設・更新（2026-12-14）。旧手順では R1–R7 の ID 表・差分検証・層間一致が欠けて 2 巡しても収束しなかった（Red）。`tests/scripts/test_skill_record_verification.py` が R-I11 の発火行を要求し、AGENTS.md と skill の両方から発火行を外すと red になる（発火側の pin）。宣言台帳は `docs/declaration-catalog.md` の `convergence-gate` 行。
+
+#### Red Flags（収束の誤認）
+
+| 浮かんだ思考 | 現実 |
+| --- | --- |
+| 「Codex / サブエージェントが指摘 0 件だから収束」 | Codex は diff の静的レビュー。再現条件・副作用・docs 同期・ID 振り分けは別軸 (#1229 で 2 巡) |
+| 「テスト pass = 修正の実証」 | 代理物のテスト（ディレクトリでロック代用等）は何も確かめていない (#1229 R1) |
+| 「既定値で直ったから OK」 | 短い前後秒数・手動範囲で再発する (#1229 R3) |
+| 「コードとテストを直したから完了」 | help / docs / CHANGELOG 未同期は未完了 (#1229 R4/R7) |
+| 「この指摘は軽いので書かなくてよい」 | ID を消すと握り潰し。fixed / deferred(#) / won't-fix(理由) のどれかに必ず振る |
+| 「新設 code は入力境界じゃないから boundary audit 対象外」 | ファイルを消す/上書きする新規コードも対象 (#1229 `_cleanup_stale_partials`) |
+| 「既存テストが全部通ったから壊していない」 | 既存テストは旧の不変条件を回帰テストとして持っているとは限らない。差分実測・層間一致・OS 実挙動を別途確認する (ae-eval3 で M2/M3/M4) |
+| 「修正のあとに Codex を回さなくても大丈夫」 | 修正群そのものが新しい退行を生む。最終 diff に必ず回す (ae-eval3) |
 
 ### Iron Law と強制メカニズム
 

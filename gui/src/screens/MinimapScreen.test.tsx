@@ -142,6 +142,101 @@ describe('MinimapScreen', () => {
     expect(await screen.findByText(/自動検出できません/)).toBeInTheDocument();
   });
 
+  // #1200: reject の理由と hint を捨てずに notice へ出す（固定文言に潰さない）。
+  it('shows the rejection reason and hint when auto-detect fails (#1200)', async () => {
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'detect_minimap_regions')
+        return Promise.reject({
+          code: 'io.file_not_found',
+          message: '動画が見つかりません',
+          hint: '録画を読み込み直してください',
+        });
+      return Promise.resolve(null);
+    });
+    useAppStateStore.getState().reset();
+    useMetadataStore.getState().clear();
+    useMetadataStore.getState().loadSample();
+    useMetadataStore.setState({ filePath: '/fake/metadata.json' });
+    useAppStateStore.getState().navigate('minimap' as AppScreen);
+    render(<MinimapScreen />);
+    fireEvent.click(screen.getByRole('button', { name: '自動検出を試す' }));
+    expect(
+      await screen.findByText(
+        '自動検出に失敗しました: 動画が見つかりません（参考: 録画を読み込み直してください）',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  // #1200: hint を持たない reject でも理由（message）だけは出す。
+  it('shows the rejection message when auto-detect fails without a hint (#1200)', async () => {
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'detect_minimap_regions')
+        return Promise.reject(new Error('領域を推定できませんでした'));
+      return Promise.resolve(null);
+    });
+    useAppStateStore.getState().reset();
+    useMetadataStore.getState().clear();
+    useMetadataStore.getState().loadSample();
+    useMetadataStore.setState({ filePath: '/fake/metadata.json' });
+    useAppStateStore.getState().navigate('minimap' as AppScreen);
+    render(<MinimapScreen />);
+    fireEvent.click(screen.getByRole('button', { name: '自動検出を試す' }));
+    expect(
+      await screen.findByText('自動検出に失敗しました: 領域を推定できませんでした'),
+    ).toBeInTheDocument();
+  });
+
+  // #1224: disabled を aria-disabled で表し、押下時に理由を出す。
+  it('explains why 切抜き開始 is disabled on click (#1224)', async () => {
+    mockInvoke.mockImplementation((cmd: string) =>
+      cmd === 'register_video'
+        ? Promise.resolve({ url: 'u', token: 't' })
+        : Promise.resolve(null),
+    );
+    renderMinimapWithPath();
+    const start = screen.getByRole('button', { name: /切抜き開始/ });
+    expect(start).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(start);
+    expect(await screen.findByText('切り抜きを開始できません: 領域を指定してください')).toBeInTheDocument();
+    expect(mockInvoke).not.toHaveBeenCalledWith('start_minimap', expect.anything());
+    // #1229 review 1-5: 理由が解消したら案内も消える。
+    fillValidRegion();
+    expect(
+      screen.queryByText('切り抜きを開始できません: 領域を指定してください'),
+    ).toBeNull();
+  });
+
+  // #1224: 条件を満たすと aria-disabled が外れる（押下で実行経路に入る）。
+  // #1229 review 1-5: 開始時にも前回の案内を消す。
+  it('clears the notice when a crop starts (#1229 review 1-5)', async () => {
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'detect_minimap_regions')
+        return Promise.reject({ code: 'io.x', message: '自動検出に失敗', hint: 'h' });
+      if (cmd === 'start_minimap') return new Promise(() => {});
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.click(screen.getByRole('button', { name: '自動検出を試す' }));
+    expect(
+      await screen.findByText('自動検出に失敗しました: 自動検出に失敗（参考: h）'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(screen.queryByText(/自動検出に失敗しました/)).toBeNull();
+  });
+
+  it('clears aria-disabled once a region is specified (#1224)', () => {
+    mockInvoke.mockImplementation(() => new Promise(() => {}));
+    renderMinimapWithPath();
+    fillValidRegion();
+    expect(screen.getByRole('button', { name: /切抜き開始/ })).not.toHaveAttribute(
+      'aria-disabled',
+    );
+  });
+
   // ── Task 11: crop execution, reload, ConflictModal, jest-axe ────────────
 
   it('runs crop, then reloads metadata on success', async () => {
@@ -433,7 +528,7 @@ describe('MinimapScreen', () => {
       expect(screen.queryByTestId('conflict-modal')).toBeNull(),
     );
     const startBtn = screen.getByRole('button', { name: /切抜き開始/ });
-    expect(startBtn).not.toBeDisabled();
+    expect(startBtn).not.toHaveAttribute('aria-disabled');
   });
 
   // ── Part C: re-entrancy regression tests (Codex HIGH) ───────────────────
@@ -458,7 +553,7 @@ describe('MinimapScreen', () => {
     // Phase must return to idle — 切抜き開始 button re-enables (not stuck running)
     await waitFor(() => {
       const btn = screen.getByRole('button', { name: /切抜き開始/ });
-      expect(btn).not.toBeDisabled();
+      expect(btn).not.toHaveAttribute('aria-disabled');
     });
   });
 

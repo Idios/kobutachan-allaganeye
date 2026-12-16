@@ -135,6 +135,32 @@ describe('clipsStore (#1131 Phase B1)', () => {
     expect(unlistenMock).toHaveBeenCalledTimes(1);
   });
 
+  it('accumulates per-clip failure reasons from stage=error (#1229 review 2-3)', async () => {
+    let resolveInvoke!: (value: ClipsResult) => void;
+    invokeMock.mockReturnValue(
+      new Promise<ClipsResult>((resolve) => {
+        resolveInvoke = resolve;
+      }),
+    );
+
+    const promise = useClipsStore.getState().start({
+      metadataPath: 'C:/videos/metadata.json',
+    });
+    await flush();
+
+    emit({ match_index: 2, percent: 0, stage: 'error', message: '  source not found  ' });
+    emit({ match_index: 3, percent: 0, stage: 'error' });
+    emit({ match_index: 2, percent: 50, stage: 'encoding' });
+
+    expect(useClipsStore.getState().failures).toEqual([
+      { matchIndex: 2, message: 'source not found' },
+      { matchIndex: 3, message: '理由は CLI の出力に記録されていません' },
+    ]);
+
+    resolveInvoke(clipsResult());
+    await promise;
+  });
+
   it('invoke が reject すると status=error になり AppError の code を保持する', async () => {
     invokeMock.mockRejectedValue({
       code: 'validation.range_invalid',

@@ -136,6 +136,7 @@ describe('ExportScreen mutation gaps: phase UI', () => {
   it('renders the idle screen without any run chrome', () => {
     render(<ExportScreen />);
     expect(phase()).toBe('idle');
+    expect(screen.queryByTestId('export-cancel-note')).toBeNull();
     expect(screen.queryAllByRole('alert')).toHaveLength(0);
     expect(screen.queryByText('0 / 9 files')).toBeNull();
     expect(screen.queryByText('フォルダを開けませんでした:')).toBeNull();
@@ -229,6 +230,9 @@ describe('ExportScreen mutation gaps: phase UI', () => {
     expect(screen.queryByText('中断中…')).toBeNull();
     expect(startButton()).toBeEnabled();
     expect(startButton()).toHaveTextContent('⬦ 書き出し開始');
+    expect(screen.getByTestId('export-cancel-note')).toHaveTextContent(
+      '.part.mp4',
+    );
   });
 
   // #1175: [中断] を押さずに start_export が summary.cancelled=true で resolve
@@ -250,6 +254,28 @@ describe('ExportScreen mutation gaps: phase UI', () => {
     });
     await waitFor(() => expect(phase()).toBe('idle'));
     expect(startButton()).toBeEnabled();
+    expect(screen.getByTestId('export-cancel-note')).toBeInTheDocument();
+  });
+
+  it('clears the cancel note when a new export starts', async () => {
+    let calls = 0;
+    const first = deferred<ExportSummary>();
+    routeInvoke({
+      start_export: () => {
+        calls += 1;
+        return calls === 1 ? first.promise : new Promise(() => undefined);
+      },
+    });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await clickStart(user);
+    await act(async () => {
+      first.resolve({ success: 0, failure: 0, skipped: 0, cancelled: true });
+    });
+    await waitFor(() => expect(phase()).toBe('idle'));
+    expect(screen.getByTestId('export-cancel-note')).toBeInTheDocument();
+    await clickStart(user);
+    expect(screen.queryByTestId('export-cancel-note')).toBeNull();
   });
 
   it('shows the completed chrome with the done progress fill', async () => {
@@ -551,7 +577,8 @@ describe('ExportScreen mutation gaps: per-row state', () => {
       styles.listMarkError,
     ]);
     const alert = within(row(2)).getByRole('alert');
-    expect(alert.textContent).toBe('E'.repeat(120));
+    expect(alert.textContent).toBe('E'.repeat(130));
+    expect(alert).toHaveAttribute('title', 'E'.repeat(130));
     expect(screen.getByText('11%')).toBeInTheDocument();
     expect(screen.getByText('(1 失敗)').style.marginLeft).toBe('8px');
     expect(screen.getByText('(1 失敗)').style.color).toBe('var(--ae-danger)');

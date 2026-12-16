@@ -16,6 +16,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
@@ -522,9 +523,14 @@ async function main() {
           `expected exactly 1 match in metadata, got ${JSON.stringify(metadata.matches)}`,
         );
       }
-      if (!Array.isArray(metadata.events) || metadata.events.length !== 1) {
+      if (!Array.isArray(metadata.events) || metadata.events.length !== 2) {
         throw new Error(
-          `expected 1 reused KO event in metadata, got ${JSON.stringify(metadata.events)}`,
+          `expected 2 reused KO events in metadata, got ${JSON.stringify(metadata.events)}`,
+        );
+      }
+      if (!Array.isArray(metadata.highlights) || metadata.highlights.length !== 2) {
+        throw new Error(
+          `expected 2 highlights in metadata, got ${JSON.stringify(metadata.highlights)}`,
         );
       }
       if (!metadata.indicator_layout) {
@@ -537,7 +543,7 @@ async function main() {
         );
       }
       log(
-        `detect: 1 match, 1 event (indicator_status=${metadata.indicator_status}, duration=${sourceDuration}s)`,
+        `detect: 1 match, ${metadata.events.length} events (indicator_status=${metadata.indicator_status}, duration=${sourceDuration}s)`,
       );
 
       // 2) Export all matches.
@@ -672,8 +678,67 @@ async function main() {
         minDuration: Math.max(0.5, expectedClipDuration - 2),
         maxDuration: expectedClipDuration + 5,
       });
+
+      // 5) Batch top-N cut: one clip per highlight scene (score order).
+      // Clear the single-clip output under the run-owned clips dir first so the
+      // batch run starts from a clean directory and verifies its own outputs.
+      for (const clipFile of clipFiles) {
+        rmSync(path.join(clipsDir, clipFile));
+      }
+      await setInputValue('[data-testid="clips-top"]', '2');
+      await waitFor('top-N cut enabled', async () => {
+        return exec(
+          "const b = document.querySelector('[data-testid=\"clips-cut-top\"]'); return !!b && !b.disabled && b.textContent.includes('2');",
+        );
+      });
+      await screenshot('07-clips-top-ready.png');
+      await click('[data-testid="clips-cut-top"]');
+      await waitFor(
+        'ClipsScreen top-N result',
+        async () => {
+          const state = await readScreenState('clips-screen', 'clips-result');
+          if (
+            state.status === 'complete' &&
+            /成功 2/.test(state.extra) &&
+            /失敗 0/.test(state.extra)
+          ) {
+            return true;
+          }
+          if (state.status === 'error') {
+            const err = await readScreenState('clips-screen', 'clips-error');
+            throw fatalError(`clips top-N failed: ${err.extra || err.text}`);
+          }
+          return false;
+        },
+        60000,
+      );
+      await screenshot('08-clips-top-completed.png');
+      const topClipFiles = listMp4Files(clipsDir);
+      if (topClipFiles.length !== 2) {
+        throw new Error(
+          `expected 2 top-N clip mp4s in ${clipsDir}, got ${JSON.stringify(topClipFiles)}`,
+        );
+      }
+      if (
+        !topClipFiles[0].startsWith('clip_001_') ||
+        !topClipFiles[1].startsWith('clip_002_')
+      ) {
+        throw new Error(
+          `top-N clips are not numbered by score rank: ${JSON.stringify(topClipFiles)}`,
+        );
+      }
+      for (const [i, topClipFile] of topClipFiles.entries()) {
+        verifyVideoFile(path.join(clipsDir, topClipFile), {
+          label: `top-N clip ${i + 1}`,
+          width: srcWidth,
+          height: srcHeight,
+          minDuration: 1,
+          maxDuration: sourceDuration + 1,
+        });
+      }
+      const topState = await readScreenState('clips-screen', 'clips-result');
       log(
-        `OK (workflow: detect -> export -> minimap -> clips; ${clipsState.extra.replace(/\s+/g, ' ').trim()})`,
+        `OK (workflow: detect -> export -> minimap -> clips single + top 2; ${topState.extra.replace(/\s+/g, ' ').trim()})`,
       );
     } catch (err) {
       let body = '';

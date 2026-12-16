@@ -41,6 +41,7 @@ from allaganeye.exceptions import (
     InputFileError,
     VideoProcessingError,
 )
+from allaganeye.highlights.selection import highlight_payloads, sanitize_highlights
 from allaganeye.video.frames import HwaccelSpec, iter_gray_frames, resolve_hwaccel
 from allaganeye.video.indicator_scan import resolve_scan_workers, scan_detections
 from allaganeye.video.indicators import (
@@ -627,11 +628,23 @@ def reuse_indicators(
     if os.path.abspath(previous_source) != os.path.abspath(video):
         return None
     layout = _sanitize_indicator_layout(previous.get("indicator_layout"))
-    events = _sanitize_highlight_events(previous.get("events"))
+    raw_events = previous.get("events")
+    events = _sanitize_highlight_events(raw_events)
     if layout is None or events is None:
         return None
     payload["indicator_layout"] = layout
     payload["events"] = events
+    # #135: 前回の highlights[] が妥当なら preserve し、無い / 壊れている場合は
+    # events[] から既定窓で計算する (events が SSoT)。
+    # Codex review P2: events の sanitize で要素が落ちると position がずれるので、
+    # 件数が変わったら preserve せず再計算する (別イベントへスコアを付け替えない)。
+    if isinstance(raw_events, list) and len(events) != len(raw_events):
+        highlights = []
+    else:
+        highlights = sanitize_highlights(previous.get("highlights"), events)
+    if not highlights:
+        highlights = highlight_payloads(events)
+    payload["highlights"] = highlights
     # 前回の結果をそのまま使うので、ステージの結果は「走査済み」になる。
     # events 優先 (2026-11-22 確定): 前回値が skipped / failed でも、妥当な
     # layout + events が残っているなら「走査済み」の根拠として detected に昇格する
@@ -700,5 +713,7 @@ def attach_indicators(
     # #127: イベントは全件置換 (検出条件が変われば集合ごと変わる)。fresh な
     # detect / split の payload には events が無いので、引き継ぎ対象も無い。
     payload["events"] = run.events
+    # #135: L6 スコアも events と同じ write に載せる。
+    payload["highlights"] = highlight_payloads(run.events)
     payload["indicator_status"] = INDICATOR_STATUS_DETECTED
     return None

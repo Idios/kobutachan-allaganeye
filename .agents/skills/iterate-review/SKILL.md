@@ -42,6 +42,7 @@ test 側に語を複製しない)。
 | R-I8 | 収束判定は findings 0・受け入れ条件全実証・Codex 見出し全処置の 3 条件すべて | `収束` / `未処置` |
 | R-I9 | PR 本文の更新は close-issue §5c の共通 5 段手順を使う | `取得` / `再取得一致` |
 | R-I10 | 収束は findings 0・受け入れ条件全実証・Codex 見出し全処置の 3 条件すべて | `(A)/(B)/(C) all 0` / `全件実証済` |
+| R-I11 | 収束は差分検証ゲートと収束ゲート（再現条件・副作用列挙・docs 同期・ID 単位トリアージ・記録行・不変条件・旧vs新・層間一致・OS境界・Codex最終レビュー・最終HEAD証拠・deferred の issue #）を満たす | `再現条件` / `副作用` / `docs 同期` / `ID 単位` / `記録行` / `差分検証` / `最終 HEAD` |
 
 ### 保証しないこと (本 skill が決めないもの。**成果物を変える不明点はここに入れない**)
 
@@ -378,6 +379,7 @@ Iron Law 3 と AGENTS.md plugin override 規約は「user の明示判断が最�
    - Python (`*.py`): `ruff check . && ruff format --check . && pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/Scripts/python.exe" && pytest` (`--pythonpath` 省略は false-red、#974。macOS / Linux は `.venv/bin/python`)
    - GUI (`gui/src/**`, `gui/src-tauri/**`): `npm run lint && npm run typecheck && npm test && npm run build && cargo check`
    - Markdown (`docs/**.md`, `*.md`): `bash scripts/check-markdownlint.sh` (violation fix recipe は [`docs/markdownlint-guide.md`](../../../docs/markdownlint-guide.md) §typical fixes を参照、M10)
+   - **差分検証 (壊さない確認、`review-pr` Step 5.2 と同内容)**: 触る不変条件を列挙し、対応する回帰テストが CI で走ることを確認（守るテストを消すなら代替を置く）。旧 vs 新の差分実測、CLI/GUI の層間一致（同じ metadata × パラメータ格子）、OS 境界（パス区切り・属性・ロック・explorer 引数）の実挙動、最終 diff への Codex adversarial-review を round 終了までに実施する
 4. **1 round = 1 commit** で集約: 全 (A) を 1 つの commit にまとめる (round 単位の atomicity を確保、Round 別 SHA を summary コメントで参照しやすくするため)。message テンプレ: `fix(round-N): <要約> (Refs #<元 issue>)`。例外として、push 失敗で reset → 再 commit が必要な場合のみ複数 commit になる可能性を許容
 
 > **M5 同 issue 過去 PR 警告の併走**: `review-pr` Step 1.1 で同 issue 過去 merged PR が ≥1 件検出された場合、その警告は subagent の Step 5b 表冒頭に転記されて return される。controller (本 skill) は Step 2.2 parse 後の Step 2.3 Round summary 提示時に user に再度明示する (**再発 root cause** ((a)、`review-pr` §「root cause の 2 用法」) の重点確認の促し。ここは過去 merged PR 単位の話で、Step 5c の sweep root cause ((b)) ではない)。
@@ -468,7 +470,20 @@ Iron Law 3 と AGENTS.md plugin override 規約は「user の明示判断が最�
 > **findings 件数だけで収束を決めない** (Codex adversarial-review [high])。受け入れ条件に `×` / `partial` が
 > 残ったまま findings がゼロなら、それは収束ではなく **Iron Law 1 の未達**である。Step 2.2 の
 > validation item 5 が「未達の受け入れ条件は (A) finding として現れる」ことを強制するので、
-> 正常な経路では両者は一致する。**一致しない return が来たら収束させず parse error として再 dispatch する。**
+> 正常な経路では両者が一致する。**一致しない return が来たら収束させず parse error として再 dispatch する。**
+
+#### 収束ゲート (AGENTS.md §レビュー収束の定義、正は同節)
+
+(A)/(B)/(C) 0 件でも、修正群が以下を満たさない限り収束させない。満たさない場合は finding として次 round へ回す。
+
+- **再現条件の再現**: 修正はレビューが示した元の再現手順で `修正前 fail / 修正後 pass` を実測する（代理物のテスト禁止）。
+- **挙動変更の副作用列挙**: 既定以外の入力（短い/長い前後秒数、手動範囲、`--window`、複数試合、GUI）で副作用を列挙して試す。
+- **docs / help / CHANGELOG 同期**: ユーザーに見える変化を help / `docs/cli-spec.md` / `docs/output-spec.md` / `docs/ui-interaction-spec.md` / README / quickstart / CHANGELOG に同じ PR で反映する。
+- **ID 単位のトリアージ**: 全 finding ID（P3 含む）を fixed / deferred(#) / won't-fix(理由) に振り分け、行を消さない。
+- **記録行**: PR 本文に `収束ゲート: 再現 <実測> / 差分検証 <旧vs新・層間一致・OS境界> / docs <更新先> / ID トリアージ <fixed|deferred(#)|won't-fix(理由)>` を置く。
+- **差分検証**: 不変条件の維持（対応テストが CI で走る）/ 旧 vs 新の差分実測 / 層間一致（CLI と GUI を同じ metadata × 格子で）/ OS 境界の実挙動 / 最終 diff の Codex adversarial-review / 最終 HEAD での PR 数値再計測 / deferred の issue 番号。
+
+**再現条件・副作用・docs 同期・ID 単位・記録行・差分検証・最終 HEAD の全項目を満たすまで収束させない。本行が発火点** [R-I11]。
 
 #### Step 3.2 発散検知
 

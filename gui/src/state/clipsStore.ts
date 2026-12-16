@@ -58,12 +58,20 @@ export interface ClipsRequest {
   pre?: number | null;
   /** CLI `--post` (イベント終端の何秒後まで切り抜くか)。 */
   post?: number | null;
-  /** CLI `--gap` (この秒数以内に始まるイベントを同じクリップへ束ねる)。 */
+  /** CLI `--gap` (束ね幅は `max(gap, pre + post)`。既定 0 で前後が重なる分だけ束ねる)。 */
   gap?: number | null;
   /** CLI `--codec`。既定は `copy` (無劣化・キーフレーム丸め)。 */
   codec?: 'copy' | 'h264' | null;
   /** CLI `--name-pattern` (トークン: `{idx}` / `{idx:03}` / `{type}` / `{start}` / `{date}`)。 */
   namePattern?: string | null;
+  /**
+   * CLI `--rank`。1 ハイライト = 1 クリップで計画し、スコア順に並べる
+   * (#1229 review 1-2 / ae-eval3 M2/M3)。`top` とは併用可、
+   * `eventIndexes` と併用すると 1 場面だけを rank 番号のまま切る。
+   */
+  rank?: boolean;
+  /** CLI `--top N` (`rank` を含意)。上位 N 場面を 1 回で切り抜く。 */
+  top?: number | null;
   /**
    * CLI `--event-index` に写す **1 始まりの `events[]` 位置**。
    * 空 / 未指定は全クリップ。
@@ -134,6 +142,11 @@ export interface ClipsState {
   result: ClipsResult | null;
   /** 失敗時の正規化済み error (`toErrorState`)。 */
   error: ErrorState | null;
+  /**
+   * run 中に失敗したクリップの理由 (CLI の `stage: 'error'` progress)。
+   * 最新 1 件しか残らない `progress` と違い、完了後も理由を見せる (#1229 review 2-3)。
+   */
+  failures: Array<{ matchIndex: number; message: string }>;
 
   /**
    * 実行を開始し、CLI が返した summary を解決する。
@@ -165,6 +178,7 @@ function initialState() {
     progress: null,
     result: null,
     error: null,
+    failures: [],
   };
 }
 
@@ -208,7 +222,21 @@ export const useClipsStore = create<ClipsState>((set, get) => ({
       unlisten = await listen<ClipsProgressPayload>('clips-progress', (event) => {
         // 前の run の遅延 event は捨てる (run は重ならないので通常は起きない)。
         if (runId !== runSeq) return;
-        set({ progress: event.payload });
+        const payload = event.payload;
+        set((state) => ({
+          progress: payload,
+          failures:
+            payload.stage === 'error'
+              ? [
+                  ...state.failures,
+                  {
+                    matchIndex: payload.match_index,
+                    message:
+                      payload.message?.trim() || '理由は CLI の出力に記録されていません',
+                  },
+                ]
+              : state.failures,
+        }));
       });
     } catch (e) {
       set({ status: 'error', error: toErrorState(e) });

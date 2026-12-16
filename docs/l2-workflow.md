@@ -692,11 +692,12 @@ PR #343 のような「複数 Issue が不完全修正のままクローズさ�
 - `review-pr` (レビューセッション) では `gh issue close` を実行しない (#594 で責務分離。レビュー専用セッションは「観察・指摘・依頼」に徹する原則と整合)
 - マージ後の issue クローズは専用 skill **`close-issue <issue番号>`** で実施する。本 skill は Iron Law 4 (マージ後実測再検証) を担保する唯一のルート
 - `close-issue` の責務:
-  1. 紐づく PR を全件マージ済み確認 (`closedByPullRequestsReferences` または `Refs #N` fallback 経由で取得、1:1 / 束ね PR / Phase 分割 の各ケース判定)
-  2. 受け入れ条件をマージ後 base ブランチ (main / develop-x.x.x) で実測再検証 (静的 grep + 短時間単体テスト + `test-pr` 既実施確認)
-  3. issue 本文の未チェック `- [ ]` 全消化確認
-  4. 残タスクは (B) 新 issue 起票 / (C) 既存 issue 追記 にトリアージ (握り潰し禁止、Iron Law 1, 3)
-  5. ユーザー (Idios) 承認後に `gh issue close <番号> --comment "実測再検証完了 ... [<session-id>]"`
+  1. 紐づく PR を全件マージ済み確認 (`closedByPullRequestsReferences` または `Refs #N` fallback 経由で取得、1:1 / 束ね PR / Phase 分割 の各ケース判定) — skill Step 1–3
+  2. 受け入れ条件をマージ後 base ブランチ (main / develop-x.x.x) で実測再検証 (静的 grep + 短時間単体テスト + `test-pr` 既実施確認) — skill Step 4–5
+  3. issue 本文の未チェック `- [ ]` 全消化確認 — skill Step 5b
+  4. issue 本文を上書きするときは skill Step 5c の 5 段ガード (`--body-file` / verified snapshot / diff がその行だけ / edit 直前・直後の再取得一致) に従う (#1208)
+  5. 残タスクは (B) 新 issue 起票 / (C) 既存 issue 追記 にトリアージ (握り潰し禁止、Iron Law 1, 3) — skill Step 6
+  6. ユーザー (Idios) 承認後に `gh issue close <番号> --comment "実測再検証完了 ... [<session-id>]"` — skill Step 7
 - 運用フロー: `review-pr` (レビュー & LGTM) → `gh pr merge --squash` → `close-issue <番号>` (実測再検証 & クローズ)
 - **束ね PR** (1 PR で N issue close) は issue 単位で `close-issue <番号>` を呼び分ける (各 issue の受け入れ条件を独立検証、Iron Law 1)
 - **Phase 分割** (N PR で 1 issue close) は最終 PR マージ後に 1 回呼び出す (全 PR 統合状態で受け入れ条件再検証。最終 PR 未マージなら close 不可)
@@ -1158,8 +1159,8 @@ typo fix / リンク更新では過剰。`iterate-review` のような中核 ski
 
 上流 SKILL.md を **vendoring せず** (license 未設定のため)、改修者が都度参照する:
 
-- URL: <https://github.com/mizchi/skills/tree/main/meta/empirical-prompt-tuning>
-- raw 取得: `gh api repos/mizchi/skills/contents/meta/empirical-prompt-tuning/SKILL.md -H "Accept: application/vnd.github.raw"`
+- URL: <https://github.com/mizchi/skills/tree/main/empirical-prompt-tuning>
+- raw 取得: `gh api repos/mizchi/skills/contents/empirical-prompt-tuning/SKILL.md -H "Accept: application/vnd.github.raw"`（取得後に frontmatter の有無を確認する。`meta/` 配下の旧 path は 404、#1206）
 - offline / GitHub 不到達時は WebFetch / `gh api` 不可 → skill 改修作業を保留。短期キャッシュは作業 dir に置いて **commit しない**
 
 ### How to apply
@@ -1181,7 +1182,7 @@ typo fix / リンク更新では過剰。`iterate-review` のような中核 ski
 
 ### 経緯
 
-2026-04-24 `review-pr` skill 改修で実証済み (PR #537 / #562)。Iteration 0 baseline で構造的欠陥 6 件 (環境制約節欠落、Round N 記法不在、処置分類判定基準の弱さ、束ね PR 独立検証の明示不在、孤立 PR 手順不在、doc-only CI 波及観点なし) を検出し、Iteration 1 で全件解消。精度 0.98 → 1.00、[critical] 3/3 成功。書き手自身の自己レビューでは構造的欠陥に到達できなかった。参考: <https://github.com/mizchi/skills/tree/main/meta/empirical-prompt-tuning>
+2026-04-24 `review-pr` skill 改修で実証済み (PR #537 / #562)。Iteration 0 baseline で構造的欠陥 6 件 (環境制約節欠落、Round N 記法不在、処置分類判定基準の弱さ、束ね PR 独立検証の明示不在、孤立 PR 手順不在、doc-only CI 波及観点なし) を検出し、Iteration 1 で全件解消。精度 0.98 → 1.00、[critical] 3/3 成功。書き手自身の自己レビューでは構造的欠陥に到達できなかった。参考: <https://github.com/mizchi/skills/tree/main/empirical-prompt-tuning>
 
 ## Codex fallback (C6、Codex token 枯渇 / failure 時)
 

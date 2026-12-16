@@ -21,6 +21,13 @@ from allaganeye.highlights.scoring import (
     scoring_events_from_metadata,
     to_highlights,
 )
+from allaganeye.highlights.selection import (
+    highlight_payloads,
+    highlights_from_events,
+    load_highlights,
+    rank_clips,
+    sanitize_highlights,
+)
 
 __all__ = [
     "DEFAULT_ASSIST_WEIGHT",
@@ -33,7 +40,12 @@ __all__ = [
     "ScoringWeights",
     "Streak",
     "group_streaks",
+    "highlight_payloads",
+    "highlights_from_events",
+    "load_highlights",
+    "rank_clips",
     "rank_streaks",
+    "sanitize_highlights",
     "score_events",
     "score_streak",
     "scoring_events_from_metadata",

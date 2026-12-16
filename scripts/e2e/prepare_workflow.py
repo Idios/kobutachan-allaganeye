@@ -7,10 +7,11 @@ CLI.  Two things make that practical without a long real recording:
 
 * A short synthetic H.264 video.
 * A pre-seeded detection cache (`.detection_cache.json`) with one match and a
-  bootstrap `metadata.json` carrying a valid `indicator_layout` / `events[]`.
-  The GUI's `start_detect` then hits the cache, and `reuse_indicators` keeps
-  the KO event without scanning frames (the synthetic video has no scorebar or
-  indicator glyphs, so a real scan would produce neither).
+  bootstrap `metadata.json` carrying a valid `indicator_layout` / `events[]`
+  with two KO events. The GUI's `start_detect` then hits the cache, and
+  `reuse_indicators` keeps the KO events without scanning frames (the synthetic
+  video has no scorebar or indicator glyphs, so a real scan would produce
+  neither).
 
 The cache key is computed with the same helpers the CLI uses
 (`_CACHE_VERSION`, `_auto_sample_interval`, `SplitConfig` defaults), so a
@@ -125,17 +126,27 @@ def _probe_video(video: Path) -> ProbeInfo:
     }
 
 
-def _ko_event(duration: float) -> dict[str, object]:
-    # Keep the default 10s pre/post margins inside the single match.
-    timestamp = 20.0 if duration >= 35.0 else max(1.0, duration / 2.0)
-    return {
-        "signal_id": "ko_indicator",
-        "timestamp": timestamp,
-        "end": timestamp + 1.0,
-        "score": 0.95,
-        "evidence": {"samples": 12},
-        "match_index": 1,
-    }
+def _ko_events(duration: float) -> list[dict[str, object]]:
+    # Two separated KO events (1/4 and 3/4 of the match) so the workflow can
+    # exercise distinct highlight scenes and the top-N batch cut. The 1/2-span
+    # separation exceeds the default bundle width max(gap, pre + post) = 20s
+    # on the 60s synthetic fixture, and the default 10s margins stay inside the
+    # single match.
+    if duration >= 8.0:
+        timestamps = [duration / 4.0, duration * 3.0 / 4.0]
+    else:
+        timestamps = [max(1.0, duration / 2.0)]
+    return [
+        {
+            "signal_id": "ko_indicator",
+            "timestamp": round(timestamp, 3),
+            "end": round(min(duration, timestamp + 1.0), 3),
+            "score": 0.95,
+            "evidence": {"samples": 12},
+            "match_index": 1,
+        }
+        for timestamp in timestamps
+    ]
 
 
 def prepare(video: Path, *, generate: bool, duration: float) -> Path:
@@ -192,7 +203,7 @@ def prepare(video: Path, *, generate: bool, duration: float) -> Path:
         "source": str(video),
         "indicator_layout": INDICATOR_LAYOUT,
         "indicator_status": "detected",
-        "events": [_ko_event(float(probe["duration"]))],
+        "events": _ko_events(float(probe["duration"])),
     }
     (output_dir / "metadata.json").write_text(
         json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
