@@ -337,7 +337,7 @@ $icon.Dispose(); $bmp.Dispose()
 
 - 設計仕様: [`README.md`](README.md)
 - 計測結果: [`feasibility.md`](feasibility.md)
-- 元プロトタイプ: `.claude/worktrees/relaxed-mestorf-9807da/.claude/prototypes/tauri-phase0/` (worktree 削除で消滅予定)
+- 元プロトタイプ: 旧 worktree `relaxed-mestorf-9807da` 内の `tauri-phase0/` プロトタイプ (worktree 削除で消滅済み)
 - 採用確定コメント: [#450#issuecomment-4282416551](https://github.com/Idios/kobutachan-allaganeye/issues/450#issuecomment-4282416551)
 
 作成: relaxed-mestorf-9807da (2026-04-21)

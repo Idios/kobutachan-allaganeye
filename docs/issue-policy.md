@@ -80,9 +80,9 @@ issue の優先度を示すラベル。全 issue に必須ではなく、優先�
 - 優先度ラベルは prefix ラベル・スコープラベルと併用する
 - 判断が難しい場合はラベルなしでよい（未付与 = 未判定）
 
-### path↔scope 対応表 (preuse.py scope check 用、M7)
+### path↔scope 対応表 (`scripts/check_scope.py` 用、M7)
 
-`.claude/hooks/preuse.py` の git commit pre-hook がこの表を参照して **multi-scope detection** を行う。新規 top-level dir を repo に追加した時は本表も同時に更新すること (path↔scope のメンテ責任)。
+`scripts/check_scope.py` がこの表を参照して **multi-scope detection** を行う（`python scripts/check_scope.py` で staged ファイル、`--base <ref>` でブランチ差分を検査）。新規 top-level dir を repo に追加した時は本表も同時に更新すること (path↔scope のメンテ責任)。
 
 | path glob (regex 風) | scope label | 該当 prefix label |
 | --- | --- | --- |
@@ -95,7 +95,6 @@ issue の優先度を示すラベル。全 issue に必須ではなく、優先�
 | `^scripts/` | l2b-installer | feat(installer) / fix(installer) |
 | `^\.github/workflows/` | l2-ci | ci |
 | `^\.github/ISSUE_TEMPLATE/` | l2-workflow | task / doc |
-| `^\.claude/` | l2-workflow | refactor(skill) / chore(hooks) |
 | `^\.agents/` | l2-workflow | refactor(skill) / chore(skills) |
 | `^docs/` | l2-docs | doc |
 | `^AGENTS\.md$` | l2-docs | doc |
@@ -106,15 +105,15 @@ issue の優先度を示すラベル。全 issue に必須ではなく、優先�
 
 #### 判定規則
 
-- **distinct scope 数 ≥ 2**: multi-scope commit。preuse.py が `permissionDecision=ask` で 3 択 (a) revert / (b) 別 issue / (c) scope 拡大 を user に提示
-- **unknown path**: 上記表に hit しない path が staged されている。preuse.py が ask 判定。本表に追記するか、確かに新規 scope なら scope 拡大として user 承認
+- **distinct scope 数 ≥ 2**: multi-scope change。`scripts/check_scope.py` が exit 1 で警告を出し、Iron Law 3 (`scope-guard`) に従い (a) revert / (b) 別 issue / (c) 計画文書記載済みの scope 拡大 として整理する
+- **unknown path**: 上記表に hit しない path が含まれている。`scripts/check_scope.py` が exit 1 で警告する。本表と `scripts/check_scope.py` に追記するか、不要な変更を除外する
 
 #### メンテナンス
 
-新規 top-level dir (例: `audit/` 新設) を repo に追加するときは:
+新規 top-level dir (例: `obs-plugin/` 新設) を repo に追加するときは:
 
 1. 本表に対応行を追加 (scope label を決める)
-2. `.claude/hooks/preuse.py` の `_PATH_SCOPE_MAP` (in-source の正本) も同期更新
+2. `scripts/check_scope.py` の `_PATH_SCOPE_MAP` (in-source の正本) も同期更新
 
 doc と source の同期は CI で drift check 可能 (future)。
 

@@ -1,6 +1,6 @@
-"""Fixtures for testing .claude/hooks/*.sh and scripts/cleanup-*.sh (Refs #710).
+"""Fixtures for testing scripts/cleanup-*.sh (Refs #710 / #1236).
 
-The hooks under test live in PROJECT_ROOT/.claude/hooks/ and PROJECT_ROOT/scripts/.
+The scripts under test live in PROJECT_ROOT/scripts/.
 Tests run them under an isolated tmp_path so that the developer's real worktree
 is never touched.
 """
@@ -16,7 +16,6 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from collections.abc import Callable
-from typing import Literal
 
 import pytest
 
@@ -90,7 +89,7 @@ def _symlink_or_copy(src: Path, dst: Path) -> None:
 
 @pytest.fixture
 def tmp_repo(tmp_path: Path) -> Path:
-    """Isolated git repo with .claude/ and scripts/ wired from project root.
+    """Isolated git repo with scripts/ wired from project root.
 
     The repo has an initial commit on `develop-0.2.0` (a fixture-internal
     branch name kept for historical continuity; it matches the develop-*
@@ -117,12 +116,8 @@ def tmp_repo(tmp_path: Path) -> Path:
         check=True,
     )
 
-    # Wire in real scripts/ + .claude/hooks/ via symlink (fallback: copy).
+    # Wire in real scripts/ via symlink (fallback: copy).
     _symlink_or_copy(PROJECT_ROOT / "scripts", repo / "scripts")
-    # session-start.sh は AGENTS.md から Iron Law を実行時抽出する (#1079 Phase 3)。
-    _symlink_or_copy(PROJECT_ROOT / "AGENTS.md", repo / "AGENTS.md")
-    (repo / ".claude").mkdir()
-    _symlink_or_copy(PROJECT_ROOT / ".claude" / "hooks", repo / ".claude" / "hooks")
     return repo
 
 
@@ -152,10 +147,10 @@ def make_claude_branch(tmp_repo: Path) -> Callable[..., str]:
             ["git", "checkout", "-q", "-b", branch], cwd=tmp_repo, check=True
         )
         # Make a commit with a forged committer date.
-        # Stage only the test file (not scripts/ or .claude/hooks/ which are
-        # wired in from PROJECT_ROOT and must not be tracked by the tmp repo's
-        # git history -- if tracked, `git checkout develop-0.2.0` for a
-        # merged=False branch would delete them from the working tree).
+        # Stage only the test file (not scripts/ which is wired in from
+        # PROJECT_ROOT and must not be tracked by the tmp repo's git history
+        # -- if tracked, `git checkout develop-0.2.0` for a merged=False
+        # branch would delete it from the working tree).
         (tmp_repo / f"{slug}.txt").write_text("x")
         subprocess.run(["git", "add", "--", f"{slug}.txt"], cwd=tmp_repo, check=True)
         forged_ts = int(time.time()) - age_seconds
@@ -219,33 +214,11 @@ def make_claude_branch(tmp_repo: Path) -> Callable[..., str]:
 
 
 @pytest.fixture
-def make_worktree_dir(tmp_repo: Path) -> Callable[..., Path]:
-    """Create .claude/worktrees/<name>/ in one of 3 states.
-
-    state:
-      "empty"     -- empty directory (cleanup target)
-      "non_empty" -- has a stray.txt inside (skipped, rmdir would fail)
-      "active"   -- has .git file referencing tmp_repo's main .git (active worktree)
-    """
-
-    def _make(name: str, state: Literal["empty", "non_empty", "active"]) -> Path:
-        d = tmp_repo / ".claude" / "worktrees" / name
-        d.mkdir(parents=True)
-        if state == "non_empty":
-            (d / "stray.txt").write_text("x")
-        elif state == "active":
-            (d / ".git").write_text(f"gitdir: {tmp_repo / '.git'}\n")
-        return d
-
-    return _make
-
-
-@pytest.fixture
 def run_hook(tmp_repo: Path, bash_exe: str) -> Callable[..., HookResult]:
-    """Invoke a hook bash script under tmp_repo with CLAUDE_PROJECT_DIR set.
+    """Invoke a cleanup bash script under tmp_repo.
 
     Args:
-      script: path relative to tmp_repo (e.g. "scripts/cleanup-worktrees.sh")
+      script: path relative to tmp_repo (e.g. "scripts/cleanup-claude-branches.sh")
       *args: extra CLI args passed to the script
 
     Returns: HookResult with stdout/stderr/exit_code and parsed NDJSON lines
@@ -256,11 +229,10 @@ def run_hook(tmp_repo: Path, bash_exe: str) -> Callable[..., HookResult]:
     """
 
     def _run(script: str, *args: str) -> HookResult:
-        env = {**os.environ, "CLAUDE_PROJECT_DIR": tmp_repo.as_posix()}
         proc = subprocess.run(
             [bash_exe, (tmp_repo / script).as_posix(), *args],
             cwd=tmp_repo,
-            env=env,
+            env=dict(os.environ),
             capture_output=True,
             text=True,
             encoding="utf-8",

@@ -2,16 +2,16 @@
 # format-cleanup-log.sh — Pretty-print cleanup NDJSON events from stdin or file.
 #
 # Usage:
-#   scripts/cleanup-worktrees.sh --apply | scripts/format-cleanup-log.sh
-#   scripts/format-cleanup-log.sh < .claude/state/stop-hook.log
+#   scripts/cleanup-claude-branches.sh --apply | scripts/format-cleanup-log.sh
+#   scripts/format-cleanup-log.sh < cleanup.ndjson
 #
 # Requires: jq (preferred) or python3 (fallback).
 # Without either, falls back to plain echo of stdin.
 #
 # Output format (one line per NDJSON event):
-#   [cleanup-worktrees] removed foo
-#   [cleanup-worktrees] kept bar (reason: not-empty)
-#   [cleanup-worktrees] summary: 1 removed / 1 kept / 2 total
+#   [cleanup-claude-branches] deleted feat-old
+#   [cleanup-claude-branches] kept feat-wip (reason: not-merged)
+#   [cleanup-claude-branches] summary: 1 deleted / 1 kept / 2 total
 
 set -u
 

@@ -91,10 +91,10 @@ CI が PR 作成時点 (T0) の集合を再サンプリングして差分を取�
 未実施の場合は `[ ]` のままで CI fail させる (Iron Law 6 違反として明示)。
 (Refs #635) checkbox convention: 本節は machine-verified 限定なので全件 [x]、未実施は [ ] のまま CI fail させて自覚を促す。詳細は docs/l2-workflow.md §「Self-Test Report 規約」
 
-Fable 俯瞰レビュー (#945) の起動条件 — 次のいずれかに該当したら「実施」:
+俯瞰レビュー (#945) の起動条件 — 次のいずれかに該当したら「実施」:
   (a) doc-only PR (docs/** / *.md のみで code file 変更ゼロ)
   (b) docs/superpowers/specs/** または docs/superpowers/plans/** への新規ファイル追加を含む
-該当時は「実施 (finding N 件 / 消化 M 件 / 残 K 件)」を **実数で** 記入する (N/M/K のままは CI red)。
+該当時は独立セッション / 別モデル（docs/overview-review-guide.md の観点）で実施し、「実施 (finding N 件 / 消化 M 件 / 残 K 件)」を **実数で** 記入する (N/M/K のままは CI red)。
 非該当時は「非実施 (理由: 2 条件のどちらに非該当か)」。
 起動条件は CI が変更ファイル一覧と突き合わせて検査する — 該当 PR で「非実施」と書くと red。
 詳細は .agents/skills/review-pr/SKILL.md §「optional 俯瞰レビュー」
@@ -111,7 +111,7 @@ Fable 俯瞰レビュー (#945) の起動条件 — 次のいずれかに該当�
 - [ ] `cargo check --manifest-path gui/src-tauri/Cargo.toml` (gui-rust 変更時)
 - [ ] `cd gui && npm run test:mutation:status` (gui mutation — WSL2 Node 24+ で差分の計測と台帳更新を済ませて FRESH にする。CI job `mutation-baseline` と同じ判定)
 - [ ] `Invoke-Pester -Path scripts/tests/` (installer-pester 変更時、Windows 上または CI `installer-pester` で検証)
-- [ ] Fable 俯瞰レビュー (#945): <上のコメントの起動条件を見て「実施 (finding N 件 / 消化 M 件 / 残 K 件)」または「非実施 (理由: ...)」に置き換える>
+- [ ] 俯瞰レビュー (#945): <上のコメントの起動条件を見て「実施 (finding N 件 / 消化 M 件 / 残 K 件)」または「非実施 (理由: ...)」に置き換える>
 
 #### 関連ドキュメント / マトリクス更新
 

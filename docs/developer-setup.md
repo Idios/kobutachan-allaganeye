@@ -483,7 +483,7 @@ pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/Scrip
 >
 > したがって **`--pythonpath` が唯一の確実な指定手段**で、`python -m pyright` はこの問題を解決しません。§4 に載せた `git rev-parse --git-common-dir` から解決する形は、repo root でも worktree でも同じ venv を指すので copy-paste でそのまま使えます (両方で `exit 0` を実測)。
 >
-> **worktree で相対パスを使わないでください。** `.claude/worktrees/<name>/` に `.venv` は存在しません (venv は repo root にのみ作る)。相対指定は**存在しない interpreter を渡すこと**になり、この症状をそのまま再現します。
+> **worktree で相対パスを使わないでください。** linked worktree 直下に `.venv` は存在しません (venv は main repo root にのみ作る)。相対指定は**存在しない interpreter を渡すこと**になり、この症状をそのまま再現します。
 >
 > **`pyright` は解決できない interpreter を渡しても hard fail せず、ただ赤くなります。** 赤の理由が画面に出ないので、`reportMissingImports` が大量に出たら**まず環境の解決を疑ってください** (型エラーを直そうとしても直りません)。
 >

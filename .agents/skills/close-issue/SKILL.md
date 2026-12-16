@@ -70,7 +70,7 @@ gh issue view "<issue番号>" --repo Idios/kobutachan-allaganeye \
 - `state == OPEN` を確認 (`CLOSED` の場合は本 skill 対象外、`AskUserQuestion` で再オープン or 別対応を確認)
 - `closedByPullRequestsReferences` で紐づく PR 一覧を取得
 - 本文末尾の `作成: <session-id>` で起票元セッション ID を確認 (close コメント記載に使用)。記載なし / 空欄の場合は close コメント本文での「起票元 session-id」言及は省略可
-- **本 skill 実行 session-id の取得**: `pwd` の末尾 2 要素を見る。**現行 layout は `<root>/worktrees/<repo>/<session-id>/<repo>`** なので、**最終ディレクトリ名が repo 名 (`kobutachan-allaganeye`) と一致する場合は 1 つ上**を session-id とする (例: `.../worktrees/kobutachan-allaganeye/salty-maple/kobutachan-allaganeye` → `salty-maple`)。旧 layout (`.../.claude/worktrees/<session-id>`) では最終ディレクトリ名をそのまま使う。Step 7 の close コメントには**実行 session-id を必ず含める** (起票 session-id の有無に関わらず)
+- **本 skill 実行 session-id の取得**: `pwd` の末尾 2 要素を見る。**現行 layout は `<root>/worktrees/<repo>/<session-id>/<repo>`** なので、**最終ディレクトリ名が repo 名 (`kobutachan-allaganeye`) と一致する場合は 1 つ上**を session-id とする (例: `.../worktrees/kobutachan-allaganeye/salty-maple/kobutachan-allaganeye` → `salty-maple`)。末尾が session-id になっている worktree layout（例: `.../worktree/<hash>/<session-id>`）では最終ディレクトリ名をそのまま使う。Step 7 の close コメントには**実行 session-id を必ず含める** (起票 session-id の有無に関わらず)
 
 #### Refs #N fallback (closedByPullRequestsReferences が空の場合)
 

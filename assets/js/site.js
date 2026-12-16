@@ -37,7 +37,7 @@ const EXCLUDED_SITE_PATHS = new Set([
   "/docs/ci-security-audit.md",
   "/.markdownlint-cli2.yaml",
 ]);
-const EXCLUDED_SITE_PREFIXES = ["/docs/superpowers/", "/.github/", "/.agents/", "/.claude/"];
+const EXCLUDED_SITE_PREFIXES = ["/docs/superpowers/", "/.github/", "/.agents/"];
 
 document.querySelectorAll(".prose a[href]").forEach((link) => {
   const raw = link.getAttribute("href");

@@ -144,4 +144,4 @@ ignore = [
 [tool.pyright]
 pythonVersion = "3.11"
 typeCheckingMode = "standard"
-exclude = ["tmp", ".venv", "build", "dist", ".claude/worktrees", ".tmp-areamap-poc", ".tmp-822-analysis"]
+exclude = ["tmp", ".venv", "build", "dist", ".tmp-areamap-poc", ".tmp-822-analysis"]
