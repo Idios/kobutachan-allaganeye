@@ -359,7 +359,7 @@ PR 作成前のローカル自動チェックは、変更ファイル path に�
 | --- | --- | --- |
 | **python-core** | `allaganeye/**/*.py`, `tests/**/*.py`, `pyproject.toml` | `ruff check .` / `ruff format --check .` / `pyright --pythonpath <repo root の .venv の python>` / `pytest` (slow 除外)。**`--pythonpath` を省略しないこと** — 素の `pyright` も `python -m pyright` も解析対象を PATH の `python` から解決するため false-red になる ([#974](https://github.com/Idios/kobutachan-allaganeye/issues/974)、copy-paste できる形は [docs/developer-setup.md](developer-setup.md) §4) |
 | **gui-frontend** | `gui/src/**`, `gui/package.json`, `gui/tsconfig.json`, `gui/vite.config.ts`, `gui/eslint.config.js` | `cd gui && npm run lint` / `npm run typecheck` / `npm test` / `npm run build` |
-| **gui-rust** | `gui/src-tauri/**` | `cargo check --manifest-path gui/src-tauri/Cargo.toml` |
+| **gui-rust** | `gui/src-tauri/**` | `cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml` (Linux は CI `gui-rust-linux` / WSL2。手順は [docs/wsl-gui-test.md](wsl-gui-test.md)) |
 | **installer-pester** | `scripts/**/*.ps1`, `scripts/tests/**` | `Invoke-Pester -Path scripts/tests/` (Windows 上で) |
 | **docs-only** | `docs/**/*.md`, `README.md`, `CHANGELOG.md`, `AGENTS.md` のみ。コードファイル 0 件 | `bash scripts/check-markdownlint.sh` (CI と同 version の markdownlint-cli2) + 本 doc §「doc 節参照健全性確認」: §「<旧名>」grep で残骸ゼロ確認 |
 
@@ -388,6 +388,8 @@ PR 作成前のローカル自動チェックは、変更ファイル path に�
 
 ロジック変更を含む PR では mock 不可領域 (GPU / audio / 長時間動画 / GUI Tauri 起動) をユーザー (Idios) に実機検証依頼する。「mock テスト pass = 全体 OK」は Iron Law 6 違反 / Red Flag。
 
+GUI 変更の評価は WSL2 + Xvfb + WebDriver で実 Tauri バイナリを操作する `scripts/wsl-gui-e2e.sh`（実操作は `--workflow`）を標準機構として使う。詳細は [`docs/wsl-gui-test.md`](wsl-gui-test.md)、運用は skill [`gui-eval`](../.agents/skills/gui-eval/SKILL.md) が正。mock / unit test や `npm run tauri dev` の目視だけで済ませず、変更した操作が既存 workflow に無ければシナリオを同 PR で拡張する。実行できない場合は Self-Test Report に 1 行で未実施理由を記録し、ユーザー実機検証へフォールバックする（`AGENTS.md` §Iron Law 6）。
+
 ### trigger 表
 
 | 変更パス / 内容 | 必要な実機検証 | 根拠 / mock 不可理由 |
@@ -396,8 +398,8 @@ PR 作成前のローカル自動チェックは、変更ファイル path に�
 | `allaganeye/audio/scan.py`, `audio/matcher.py`, `audio/features.py` | `pytest -m slow tests/test_audio_integration.py` (`ALLAGANEYE_AUDIO_TEST_VIDEO` 必須) | Fanfare 検出は 39GB 録画ファイルが必要 |
 | `allaganeye/video/detector.py` Pass 1 / scorebar 関連 | `pytest -m slow_detect` または `pytest -m "slow or baseline_regen"` | 実動画 baseline 検証 |
 | `allaganeye/commands/split_matches.py` パイプライン変更 | `pytest -m slow_pipeline` | 全パイプライン統合動作 |
-| `gui/src-tauri/**` Tauri command 追加・変更 | `cd gui && npm run tauri dev` での手動 GUI 起動 + 該当 command の UI 操作確認 | ヘッドレスで Tauri 起動はできるが、ユーザーが GUI 操作で確認するのが本来の検証 |
-| `gui/src/screens/**` UI 変更 | `npm run tauri dev` + 画面 6 種 (drop / detecting / complete / preview / export / minimap) の目視確認 + スクリーンショット添付推奨 | `enforce-acceptance-criteria/SKILL.md` Step 3 と整合 |
+| `gui/src-tauri/**` Tauri command 追加・変更 | `bash scripts/wsl-gui-e2e.sh --workflow`（WSL2 の実 Tauri バイナリを WebDriver で操作。変更 command を workflow に追加して実行。実機 Windows/WebView2 固有分のみ Idios に依頼） | GUI 評価の標準機構は [`docs/wsl-gui-test.md`](wsl-gui-test.md) / skill [`gui-eval`](../.agents/skills/gui-eval/SKILL.md) |
+| `gui/src/screens/**` UI 変更 | `bash scripts/wsl-gui-e2e.sh --workflow`（該当画面の操作とスクリーンショット・出力検証を workflow に追加して実行） | 同上。`enforce-acceptance-criteria/SKILL.md` Step 3 と整合 |
 | `gui/src-tauri/src/commands/export*.rs` H.264 エンコーダ選択 | 実機 export (NVENC / QSV / AMF / libx264) | GPU encoder fallback は実機 stderr 依存 |
 | `.github/workflows/**` 変更 | (任意) act / 該当 job のドライラン | CI 動作の事前検証、必須ではないが推奨 |
 | `scripts/**/*.ps1` インストーラ変更 | Windows 上で `Invoke-Pester -Path scripts/tests/` 実行 | Linux runner 上では PowerShell 挙動が一部違う |

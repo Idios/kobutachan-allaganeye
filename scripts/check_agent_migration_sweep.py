@@ -63,6 +63,8 @@ _SLASH_SKILLS = [
     # #1154: @mizchi/mutator 同梱 skill (GUI mutation testing)
     "mutator",
     "mutation-test-loop",
+    # GUI 評価を WSL headless GUI E2E で実施する skill
+    "gui-eval",
 ]
 _SLASH_RE = re.compile(
     r"(?<![a-z0-9._-])/(" + "|".join(_SLASH_SKILLS) + r")(?![a-z0-9._-])"

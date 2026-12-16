@@ -340,6 +340,35 @@ jobs:
       - name: Cargo test (lib)
         run: cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml
 
+  gui-rust-linux:
+    runs-on: ubuntu-latest
+    # Linux build/test parity for gui/src-tauri (WSL2 GUI E2E verifies the same
+    # WebKitGTK path locally; this job catches Linux-only breaks such as the
+    # root mount '/' handling and Unix process-group tests).
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gui/src-tauri
+
+      - name: Install Linux Tauri build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential pkg-config libssl-dev libgtk-3-dev \
+            libwebkit2gtk-4.1-dev librsvg2-dev \
+            libayatana-appindicator3-dev libxdo-dev
+
+      # Same flags as gui-rust (Windows): --no-default-features excludes the
+      # custom-protocol feature, so the frontend dist is not needed.
+      - name: Cargo test (lib, Linux)
+        run: cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml
+
   doc-tauri-commands-drift:
     runs-on: ubuntu-latest
     steps:

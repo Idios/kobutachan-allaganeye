@@ -226,6 +226,31 @@ describe('MinimapScreen', () => {
     expect(screen.getByTestId('minimap-screen').dataset.phase).toBe('idle');
   });
 
+  it('[切抜き開始] accepts a POSIX absolute output dir', async () => {
+    const reload = vi.fn().mockResolvedValue(undefined);
+    useMetadataStore.setState({ reloadFromDisk: reload });
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'start_minimap') {
+        return Promise.resolve({ success: 1, failure: 0, skipped: 0, cancelled: false });
+      }
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.change(screen.getByLabelText('output directory'), {
+      target: { value: '/tmp/minimap-out' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    await waitFor(() => {
+      const calls = mockInvoke.mock.calls.filter((c) => c[0] === 'start_minimap');
+      expect(calls).toHaveLength(1);
+      expect(
+        (calls[0][1] as { req: { outputDir: string } }).req.outputDir,
+      ).toBe('/tmp/minimap-out');
+    });
+  });
+
   // #1193 P3: 拒否後に出力先を直したら、理由表示は即座に消える。
   it('clears the reject reason when the output dir is edited (#1193)', async () => {
     mockInvoke.mockImplementation((cmd: string) => {

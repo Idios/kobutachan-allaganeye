@@ -13,7 +13,7 @@ tauri-plugin-dialog = "=2.7.1"
 tauri-plugin-fs = "=2.5.1"
 tauri-plugin-shell = "=2.3.5"
 serde = { version = "=1.0.228", features = ["derive"] }
-serde_json = "=1.0.149"
+serde_json = "=1.0.157"
 # #767 -- "full" feature set から実使用分のみに絞ってビルドコストを削減
 # (cargo dep graph 縮小)。grep で確認した実使用箇所:
 #   - rt-multi-thread: tokio::spawn / runtime
@@ -52,6 +52,13 @@ sysinfo = "=0.39.1"
 # Cargo.lock); we deliberately do not bump or unify here.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "=0.61.3", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
+# #756 -- Unix counterpart of the Windows Job Object: children are spawned as
+# their own process group (`Command::process_group(0)`) and cancelled with
+# `kill(-pgid, SIGKILL)` so ffmpeg descendants are not orphaned. `libc` is
+# pinned to the version already resolved transitively in Cargo.lock.
+[target.'cfg(unix)'.dependencies]
+libc = "=0.2.185"
 
 [dev-dependencies]
 tempfile = "=3.27.0"
