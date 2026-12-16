@@ -460,6 +460,8 @@ ae-eval6 の X1 / X2・minor・P3 を修正した。作り込み要因は、X1 �
 | docs-checks-02 等価でない mutation accept | fixed: `11mslq4axhh` (toLowerCase→toUpperCase) の accept を削除し、ß/ss・ı/i・K/k・ﬀ/FF のテストで kill | `matches CLI lowercasing for distinct Unicode letter pairs (ae-eval7 docs-checks-02)` / mutation 再計測 |
 | docs-checks-03 / 05 / 06 / 07 / 08 / gf7-06 / verify-plan-01 | fixed: 分割規則の docs・help・CHANGELOG を厳密な包含と端が揃う包含に合わせて更新。PR 本文の旧数値・空行・重複名・Fable 行を修正。CI の LongPathsEnabled 制約を記録。`skipif` 復元。export の Exit Codes 表を同期。フォルダ不在の日本語化。ドットだけのパターンの拒否文を「出力フォルダ自身」に修正 | docs 同期 / Rust `validate_open_folder_request_rejects_missing_path` / `test_resolve_output_paths_keeps_dots_only_component_distinct` |
 | differential-11（info、一部） | 一部 fixed / 残り deferred (#1230): パリティフィクスチャに `sandwich` / `zero_width_equal` を追加。GUI の乱数不変条件テストは #1230 | パリティフィクスチャ再生成 |
+| Codex 再レビュー P2 カスタム `--name-pattern` が一時ファイル命名規則に一致 | fixed: 一時ファイルの名前空間を予約名として CLI sandbox / GUI プレビューで拒否 | `test_resolver_rejects_reserved_temp_file_name` / `namePatternSandbox.test.ts` |
+| Codex 再レビュー P2 `events` sanitize で位置がずれた旧 `highlights[]` を preserve | fixed: 要素数が変わったら preserve せず再計算（reuse / `--from-metadata`） | `test_split_from_metadata_recomputes_highlights_when_events_are_filtered` / `test_detect_indicators_recomputes_highlights_when_reused_events_are_filtered` |
 
 ### 設計監査（2026-12-15、追加指摘予防）
 
