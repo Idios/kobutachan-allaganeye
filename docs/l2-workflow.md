@@ -1,21 +1,40 @@
 # L2 開発ワークフロー
 
-L2 では**単一ワークツリー + skill ベースディスパッチ**で開発する。
+開発は **WSL2 (Ubuntu / ext4) + Windows (NTFS) の二拠点並列開発** と **skill ベースディスパッチ** で進める（配布ターゲットは引き続き Windows のみ）。
 
 ## 背景
 
-L2 の複数スコープ並行開発 (GUI / インストーラ + 周辺プロセス改善) では以下を満たす設計が必要:
+複数スコープ並行開発 (Python CLI / GUI / インストーラ / L5 OBS プラグイン + 周辺プロセス改善) では以下を満たす設計が必要:
 
-- 単一ワークツリーでブランチ・コンフリクト管理を簡素化する
+- WSL2（日常開発・GUI E2E・mutation testing）と Windows（重い実動画テスト・L5 OBS プラグイン・Windows 固有実機検証）の責務を明確に分け、両拠点で破綻なく並列作業する
 - #367 で顕在化した PR 不完全修正問題への対策として、レビュー受け入れ基準を明文化する
-- 他 Anthropic ベストプラクティス (code.claude.com/docs/en/best-practices) の「単一セッション + 明確な計画」推奨に整合する
+- 明確な計画と skill ベースの検証ゲートで作業の一貫性を保つ
+
+## 二拠点並列開発 (WSL2 + Windows)
+
+> **SSoT (`dual-env-workflow`)**: 本節が WSL2 + Windows 二拠点並列開発の責務分担・運用ルールの正である。エンドユーザー向けの配布ターゲットは引き続き **Windows のみ**（Portable ZIP / `allaganeye.bat` / WebView2 / Windows CI ジョブ群）で変わらない。
+
+### 拠点別の責務分担
+
+| 拠点 | 担当領域 |
+| --- | --- |
+| **WSL2 (Ubuntu / ext4)** | 日常の Python / GUI (React + TS + Rust Linux) 開発、unit test / lint / format / typecheck、GUI E2E (`scripts/wsl-gui-e2e.sh --workflow`)、GUI mutation testing (`npm run test:mutation`)、docs / skills / CI / シェルスクリプト改修 |
+| **Windows (NTFS)** | 重い実動画テスト (`pytest -m slow` / `slow_detect` / `slow_pipeline` / `slow_gpu` / `tests/test_indicators_gt.py` / `tests/test_vtuber_gt_regression.py` / `tests/test_masked_baseline_regression.py` / `tests/test_audio_integration.py` / baseline 再生成)、サンプル動画 (`E:\` ~632 GiB) 保全・チェックサム照合、`allaganeye-guard verify`、L5 OBS プラグイン開発・OBS 実機検証、Windows 固有確認（WebView2 / `explorer.exe` / NTFS ロック / D3D11VA・QSV・AMF / `scripts/build-portable-zip.ps1`・Pester） |
+| **CI (`ubuntu-latest` / `windows-latest`)** | WSL2 側 PR に対する Windows 固有検証の自動ゲート (`python-windows-path-sandbox` / `gui-rust` / `installer-pester`) と全 Linux 品質ゲート |
+
+### 拠点運用ルール
+
+- **リポジトリ配置**: WSL2 は ext4（例: `$HOME/projects/allaganeye`）に常設 clone と linked worktree を置き、Windows は NTFS 側に別 clone を持つ。`/mnt/e` 越しに WSL2 からビルド・E2E・git 操作を行わない（速度・権限・`.git` パス不整合の原因になる）
+- **`.venv` 共有**: 各拠点の main repo 直下に `.venv` を 1 つ作り、linked worktree からは `git rev-parse --git-common-dir` 経由で参照する（`pyright --pythonpath` および `scripts/wsl-gui-e2e.sh` の `resolve_venv_bin` が自動解決する）
+- **改行コード**: `.gitattributes` で `.sh` / `.py` / `.ts` / `.rs` / `.md` 等を `eol=lf`、`.bat` を `eol=crlf` に固定する（`.ps1` は UTF-8 BOM 保護のため未指定を維持）
+- **ツール前提**: WSL2 側は Python 3.11.18 (`uv`) / FFmpeg 8.1 / Node.js 24+ / `pwsh` (PowerShell 7 Linux 版) / `shellcheck` を揃える（手順は [`docs/developer-setup.md`](developer-setup.md) §1 および [`docs/wsl-gui-test.md`](wsl-gui-test.md) §1）
 
 ## アーキテクチャ
 
-### 単一ワークツリー + skill ディスパッチ
+### ワークツリー + skill ディスパッチ
 
 ```text
-E:/projects/kobutachan-tools/kobutachan-allaganeye/  ← 唯一の worktree (main or develop-x.x.x)
+<main repo> (WSL2 ext4 または Windows NTFS) + linked worktree
     ├── .claude/hooks/
     │   ├── session-start.sh         ← Iron Law を毎セッション先頭に注入 (superpowers 方式)
     │   ├── preuse.py                ← Bash 実行前の確認ゲート (#401 由来)
@@ -26,13 +45,16 @@ E:/projects/kobutachan-tools/kobutachan-allaganeye/  ← 唯一の worktree (mai
     │   ├── enforce-acceptance-criteria/  ← 受け入れ条件逐条検証ゲート (Iron Law 1)
     │   ├── scope-guard/             ← スコープ逸脱検知 (Iron Law 3)
     │   ├── create-task/             ← issue 起票
+    │   ├── close-issue/             ← PR マージ後の実測再検証 + issue クローズ
+    │   ├── iterate-review/          ← PR review-fix ループ自動化
+    │   ├── gui-eval/                ← WSL2 headless GUI E2E 評価
     │   └── release/                 ← リリース作業
-    └── docs/knowledge/              ← セッション横断の知見蓄積
+    └── docs/                        ← 設計・運用ドキュメント群
 ```
 
-ユーザーは**単一セッション**で作業する。既存 skill は上記 5 件。計画立案・実装・PR 提出前の実機検証等は本ドキュメント (§タスク種別と進め方) の手順に従い、AskUserQuestion や Agent 呼び出し、TodoWrite で構成する。
+計画立案・実装・PR 提出前の実機検証等は本ドキュメント (§タスク種別と進め方) の手順に従い、AskUserQuestion や subagent 呼び出し、TodoWrite で構成する。
 
-新規 skill の追加は**実際に反復利用されることが判明した時点**で行う (L2 実装開始後、同じプレイブックを 2-3 回使った段階等)。事前に空の skill ファイルは作らない。
+新規 skill の追加は**実際に反復利用されることが判明した時点**で行う。事前に空の skill ファイルは作らない。
 
 ### 複数スコープ並行開発のブランチ戦略
 
@@ -355,13 +377,13 @@ PR 作成前のローカル自動チェックは、変更ファイル path に�
 
 ### path 分類表
 
-| 種別 | 判定パターン | 実行する自動チェック |
-| --- | --- | --- |
-| **python-core** | `allaganeye/**/*.py`, `tests/**/*.py`, `pyproject.toml` | `ruff check .` / `ruff format --check .` / `pyright --pythonpath <repo root の .venv の python>` / `pytest` (slow 除外)。**`--pythonpath` を省略しないこと** — 素の `pyright` も `python -m pyright` も解析対象を PATH の `python` から解決するため false-red になる ([#974](https://github.com/Idios/kobutachan-allaganeye/issues/974)、copy-paste できる形は [docs/developer-setup.md](developer-setup.md) §4) |
-| **gui-frontend** | `gui/src/**`, `gui/package.json`, `gui/tsconfig.json`, `gui/vite.config.ts`, `gui/eslint.config.js` | `cd gui && npm run lint` / `npm run typecheck` / `npm test` / `npm run build` |
-| **gui-rust** | `gui/src-tauri/**` | `cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml` (Linux は CI `gui-rust-linux` / WSL2。手順は [docs/wsl-gui-test.md](wsl-gui-test.md)) |
-| **installer-pester** | `scripts/**/*.ps1`, `scripts/tests/**` | `Invoke-Pester -Path scripts/tests/` (Windows 上で) |
-| **docs-only** | `docs/**/*.md`, `README.md`, `CHANGELOG.md`, `AGENTS.md` のみ。コードファイル 0 件 | `bash scripts/check-markdownlint.sh` (CI と同 version の markdownlint-cli2) + 本 doc §「doc 節参照健全性確認」: §「<旧名>」grep で残骸ゼロ確認 |
+| 種別 | 判定パターン | 実行拠点 | 実行する自動チェック |
+| --- | --- | --- | --- |
+| **python-core** | `allaganeye/**/*.py`, `tests/**/*.py`, `pyproject.toml` | WSL2 (日常) / Windows (`win32` 専用テストは CI `python-windows-path-sandbox` で補完) | `ruff check .` / `ruff format --check .` / `pyright --pythonpath <repo root の .venv の python>` / `pytest` (slow 除外)。**`--pythonpath` を省略しないこと** — 素の `pyright` も `python -m pyright` も解析対象を PATH の `python` から解決するため false-red になる ([#974](https://github.com/Idios/kobutachan-allaganeye/issues/974)、WSL2/Windows 両方の copy-paste 形は [`docs/developer-setup.md`](developer-setup.md) §4)。WSL2 では Linux 版 `pwsh` 導入により `tests/scripts/test_check_feature_announcement.py` もそのまま通る |
+| **gui-frontend** | `gui/src/**`, `gui/package.json`, `gui/tsconfig.json`, `gui/vite.config.ts`, `gui/eslint.config.js`, `gui/mutator.config.ts` | WSL2 (日常、Node 24+ で mutation 一元化) / Windows | `cd gui && npm run lint` / `npm run typecheck` / `npm test` / `npm run build` / `npm run test:mutation:status` (`gui/src/**` / `mutator.config.ts` 変更時は `npm run test:mutation` で台帳更新) |
+| **gui-rust** | `gui/src-tauri/**` | WSL2 + CI `gui-rust` (`windows-latest`) | `cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml` (WSL2 ローカル + CI `gui-rust-linux` / `gui-rust`。Windows API / WebView2 固有部は Windows 実機でも確認) |
+| **installer-pester** | `scripts/**/*.ps1`, `scripts/tests/**` | Windows + CI `installer-pester` | `Invoke-Pester -Path scripts/tests/` (Windows 上で実行。WSL2 側からの PR は CI `installer-pester` でゲート) |
+| **docs-only** | `docs/**/*.md`, `README.md`, `CHANGELOG.md`, `AGENTS.md` のみ。コードファイル 0 件 | WSL2 / Windows | `bash scripts/check-markdownlint.sh` (CI と同 version の markdownlint-cli2) + 本 doc §「doc 節参照健全性確認」: §「<旧名>」grep で残骸ゼロ確認 |
 
 ### 複合判定ルール
 
@@ -392,17 +414,17 @@ GUI 変更の評価は WSL2 + Xvfb + WebDriver で実 Tauri バイナリを操�
 
 ### trigger 表
 
-| 変更パス / 内容 | 必要な実機検証 | 根拠 / mock 不可理由 |
-| --- | --- | --- |
-| `allaganeye/video/gpu_detector.py`, `system_info.py` | `pytest -m slow_gpu` (NVIDIA GPU 必須環境) | GPU 初期化 / hwaccel が mock 不可。CI は ubuntu-latest で GPU なし |
-| `allaganeye/audio/scan.py`, `audio/matcher.py`, `audio/features.py` | `pytest -m slow tests/test_audio_integration.py` (`ALLAGANEYE_AUDIO_TEST_VIDEO` 必須) | Fanfare 検出は 39GB 録画ファイルが必要 |
-| `allaganeye/video/detector.py` Pass 1 / scorebar 関連 | `pytest -m slow_detect` または `pytest -m "slow or baseline_regen"` | 実動画 baseline 検証 |
-| `allaganeye/commands/split_matches.py` パイプライン変更 | `pytest -m slow_pipeline` | 全パイプライン統合動作 |
-| `gui/src-tauri/**` Tauri command 追加・変更 | `bash scripts/wsl-gui-e2e.sh --workflow`（WSL2 の実 Tauri バイナリを WebDriver で操作。変更 command を workflow に追加して実行。実機 Windows/WebView2 固有分のみ Idios に依頼） | GUI 評価の標準機構は [`docs/wsl-gui-test.md`](wsl-gui-test.md) / skill [`gui-eval`](../.agents/skills/gui-eval/SKILL.md) |
-| `gui/src/screens/**` UI 変更 | `bash scripts/wsl-gui-e2e.sh --workflow`（該当画面の操作とスクリーンショット・出力検証を workflow に追加して実行） | 同上。`enforce-acceptance-criteria/SKILL.md` Step 3 と整合 |
-| `gui/src-tauri/src/commands/export*.rs` H.264 エンコーダ選択 | 実機 export (NVENC / QSV / AMF / libx264) | GPU encoder fallback は実機 stderr 依存 |
-| `.github/workflows/**` 変更 | (任意) act / 該当 job のドライラン | CI 動作の事前検証、必須ではないが推奨 |
-| `scripts/**/*.ps1` インストーラ変更 | Windows 上で `Invoke-Pester -Path scripts/tests/` 実行 | Linux runner 上では PowerShell 挙動が一部違う |
+| 変更パス / 内容 | 実施拠点 | 必要な実機検証 | 根拠 / mock 不可理由 |
+| --- | --- | --- | --- |
+| `allaganeye/video/gpu_detector.py`, `system_info.py` | Windows 実機 | `pytest -m slow_gpu` (NVIDIA GPU 必須環境) | GPU 初期化 / hwaccel が mock 不可。CI・WSL2 側には実機 GPU なし |
+| `allaganeye/audio/scan.py`, `audio/matcher.py`, `audio/features.py` | Windows 実機 | `pytest -m slow tests/test_audio_integration.py` (`ALLAGANEYE_AUDIO_TEST_VIDEO` 必須) | Fanfare 検出は 39GB 録画ファイル (`E:\`) が必要 |
+| `allaganeye/video/detector.py` Pass 1 / scorebar 関連 | Windows 実機 | `pytest -m slow_detect` または `pytest -m "slow or baseline_regen"` | 実動画 baseline 検証 (`E:\` サンプル動画群) |
+| `allaganeye/commands/split_matches.py` パイプライン変更 | Windows 実機 | `pytest -m slow_pipeline` | 全パイプライン統合動作 |
+| `gui/src-tauri/**` Tauri command 追加・変更 | WSL2 (標準 E2E) + Windows 実機 (Windows 固有のみ) | `bash scripts/wsl-gui-e2e.sh --workflow`（WSL2 の実 Tauri バイナリを WebDriver で操作。変更 command を workflow に追加して実行。WebView2 / `explorer.exe` / NTFS ロック等の Windows 固有分のみ Idios に Windows 実機依頼） | GUI 評価の標準機構は [`docs/wsl-gui-test.md`](wsl-gui-test.md) / skill [`gui-eval`](../.agents/skills/gui-eval/SKILL.md) |
+| `gui/src/screens/**` UI 変更 | WSL2 (標準 E2E) + Windows 実機 (WebView2 固有のみ) | `bash scripts/wsl-gui-e2e.sh --workflow`（該当画面の操作とスクリーンショット・出力検証を workflow に追加して実行） | 同上。`enforce-acceptance-criteria/SKILL.md` Step 3 と整合 |
+| `gui/src-tauri/src/commands/export*.rs` H.264 エンコーダ選択 | Windows 実機 | 実機 export (NVENC / QSV / AMF / libx264) | GPU encoder fallback は Windows 実機 stderr 依存 |
+| `.github/workflows/**` 変更 | WSL2 / CI | (任意) act / 該当 job のドライラン | CI 動作の事前検証、必須ではないが推奨 |
+| `scripts/**/*.ps1` インストーラ変更 | Windows 実機 + CI `installer-pester` | Windows 上で `Invoke-Pester -Path scripts/tests/` 実行 | Linux runner 上では PowerShell 5.1 / Windows 固有挙動が一部違う |
 
 ### 該当時の AskUserQuestion テンプレ (Iron Law 5「Recommended 付き 2-4 択」標準)
 
@@ -455,7 +477,7 @@ options:
 
 PR 本文の checkbox のうち **`受け入れ条件` / `Acceptance criteria` / `Self-Test Report` 節の中にあるもの**を `validate-checklist` ジョブが counting し、`unchecked > 0` で job を fail させる (#936 / #967 で実測)。
 
-**それ以外の節の checkbox は counting されない。** 実物テンプレートでは 22 box のうち gate 対象は 12 box (受け入れ条件 2 + Self-Test Report 10) で、Iron Law 1 群 2 / Iron Law 3 群 2 / Iron Law 4 群 1 / 関連ドキュメント群 5 = 計 10 box は未消化でも job は通る (「該当なしなら `[x]` + 理由付記」と書かれている項目も CI では強制されない)。
+**それ以外の節の checkbox は counting されない。** 実物テンプレートでは 25 box のうち gate 対象は 14 box (受け入れ条件 2 + Self-Test Report 12) で、Iron Law 1 群 2 / Iron Law 3 群 2 / Iron Law 4 群 1 / 関連ドキュメント群 6 = 計 11 box は未消化でも job は通る (「該当なしなら `[x]` + 理由付記」と書かれている項目も CI では強制されない)。
 
 **日常の PR (base=`develop-*`) では job が red でもマージは構造的にブロックされない。** #947 の決着 (2026-08-20) により `validate-checklist` は required status check になったが、**保護対象は `main` と `release/*` だけ**で `develop-*` は無保護のまま。したがって日常の開発 PR では red は依然「気づくための信号」であり、マージ阻止機構として効くのは `release/*` と `main` へ入る 2 箇所だけである。
 

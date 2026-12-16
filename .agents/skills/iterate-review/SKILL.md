@@ -376,7 +376,7 @@ Iron Law 3 と AGENTS.md plugin override 規約は「user の明示判断が最�
 1. 該当 path:line を Read で内容確認
 2. Edit で修正
 3. 変更 path に応じた local check (Iron Law 6 サブ条 = `docs/l2-workflow.md` §「PR 作成 path 別自動チェック」):
-   - Python (`*.py`): `ruff check . && ruff format --check . && pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/Scripts/python.exe" && pytest` (`--pythonpath` 省略は false-red、#974。macOS / Linux は `.venv/bin/python`)
+   - Python (`*.py`): `ruff check . && ruff format --check . && pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/python" && pytest` (`--pythonpath` 省略は false-red、#974。Windows は `.venv/Scripts/python.exe`)
    - GUI (`gui/src/**`, `gui/src-tauri/**`): `npm run lint && npm run typecheck && npm test && npm run build && cargo check`
    - Markdown (`docs/**.md`, `*.md`): `bash scripts/check-markdownlint.sh` (violation fix recipe は [`docs/markdownlint-guide.md`](../../../docs/markdownlint-guide.md) §typical fixes を参照、M10)
    - **差分検証 (壊さない確認、`review-pr` Step 5.2 と同内容)**: 触る不変条件を列挙し、対応する回帰テストが CI で走ることを確認（守るテストを消すなら代替を置く）。旧 vs 新の差分実測、CLI/GUI の層間一致（同じ metadata × パラメータ格子）、OS 境界（パス区切り・属性・ロック・explorer 引数）の実挙動、最終 diff への Codex adversarial-review を round 終了までに実施する
@@ -455,9 +455,9 @@ Iron Law 3 と AGENTS.md plugin override 規約は「user の明示判断が最�
 
 実装ノート: `gh pr checks --watch` の timeout は CLI 側で直接制御できないため、以下のいずれかで wrap する:
 
-- **Linux / macOS**: `timeout 900 gh pr checks ...`
-- **Windows + Git Bash (coreutils 版 timeout 利用可能時)**: `timeout 900 gh pr checks ...` (Git Bash 環境で `which timeout` が `/usr/bin/timeout` 等を指すこと、Windows 標準の `timeout.exe` ではないことを確認)
-- **PowerShell (Windows 標準)**: `Start-Job -ScriptBlock { gh pr checks $args[0] --watch } -ArgumentList <PR#> | Wait-Job -Timeout 900`
+- **WSL2 / Linux / macOS**: `timeout 900 gh pr checks ...`
+- **Windows + Git Bash (補足: coreutils 版 timeout 利用可能時)**: `timeout 900 gh pr checks ...` (Git Bash 環境で `which timeout` が `/usr/bin/timeout` 等を指すこと、Windows 標準の `timeout.exe` ではないことを確認)
+- **Windows PowerShell (補足)**: `Start-Job -ScriptBlock { gh pr checks $args[0] --watch } -ArgumentList <PR#> | Wait-Job -Timeout 900`
 
 ### Step 3: 収束 / 発散 / 打ち切り判定
 

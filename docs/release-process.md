@@ -43,7 +43,7 @@ L2 完了後の拡張フェーズ。L3 (new)〜L7 (former L5) の開発で新た
 
 ## ブランチ戦略
 
-`develop-x.x.x` を日常の統合先とし、`main` はリリース時のみ更新する。L2 以降は単一ワークツリー + 作業ブランチで運用する (詳細は `docs/l2-workflow.md` 参照)。
+`develop-x.x.x` を日常の統合先とし、`main` はリリース時のみ更新する。開発は **WSL2 + Windows の二拠点並列開発** + 作業ブランチで運用する (詳細は [`docs/l2-workflow.md` §二拠点並列開発](l2-workflow.md#二拠点並列開発-wsl2--windows) 参照)。
 
 ```text
 main (リリースタグ時のみ更新、L1: v0.1.0-preview / v0.1.1 / L2: v0.2.0 / v0.2.1 タグ済み)
@@ -353,7 +353,8 @@ gh api 'repos/Idios/kobutachan-allaganeye/rulesets?includes_parents=true'
 
 ### 前提
 
-- ローカル環境に Python 3.11.18 + PowerShell (Windows PowerShell 5.1 以上 or pwsh 7+) + Git がインストール済み ([Developer Setup](developer-setup.md) §1)
+- **Windows 側で実施する**（配布物 `scripts/build-portable-zip.ps1` は Windows 専用 Portable ZIP ビルド）
+- ローカル環境 (Windows) に Python 3.11.18 + PowerShell (Windows PowerShell 5.1 以上 or pwsh 7+) + Git がインストール済み ([Developer Setup](developer-setup.md) §1)
 - `develop-x.x.x` で全テスト pass、`release/vX.Y.Z → main` PR マージ済み
 - 公開対象バージョン (`x.y.z`) と[バージョン保持箇所](versioning.md#バージョン管理場所)が**全箇所**一致していること (`python scripts/check_version_consistency.py --tag vx.y.z` が exit 0。CI を迂回する手順のため `version-check` job の代わりに手元で実行する)
 

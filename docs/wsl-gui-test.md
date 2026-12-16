@@ -1,8 +1,6 @@
 # WSL2 + Xvfb GUI E2E テスト
 
-Windows 11 Home では Sandbox が使えないため、WSL2 (Ubuntu 24.04) 上で
-Tauri GUI をヘッドレスにビルド・起動・操作・スクリーンショット取得するための
-手順とクリーンアップ機構をまとめる。
+WSL2 (Ubuntu 24.04 / ext4) の日常開発環境上で、Tauri GUI をヘッドレスにビルド・起動・操作・スクリーンショット取得するための手順とクリーンアップ機構をまとめる（二拠点並列開発における WSL2 拠点の責務分担は [`docs/l2-workflow.md` §二拠点並列開発](l2-workflow.md#二拠点並列開発-wsl2--windows) を参照）。
 
 > **GUI 評価の標準機構**: GUI 変更の評価では本機構（`scripts/wsl-gui-e2e.sh` / `--workflow`）を使う。
 > ルールは `AGENTS.md` §Iron Law 6、運用は skill [`gui-eval`](../.agents/skills/gui-eval/SKILL.md)。
@@ -53,11 +51,11 @@ sudo apt-get install -y \
   gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav \
   fonts-noto-cjk
 
-# Node.js 22+ (Ubuntu 24.04 の既定 nodejs は 18 のため NodeSource を使う)
-# nodejs パッケージに npm も含まれる
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+# Node.js 24+ 推奨 (ランナーの最低要件は Node 22+ だが、GUI mutation testing は 24+ 必須。
+# Ubuntu 24.04 の既定 nodejs は 18 のため NodeSource を使う。nodejs パッケージに npm も含まれる)
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt-get install -y nodejs
-node --version   # v22 以上であること (ランナーが検証する)
+node --version   # v24 以上推奨 (v22 以上であることをランナーが検証する)
 npm --version
 
 # ユーザー領域の Rust toolchain (sudo 不要)
@@ -72,41 +70,35 @@ cargo install tauri-driver --locked
 - `x11-utils` は Xvfb 起動確認に使う `xdpyinfo` を提供する。
 - `ffmpeg` は apt 版で動くが、検出精度の byte-exact 比較をする場合は CI と同じ
   BtbN linux64 LGPL を `ALLAGANEYE_FFMPEG` で指定する。
-- `--workflow` は Python CLI (`detect` / `export` / `minimap` / `clips`) を実際に
-  起動するため、チェックアウト直下に `.venv` が必要。WSL 側で
-  `python3 -m venv .venv` → `.venv/bin/pip install -e . -c constraints.txt` を
-  済ませておく（`wsl-gui-e2e.sh` が `$REPO_ROOT/.venv/bin` を PATH 先頭に置き、
-  Rust の `resolve_python_fallback` が Linux で `python3` を使う経路に解決させる）。
+- `--workflow` は Python CLI (`detect` / `export` / `minimap` / `clips`) を実際に起動するため、WSL2 側に `.venv` が必要。main repo 直下で `uv venv --python 3.11.18 .venv`（または `python3 -m venv .venv`）→ `.venv/bin/pip install -e ".[dev]" -c constraints.txt` を済ませておく。`wsl-gui-e2e.sh` の `resolve_venv_bin` はまず `$REPO_ROOT/.venv/bin/python3` を探し、linked worktree で不在の場合は `git rev-parse --git-common-dir` 経由で main repo の `.venv/bin` へ自動フォールバックして `PATH` 先頭に置く（Rust の `resolve_python_fallback` が Linux で `python3` を使う経路に解決させる）。
+- WSL2 日常開発で併せて導入する `pwsh`（PowerShell 7 Linux 版）・`shellcheck`・Python 3.11.18 (`uv`) の手順は [`docs/developer-setup.md`](developer-setup.md) §1 を参照。
 
 ## 2. WSL 側の作業チェックアウト
 
-Windows 側の git worktree は `.git` ファイルが `E:/...` を指すため WSL の git から
-使えず、`/mnt/e` 上の `node_modules` / `target` は実行速度・プラットフォーム差の
-面で共有しない。WSL の ext4 (`$HOME` 配下) に専用 clone を置く:
+WSL2 日常開発では、WSL の ext4（例: `$HOME/projects/allaganeye`）に置いた常設リポジトリ、およびそこから作成した linked worktree 上でそのまま開発・E2E 実行を行う（別 clone への手動同期は不要）。Windows 側の git worktree（`/mnt/e/...`）は `.git` ファイルが `E:/...` を指すため WSL の git から使えず、`/mnt/e` 上の `node_modules` / `target` は速度・プラットフォーム差の面で共有しない。
 
-```bash
-# 例: Windows の main repo をローカル remote として shared clone
-git clone --shared --branch develop-0.4.0 \
-  /mnt/e/projects/kobutachan-tools/kobutachan-allaganeye \
-  "$HOME/allaganeye-wsl"
-```
-
-> Windows worktree 側で編集した内容を試すときは、変更ファイルを WSL 側へ同期する
-> (例: `cp` / `rsync`) か、別ブランチを push して WSL clone で fetch する。
-> `ae-wsl-poc` のような一時 clone も同じ扱い。
+> **補足 (Windows 側だけで作業した変更を WSL2 で一時検証したい場合)**: Windows 側の main repo をローカル remote として使い捨ての shared clone（例: `$HOME/allaganeye-wsl`）を作り、ブランチを fetch して検証できる。検証後にこの一時 clone を消す用途が後述の `--workspace` である（常設の WSL2 開発リポジトリには `--workspace` を使わない）。
+>
+> ```bash
+> git clone --shared --branch develop-0.4.0 \
+>   /mnt/e/projects/kobutachan-tools/kobutachan-allaganeye \
+>   "$HOME/allaganeye-wsl"
+> ```
 
 ## 3. 実行
 
+WSL2 のリポジトリ（または linked worktree）ルートで直接実行する:
+
 ```bash
-cd "$HOME/allaganeye-wsl"
-bash scripts/wsl-gui-e2e.sh
+bash scripts/wsl-gui-e2e.sh            # スモーク (DropScreen + probe_video)
+bash scripts/wsl-gui-e2e.sh --workflow # 実操作 workflow (detect / export / minimap / clips)
 ```
 
-Windows の Zed 端末からは:
-
-```powershell
-wsl.exe -d Ubuntu -- bash -lc 'cd "$HOME/allaganeye-wsl" && bash scripts/wsl-gui-e2e.sh'
-```
+> **補足 (Windows 側端末から実行する場合)**:
+>
+> ```powershell
+> wsl.exe -d Ubuntu -- bash -lc 'cd "$HOME/projects/allaganeye" && bash scripts/wsl-gui-e2e.sh --workflow'
+> ```
 
 オプション:
 
@@ -201,7 +193,7 @@ bash scripts/wsl-gui-cleanup.sh --apply
 # 実行中または dist 所有権が未解決の marker/backup がある場合は拒否される
 bash scripts/wsl-gui-cleanup.sh --apply --build-cache
 
-# WSL 側の作業チェックアウト自体を削除
+# 使い捨ての一時 clone 自体を削除する場合のみ使用 (常設の WSL2 開発リポジトリには使わない)
 # (HOME 配下の ext4 かつ .git と pyproject.toml と allaganeye/ を持つ checkout のみ許可。
 #  repo root 自身 / symlink / HOME・repo の祖先 / /mnt/* / HOME と別 FS は拒否)
 cp scripts/wsl-gui-cleanup.sh /tmp/wsl-gui-cleanup.sh

@@ -279,7 +279,8 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
    pytest
    # pyright は PATH の python から解析環境を解決するため --pythonpath 必須 (省略は false-red、#974)。
    # git 解決形にすると repo root / worktree の両方で効く (worktree に .venv は無い)。
-   pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/Scripts/python.exe"
+   pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/python"          # WSL2 / Linux / macOS
+   # Windows: pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/Scripts/python.exe"
    ```
 
    いずれか失敗したら修正する。**修正した場合は分岐元ブランチ上で commit し、上の 4 コマンドだけを回し直して (`git checkout` / `git pull` は再実行しない — ローカル commit で ahead になった状態で pull すると余計な merge を踏む) 緑を確認してから 3-2 へ進む。** commit message は `fix: <要約> [<session-id>]` とし、**push はしない** (この commit は 3-2 で切る `<hop1 head>` に含まれて hop 1 PR に乗る)。 `git stash` で退避する形は採らない — 退避すると修正が作業ツリーから消えて 3-1 が再び赤に戻り、「緑を確認してから進む」が成立しない (退避を選択肢に置くなら退避 → 復帰 → 再検証の 3 段を書き切る必要があるので、ここではその複雑さを持ち込まない)。**「3-1 が全部緑で、作業ツリーが clean」になって初めて 3-2 へ進む。**
@@ -377,7 +378,7 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
    git push -u origin <hop1 head>
    ```
 
-6. リリース PR を作成（`--base` は Step 2-4 の表の**リリース PR の宛先**。minor / major では **`main`** であって分岐元の develop ではない。Windows + Git Bash での日本語本文破損回避のため `printf | --body-file -` 方式）:
+6. リリース PR を作成（`--base` は Step 2-4 の表の**リリース PR の宛先**。minor / major では **`main`** であって分岐元の develop ではない。日本語本文の文字化け・クォート破損を環境非依存で避けるため `printf | --body-file -` 方式を使用; Windows + Git Bash でも有効）:
 
     ```bash
     printf '%s\n' "## Release v<新バージョン>

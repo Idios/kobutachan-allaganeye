@@ -6,11 +6,18 @@
 
 ## 1. 前提条件の確認
 
-開発セットアップには以下 3 つのソフトウェアが必要です。
+本プロジェクトは **WSL2 (Ubuntu 24.04 / ext4) + Windows (NTFS) の二拠点並列開発** を採用しています（責務分担の正: [`docs/l2-workflow.md` §二拠点並列開発](l2-workflow.md#二拠点並列開発-wsl2--windows)）。エンドユーザー向けの配布ターゲットは引き続き Windows のみです。
+
+基本の開発セットアップには以下のソフトウェアが必要です:
 
 - **Git**: ソースコードの取得・更新に使います
-- **Python 3.11 (3.11.18)**: 実行環境です（Portable ZIP 同梱の Python とは別に必要です）。CI と Portable ZIP 同梱物は **3.11.18** で揃えています（Windows は setup-python に 3.11.18 のアセットが無いため uv 経由で入れる。理由は [`ci.yml` 冒頭](../.github/workflows/ci.yml) と #1119 を参照）。ローカルも同じ patch に揃えると挙動差を避けられます
-- **ffmpeg / ffprobe 8.1 LGPLv3 推奨**: 動画の解析・分割エンジンです。最低 4.1 で動作しますが、CI / Portable ZIP は BtbN の LGPLv3 8.1 shared に固定しているので同系列を推奨します
+- **Python 3.11 (3.11.18)**: 実行環境です（Portable ZIP 同梱の Python とは別に必要です）。CI と Portable ZIP 同梱物は **3.11.18** で揃えています（Windows は setup-python に 3.11.18 のアセットが無いため uv 経由で入れる。理由は [`ci.yml` 冒頭](../.github/workflows/ci.yml) と #1119 を参照）。WSL2 (Ubuntu 24.04) も既定の apt Python が 3.12 のため `uv` で 3.11.18 に揃えると CI との挙動差を避けられます
+- **ffmpeg / ffprobe 8.1 LGPLv3 推奨**: 動画の解析・分割エンジンです。最低 4.1 で動作しますが、CI / Portable ZIP は BtbN の LGPLv3 8.1 shared（Windows は `win64-lgpl-shared`、WSL2/Linux は `linux64-lgpl-shared`）に固定しているので同系列を推奨します
+- **WSL2 日常開発の追加ツール**:
+  - **Node.js 24+ / npm**: `gui/` ビルド・テスト、GUI mutation testing（`@mizchi/mutator` が Node 24+ 必須、`docs/testing-guide.md` 参照）、`markdownlint-cli2` に使用
+  - **`pwsh` (PowerShell 7 Linux 版)**: `scripts/check_feature_announcement.py` と `pytest tests/scripts/test_check_feature_announcement.py` を CI (`ubuntu-latest`) と同じ条件で WSL2 上で pass させるために導入する
+  - **`shellcheck`**: `scripts/*.sh` / `tests/scripts/*.sh` の静的検査（CI `shellcheck` と同じ検証をローカルで事前実行するため）
+  - **Rust / WebKitGTK / Xvfb / `tauri-driver`**: GUI 開発およびヘッドレス GUI E2E (`scripts/wsl-gui-e2e.sh`) 用。導入コマンドは [`docs/wsl-gui-test.md`](wsl-gui-test.md) §1 を参照
 
 ### Git
 
@@ -83,10 +90,21 @@ winget install Python.Python.3.11
 brew install python@3.11
 ```
 
-**Linux (Ubuntu/Debian)**:
+**WSL2 / Linux (Ubuntu 24.04 — `uv` で 3.11.18 を導入、推奨)**:
 
 ```bash
-sudo apt update && sudo apt install python3 python3-pip python3-venv
+# uv をインストール (未導入の場合)
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# CI / Portable ZIP と同一の 3.11.18 を取得
+uv python install 3.11.18
+```
+
+apt の `python3` (Ubuntu 24.04 では 3.12) でも補助スクリプトは動きますが、Python unit test・`pyright`・依存 pin の再現性のため `.venv` は `uv` 経由の 3.11.18 で作成してください。
+
+```bash
+# 補助パッケージが必要な場合のみ
+sudo apt update && sudo apt install python3-venv python3-pip
 ```
 
 #### インストール確認
@@ -139,11 +157,48 @@ choco install ffmpeg
 brew install ffmpeg
 ```
 
-**Linux (Ubuntu/Debian)**:
+**WSL2 / Linux (Ubuntu/Debian)**:
 
 ```bash
+# 基本導入 (apt 版でも多くの unit test / GUI E2E は動作)
 sudo apt update && sudo apt install ffmpeg
 ```
+
+CI と同一の BtbN LGPLv3 8.1 系列で揃える場合（検出・クリップ出力の比較時推奨）は、[BtbN/FFmpeg-Builds/releases](https://github.com/BtbN/FFmpeg-Builds/releases) の monthly snapshot から `ffmpeg-n8.1-*-linux64-lgpl-shared-8.1.tar.xz` を展開し、`ALLAGANEYE_FFMPEG` にその `bin/` を指定します（現行の固定タグ・SHA256 は [§9](#9-python--ffmpeg-バージョン更新チェックリスト) および `.github/workflows/ci.yml` を参照）。
+
+### WSL2 追加ツール (`pwsh` / `shellcheck` / Node.js 24+)
+
+WSL2 で `pytest` 全件（`tests/scripts/test_check_feature_announcement.py` 含む）・`shellcheck`・GUI mutation testing をローカルで完結させるため、以下を導入します:
+
+```bash
+# PowerShell 7 (pwsh) — Ubuntu 24.04 公式 Microsoft apt リポジトリ
+sudo apt-get update
+sudo apt-get install -y wget apt-transport-https software-properties-common
+source /etc/os-release
+wget -q "https://packages.microsoft.com/config/ubuntu/${VERSION_ID}/packages-microsoft-prod.deb"
+sudo dpkg -i packages-microsoft-prod.deb
+rm -f packages-microsoft-prod.deb
+sudo apt-get update
+sudo apt-get install -y powershell
+
+# shellcheck (シェルスクリプト静的検査、CI shellcheck と同一用途)
+sudo apt-get install -y shellcheck
+
+# Node.js 24+ (npm 同梱。gui/ および mutation testing で 24+ 必須)
+curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
+sudo apt-get install -y nodejs
+```
+
+インストール確認:
+
+```bash
+pwsh --version        # PowerShell 7.x
+shellcheck --version  # ShellCheck 0.9+
+node --version        # v24.x 以上
+npm --version
+```
+
+GUI ビルド・ヘッドレス GUI E2E に必要な Rust / WebKitGTK / Xvfb / `tauri-driver` の導入は [`docs/wsl-gui-test.md`](wsl-gui-test.md) §1 を参照してください。
 
 #### インストール確認
 
@@ -177,9 +232,16 @@ echo 'export ALLAGANEYE_FFMPEG=/path/to/ffmpeg/bin' >> ~/.zshrc
 
 ## 2. インストール
 
+> **WSL2 では ext4 (`$HOME` 配下、例: `$HOME/projects/allaganeye`) に clone してください。** Windows 側 (`/mnt/e` 等) に置いた repo で WSL2 ビルドや git worktree を動かさないでください（速度・権限・`.git` パス不整合の原因になります）。
+
 ```bash
 git clone https://github.com/Idios/kobutachan-allaganeye.git
 cd kobutachan-allaganeye
+
+# WSL2 / Linux (uv で 3.11.18 の .venv を作成 — 推奨)
+uv venv --python 3.11.18 .venv
+
+# Windows (または python 3.11.18 が PATH にある場合)
 python -m venv .venv
 ```
 
@@ -395,8 +457,8 @@ ruff format --check .
 
 # 型チェック (--pythonpath で解析対象を明示する。理由は下の注記)
 # git 解決形なので repo root でも worktree でも同じ venv を指す
-pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/Scripts/python.exe"   # Windows
-pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/python"             # macOS / Linux
+pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/python"          # WSL2 / Linux / macOS
+pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/Scripts/python.exe"  # Windows
 ```
 
 > **`ruff format --check` は必ず `.` を付けて repo 全体で回す (#907)**: 触ったファイルだけを指定すると、subagent や別 PR が入れた変更を取りこぼして CI の Format check だけが赤になります。CI (`.github/workflows/ci.yml`) も `ruff format --check .` で全 repo を見ます。
@@ -443,7 +505,7 @@ Invoke-Pester -Path scripts/tests/ -Output Detailed
 
 ## 5. サンプル動画データ
 
-`slow` マーカー付きテストや実動画での動作確認には、環境変数 `ALLAGANEYE_SAMPLE_VIDEO_DIR` で録画データの場所を指定します。
+`slow` マーカー付きテストや実動画での動作確認は **Windows 側担当** です（[`docs/l2-workflow.md` §二拠点並列開発](l2-workflow.md#二拠点並列開発-wsl2--windows)）。環境変数 `ALLAGANEYE_SAMPLE_VIDEO_DIR` で録画データの場所を指定します（WSL2 側から `/mnt/e` 経由で長時間動画テストを回さないでください）。
 
 ```bash
 # Windows
@@ -482,13 +544,16 @@ allaganeye debug-brightness <video_path> --start 100 --end 200 --interval 0.5
 
 全オプションと出力仕様は [CLI コマンド仕様](cli-spec.md) および [出力仕様マトリクス](output-spec.md) を参照してください。
 
-## 7. 対応プラットフォーム
+## 7. 対応プラットフォーム（配布ターゲット vs 開発環境）
 
-| 優先度 | OS | 状態 | 備考 |
+エンドユーザー向けの配布ターゲットと、開発者向けの開発拠点は分けて管理します（詳細: [`docs/l2-workflow.md` §二拠点並列開発](l2-workflow.md#二拠点並列開発-wsl2--windows)）。
+
+| 区分 | OS / 環境 | 状態 | 役割・備考 |
 | --- | --- | --- | --- |
-| 1 | Windows | 対応済み | メイン開発・録画環境 |
-| 2 | Linux | 未検証 | CI では lint/型チェックのみ実行。実動画での動作確認なし |
-| 3 | macOS | 未検証 | Homebrew パス自動検索のコードはあるが動作確認なし |
+| ユーザー配布ターゲット | **Windows** | **対応済み（唯一の配布対象）** | Portable ZIP 配布・実動画 / GPU / WebView2 動作確認済み |
+| 開発拠点 (日常) | **WSL2 (Ubuntu 24.04 / ext4)** | **稼働中** | Python / GUI 日常開発・unit test・lint/typecheck・GUI E2E (`wsl-gui-e2e.sh`)・GUI mutation testing・docs/CI 改修 |
+| 開発拠点 (重量級 / Windows 固有) | **Windows (NTFS)** | **稼働中** | `pytest -m slow*` / 実動画 GT・baseline・L5 OBS プラグイン・Windows 実機確認・Portable ZIP ビルド / Pester |
+| その他 | macOS | 未検証 | Homebrew パス自動検索のコードはあるが動作確認・CI なし |
 
 ## 8. 関連ドキュメント
 
@@ -537,7 +602,7 @@ CI / Portable ZIP / 開発環境の 3 環境で Python と FFmpeg のバージ�
 
    2 行出力 = 各 asset の SHA256 + ファイル名。BtbN naming は monthly snapshot のタイミングで OLD format (`ffmpeg-n<ver>-<count>-g<commit>-...`) と NEW format (`ffmpeg-n<ver>-...`) のどちらにもなりうる。`Get-FFmpegSourceRef` は両対応済 (`scripts/tests/build-portable-zip.Tests.ps1` の `Describe 'Get-FFmpegSourceRef'` 参照)。
 1. 以下の場所を**同一タグ・同一 SHA256 系列で**更新する (下表、常時更新の 3 行 + 条件付き 2 行 = 計 5 行)。major version 系列変更 (例: 8.x → 9.x) 時は docs の major version 記述 (下表 4-5 行目) も揃える。cache key に SHA256 が埋め込まれているので、SHA256 を変更すれば CI / release 両方のキャッシュが自動で invalidate される。
-1. ローカルで Portable ZIP build が緑になることを確認 (`pwsh ./scripts/build-portable-zip.ps1 -Version <version> -SkipArchive`) し、PR で CI の `build / build-windows` と `python` と `installer-pester` ジョブが全て通ることを確認する
+1. **Windows 側で** ローカルの Portable ZIP build が緑になることを確認 (`pwsh ./scripts/build-portable-zip.ps1 -Version <version> -SkipArchive`) し、PR で CI の `build / build-windows` と `python` と `installer-pester` ジョブが全て通ることを確認する
 
 | 場所 | キー |
 | --- | --- |

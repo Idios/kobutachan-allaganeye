@@ -89,7 +89,7 @@ pytest -m slow tests/test_indicators_gt.py -s
 
 ## サンプル動画データの設定
 
-実動画を使うテスト（`slow` マーカー付き）は、環境変数 `ALLAGANEYE_SAMPLE_VIDEO_DIR` で録画データのパスを指定する必要がある。
+実動画を使うテスト（`slow` マーカー付き）およびサンプル動画の保全は **Windows 側担当** です（[`docs/l2-workflow.md` §二拠点並列開発](l2-workflow.md#二拠点並列開発-wsl2--windows)）。環境変数 `ALLAGANEYE_SAMPLE_VIDEO_DIR` で録画データのパスを指定してください（WSL2 側から `/mnt/e` 経由で長時間動画を処理しない）。
 
 ```bash
 # Windows
@@ -417,6 +417,7 @@ GUI (`gui/`) のテスト品質とデッドコード整理のため、[mizchi/mu
 - mutator 本体は **Node.js 24 以上**（`gui/package.json` の `engines` ではなく依存側の要求）。
   CI の `gui-frontend` job は node 22 のままで `npm test` は動く（vitest 5 の engines は `^22.12 || ^24 || >=26`）が、
   **mutation testing を CI に載せる場合はその job だけ node 24 にする**（今は未常設）
+- **実行拠点**: 日常の mutation testing は **WSL2 (Node 24+) に一元化** する（`.mutator/` キャッシュと `.mutator/full-run.json` marker を WSL2 ext4 側に集約することで差分モードを安定させ、Windows 側との二重管理を避ける）
 - 設定は `gui/mutator.config.ts`、入口は `gui/scripts/mutation.mjs`（`npm run test:mutation`）
 
 ### コマンド
@@ -936,16 +937,20 @@ python scripts/compare-baseline.py tests/baselines/v0.3.0/<video>.metadata.json 
 
 ## プラットフォーム固有の注意点
 
-### Windows
+二拠点並列開発における担当境界の正は [`docs/l2-workflow.md` §二拠点並列開発](l2-workflow.md#二拠点並列開発-wsl2--windows)。
 
+### Windows（重量級実動画テスト・Windows 固有確認の担当拠点）
+
+- 重い実動画テスト（`pytest -m slow` / `slow_detect` / `slow_pipeline` / `slow_gpu` / `tests/test_indicators_gt.py` / `tests/test_vtuber_gt_regression.py` / `tests/test_masked_baseline_regression.py` / `tests/test_audio_integration.py` / baseline 再生成）、サンプル動画 (`E:\`) の保全・checksum 照合、`scripts/build-portable-zip.ps1` の Pester テストおよび実ビルドは Windows 側で実施する
 - ffmpeg のパス自動検索: `ALLAGANEYE_FFMPEG` 環境変数で BtbN LGPLv3 shared (配布物と同一、libdav1d 入り) を指定する運用を推奨 (#508)。既存 winget (`Gyan.FFmpeg`, GPL) のインストール先も後方互換で自動検索される
 - GPU テスト: NVIDIA GPU + 最新ドライバが必要。GPU がない環境では自動的に CPU モードにフォールバックする
 
-### Linux / WSL2（Windows 11 Home では WSL2 で検証）
+### Linux / WSL2（日常開発・GUI E2E・mutation testing の担当拠点）
 
+- 日常の Python unit test (`pytest`、slow 除外)・`ruff`・`pyright`・Linux `pwsh` による `tests/scripts/test_check_feature_announcement.py`・GUI unit test / mutation testing・`shellcheck`・docs ガードは WSL2 で完結させる（`win32` 専用 unit test は Windows CI `python-windows-path-sandbox` で補完）
 - GitHub Actions の `python` / `gui-frontend` に加え、`gui-rust-linux` が Linux の WebKitGTK 依存を入れて `cargo test --lib --no-default-features` を実行する
 - WSL2 (Ubuntu 24.04) + Xvfb + WebKitWebDriver で実 Tauri バイナリの GUI E2E（スモーク / `--workflow`）を回せる。これは GUI 評価の標準機構であり、手順・ルール・クリーンアップは [`docs/wsl-gui-test.md`](wsl-gui-test.md) と skill [`gui-eval`](../.agents/skills/gui-eval/SKILL.md) を参照
-- 実動画での長時間処理・GPU テストは Linux では未検証（CI は GPU なし、WSL はソフトウェア描画）
+- 実動画での長時間処理・GPU テストは Windows 側担当（CI は GPU なし、WSL はソフトウェア描画）
 
 ### macOS（未検証）
 

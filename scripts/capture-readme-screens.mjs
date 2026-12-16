@@ -40,6 +40,12 @@
 // records exist only to catch images swapped after the record, not to promise
 // determinism.
 //
+// NOTE (WSL2 + Windows 並列開発、#1236): README ギャラリーは Windows 配布向けの
+// UI 例として掲載しており、Linux (WSL2 / Noto CJK) と Windows (Meiryo / Yu Gothic UI)
+// では日本語フォントの描画が異なる。sample mode の擬似パス (`E:/videos/...`) も
+// Windows 配布前提で意図的に維持しているため、README 用スクショを意図的に再撮影する
+// 際は原則 Windows 側で撮る（WSL2 側で撮る場合は全枚同時に揃えてフォント差を明記する）。
+//
 // Recording convention when a re-capture was only needed to clear the gate
 // (#1008):
 //   1. Decide whether a rendering change was intended. If not, revert the

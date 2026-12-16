@@ -64,6 +64,7 @@ EXPECTED_IDS = {
     "gui-eval",
     "pages-site",
     "convergence-gate",
+    "dual-env-workflow",
 }
 
 

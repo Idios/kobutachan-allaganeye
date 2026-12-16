@@ -86,17 +86,17 @@
 | `W2` | 1 | `scripts/wsl-gui-e2e.sh` | worktree 時の `.venv/bin` 解決（`git-common-dir` フォールバック + env/repo ガード） | `done` (PR 1) |
 | `W5` | 1 | `.github/workflows/ci.yml` | `python-windows-path-sandbox` へ `win32` 専用 CLI 衝突テスト 2 件を追加 | `done` (PR 1) |
 | `W6` | 1 | `scripts/wsl-gui-cleanup.sh` | `--workspace` ヘルプを「一時 clone 専用（常設 repo 対象外）」へ整理 | `done` (PR 1) |
-| `W3` | 2 | `docs/developer-setup.md` / `docs/wsl-gui-test.md` | WSL2 前提ツールに Linux 版 `pwsh` 導入手順を追加（D1 確定、`check_feature_announcement.py` 互換） | `todo` (PR 2) |
-| `W7` | 2 | `docs/l2-workflow.md` | 二拠点並列開発の SSoT 節新設・自動チェック表 / 実機検証表の境界整理 | `todo` |
-| `W8` | 2 | `AGENTS.md` | 二拠点並列運用ポインタ・`pyright` 両 OS 対応・サンプル動画文脈整理 | `todo` |
-| `W9` | 2 | `docs/declaration-catalog.md`, `tests/scripts/test_check_declarations.py` | `dual-env-workflow` 行追加と `EXPECTED_IDS` 同期 | `todo` |
-| `W10` | 2 | `docs/developer-setup.md` | WSL2 + Windows 両輪セットアップ（Python 3.11.18 / FFmpeg 8.1 / Node 24+ / `pwsh`） | `todo` |
-| `W11` | 2 | `docs/gui-development.md` | WSL2 + Windows 前提表、`tauri dev` の `.venv` 要件、ポート 1420 Linux 解放 | `todo` |
-| `W12` | 2 | `docs/wsl-gui-test.md` | Node 24+、別 clone 同期撤廃、worktree `.venv` 解決、`wsl.exe` 補足化 | `todo` |
-| `W13` | 2 | `docs/testing-guide.md`, `docs/coding-conventions.md`, `docs/release-process.md` | 重いテスト/ZIP ビルドの Windows 担当、mutation WSL2 一元化、cp932 注意 | `todo` |
-| `W14` | 2 | `.github/pull_request_template.md`, `scripts/capture-readme-screens.mjs` | PR テンプレートの WSL2 / Windows 検証書き分け、スクショのフォント差注記 | `todo` |
-| `W15` | 3 | `.agents/skills/gui-eval/SKILL.md` + `eval/**` | WSL2 直接実行フローへ簡素化 + EPT 実施（D3 確定） | `todo` |
-| `W16` | 3 | `.agents/skills/{iterate-review,release,create-task,close-issue}/SKILL.md` | `pyright` 両 OS 対応、Windows + Git Bash / PowerShell 注記を補足化 | `todo` |
+| `W3` | 2 | `docs/developer-setup.md` / `docs/wsl-gui-test.md` | WSL2 前提ツールに Linux 版 `pwsh` 導入手順を追加（D1 確定、`check_feature_announcement.py` 互換） | `done` (PR 2) |
+| `W7` | 2 | `docs/l2-workflow.md` | 二拠点並列開発の SSoT 節新設・自動チェック表 / 実機検証表の境界整理 | `done` (PR 2) |
+| `W8` | 2 | `AGENTS.md` | 二拠点並列運用ポインタ・`pyright` 両 OS 対応・サンプル動画文脈整理 | `done` (PR 2) |
+| `W9` | 2 | `docs/declaration-catalog.md`, `tests/scripts/test_check_declarations.py` | `dual-env-workflow` 行追加と `EXPECTED_IDS` 同期 | `done` (PR 2) |
+| `W10` | 2 | `docs/developer-setup.md` | WSL2 + Windows 両輪セットアップ（Python 3.11.18 / FFmpeg 8.1 / Node 24+ / `pwsh` / `shellcheck`） | `done` (PR 2) |
+| `W11` | 2 | `docs/gui-development.md` | WSL2 + Windows 前提表、`tauri dev` の `.venv` 要件、ポート 1420 Linux 解放 | `done` (PR 2) |
+| `W12` | 2 | `docs/wsl-gui-test.md` | Node 24+、別 clone 同期撤廃、worktree `.venv` 解決、`wsl.exe` 補足化 | `done` (PR 2) |
+| `W13` | 2 | `docs/testing-guide.md`, `docs/coding-conventions.md`, `docs/release-process.md` | 重いテスト/ZIP ビルドの Windows 担当、mutation WSL2 一元化、cp932 注意 | `done` (PR 2) |
+| `W14` | 2 | `.github/pull_request_template.md`, `.github/scripts/check-pr-checklist.test.js`, `scripts/capture-readme-screens.mjs` | PR テンプレートの WSL2 / Windows 検証書き分け、テンプレート box 件数テスト同期 (24→25 / 13→14)、スクショのフォント差注記 | `done` (PR 2) |
+| `W15` | 3 | `.agents/skills/gui-eval/SKILL.md` + `eval/**` | WSL2 直接実行フローへ簡素化 + EPT 実施（D3 確定） | `done` (PR 2) |
+| `W16` | 3 | `.agents/skills/{iterate-review,release,create-task,close-issue}/SKILL.md` | `pyright` 両 OS 対応、Windows + Git Bash / PowerShell 注記を補足化 | `done` (PR 2) |
 
 > 旧 `W4`（`.claude/settings.json` の `python` 対応）は D2 / D5 により Track 2（`C1`〜`C3` / `CL1`〜`CL6`）へ統合。
 
@@ -297,4 +297,6 @@ bash scripts/wsl-gui-e2e.sh --workflow
 | 2026-12-16 | `W5` 着手前確認 | `ci.yml` の `python-windows-path-sandbox` は `-k "not export_cli"` を持つため、同じ `pytest` 行に `tests/test_export_cli.py::...` を足すとファイル名マッチで deselected になる | `W5` 仕様を「`-k` なしの別 `pytest` 行で 2 nodeid を明示実行」へ更新 | `done` (PR 1) |
 | 2026-12-16 | PR 1 検証中 | `.github/scripts/check-pr-checklist.test.js` が base (`194eafd`) 時点で `実テンプレートは 24 box 中 13 box のみが gate 対象` (`25 !== 24`) で既存失敗しており、かつ `#945` の `Fable` 行テストが多数 pin されている | `W14` (PR 2) / `CL5` (PR 3) の波及対象へ `.github/scripts/check-pr-checklist.test.js` の同期を明記 | `documented` |
 | 2026-12-16 | PR 1 独立レビュー | 軸 1 (4 件): ① `#945` ゲート実体は `check-pr-checklist.js`（＋ `review-pr`/`release` 連動）② `C3` 記号矛盾・未決表現残存 ③ `W3` の PR 1/PR 2 割当不一致 ④ `D-*` 誤記・`*.awk` 記載漏れ。軸 2 (3 件): ⑤ `resolve_venv_bin` の `GIT_DIR` / 非 git 親遡り / bare repo 耐性 ⑥ セクション 13 の `PATH` 実解決・worktree 優先・`GIT_DIR` 耐性テスト強化 ⑦ `.gitattributes` の `*.txt`/`*.html`/`*.jsx`/`Cargo.lock` 追加 | 計画書・Issue `#1236`・`scripts/wsl-gui-e2e.sh`・`tests/scripts/test_wsl_gui_cleanup.sh`・`.gitattributes` へ全 7 件を PR 1 内で反映 | `done` (PR 1) |
-| 2026-12-16 | PR 1 CI (`shellcheck`) | `tests/scripts/test_wsl_gui_cleanup.sh` の `WT_MAIN_REAL` / `WT_LINKED_REAL` が `eval` 経由参照のため `SC2034` で fail。あわせてローカル WSL2 環境に `shellcheck` 未導入だったため事前検知できなかった | `tests/scripts/test_wsl_gui_cleanup.sh` に `# shellcheck disable=SC2034` 追加（PR 1 内で修正）、`W10` (`docs/developer-setup.md`) の WSL2 導入ツールへ `shellcheck` を追加予定として記録 | `done` (PR 1) / `todo` (`W10` PR 2) |
+| 2026-12-16 | PR 1 CI (`shellcheck`) | `tests/scripts/test_wsl_gui_cleanup.sh` の `WT_MAIN_REAL` / `WT_LINKED_REAL` が `eval` 経由参照のため `SC2034` で fail。あわせてローカル WSL2 環境に `shellcheck` 未導入だったため事前検知できなかった | `tests/scripts/test_wsl_gui_cleanup.sh` に `# shellcheck disable=SC2034` 追加（PR 1 内で修正）、`W10` (`docs/developer-setup.md`) の WSL2 導入ツールへ `shellcheck` を追加 | `done` (PR 1 + PR 2) |
+| 2026-12-17 | PR 2 (`W7`, `W14`) | `docs/release-process.md` §ブランチ戦略に「L2 以降は単一ワークツリー」の旧表現、`docs/l2-workflow.md` §Self-Test Report 規約に旧 box 件数 (22/12) が残存していた | `docs/release-process.md` を二拠点並列開発ポインタへ更新、`docs/l2-workflow.md` と `.github/scripts/check-pr-checklist.test.js` を実テンプレートの 25/14 box へ同期 | `done` (PR 2) |
+| 2026-12-17 | PR 2 (`W15` EPT Iter 1–2) | `gui-eval/SKILL.md` の EPT で `env -u TMPDIR` の実行・回帰・cleanup 間の不整合、`ffprobe format_tags=encoder` が muxer (`Lavf...`) を返す事実誤り、`driverLog` の失敗時限定出力、X lock 確認範囲 (`:90`–`:120`)、`§報告` のクリーンアップ行欠落等を検出 | `.agents/skills/gui-eval/SKILL.md` へ全件反映し、EPT Iter 3 で再評価を実施 | `done` (PR 2) |
