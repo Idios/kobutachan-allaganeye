@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-16T00:58:13.502Z",
-  "head": "d743779c7d6fac7c077f5e12be1903917a7d53dc",
+  "completedAt": "2026-12-16T02:44:31.021Z",
+  "head": "caea41c236e150ef90d886383c93755db9a990b3",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 143,
-    "hash": "d46b029d385a93c98036122b3e904ae6624b29c70b00dcbf327ad1d86ba98874"
+    "hash": "41ce69fd8a15210bb7d7a5e8a382d9aa7e96b9a1230699aef2f9835fd498271e"
   },
   "config": {
     "hash": "2e0b66aaa01ab0a8e96cdd4ca139d3e449de745f5b226e9cf536c7b37a8bdfe7"
@@ -14,7 +14,7 @@
   "entries": [
     {
       "path": "mutator.accepted.json",
-      "sha256": "45900ca4d6bb949c9bdaf55ce0a05bd71057776700b556613e2e874a58fb1ef4"
+      "sha256": "15add74d1ac657ff55309329b2c554f2348693c545b81d384ccec96da2e0e6f8"
     },
     {
       "path": "mutator.config.ts",
@@ -658,11 +658,11 @@
     },
     {
       "path": "src/utils/clipWindow.test.ts",
-      "sha256": "09970fc47c2fa6e50ad76dc7a0cec5f68489a772a86869741aecec603012fa46"
+      "sha256": "dfad49881b2f5b0701184ed7b6bee45ceba1c96523dde1b7fb921aed48579ace"
     },
     {
       "path": "src/utils/clipWindow.ts",
-      "sha256": "de5ad42e7e18dcd2715b533131508f00fd53f96cfdcf7eba93b1e84bb9d5262b"
+      "sha256": "27d1351b76ae501806a7a141fae34f1600d8bd9ea1ad05e33441547e3b70555a"
     },
     {
       "path": "src/utils/detectOutputDir.test.ts",
@@ -690,11 +690,11 @@
     },
     {
       "path": "src/utils/namePatternSandbox.test.ts",
-      "sha256": "0eb603f1cda9b8c07bfd0404ca6ead83049a2b60e8632be28e35a9b540ffcff5"
+      "sha256": "0632893b3ef64f6b24c88aed89e5b3c8596bd57ee1a8b02429f07517d4ec42f6"
     },
     {
       "path": "src/utils/namePatternSandbox.ts",
-      "sha256": "583d589452456293ccdec9661c564c40d54bf33449698dbaa043ac49e706febb"
+      "sha256": "b143caaf7ffe7b09336ba8c06c2e36e6736d533b8c3f76df20136643e3224209"
     },
     {
       "path": "src/utils/path.test.ts",
@@ -762,5 +762,5 @@
     "Timeout": 7,
     "RuntimeError": 4
   },
-  "carriedFrom": "2026-12-15T15:29:39.350Z"
+  "carriedFrom": "2026-12-16T00:58:13.502Z"
 }
