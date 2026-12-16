@@ -225,7 +225,7 @@ jobs:
         run: |
           python -c "import json, jsonschema; jsonschema.Draft202012Validator.check_schema(json.load(open('schemas/cleanup-output.schema.json'))); print('schema OK')"
 
-      - name: Hook tests
+      - name: Cleanup script tests (tests/hooks/)
         run: pytest tests/hooks/ -v --tb=short
 
       # tests/scripts/test_*.sh は .github/scripts/ の error-hint-drift 検査

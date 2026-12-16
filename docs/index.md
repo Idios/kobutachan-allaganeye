@@ -38,6 +38,7 @@ Allagan Eye の公開ドキュメント索引です。リポジトリ内の Mark
 - [テスト実行ガイド](testing-guide.md) — pytest / vitest / mutation testing
 - [コーディング規約](coding-conventions.md) — 命名、テスト配置、ドキュメント SSoT
 - [L2 ワークフロー](l2-workflow.md) — issue / PR / レビューの運用
+- [俯瞰レビューガイド](overview-review-guide.md) — 設計・方針・ドキュメント整合のモデル非依存レビュー観点
 - [Issue ポリシー](issue-policy.md) — issue prefix とラベル
 - [リリース戦略・手順](release-process.md) — バージョンマトリクスと release 手順
 - [バージョニング](versioning.md) — バージョン保持箇所と更新手順

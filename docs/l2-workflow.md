@@ -35,11 +35,9 @@
 
 ```text
 <main repo> (WSL2 ext4 または Windows NTFS) + linked worktree
-    ├── .claude/hooks/
-    │   ├── session-start.sh         ← Iron Law を毎セッション先頭に注入 (superpowers 方式)
-    │   ├── preuse.py                ← Bash 実行前の確認ゲート (#401 由来)
-    │   ├── post-merge-reload.sh     ← マージ後のリロード
-    │   └── stop.sh                  ← セッション終了時の worktree / branch 掃除 + orphan 検出
+    ├── scripts/
+    │   ├── check_scope.py           ← path↔scope multi-scope 検出 (M7、#1236 で移設)
+    │   └── cleanup-claude-branches.sh  ← マージ済みローカルブランチ掃除
     ├── .agents/skills/
     │   ├── review-pr/               ← PR レビュー (#367 対策強化版)
     │   ├── enforce-acceptance-criteria/  ← 受け入れ条件逐条検証ゲート (Iron Law 1)
@@ -49,7 +47,7 @@
     │   ├── iterate-review/          ← PR review-fix ループ自動化
     │   ├── gui-eval/                ← WSL2 headless GUI E2E 評価
     │   └── release/                 ← リリース作業
-    └── docs/                        ← 設計・運用ドキュメント群
+    └── docs/                        ← 設計・運用ドキュメント群（`overview-review-guide.md` 含む）
 ```
 
 計画立案・実装・PR 提出前の実機検証等は本ドキュメント (§タスク種別と進め方) の手順に従い、AskUserQuestion や subagent 呼び出し、TodoWrite で構成する。
@@ -268,7 +266,7 @@ tier 1 が成功している限り「Codex review 実施済」の記載は正当
 
 **`--base` と `[PROMPT]` は併用できない (2026-10-22 実測、codex-cli 0.163.0)。** `codex review --base <base> "<focus>"` は `error: the argument '--base <BRANCH>' cannot be used with '[PROMPT]'` で落ちる。**focus を渡すときは `--base` を外し、prompt 内で diff を指示する** — `codex review "Review the diff against <base> (run: git diff <base>...HEAD). Focus: <focus>"` は同日の実測で成功し、base 差分を読んだ finding を返した。`--base` 単独 (`codex review --base <base>`) も成功するが、その場合は focus を渡せない。CLI 側の受理仕様が変わったら本注記を再実測して更新する (#1068)。
 
-> **歴史記録の扱い (#854 R2 確定)**: 実行済み dated plans/specs (`docs/superpowers/plans/` / `docs/superpowers/specs/`) 内の slash 表記 (`/codex:review` 等) は当時の実行記録 (historical record) であり、本 3-tier への遡及書き換えは行わない。sweep で検出しても対応不要 (living doc = AGENTS.md / 本 doc / skill / hook / 現行 roadmap (現時点は `docs/superpowers/plans/2026-09-04-v040-roadmap.md`。roadmap 交代時は本注記も更新する) のみが整合対象)。
+> **歴史記録の扱い (#854 R2 確定)**: 実行済み dated plans/specs (`docs/superpowers/plans/` / `docs/superpowers/specs/`) 内の slash 表記 (`/codex:review` 等) は当時の実行記録 (historical record) であり、本 3-tier への遡及書き換えは行わない。sweep で検出しても対応不要 (living doc = AGENTS.md / 本 doc / skill / shell script / 現行 roadmap (現時点は `docs/superpowers/plans/2026-09-04-v040-roadmap.md`。roadmap 交代時は本注記も更新する) のみが整合対象)。
 
 #### Codex 出力の読み取り (#949→#1043 で `codex` CLI に統合)
 
@@ -389,7 +387,7 @@ PR 作成前のローカル自動チェックは、変更ファイル path に�
 
 - 上記の複数種別にまたがれば **すべて実行** (例: python + gui-frontend なら 8 個の lint/test ジョブ全部)
 - 完全 docs-only でも path 識別子変更を含むなら `.github/workflows/` と `allaganeye/` への波及確認 (`review-pr` の §D doc-only PR 検証手順と整合)
-- `.claude/hooks/`, `.agents/skills/`, `.claude/settings*.json` 変更は **メタ変更** として「skill 自体の eval が必要か」を `AskUserQuestion` で確認
+- `.agents/skills/` 変更は **メタ変更** として「skill 自体の eval が必要か」を `AskUserQuestion` で確認
 
 ### fail 時の対応
 
@@ -661,7 +659,7 @@ doc の節構造を変える PR、**または `git merge` で他 skill / doc を
 
 doc の節構造を変える PR、または merge 取り込み PR では以下を実行:
 
-1. `git grep -oE '§「[^」]+」' .claude/ docs/ | sort -u` で全 section reference を抽出
+1. `git grep -oE '§「[^」]+」' .agents/ docs/ | sort -u` で全 section reference を抽出
 2. 各 reference が target doc の `##` または `###` 見出しと文字列一致するか確認 (`grep -nE "^### ?<セクション名>" docs/<target>.md` 等)。**partial-string match 許容**: 見出し末尾の注釈 (例: `(#428 / #405 matrix v2)`、`(#440 / PR #632)`) は section name に含めず、本体名 (例: `click-level option-parse error`) のみで一致を判定する (PR #784 で明文化)
 3. 旧セクション名が確実に消えたら `git grep -n "<旧セクション名>"` で残骸ゼロを確認
 
@@ -673,7 +671,7 @@ doc の節構造を変える PR、または merge 取り込み PR では以下�
 
 ```bash
 # 全 section reference を抽出
-git grep -oE '§「[^」]+」' .claude/ docs/ | sort -u
+git grep -oE '§「[^」]+」' .agents/ docs/ | sort -u
 
 # 抽出結果の各 §「<名前>」が現行 doc に実在するか 1 件ずつ突き合わせる
 # (auto-merge で取り込んだ全ファイル含む)
@@ -687,7 +685,7 @@ git grep -oE '§「[^」]+」' .claude/ docs/ | sort -u
 
 ```bash
 # 本 PR で内容が移動した section / 概念のラベル (例: 「PR 作成前」要件) を grep
-git grep -nE 'の「PR 作成前」|の「<旧概念>」' .claude/ docs/ .github/ AGENTS.md
+git grep -nE 'の「PR 作成前」|の「<旧概念>」' .agents/ docs/ .github/ AGENTS.md
 ```
 
 該当ラベルが移動元 doc を pointing したまま残っていれば、移動先 doc / 新ラベルへ書き換える。move 完了の commit 前にこの grep を必ず実施する (move された時点で立ち枯れる stale reference を検出)。
@@ -825,17 +823,14 @@ grep -rnE '(別 ?issue|別途 ?issue|後続 ?issue|follow-?up issue)[^#]*(で|�
 
 ## Memory 階層化
 
-3 層構造で知見を管理する:
+プロジェクト内で共有・再利用する知見を 2 層構造で管理する（Claude Code 専用 auto-memory 運用は #1236 で終了）:
 
 | 層 | 場所 | 寿命 | 内容 |
 | --- | --- | --- | --- |
-| L1 | `AGENTS.md`, `MEMORY.md` | 恒久 | プロジェクト規約、skill 索引、ワークフロー要約 |
-| L2 | `~/.claude/projects/<project>/memory/feedback_*.md` | 中期 | ユーザー指摘の蓄積、判断基準のチューニング |
-| L3 | `docs/knowledge/*.md` | 恒久 (プロジェクト共有) | セッション横断の調査結果、トラブルシュート |
+| L1 | `AGENTS.md`, `docs/l2-workflow.md` | 恒久 | プロジェクト規約、skill 索引、ワークフローの正 |
+| L2 | `docs/knowledge/*.md` | 恒久 (プロジェクト共有) | セッション横断の調査結果、トラブルシュート、判断基準の蓄積 |
 
-**L2 の適用範囲**: `~/.claude/projects/<project>/memory/` は Claude Code の auto-memory。Zed + DeepSeek では本 path が自動注入されないため、蓄積した `feedback_*.md` は必要時に直接 read して参照する。
-
-**L2 → L3 昇格**: feedback が複数セッションで再利用される汎用知見に育ったら `docs/knowledge/` へ移動し、memory からは削除。
+個別セッションの一時状態（進行中の PR 番号・タスク進捗）は計画文書（`docs/superpowers/plans/`）または TodoWrite に残し、複数セッションで再利用される汎用知見に育ったら `docs/knowledge/` または該当規約ドキュメントへ反映する。
 
 ## schema 編集ワークフロー (#612)
 
@@ -914,7 +909,7 @@ node .github/scripts/<gate>.js <fixture>; echo "exit=$?"   # 非ゼロを期待
 
 ## ルールと強制メカニズム
 
-本プロジェクトの基本ルールは **Iron Law** (6 条 + Red Flags) として `AGENTS.md` §Iron Law に記される。**条文と Red Flags の正は AGENTS.md** (Claude Code review session では `.claude/hooks/session-start.sh` が **AGENTS.md から実行時に抽出して**注入する。hook は本文の複製を持たない — #1079 Phase 3)。本ドキュメントでは重複記載しない。
+本プロジェクトの基本ルールは **Iron Law** (6 条 + Red Flags) として `AGENTS.md` §Iron Law に記される。**条文と Red Flags の正は `AGENTS.md`**。本ドキュメントでは重複記載しない。
 
 ### 強制メカニズム
 
@@ -922,98 +917,66 @@ node .github/scripts/<gate>.js <fixture>; echo "exit=$?"   # 非ゼロを期待
 
 | 層 | 実装 | 役割 |
 | --- | --- | --- |
-| 1 | `AGENTS.md` (Zed project rules) / `SessionStart` hook (`.claude/hooks/session-start.sh`、Claude Code review session) | Iron Law + Red Flags をセッション先頭で常時読込 |
+| 1 | `AGENTS.md` (project rules) | Iron Law + Red Flags をセッション先頭で常時読込 |
 | 2 | `enforce-acceptance-criteria` skill | `review-pr` から呼ばれる Gate Function。受け入れ条件の逐条検証 |
-| 3 | `scope-guard` skill | スコープ逸脱検知で AskUserQuestion を強制 |
+| 3 | `scope-guard` skill + `scripts/check_scope.py` | スコープ逸脱検知（multi-scope / 未知パス検出）と確認手順の強制 |
 | 4 | `review-pr` skill | PR レビューのオーケストレーション。上記 2 を必ず呼び出す |
-| 5 | `PreToolUse` hook (`.claude/hooks/preuse.py`, #401 由来) | Bash 実行時の確認ゲート |
-| 6 | PR テンプレート (`.github/pull_request_template.md`) | Iron Law 1/3/4 の逐条チェックリスト |
-| 7 | ユーザー最終承認 | マージは全て Idios が実行、未達 PR は差し戻し |
+| 5 | PR テンプレート (`.github/pull_request_template.md`) + `pr-checklist.yml` | Iron Law 1/3/4/6 の逐条チェックリストと CI 機械ゲート |
+| 6 | ユーザー最終承認 | マージは全て Idios が実行、未達 PR は差し戻し |
 
-**ハードゲートの実装**: `.claude/hooks/preuse.py` が `PreToolUse` で `gh` bulk 操作・PR マージ等をインターセプトし、#559 以降は `permissionDecision=ask` を返して Claude Code の permission prompt を出す (旧: #401 の exit 2 block + bypass prefix 運用)。**本 hook は Claude Code セッションでのみ発火する**。GitHub Action でのマージブロックは将来候補。
-
-**Zed 期の強制力** (#1067): 本節が扱う Claude Code hook と、その Zed 側の代替・強制力は §Zed 期の強制・継続機構 に集約した (本節は Claude Code 期の実装記録として残す)。
-
-#### PreToolUse hook の gate 運用 (#485 / #513 / #559)
-
-`preuse.py` は gate 発動時に **exit 0 + stdout JSON (`permissionDecision: "ask"`)** を出力し、Claude Code 本体の permission prompt でユーザーが allow / deny を選ぶ (#559)。allow なら同一 tool invocation でそのまま実行、deny ならキャンセルされる。旧来の `ALLAGANEYE_PREUSE_BYPASS=1 <command>` prefix は **非対話環境向けの escape hatch** として維持 (自動化スクリプト等で permission prompt が出せない場合 / 旧 exit 2 方式の hook と互換したい場合)。
-
-運用手順 (主フロー, #559 以降):
-
-1. Claude Code が `gh` コマンドを発行 → hook が bulk 閾値 (3 件 / 60s) または always gate (PR マージ等) を判定
-2. gate 発動時、hook は `{"hookSpecificOutput": {"permissionDecision": "ask", "permissionDecisionReason": ...}}` を stdout に出力して exit 0
-3. Claude Code 本体が permission prompt を表示 (reason にコマンド先頭数百文字と Iron Law 解説が含まれる)
-4. ユーザーが allow すればそのまま実行、deny すればツール呼び出しがキャンセルされる
-
-escape hatch (非対話環境等):
-
-```bash
-ALLAGANEYE_PREUSE_BYPASS=1 gh issue close 123
-```
-
-prefix は strip されて `gh issue close 123` が実行される。`[preuse:bypass]` 監査ログが stderr に出力される。
-
-重要ポイント:
-
-- **主フローは Claude Code の permission prompt**。Claude Code が `AskUserQuestion` で別途確認する必要はない (permission prompt 自体が確認動作を兼ねる)
-- bypass prefix は escape hatch のみ。非対話環境では 1 コマンドごとに個別付与する (1 回分のみ bypass の仕様)
-- **ask / bypass されたコマンドは state に記録されない** (#513 挙動を #559 以降も維持)。permission prompt で deny された場合や prefix 付き実行 (`[preuse:bypass]`) では counter が累積膨張せず、以降の bulk 判定に影響を与えない
-- `ALLAGANEYE_PREUSE_BYPASS=0` 等は認識されない (prefix 正規表現は `=1` 固定)
-- `.claude/settings.local.json` で `"pretooluse_gate": false` を設定すると gate 全体を無効化できる (緊急避難用、通常は true = デフォルト)
+> Claude Code 専用の自動 hook 機構（SessionStart / PreToolUse / PostToolUse / Stop）は Claude 利用終了に伴い廃止した (#1236)。hook を使わない現行エージェント運用での強制力と代替手順は §Zed 期の強制・継続機構 に集約する。
 
 ## Zed 期の強制・継続機構 (#1067)
 
-主エージェントを Zed + DeepSeek へ移行した (#1043 / #1066) ことで、Claude Code の hook で実装されていた強制・継続機構が**発火しない**状態になった。本節は「どの機構が Zed で使え、何が代替で、強制力がどれくらいか」の**単一の正**である (#1067)。
+Claude Code hook を持たない OpenCode / Zed 等のエージェント運用で「どの機構を何で代替し、強制力がどれくらいか」の**単一の正**である (#1067 / #1236)。
 
 ### 機構マトリクス
 
-| 機構 | Claude Code の実装 | Zed + DeepSeek の代替 | Zed での強制力 |
-| --- | --- | --- | --- |
-| Iron Law / Red Flags のセッション注入 | `SessionStart` hook (`.claude/hooks/session-start.sh`) | `AGENTS.md` の project rules 注入 | 中 (毎 turn 読まれる) |
-| bulk 操作ゲート (Iron Law 2) | `PreToolUse` hook (`.claude/hooks/preuse.py` の bulk 閾値判定) | 主エージェントの散文 N 択 (bulk は 3 択必須、§Iron Law 2 (bulk 操作) の Zed 経路) | 弱 (規律依存) |
-| multi-scope 逸脱ゲート (Iron Law 3 backstop) | `PreToolUse` hook (`preuse.py` の `git commit` 分岐 + `_check_scope_creep`: distinct scope が 2 以上、**または未知パスが 1 件でもあれば ask**) | `scope-guard` skill (AGENTS.md §Iron Law の執行機構) | 弱 (規律依存) |
-| PR マージの always gate | `PreToolUse` hook (`preuse.py` の `gh pr merge`) | マージは user (Idios) が実行 (§強制メカニズム の 7 層表の層 7) | 中 (人間が実行) |
-| worktree 残骸の掃除 | `Stop` hook → `scripts/cleanup-worktrees.sh` | 手動 `--apply`。**走査先は `.claude/worktrees/` 固定のため、Zed 期の repo 外 worktree は対象外** (手動 `git worktree remove`) | 弱 |
-| local branch の掃除 | `Stop` hook → `scripts/cleanup-claude-branches.sh` | 手動 `--apply`。**対象は `main` / `master` / `develop-*` 以外の全 local branch** (#1067 Phase 2 で prefix 限定を撤廃) | 弱 |
-| orphan commit 検出 | `Stop` hook (`git fsck --unreachable --no-reflogs` + author heuristic) | 手動 `git fsck --unreachable --no-reflogs` / PR 作成時の branch HEAD 確認 | 弱 |
-| worktree-as-PR-head 検出 | `SessionStart` hook (`^claude/` 限定) | セッション開始時に `gh pr list --head <branch> --state open` を実行 | 弱 |
-| merge 後の規約再読込 | `PostToolUse` hook (`.claude/hooks/post-merge-reload.sh`) | なし (Zed 側に機械機構は無い。読み直しは任意で、規約化していない) | なし |
-| 選択肢提示 | `AskUserQuestion` tool | 散文 N 択 (元の指示の択数。bulk は 3 択必須、§AskUserQuestion の等価物) | 中 (規約 + 可読性) |
-| ユーザー訂正の蓄積 | auto-memory (`~/.claude/projects/<project>/memory/`) | 蓄積機構なし。残っている memory は §Memory 階層化 の L2 path を必要時 read し、汎用知見は `docs/knowledge/` へ置く | 弱 (手順のみ) |
+| 機構 | 現行の実装 / 代替手段 | 強制力 |
+| --- | --- | --- |
+| Iron Law / Red Flags のセッション注入 | `AGENTS.md` の project rules 常時読込 | 中 (毎 turn 読まれる) |
+| bulk 操作ゲート (Iron Law 2) | 主エージェントの散文 3 択確認（§Iron Law 2 (bulk 操作) の Zed 経路、bulk 閾値 (3 件) は `AGENTS.md` Iron Law 2 が SSoT） | 弱 (規律依存) |
+| multi-scope 逸脱ゲート (Iron Law 3 backstop) | `scripts/check_scope.py`（staged / `--base` / 明示パス検査）+ `scope-guard` skill | 弱 (手動 / スキル実行) |
+| PR マージの always gate | マージは user (Idios) が実行（§強制メカニズム の層 6） | 中 (人間が実行) |
+| worktree 残骸の掃除 | 手動 `git worktree remove <path>` / `git worktree prune` | 弱 |
+| local branch の掃除 | `scripts/cleanup-claude-branches.sh --apply` の手動実行（対象: `main` / `master` / `develop-*` 以外の全 local branch、#1067 Phase 2） | 弱 |
+| orphan commit 検出 | 手動 `git fsck --unreachable --no-reflogs` / PR 作成時の branch HEAD 確認 | 弱 |
+| worktree-as-PR-head 検出 | セッション開始時に `gh pr list --head <branch> --state open` を実行 | 弱 |
+| merge 後の規約再読込 | 任意（機械機構なし） | なし |
+| 選択肢提示 | 散文 N 択（元の指示の択数。bulk は 3 択必須、§AskUserQuestion の等価物） | 中 (規約 + 可読性) |
+| ユーザー訂正の蓄積 | 汎用知見を `docs/knowledge/` または `AGENTS.md` / 該当規約 doc へ反映（§Memory 階層化） | 弱 (手順のみ) |
 
-hook の登録先は `.claude/settings.json` の `hooks.SessionStart` / `PreToolUse` / `PostToolUse` / `Stop`。Zed はこの file を読まないため、これらは **Zed セッションでは発火しない**。
+**強制力の尺度** (表の列): `強` = 機械的に停止する / `中` = 毎 turn または規約で読まれるが最終的には規律依存 / `弱` = 文書化された手順 (script / command / 散文手順) があるが自動発火しない / `なし` = 手順も無い。機械ゲートは CI (`pr-checklist.yml` / `ci.yml`) 側で担保する。
 
-**強制力の尺度** (表の列): `強` = 機械的に停止する / `中` = 毎 turn または規約で読まれるが最終的には規律依存 / `弱` = 文書化された手順 (script / command / 散文手順) があるが自動発火しない / `なし` = 手順も無い。本表に `強` の行は無い (Zed 期に機械強制できるものは無い、というのが本節の結論)。
+**手動代替の実施記録**: 上表の `弱` の行を実施しなかった場合は「未実施 (理由)」を **PR 本文の 実機検証 節 (plain bullet)** に 1 行残す (PR を伴わない作業では最終報告に 1 行。§規約・ガード導入の 3 点セット ②)。**①発火点は存在しない**: 自動発火するローカル hook が無いことが本節の前提で、規律 + 手動 script + CI ゲートで運用する。
 
-**手動代替の実施記録**: 上表の `弱` の行を実施しなかった場合は「未実施 (理由)」を **PR 本文の 実機検証 節 (plain bullet)** に 1 行残す (PR を伴わない作業では最終報告に 1 行。§規約・ガード導入の 3 点セット ②)。**①発火点は存在しない**: 自動発火する仕組みが無いことが本節の前提で、規律 + doc 記述のみで運用する (user 裁定で「手動一本化」を選択済み)。
-
-orphan 検出の `--no-reflogs` は省略しない: reflog に残る detached commit は同 flag 無しだと reachable 扱いになり、検出漏れになる (手動代替でも同じ flag を使う)。
+orphan 検出の `--no-reflogs` は省略しない: reflog に残る detached commit は同 flag 無しだと reachable 扱いになり、検出漏れになる。
 
 ### Iron Law 2 (bulk 操作) の Zed 経路
 
-hook が無いため、**主エージェントが操作前に散文で確認する**。規律のみだが、手順を固定することで抜けを減らす:
+ローカル自動 hook が無いため、**主エージェントが操作前に散文で確認する**。規律のみだが、手順を固定することで抜けを減らす:
 
 1. 対象を実測して列挙する (`gh issue list` / `gh pr list` / `git branch --list` 等。件数を出す)
 2. サンプルを 1 件提示する
 3. `(a) 全件 OK【Recommended】/ (b) 個別調整 / (c) やめる` を提示し、**user の回答を待つ**
 4. 承認後に実行し、実行後の件数を報告する
 
-- 「bulk」の閾値の正は §強制メカニズム (`.claude/hooks/preuse.py` の `_BULK_THRESHOLD` / `_BULK_WINDOW_SEC`、および `deferred` ラベル付き操作に使う `_DEFERRED_BULK_THRESHOLD`。本節では数値を再掲しない)。**`_BULK_WINDOW_SEC` は hook の検知窓**であり、規約上の件数基準は `AGENTS.md` Iron Law 2 (窓を超えて分散しても確認対象)
+- bulk 閾値の正は `AGENTS.md` Iron Law 2（**bulk 閾値 (3 件)**、時間窓に関わらず 3 件以上の同種一括操作は確認必須。`scripts/check_declarations.py::check_bulk_threshold` が `AGENTS.md` と本節の一致を機械検査する）
+- `deferred` ラベルの一括付与など影響の大きい操作は 2 件以上でも慎重に事前確認する
 - 回答が曖昧な場合は**未承認**として扱い、実行しない
 - 実施しなかった場合も「未実施 (理由)」を 1 行残す (§規約・ガード導入の 3 点セット ②。記録先は PR 本文の 実機検証 節)
 
 ### AskUserQuestion の等価物
 
-- Claude Code セッションでは `AskUserQuestion` tool で選択肢を提示する。
-- **Zed + DeepSeek には `AskUserQuestion` に相当する tool が無い**ため、主エージェントは **応答本文内の散文で同じ選択肢 (択数は下記の規則に従う。Recommended 付き) を提示し、user の回答を待つ**。これを本 repo における等価物と定める (#1067)。
+- 専用 `question` / `AskUserQuestion` tool を持つ環境では tool で選択肢を提示し、持たない環境（Zed 等）では主エージェントが **応答本文内の散文で同じ選択肢 (択数は下記の規則に従う。Recommended 付き) を提示し、user の回答を待つ**。これを本 repo における等価物と定める (#1067)。
 - **選択肢の数は元の指示に従う**: Iron Law 5 の標準は 2-4 択。**bulk 操作確認 (Iron Law 2) は 3 択 (`(a) 全件 OK / (b) 個別調整 / (c) やめる`) を必須**とし、それ以外 (resume-plan の `self` / parse error 時の再 dispatch 判断など) は元の節が定める択数をそのまま使う (択数を増やして選択肢を発明しない)。
 - 書式: 各選択肢に記号 + 1 行説明を付け、1 つに Recommended を付ける。**記号と Recommended の表記は元の節の慣習を保つ** (`(a)` / `(A)` / `A:`、`(Recommended)` / `[Recommended]` / `【Recommended】` のいずれも可。統一のための一斉置換はしない)。**回答が来るまで次の作業に進まない** (Iron Law 5)
-- **skill 本文の `AskUserQuestion` 表記は置換しない**: Claude Code でも実行できる skill として可搬性を保つため tool 名はそのまま残し、Zed 実行時に本節の読み替えを適用する。eval fixture (`*/eval/**`) は履歴記録のため対象外。
+- **skill 本文の `AskUserQuestion` 表記は可搬性のため残す**: 利用環境の等価物（`question` tool または散文 N 択）へ読み替える。eval fixture (`*/eval/**`) は履歴記録のため対象外。
 
 ### 自動化の余地と限界
 
-- **git hook (`core.hooksPath`) では Iron Law 2 を代替できない**: hook が発火するのは `git` の commit / push 等であり、Iron Law 2 の対象である `gh` の bulk 操作 (issue / PR の一括編集・クローズ) を捕捉しない。したがって bulk ゲートの自動化は Zed 側の機構待ちで、当面は上記の散文経路が唯一の経路である
-- branch 掃除 script は安全条件 (merged / active 不在 / cooldown) を実装済みで、squash merge も OID 一致で拾う (#827)。**対象は `main` / `master` / `develop-*` 以外の全 local branch**で、旧 `claude/` prefix 限定は #1067 Phase 2 で撤廃した (Zed 期の `<issue#>-<slug>` 名も対象)
+- **git hook (`core.hooksPath`) では Iron Law 2 を代替できない**: hook が発火するのは `git` の commit / push 等であり、Iron Law 2 の対象である `gh` の bulk 操作 (issue / PR の一括編集・クローズ) を捕捉しない。したがって当面は上記の確認経路で運用する
+- branch 掃除 script (`scripts/cleanup-claude-branches.sh`) は安全条件 (merged / active 不在 / cooldown) を実装済みで、squash merge も OID 一致で拾う (#827)。**対象は `main` / `master` / `develop-*` 以外の全 local branch**で、旧 `claude/` prefix 限定は #1067 Phase 2 で撤廃した (`<issue#>-<slug>` 名も対象)
 
 ## タスクフロー
 
@@ -1032,22 +995,7 @@ Plan モードで計画合意 → 実装 (TodoWrite で進捗管理) → PR 作�
 
 ## worktree メンテナンス (#477)
 
-Claude Code のセッション用 worktree はセッション終了時に `git worktree remove` されるが、`.claude/worktrees/<name>/` 自体のディレクトリが空のまま残ることがある (#477 で観測)。残骸は **Stop hook で自動 sweep** される。手動での sweep も可能。
-
-### 自動実行 (Stop hook)
-
-セッション終了時に `.claude/hooks/stop.sh` が **2 つの cleanup script を順次起動**する:
-
-1. `scripts/cleanup-worktrees.sh --apply` — 空ディレクトリを `rmdir` で除去 (非空 dir は touch しない)
-2. `scripts/cleanup-claude-branches.sh --apply` — 安全 AND 条件を満たすローカルブランチ（`main` / `master` / `develop-*` を除く）を `git branch -D` (#708 / #1067 Phase 2)
-
-両 script とも明示的に安全な条件下のみ操作するため、未保存ファイルや作業中ブランチが誤って消失することはない。
-
-設定箇所: `.claude/settings.json` の `hooks.Stop` セクション。
-
-**Zed セッションでは Stop hook が発火しない** (§Zed 期の強制・継続機構、#1067)。Zed 期は下記 §手動実行 のコマンドを区切りで実行する。
-
-**Zed 期の worktree は repo 外 (`E:/projects/kobutachan-tools/worktrees/...`) に手動作成される**ため、`cleanup-worktrees.sh` の走査先 (`.claude/worktrees/`) には存在せず対象外。掃除は `git worktree remove <path>` で手動に行う (§Zed 期の強制・継続機構)。
+不要になった linked worktree は `git worktree remove <path>` と `git worktree prune` で整理し、マージ済みローカルブランチは `scripts/cleanup-claude-branches.sh` で安全条件を満たすものだけを削除する（旧 Stop hook と旧 worktree 掃除スクリプトは #1236 で廃止、代替の強制力は §Zed 期の強制・継続機構 を参照）。
 
 ### branch cleanup の安全条件 (AND)
 
@@ -1060,48 +1008,31 @@ Claude Code のセッション用 worktree はセッション終了時に `git w
 
 **評価順序**: AND 2 → AND 1 → AND 3 (cost-efficient: AND 2 は local hash lookup で安価、AND 1 / AND 3 は git subprocess を spawn するため後回し)。最初に fail した条件が `kept <branch> (reason: not-merged | active | cooldown)` の reason として記録される。gh merged 判定 (#827) は `command -v gh` + `command -v timeout` の両方が揃うときのみループ前に 1 回だけ `timeout 10 gh pr list` を呼ぶ (network 依存だが必ず bound される)。判定経路は start event の `gh_merged_lookup` (`ok` / `unavailable` / `error`) と deleted / would_delete event の `merged_via` (`ancestor` / `gh`) で可視化される。
 
-最新の `origin/develop-*` / `origin/main` が未 fetch だと `merge-base --is-ancestor` が false に倒れて keep される = 安全側。`git fetch` は hook 内で実行せず、user の通常運用 (`git pull`) を前提とする。gh merged 判定も同様に、gh 未認証 / network 不通 / `timeout` 不在なら fallback して is-ancestor のみで判定するため、オフライン環境でも安全に (かつ実行時間を bound して) 動作する。OID 同一性照合により、gh が報告する merged head と local branch tip が同一 commit のときのみ削除するため、名前衝突による誤削除は発生しない (#827 codex HIGH 対応)。
+最新の `origin/develop-*` / `origin/main` が未 fetch だと `merge-base --is-ancestor` が false に倒れて keep される = 安全側。`git fetch` はスクリプト内で実行せず、user の通常運用 (`git pull`) を前提とする。gh merged 判定も同様に、gh 未認証 / network 不通 / `timeout` 不在なら fallback して is-ancestor のみで判定するため、オフライン環境でも安全に (かつ実行時間を bound して) 動作する。OID 同一性照合により、gh が報告する merged head と local branch tip が同一 commit のときのみ削除するため、名前衝突による誤削除は発生しない (#827 codex HIGH 対応)。
 
 ### 手動実行
 
-区切りで一斉掃除したい場合や、hook を介さず状態を確認したい場合:
+区切りで一斉掃除したい場合や状態を確認したい場合:
 
 ```bash
 # 削除候補を表示するだけ (dry-run, デフォルト)
-scripts/cleanup-worktrees.sh
 scripts/cleanup-claude-branches.sh
 
-# 実際に rmdir / branch -D を実行 (安全条件を満たすもののみ)
-scripts/cleanup-worktrees.sh --apply
+# 人間可読に整形して確認
+scripts/cleanup-claude-branches.sh | scripts/format-cleanup-log.sh
+
+# 実際に branch -D を実行 (安全条件を満たすもののみ)
 scripts/cleanup-claude-branches.sh --apply
+
+# 不要な linked worktree の整理
+git worktree list
+git worktree remove <path>
+git worktree prune
 ```
-
-### 動作
-
-1. `git worktree prune` で git 側メタデータをクリーンアップ (stale worktree の記録を消す)
-2. `.claude/worktrees/` 直下のサブディレクトリを走査
-3. `.git` 参照を持たない (= 現在アクティブではない) 空ディレクトリを `rmdir` で削除
-
-### 自セッションの残骸が sweep されるタイミング (2 段階設計)
-
-Stop hook は**自セッションのディレクトリを sweep しない**。これは 2 つの理由による:
-
-1. **`.git` 参照で skip される**: 自セッションのワーキングツリーには `.git` ファイル (linked worktree の gitdir 参照) が存在するため、`cleanup-worktrees.sh` はアクティブ worktree とみなし skip する。
-2. **Windows のディレクトリハンドル保持問題** (#477 コメント): Windows では Claude Code ランタイムが自セッションの initial cwd のハンドルを握り続けるため、Stop hook 実行中に自セッション自身のディレクトリを削除しようとしても OS レベルで失敗する可能性が高い。
-
-このため、自セッションの残骸 (セッション終了後にディレクトリだけが残るパターン) は、**次回以降のセッション終了時の Stop hook** が空ディレクトリとして rmdir する 2 段階設計になっている:
-
-- t0: セッション A 終了 → A の Stop hook は A 自身を skip (`.git` 参照ありまたはハンドル保持中)
-- t1: `git worktree remove` 完了後、A のディレクトリは空のまま残る (= 残骸化)
-- t2: 次にセッション B が起動・終了 → B の Stop hook が A のディレクトリを「`.git` 無し + 空」と判定して rmdir
-
-つまり **残骸は最長で 1 セッションぶん残存しうる**が、次セッション終了時点で解消される。単独セッションでの E2E 検証はできないため、動作確認は `scripts/cleanup-worktrees.sh --apply` の手動実行および dry-run 出力で行う (#477 対応 PR #493 で 4 件の候補が正しく skip されることを確認済み)。
 
 ### 安全性
 
-`rmdir` のみを使用するため、アクティブな worktree や何らかのファイルが残っているディレクトリは**削除されない**。想定外のファイルが残っているディレクトリは出力で明示されるため、必要に応じて手動で確認する。Stop hook が起動中のセッションのアクティブ worktree は `.git` 参照で保護されるため安全に skip される。Windows のディレクトリハンドル保持問題 (#477 コメント) は上記 2 段階設計により回避している。
-
-`cleanup-claude-branches.sh` も同様に明示的に安全な AND 3 条件 (merged + active 参照なし + 24h cooldown) + 対象範囲 (`main` / `master` / `develop-*` を除く) でのみ `git branch -D` を実行し、merged 保証により data loss しない。最新の `origin/develop-*` / `origin/main` が未 fetch なら `is-ancestor` false に倒れて keep する設計のため、fetch されていない開発環境でも安全に動作する。
+`cleanup-claude-branches.sh` は明示的に安全な AND 3 条件 (merged + active 参照なし + 24h cooldown) + 対象範囲 (`main` / `master` / `develop-*` を除く) でのみ `git branch -D` を実行し、merged 保証により data loss しない。最新の `origin/develop-*` / `origin/main` が未 fetch なら `is-ancestor` false に倒れて keep する設計のため、fetch されていない開発環境でも安全に動作する。
 
 ## brainstorming sweep 規約 (#746 教訓)
 
@@ -1190,7 +1121,7 @@ typo fix / リンク更新では過剰。`iterate-review` のような中核 ski
 1. **前段階の事例調査**: 指摘ラウンドが多かった実在 PR を 3 本ピックアップし、Explore agent 並列で指摘パターンを抽出してからモック設計へ
 2. **モック設計**: 中央値 1 + edge 2 (束ね PR / 孤立 PR / doc-only 等) を `.agents/skills/<skill-name>/eval/scenario_*.md` に書き出す
 3. **要件チェックリスト**: `[critical]` タグ付きで事前固定。`eval/requirements.md` に集約
-4. **subagent dispatch**: `general-purpose` を `model: sonnet`、3 並列・`run_in_background: true` で起動
+4. **subagent dispatch**: 独立した fresh subagent（利用環境の `subagent` / `spawn_agent`）を 3 並列で起動
 5. **empirical 規範遵守**: Iteration 1 再評価では必ず**新規 subagent** (empirical Red Flag「同じ subagent を使い回そう」に該当するため同一 agent は不可)
 6. **打ち切り基準**: 2 consecutive clears (new unclear=0 + accuracy +3pt 以下 + step ±10% + duration ±15%) で打ち切り。または構造的欠陥 (新節欠落 / 判定基準不在レベル) が解消された時点で打ち切り可。残る細部不明瞭点は deferred issue として追跡
 
@@ -1283,44 +1214,34 @@ skill report (`review-pr` Step 6 レビュー報告 / `iterate-review` **Final s
 - 重要 PR (release 直前 / 大規模 refactor / [`.agents/skills/review-pr/SKILL.md`](../.agents/skills/review-pr/SKILL.md) §「core 変更対象ファイル」の表に該当する変更) で Codex fallback が trigger した場合、user に AskUserQuestion で「Codex 復旧待ち / DeepSeek 直接レビュー / abort」の 3 択を提示
 - fallback report には「fallback で実行済」を明示することで、後日 Codex 復旧時に再 review が要否を判断可能にする
 
-## Claude fallback（Claude レビュー不可時）
+## 俯瞰レビュー fallback（独立セッション / 別モデル不可時）
 
-主エージェントは **Zed + DeepSeek**（正は `AGENTS.md` §モデルルーティング）。Claude Code / Fable / Opus は**レビュー・相談専用**（別途 Claude Code セッション起動。中難度定型の実装委譲の扱いは `AGENTS.md` §モデルルーティング を参照）であり、これらが usage limit / 障害等で使えない場合の fallback を本節で定める。
+俯瞰レビュー（観点の正: [`docs/overview-review-guide.md`](overview-review-guide.md)）は別モデルまたは独立 fresh subagent で実施するのが原則である（正は `AGENTS.md` §モデルルーティング）。独立モデルが usage limit / 障害 / 環境制約で使えない場合の fallback を本節で定める（Claude 利用終了に伴うモデル非依存化、#1236）。
 
 ### 発動条件
 
-Claude レビュー経路（Claude Code セッションでの Fable 俯瞰レビュー / Opus 再レビュー）が rate-limit / quota / usage limit 等で起動できない状態（Codex は独立ツールのため影響を受けない）。
+俯瞰レビュー用の別モデル / 独立セッションが rate-limit / quota / 環境制約等で起動できない状態。
 
-### 実行メカニズム（正直な制約）
+### 実行メカニズム
 
-- Claude レビューが使えない間、俯瞰レビューは **主エージェント（= DeepSeek V4 Pro）が代行**する（Idios の判断で発動。hook 強制は不可）。
-- Zed + DeepSeek 環境での Claude Code 固有機構の対応（`Agent` tool → `spawn_agent` / `AskUserQuestion` → 散文 N 択 / Claude Code の code review subagent → 主エージェントの直接レビュー / スラッシュコマンド → SKILL.md を read して手動追従 / `codex` CLI → 直呼び）は `AGENTS.md` §レビュー実行経路 と §Zed 期の強制・継続機構 §AskUserQuestion の等価物 (択数・書式・停止条件) を参照。
-
-### Fable fallback（並列独立 + 主エージェント突合）
-
-全体レビュー（Fable 役）は Claude 不可時、**Codex（技術 / adversarial。`codex` CLI 直呼び）と主エージェント（= DeepSeek V4 Pro、俯瞰役を代行）を並列独立に実行**し、主エージェントが両者の指摘を突合・トリアージする。Codex を実行できない場合は既存 tier 3（Idios 手動 invoke）に落ちる。Codex 自身が usage limit の場合も、主エージェント（= DeepSeek V4 Pro）が技術レビューを直接代行する。
+- 独立セッション / 別モデルが使えない間、俯瞰レビューは **主エージェントが [`docs/overview-review-guide.md`](overview-review-guide.md) の観点で代行**する（代替の強制力は §Zed 期の強制・継続機構 を参照）。
+- 技術レビュー（Codex `codex review`）と俯瞰レビューは併存レイヤーであり、Codex が使える場合は並列独立に実行して主エージェントが突合・トリアージする。
 
 ### Fallback 実行時の必須記載（Iron Law 5 整合、C6 と同型）
 
-Claude レビュー不可時の fallback でレビューを代行した成果物（PR 本文 / spec / doc / 実装）には、Claude/Opus/Fable レビュー済との誤認を防ぐため以下を**必ず明示**する:
+別モデル / 独立セッション不可時の fallback で主エージェントが俯瞰レビューを代行した成果物（PR 本文 / spec / doc / 実装）には、異モデル独立レビュー済との誤認を防ぐため以下を**必ず明示**する:
 
 ```text
-> **Claude fallback notice**: 本成果物のレビューは Claude 不可（usage limit 等）のため
-> DeepSeek <V4 Pro | V4 Flash> が代行しました。
-> Claude 復旧後の再レビューを推奨します。
+> **俯瞰レビュー fallback notice**: 本成果物の俯瞰レビューは独立モデル不可のため
+> 主エージェント（<使用モデル>）が代行しました。
+> 重要変更は別モデル / 独立セッションでの再レビューを推奨します。
 ```
-
-### 復旧後手順
-
-- Claude 復旧後、fallback notice 付きの成果物は Idios が「再レビュー要否」を判断する。
-- 重要 PR / 不可逆操作に関わる成果物は、Claude（Opus / Fable）復旧後に再レビューしてから merge する。
 
 ### Fallback の限界（明示）
 
-- DeepSeek 俯瞰レビューは自己レビューに近く、bias 構造が同じになる。異モデル視点は Codex 側のみが提供する。
-- 重要 PR / 不可逆操作に関わる成果物は、Claude 復旧後に Opus / Fable で再レビューするまで merge しない。
-- fallback notice に使用モデル（V4 Pro / V4 Flash）を残すことで、後日 Claude 復旧時の再レビュー要否を判断可能にする。
-- Codex 自身も usage limit になりうる。その場合、クロスレビューは主エージェント（= DeepSeek V4 Pro）単独に縮退する（2026-08-28 実測）。
+- 主エージェントによる俯瞰レビュー代行は自己レビューに近く、bias 構造が同じになる。
+- 重要 PR / 不可逆操作に関わる成果物は、可能な限り別モデルまたは独立 fresh subagent による再レビューを経てから merge する。
+- fallback notice に使用モデルを残すことで、事後に再レビュー要否を判断可能にする。
 
 ## subagent + Codex 直列構成 (C5)
 

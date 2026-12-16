@@ -403,18 +403,18 @@ PR 作成後は `iterate-review` skill (<PR#>) で review-fix ループを自走
 
 プロジェクト基本ルールは本ファイル (AGENTS.md) §Iron Law (6 条 + Red Flags 表) に記される。条文と Red Flags の正は同節。違反が 1% でも疑われる状況では STOP し `AskUserQuestion` でユーザー確認する。
 
-強制メカニズム (7 層) の詳細は [docs/l2-workflow.md](docs/l2-workflow.md) §強制メカニズム を参照。**Zed 期の強制力 (どの hook / 機構が発火し、何が代替か) の正は同 doc §Zed 期の強制・継続機構** (#1067)。
+強制メカニズムの詳細は [docs/l2-workflow.md](docs/l2-workflow.md) §強制メカニズム を参照。**hook を使わないエージェント運用での強制力・代替手順の正は同 doc §Zed 期の強制・継続機構** (#1067 / #1236)。
 
 ### Memory 活用 (ユーザー訂正の蓄積)
 
-ユーザーが主エージェントの判断を訂正した場合、訂正内容を `feedback_*.md` 形式でメモリに蓄積する (蓄積先 `~/.claude/projects/<project>/memory/` は Claude Code の auto-memory。Zed + DeepSeek では自動注入されないため、必要時に直接 read して参照する — 詳細は [docs/l2-workflow.md](docs/l2-workflow.md) §Memory 階層化)。蓄積対象の例:
+ユーザーが主エージェントの判断を訂正した場合、汎用知見として再利用すべき内容は `docs/knowledge/` への記録または本ファイル / 該当規約ドキュメントへの反映を検討する（詳細は [docs/l2-workflow.md](docs/l2-workflow.md) §Memory 階層化）。蓄積対象の例:
 
 - 優先度判定基準の訂正 (「この観点は P1」「このレベルの UX 品質は P3」等)
 - ラベル振り分け基準の訂正 (`deferred` / スコープラベル判定の根拠)
 - レビュー判断基準の訂正
 - bulk 操作の閾値・順序の訂正
 
-蓄積した基準を次セッション以降で読み返し、同じ訂正を繰り返さないようにする。個別セッションの一時状態 (進行中の PR 番号・作業中の issue 等) は memory ではなく TodoWrite / plan に残す。
+蓄積した基準を次セッション以降で読み返し、同じ訂正を繰り返さないようにする。個別セッションの一時状態 (進行中の PR 番号・作業中の issue 等) は計画文書 / TodoWrite に残す。
 
 ### バグ修正時の方針
 
@@ -442,7 +442,7 @@ subprocess / IPC / OS API を介した encoding fix を行うときは、**以�
 
 repo 全域の用語 sweep (slash command の skill 名化、旧 path / 旧 filename の置換、主エージェント表記の反転 (#1043)、Codex invocation 契約の一本化、Claude Code plugin 旧表記の置換 (#1064)) を含む PR は、**「まとめて置換」だけでは漏れる** (PR #1051 は Round 4/5 まで session-start.sh / versioning.md の残存を個別に拾った)。
 
-sweep の完全性は [`scripts/check_agent_migration_sweep.py`](scripts/check_agent_migration_sweep.py) が living doc (`.md` / `.sh` の doc / skill / hook) の旧用語残存を検出し、CI job `doc-agent-migration-sweep` が gate する。本 checklist の対象は、この check が検出する **5 class** — slash command / 旧 path・旧 filename / 主エージェント=Claude 表記 / Codex 旧 invocation 契約 / Claude Code plugin 旧表記 — である。
+sweep の完全性は [`scripts/check_agent_migration_sweep.py`](scripts/check_agent_migration_sweep.py) が living doc (`.md` / `.sh` の doc / skill / shell script) の旧用語残存を検出し、CI job `doc-agent-migration-sweep` が gate する。本 checklist の対象は、この check が検出する **5 class** — slash command / 旧 path・旧 filename / 主エージェント=Claude 表記 / Codex 旧 invocation 契約 / Claude Code plugin 旧表記 — である。
 
 sweep は **「旧用語リスト更新 → sweep 前の実 tree で red を確認 → sweep → CI green で完全性を実証」** の順で行う。red を確認せず green だけを見ると、追加した class が実際に発火することを示せない。
 
@@ -461,7 +461,6 @@ sweep は **「旧用語リスト更新 → sweep 前の実 tree で red を確�
 - **eval fixture** (`.agents/skills/**/eval/**`): 特定時点の評価基準・シナリオを固定する記録なので遡及置換しない。ただし **skill の契約自体が変わった場合は、eval の妥当性を保つため fixture の期待値を更新する** (PR #1071 に前例)。**未更新の残置は歴史記録として保持し、追跡しない** (#1044 で確定。2026-10 時点の残存は `eval/reports/**` と sweep 系 scenario の旧 invocation 契約で、いずれも当時の実行記録)。
 - **`gui/**`**: GUI ソースのため `.md` でも対象外 (screenshot-freshness 回避)。
 - **`build-cache/`**: Portable ZIP の build キャッシュ置き場 (`.gitignore` 済)。`.md` が混ざっても検査しない。red 実証の一時展開先には使わず repo 外に置くこと (#1066)。
-- **`.claude/agents/**`**: Claude Code 用のロール定義。frontmatter の `model:` は Claude エイリアスのみだが、**本文はモデル非依存で fallback 時に DeepSeek も読む**ため「Claude 専用だから除外」は理由にならない。現状は**暫定的な除外**で、本文の旧 invocation 契約は #1068 で修正済み（残置は 0 件）。
 
 ## destructive write boundary audit checklist (#930 教訓)
 
@@ -525,53 +524,48 @@ Codex CLI が rate-limit / quota / network / auth 等で fail した場合、**�
 
 ## モデルルーティング（用途別モデル使い分け）
 
-開発時のサブエージェント/レビューを用途別のモデルへ振り分ける。**本ツールの実行時依存ではなく開発運用のみ**（CLI/GUI の挙動・出力は変わらない）。**主エージェントは Zed + DeepSeek V4 Pro**。Claude Code / Codex / Fable / Kimi Code はレビュー・相談専用（別途セッション起動）。設計 spec (Superseded / 履歴) は [`docs/superpowers/specs/2026-08-28-model-routing-deepseek-fallback-design.md`](docs/superpowers/specs/2026-08-28-model-routing-deepseek-fallback-design.md) を参照。
+開発時のサブエージェント / レビューを用途別のモデルへ振り分ける。**本ツールの実行時依存ではなく開発運用のみ**（CLI/GUI の挙動・出力は変わらない）。**主エージェントは OpenCode / Zed 上のメインモデル（DeepSeek V4 Pro / Gemini 等）**、技術レビューは **Codex**、俯瞰レビューは **別モデルまたは独立セッション**（観点の正: [`docs/overview-review-guide.md`](docs/overview-review-guide.md)）へ振り分ける（Claude 利用は #1236 で終了）。設計 spec (Superseded / 履歴) は [`docs/superpowers/specs/2026-08-28-model-routing-deepseek-fallback-design.md`](docs/superpowers/specs/2026-08-28-model-routing-deepseek-fallback-design.md) を参照。
 
 ルーティングは**アドバイザリ**（hook 強制はしない）。担保は本節のガイダンスと主エージェントの規律。
 
 ### 対応表
 
-| 用途 | モデル/ツール | 呼び出し |
+| 用途 | モデル / ツール | 呼び出し |
 | --- | --- | --- |
-| メイン（設計判断・複雑デバッグ・アーキ変更・新機能・統括） | DeepSeek V4 Pro | Zed 上の主エージェント |
-| 低難度定型（検索/リネーム/フォーマット/boilerplate/要約/情報収集） | DeepSeek V4 Flash | Zed の `spawn_agent`（モデルは Idios が手動選定） |
+| メイン（設計判断・複雑デバッグ・アーキ変更・新機能・統括） | 高推論モデル（DeepSeek V4 Pro / Gemini 等） | OpenCode / Zed 上の主エージェント |
+| 低・中難度定型（検索/リネーム/フォーマット/テスト作成/定型 doc 更新） | 軽量モデル（DeepSeek V4 Flash 等） | `subagent` / `spawn_agent`（委譲先モデルは用途に応じて選定） |
 | 技術レビュー・相談（バグ/セキュリティ/GPU fallback/encoding/adversarial） | Codex | `codex` CLI 直呼び（terminal 権限依存、§Codex 運用） |
-| 全体レビュー・相談（設計方針/UX/ドキュメント整合/受け入れ条件妥当性/俯瞰） | Claude Fable 最新 | 別途 Claude Code セッションで review 依頼 |
-| 中難度定型（原因既知バグ修正/テスト作成/スコープ明確 refactor/doc 更新） | Claude Sonnet 最新 / DeepSeek V4 Flash | 別途 Claude Code セッション or Zed `spawn_agent` |
+| 全体レビュー・相談（設計方針/UX/ドキュメント整合/受け入れ条件妥当性/俯瞰） | 独立セッション / 別モデル（高推論モデル） | [`docs/overview-review-guide.md`](docs/overview-review-guide.md) の観点を渡して read-only で依頼 |
 
-- **DeepSeek は Claude Code の subagent になれない**（`.claude/agents/*.md` の `model:` は Claude エイリアスのみ）。委譲先モデルは Idios が手動で選ぶ。
-- Claude Code / Codex / Fable / Kimi Code は **別途セッションを起動して利用**する（Zed セッション内からは起動不可）。
-- Kimi Code は役割・導入トリガーを導入時に確定する。
+### 俯瞰レビューの推奨トリガー地点（原則。強制ではない）
 
-### Fable レビューの推奨トリガー地点（原則。強制ではない）
-
-- spec/design doc 執筆完了後・ユーザーレビュー前
+- spec / design doc / 計画書 執筆完了後・ユーザーレビュー前
 - brainstorming で選択肢が割れて決めきれないとき
 - 受け入れ条件を新規策定した issue の起票前
+- PR 作成時の CI ゲート起動条件（`#945`: doc-only PR または `docs/superpowers/{specs,plans}/` への新規追加）およびリリース Step 0a-2
 
-### Fable と Codex の棲み分け
+### 俯瞰レビューと Codex の棲み分け
 
-- **修正先が「コード/テスト diff」→ Codex**、**「文書・方針・プロセス」→ Fable**。
+- **修正先が「コード/テスト diff」→ Codex**、**「文書・方針・プロセス」→ 俯瞰レビュー（[`docs/overview-review-guide.md`](docs/overview-review-guide.md)）**。
 - invariant / 不可逆操作に関わる spec は**両方**にかける（併存レイヤー、重複コスト許容）。
-- **「Fable にレビューさせた」≠ Codex レビュー不要**。Fable 一次通過を Codex 省略の口実にしない。
+- **「俯瞰レビューを実施した」≠ Codex レビュー不要**。俯瞰レビュー一次通過を Codex 省略の口実にしない。
 
 ### ビルトインエージェント
 
-Zed の `spawn_agent` はモデル上書き不可で常に親（メイン）を継承する。委譲先モデルは Idios が手動で選ぶ。fan-out 検索などの低難度定型は DeepSeek V4 Flash を使う。
+Zed の `spawn_agent` はモデル上書き不可で常に親（メイン）を継承する。委譲先モデルは用途に応じて手動選定する。OpenCode の `subagent` も既定では親を継承し、明示指示時のみ別モデルを指定する。
 
-### レビュー実行経路（Claude Code / Codex / Fable / Kimi Code）
+### レビュー実行経路（独立モデル / Codex）
 
-Claude Code / Fable / Kimi Code は **Zed セッション内からは起動不可**のため、**別途セッションを起動して review を依頼**する。Codex は `codex` CLI を terminal から直呼び（Codex 本体は Claude と独立）。
+Codex は `codex` CLI を terminal から直呼びする（権限・導入が無い場合は Idios 手動 invoke または独立 fresh subagent / 主エージェント代行 + Codex fallback notice）。俯瞰レビューは別モデルまたは独立 fresh subagent に [`docs/overview-review-guide.md`](docs/overview-review-guide.md) の観点を渡して read-only で実施する。
 
 **正直な制約**:
 
-- **DeepSeek は Claude Code の subagent になれない**（`.claude/agents/*.md` の `model:` は Claude エイリアスのみ）。委譲先モデルは Idios が手動で選ぶ。
-- skill 実行は **DeepSeek が `.agents/skills/*/SKILL.md` を read して手順を手動追従**する形。Claude Code のスラッシュコマンドは DeepSeek から invoke 不可。`Agent` subagent / `AskUserQuestion` / superpowers plugin skill は Zed 等価物（`spawn_agent` / 散文 N 択の確認 / 直接レビュー）で**読み替える**（**skill 本文の tool 名は可搬性のため置換しない**。択数・書式・停止条件は [`docs/l2-workflow.md`](docs/l2-workflow.md) §Zed 期の強制・継続機構 §AskUserQuestion の等価物 を参照）。
-- **Codex を DeepSeek から呼べるかは terminal 権限に依存**する。権限があれば `codex` CLI を直接実行できる（Codex 本体は Claude と独立）。無い場合は Idios 手動 invoke に落ちる。
+- skill 実行は **主エージェントが `.agents/skills/*/SKILL.md` を read して手順を追従**する形。`Agent` subagent / `AskUserQuestion` は利用環境の等価物（`subagent` / `spawn_agent` / 散文 N 択の確認）で**読み替える**（**skill 本文の tool 名は可搬性のため置換しない**。択数・書式・停止条件は [`docs/l2-workflow.md`](docs/l2-workflow.md) §Zed 期の強制・継続機構 §AskUserQuestion の等価物 を参照）。
+- **Codex をエージェントから呼べるかは terminal 権限・CLI 導入有無に依存**する。無い場合は Idios 手動 invoke または fallback に落ちる。
 
-**fallback notice（記録義務、C6 同型）**: Claude レビューが使えない状況で DeepSeek がレビューを代行した成果物には、Claude/Opus/Fable レビュー済との誤認を防ぐため以下を明示する。
+**fallback notice（記録義務、C6 同型）**: 別モデルまたは独立セッションが利用できず主エージェント自身が俯瞰レビューを代行した成果物には、異モデル独立レビュー済との誤認を防ぐため以下を明示する。
 
-> **Claude fallback notice**: 本成果物のレビューは Claude 不可（usage limit 等）のため DeepSeek <V4 Pro | V4 Flash> が代行しました。Claude 復旧後の再レビューを推奨します。
+> **俯瞰レビュー fallback notice**: 本成果物の俯瞰レビューは独立モデル不可のため主エージェント（<使用モデル>）が代行しました。重要変更は別モデル / 独立セッションでの再レビューを推奨します。
 
 ## AGENTS.md 継続改善
 

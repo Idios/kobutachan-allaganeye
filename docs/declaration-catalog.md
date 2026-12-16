@@ -17,18 +17,17 @@
 | exit-codes | exit code と実装の対応 | allaganeye/exceptions.py | AGENTS.md | checked | script:scripts/check_declarations.py::check_exit_codes | active |
 | cli-options | サブコマンドの option 集合 | allaganeye/cli.py | docs/cli-spec.md | checked | script:scripts/check_declarations.py::check_cli_options | active |
 | tauri-commands | #[tauri::command] の関数集合 | gui/src-tauri/src/lib.rs | docs/tauri-commands.md | checked | ci:doc-tauri-commands-drift | active |
-| iron-law | Iron Law 6 条 + Red Flags 本文 | AGENTS.md | .claude/hooks/session-start.sh | runtime-extract | script:scripts/check_declarations.py::check_iron_law_mirror | active |
-| bulk-threshold | bulk 操作の閾値 3 件 / 60s | .claude/hooks/preuse.py | docs/l2-workflow.md, AGENTS.md | checked | script:scripts/check_declarations.py::check_bulk_threshold | active |
+| bulk-threshold | bulk 操作の閾値 3 件 | AGENTS.md | docs/l2-workflow.md | checked | script:scripts/check_declarations.py::check_bulk_threshold | active |
 | required-checks | required status checks 8 件 | docs/release-process.md | .github/workflows/ci.yml, .github/workflows/markdownlint.yml, .github/workflows/pr-checklist.yml | checked | script:scripts/check_declarations.py::check_required_checks | active |
-| line-refs | living doc の行番号参照禁止 | docs/coding-conventions.md | AGENTS.md, docs/*.md, .agents/skills/*/SKILL.md, .claude/agents/*.md | checked | script:scripts/check_declarations.py::check_line_refs | active |
-| path-refs | backtick path 参照の解決 | docs/coding-conventions.md | AGENTS.md, docs/*.md, .agents/skills/*/SKILL.md, .claude/agents/*.md | checked | script:scripts/check_declarations.py::check_path_refs | active |
+| line-refs | living doc の行番号参照禁止 | docs/coding-conventions.md | AGENTS.md, docs/*.md, .agents/skills/*/SKILL.md | checked | script:scripts/check_declarations.py::check_line_refs | active |
+| path-refs | backtick path 参照の解決 | docs/coding-conventions.md | AGENTS.md, docs/*.md, .agents/skills/*/SKILL.md | checked | script:scripts/check_declarations.py::check_path_refs | active |
 | metadata-schema | metadata.json スキーマ | schemas/metadata.schema.json | allaganeye/metadata_types.py, gui/src/types/metadata.generated.ts | generated | ci:python:Verify generated metadata_types.py is up to date + ci:gui-frontend:Verify generated metadata.generated.ts is up to date | active |
 | indicator-events | L4 イベント (`events[]` / `HighlightEvent`) のフィールド集合と意味 | schemas/metadata.schema.json | docs/metadata-spec.md, docs/cli-spec.md, docs/output-spec.md, docs/tauri-commands.md, docs/superpowers/specs/2026-11-16-l4-event-output-format-design.md | checked | script:scripts/check_declarations.py::check_indicator_events | active |
 | indicator-status | KO / ASSIST ステージ結果 (`indicator_status`) の値と writer 規則 | schemas/metadata.schema.json | docs/metadata-spec.md, docs/cli-spec.md, docs/output-spec.md, docs/ui-interaction-spec.md | prose-only | none | active |
 | version-locations | バージョン保持箇所 | scripts/check_version_consistency.py | docs/versioning.md | checked | ci:version-check | active |
 | error-hints | Tauri error と hint の対応 | gui/src-tauri/src/error.rs | docs/tauri-commands.md | checked | ci:doc-error-hint-drift | active |
 | shipped-commands | 出荷サブコマンド集合 | allaganeye/cli.py | README.md, docs/quickstart.md | checked | ci:feature-announcement | active |
-| model-routing | 用途別モデル割当 | AGENTS.md | docs/l2-workflow.md, .claude/agents/ | prose-only | none | active |
+| model-routing | 用途別モデル割当 | AGENTS.md | docs/l2-workflow.md, docs/overview-review-guide.md | prose-only | none | active |
 | gui-screens | GUI 画面数 8 | gui/src/state/appStateStore.ts | AGENTS.md, docs/gui-development.md, docs/ui-architecture.md, docs/ui-interaction-spec.md, docs/design/README.md, README.md | prose-only | none | active |
 | detection-modules | allaganeye モジュール一覧 | allaganeye | AGENTS.md | prose-only | none | active |
 | codex-invocation | codex CLI の focus 渡し方 (`--base` と `[PROMPT]` の併用不可 / PROMPT 単独形式) | docs/l2-workflow.md | .agents/skills/review-pr/SKILL.md, .agents/skills/iterate-review/SKILL.md | prose-only | none | active |
@@ -50,10 +49,7 @@
 
 - **`exit-codes`**: `docs/cli-spec.md` の per-command Exit Codes 表は「そのコマンドの挙動」の記述であり、全体表 (AGENTS.md) とは事実の粒度が違う。全部を機械突合すると散文まで縛るため、**AGENTS.md の全体表のみ**を検査対象にした。`output-spec.md` / `metadata-spec.md` の code 言及も同様に文脈記述
 - **`tauri-commands-agents`**: 行を削除した。`AGENTS.md` の command 列挙をやめて [`docs/tauri-commands.md`](tauri-commands.md) へのポインタにしたため、複製そのものが消えた (#818 の「複製せずリンク」)。行の削除は test の id 集合 pin が検出する
-
-### runtime-extract の理由
-
-- `iron-law`: hook (`.claude/hooks/session-start.sh`) は本文を持たず、`AGENTS.md` §Iron Law を `awk` で切り出して注入する。複製を持たないことが gate の検査対象。`AGENTS.md` が無い場合は stderr に警告し、他の注入は継続する
+- **`iron-law`**: 行を削除した。Claude Code 専用 `session-start.sh` hook を廃止 (#1236) したことで Iron Law 本文の所在が `AGENTS.md` 単一になり、複製 spot が消滅した
 
 ### prose-only の理由
 
@@ -69,7 +65,7 @@
 - `sweep-classes`: class 名の列挙と一致検査の詳細は `tests/scripts/test_check_agent_migration_sweep.py` の `_DETECTION_CLASS_TOKENS` と `test_declarations_are_consistent_across_spots` を正とする。**台帳の gate では検証しない** (`gate: none`)。`ci:<job>` は job 単位、`script:<path>::<func>` は関数単位でしか指せず、同 test の一致検査を `checked` として表せない (弱い gate を `checked` と提示すると、何を検査しているかを誤読させる)。**再確認トリガー**: checker に検出 class を追加・削除したとき / `AGENTS.md` の sweep 種別列挙を編集したとき
 - `sweep-exclusions`: 除外 class の列挙と「その class を追跡しない / 追跡済み」の帰属は、checker の module docstring / 実行時 hint (stderr) / `AGENTS.md` §検査対象外 / test の module docstring に現れる。**台帳の gate では検証しない** (`gate: none`)。どの class が bullet 単位で突合され、どれが presence 検査だけか、どのペアが禁止されているかは `tests/scripts/test_check_agent_migration_sweep.py` の `_ATTRIBUTION_RULES` / `_FORBIDDEN_IN_BULLET` と `test_declarations_are_consistent_across_spots` を正とし、**本台帳では再掲しない** (再掲すると実装変更のたびに台帳側が陳腐化し、検証境界の事実誤認を生む)。**再確認トリガー**: 除外 class の追加・削除 / 追跡先 issue の起票・クローズ (追跡先が CLOSED になったら「追跡しない / 追跡済み」へ人手で書き換える)
 - `prose-not-restatement`: 基準は本 doc §規約 (備考に書く内容の制約) を正とし、ここには複製しない。`docs/l2-workflow.md` §(A) PR 内修正優先 規約 側はレビュー時の適用 (reword より削除 / ポインタ化) を書く。**gate を持たない理由**: 「備考が実装の内訳を列挙していないか」は自然言語の完全性の判定であり、機械化できない (弱い gate を `checked` として提示すると、何を検証しているかを誤読させる)。**再確認トリガー**: 台帳に新しい備考 bullet を追加したとき / iterate-review で「前ラウンドの修正文そのもの」への指摘が 2 ラウンド続いたとき。**2026-11-11 に発火** (PR #1108 の 4 ラウンド連続) し、review 系 2 skill に発火点を置いた。参照の存在は pin するが、規約の適用可否は依然として機械化しないため gate は `none` のまま (#1112)
-- `zed-hook-fallbacks`: SSoT は `docs/l2-workflow.md` §Zed 期の強制・継続機構 の機構マトリクス (強制力の尺度を含む)。`AGENTS.md` は同節への**ポインタ spot** で、事実の複製は置かない。同 doc 内の §強制メカニズム / §worktree メンテナンス / §Claude fallback の実行メカニズム の注記は**同節を参照する 1 行**にとどめ、hook 別の代替・強制力を再掲しない。**再確認トリガー**: hook の登録先や発火条件を変更したとき / Zed 側に hook 相当の機構が追加されたとき (#1067)
+- `zed-hook-fallbacks`: SSoT は `docs/l2-workflow.md` §Zed 期の強制・継続機構 の機構マトリクス (強制力の尺度を含む)。`AGENTS.md` は同節への**ポインタ spot** で、事実の複製は置かない。同 doc 内の §強制メカニズム / §worktree メンテナンス / §俯瞰レビュー fallback の注記は**同節を参照する 1 行**にとどめ、機構別の代替・強制力を再掲しない。**再確認トリガー**: 強制・継続機構や手動代替手順を変更したとき / エージェント基盤側に機械強制 hook が追加されたとき (#1067 / #1236)
 - `layer-model`: レイヤー構成 (L1〜L8 の名称・目的) は設計の narrative で、**repo 内に機械可読な正が無い** (コード側に層分割は存在しない)。同じ構成が 5 spot に現れるため台帳に載せる。SSoT は `AGENTS.md` §段階的アーキテクチャ。**リリース割当は本行の対象外** (正は `docs/release-process.md` のバージョンマトリクス)。**gate を持たない理由**: 層名と目的は散文で、一致検査は自然言語の意味判定になる (弱い gate を `checked` として提示すると検証範囲を誤読させる)。**再確認トリガー**: レイヤーの挿入・繰り下げ・統合を決定したとき (2026-11-10 の L5 = OBS プラグイン挿入が該当)。このときは層番号で個別の層を指す doc を grep で掃く (#1108 のレビューで `release-process.md` / `design-overview.md` / `bug-report-guide.md` の取りこぼしが見つかっている)
 - `indicator-status`: enum の**形**は `scripts/codegen/generate.py` の drift gate (`metadata-schema` 行) が押さえる。**gate を持たない理由**: どの値をどの writer が書くかは実行経路の事実で、schema だけからは検証できない。値の意味は `docs/metadata-spec.md` §`indicator_status` を正とする。**再確認トリガー**: 値を追加・改名したとき / writer を追加・削除したとき / GUI の空状態分岐 (§2.8.0) を変えたとき
 - `convergence-gate`: SSoT は `AGENTS.md` §レビュー収束の定義。複製は `review-pr` Step 5.2 (R-P1) と `iterate-review` Step 2.4 / 3.1 (R-I11) の手順内にある。**gate を持たない理由**: 「元の再現条件で fail→pass を実測したか」「旧 vs 新の差分が意図したものだけか」「OS 実挙動を確認したか」は実行結果の評価で、CI で機械検証できない（弱い gate を checked として提示しない）。**再確認トリガー**: 収束ゲートの条件や review / iterate skill の手順を変えたとき / PR が 2 巡以上収束しなかったとき (2026-12-14 に PR #1229 の ae-eval3 で発火、ae-eval4 N11 で requirement pin を review-pr にも拡張)

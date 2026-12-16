@@ -49,16 +49,13 @@ _LINE_REF_DOC_GLOBS = (
     "AGENTS.md",
     "docs/*.md",
     ".agents/skills/*/SKILL.md",
-    ".claude/agents/*.md",
 )
 _EXIT_CODES_HEADING = "Exit Codes"
 _REQUIRED_CHECKS_HEADING = "ブランチ保護と required status checks"
-_IRON_LAW_MARKERS = (
-    "NO PR MERGE WITHOUT ALL ACCEPTANCE CRITERIA",
-    "NO BULK OPERATION WITHOUT",
-)
 # パス参照として検査するのは「repo の既知の root で始まる」token のみ。
 # `output/...` (実行時生成物) / `src/...` (GUI 内の相対例) は対象外。
+# `.claude` は廃止済みだが、living doc へ誤って再混入した path を broken として
+# 検出できるよう root 集合に残す (#1236)。
 _KNOWN_ROOTS = {
     "allaganeye",
     "docs",
@@ -81,8 +78,8 @@ _PATH_BASES = (
     "docs/superpowers/",
     "docs/",
 )
-# 実在しないことが正しい参照 (gitignore される設定ファイル等)。
-_PATH_ALLOWLIST = (".claude/settings.local.json",)
+# 実在しないことが正しい参照 (gitignore される設定ファイル等)。現状は空。
+_PATH_ALLOWLIST: tuple[str, ...] = ()
 _PATH_TOKEN_RE = re.compile(
     r"`([A-Za-z0-9_.\-/]+\.(?:py|md|sh|ts|tsx|json|yml|yaml|toml|css|js|mjs|ps1|rs))`"
 )
@@ -454,82 +451,39 @@ def check_line_refs(root: Path) -> list[str]:
     return problems
 
 
-def check_iron_law_mirror(root: Path) -> list[str]:
-    """Iron Law 本文が hook に複製されていないことを検査する。
-
-    本文の正は `AGENTS.md` §Iron Law。hook は実行時にそれを抽出する。
-    複製を持つと、AGENTS.md だけを更新したときに注入内容が古いままになる。
-    """
-    hook = root / ".claude" / "hooks" / "session-start.sh"
-    if not hook.is_file():
-        return ["iron-law: .claude/hooks/session-start.sh が無い"]
-    text = hook.read_text(encoding="utf-8")
-    problems: list[str] = []
-    for marker in _IRON_LAW_MARKERS:
-        if marker in text:
-            problems.append(
-                f"iron-law: hook に Iron Law 本文の copy が残っている ({marker}...)。"
-                " AGENTS.md から実行時抽出すること"
-            )
-    if "AGENTS.md" not in text:
-        problems.append(
-            "iron-law: hook が AGENTS.md を参照していない (本文の正は AGENTS.md)"
-        )
-    return problems
-
-
 def check_bulk_threshold(root: Path) -> list[str]:
-    """bulk 操作の閾値が doc と実装で一致することを検査する。"""
-    preuse = root / ".claude" / "hooks" / "preuse.py"
-    if not preuse.is_file():
-        return ["bulk-threshold: .claude/hooks/preuse.py が無い"]
-    text = preuse.read_text(encoding="utf-8")
-    threshold = re.search(r"_BULK_THRESHOLD:\s*int\s*=\s*(\d+)", text)
-    window = re.search(r"_BULK_WINDOW_SEC:\s*float\s*=\s*([\d.]+)", text)
-    if not threshold or not window:
+    """bulk 操作の閾値が SSoT (`AGENTS.md`) と `docs/l2-workflow.md` で一致することを検査する。"""
+    agents = root / "AGENTS.md"
+    if not agents.is_file():
+        return ["bulk-threshold: AGENTS.md が無い"]
+    agents_decl = re.search(
+        r"([0-9]+) 件以上の issue 編集", agents.read_text(encoding="utf-8")
+    )
+    if not agents_decl:
         return [
-            "bulk-threshold: preuse.py の _BULK_THRESHOLD / _BULK_WINDOW_SEC を"
-            "読めない (検査不能)"
+            "bulk-threshold: AGENTS.md Iron Law 2 に「N 件以上の issue 編集」の"
+            "宣言が無い (検査不能)"
         ]
-    count = int(threshold.group(1))
-    seconds = float(window.group(1))
+    count = int(agents_decl.group(1))
     doc = root / "docs" / "l2-workflow.md"
     if not doc.is_file():
         return ["bulk-threshold: docs/l2-workflow.md が無い"]
     doc_text = doc.read_text(encoding="utf-8")
     # 全文検索は使わない。無関係な「1 件」(サンプル提示の指示等) が混ざると、
     # 閾値が変わっても green になる (Codex adversarial-review [P2])。
-    doc_decl = re.search(r"bulk 閾値 \(([0-9]+) 件 / ([0-9]+)s\)", doc_text)
-    if not doc_decl:
+    # 複数箇所に宣言がある場合は全出現を検査する (先頭 1 件だけの re.search だと
+    # 2 箇所目の drift を取り逃がす)。
+    doc_decls = re.findall(r"bulk 閾値 \(([0-9]+) 件\)", doc_text)
+    if not doc_decls:
         return [
-            "bulk-threshold: l2-workflow に「bulk 閾値 (N 件 / Ns)」の宣言が無い"
-            " (検査不能)"
+            "bulk-threshold: l2-workflow に「bulk 閾値 (N 件)」の宣言が無い (検査不能)"
         ]
     problems: list[str] = []
-    if int(doc_decl.group(1)) != count:
-        problems.append(
-            f"bulk-threshold: l2-workflow の閾値 {doc_decl.group(1)} 件が"
-            f" 実装 {count} 件と不一致"
-        )
-    if float(doc_decl.group(2)) != seconds:
-        problems.append(
-            f"bulk-threshold: l2-workflow の window {doc_decl.group(2)}s が"
-            f" 実装 {seconds:g}s と不一致"
-        )
-    agents = root / "AGENTS.md"
-    if agents.is_file():
-        agents_decl = re.search(
-            r"([0-9]+) 件以上の issue 編集", agents.read_text(encoding="utf-8")
-        )
-        if not agents_decl:
+    for idx, raw_val in enumerate(doc_decls, 1):
+        if int(raw_val) != count:
             problems.append(
-                "bulk-threshold: AGENTS.md Iron Law 2 に「N 件以上の issue 編集」の"
-                "宣言が無い (検査不能)"
-            )
-        elif int(agents_decl.group(1)) != count:
-            problems.append(
-                f"bulk-threshold: AGENTS.md の閾値 {agents_decl.group(1)} 件が"
-                f" 実装 {count} 件と不一致"
+                f"bulk-threshold: l2-workflow の閾値 ({idx} 箇所目) {raw_val} 件が"
+                f" AGENTS.md の SSoT {count} 件と不一致"
             )
     return problems
 
@@ -682,7 +636,6 @@ _GATES.update(
         "check_exit_codes": check_exit_codes,
         "check_cli_options": check_cli_options,
         "check_line_refs": check_line_refs,
-        "check_iron_law_mirror": check_iron_law_mirror,
         "check_bulk_threshold": check_bulk_threshold,
         "check_required_checks": check_required_checks,
         "check_path_refs": check_path_refs,

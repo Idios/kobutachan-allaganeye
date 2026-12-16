@@ -91,7 +91,7 @@ defaults:
 # Exclusions
 # ---------------------------------------------------------------------------
 # Build artefacts, generated output and local caches must never be published.
-# Dot-directories (`.git`, `.github`, `.agents`, `.claude`, ...) are ignored by
+# Dot-directories (`.git`, `.github`, `.agents`, ...) are ignored by
 # Jekyll automatically.
 exclude:
   - .venv
@@ -116,7 +116,6 @@ exclude:
   # sync with the site's published surface.
   - .github
   - .agents
-  - .claude
   - .markdownlint-cli2.yaml
 
   # Contain Liquid-looking template sequences inside code examples.  They are

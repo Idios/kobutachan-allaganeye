@@ -70,7 +70,7 @@ def test_active_worktree_kept(
 
     branch = make_claude_branch("scenario3", merged=True, age_seconds=86400 * 2)
     # Create an active worktree referencing this branch.
-    wt_dir = tmp_repo / ".claude" / "worktrees" / "scenario3-wt"
+    wt_dir = tmp_repo.parent / "scenario3-wt"
     subprocess.run(
         ["git", "worktree", "add", "-q", str(wt_dir), branch],
         cwd=tmp_repo,

@@ -234,7 +234,7 @@ function scanRequiredSections(body) {
   let found = false;
   let selfTestFound = false; // Self-Test Report 節が存在したか (fail-closed の判定に使う)
   let selfTestItems = 0; // Self-Test Report 節内の checkbox 件数 (0 件も red にする)
-  const selfTestRows = []; // Self-Test Report 節内の task 行本文 (#945 の Fable 行走査に使う)
+  const selfTestRows = []; // Self-Test Report 節内の task 行本文 (#945 の俯瞰レビュー行走査に使う)
   let unchecked = 0;
   let checked = 0;
 
@@ -411,15 +411,19 @@ function countAcceptanceCriteriaCheckboxes(body) {
   };
 }
 
-const FABLE_LABEL_RE = /Fable[ 	　]*俯瞰レビュー/;
+// モデル非依存の「俯瞰レビュー」欄を task 行先頭のラベル位置で検出する (#945 / #1236)。
+// 他の Self-Test 行の注記内で「俯瞰レビュー」に言及しても 2 本重複と誤検知しないよう先頭アンカーする。
+// 旧表記「Fable 俯瞰レビュー」も既存 open PR 互換のため同一正規表現で受理する。
+const OVERVIEW_LABEL_RE =
+  /^(?:[-*+]|\d+[.)])[ \t]+\[[xX\s]\][ \t]+(?:\*\*|`)?(?:Fable[ \t\u3000]+)?俯瞰レビュー/;
 // 未記入 placeholder の検出は **既知のトークンのみ**を見る。
 // 「山括弧が 1 組でもあれば未記入」とすると、正当な回答に含まれる <URL> や型名まで
 // 弾いて false-red になる (Codex adversarial-review round 2 [low])。
-const FABLE_PLACEHOLDER_RE = /finding[ 	]*N|消化[ 	]*M|残[ 	]*K|理由:[ 	]*\.\.\.|置き換える/;
+const OVERVIEW_PLACEHOLDER_RE = /finding[ 	]*N|消化[ 	]*M|残[ 	]*K|理由:[ 	]*\.\.\.|置き換える/;
 
 function isDocPath(p) {
   // `.agents/skills/**/*.md` のような**振る舞いを規定する prompt** も documentation 側に含める。
-  // Fable の担当は「文書・方針・プロセス」(AGENTS.md §Fable と Codex の棲み分け) であり、
+  // 俯瞰レビューの担当は「文書・方針・プロセス」(AGENTS.md §俯瞰レビューと Codex の棲み分け) であり、
   // skill prompt の改訂はまさにその対象。したがって拡張子 .md は一律 doc として扱う (#945 で明示)。
   return p.startsWith('docs/') || p.toLowerCase().endsWith('.md');
 }
@@ -437,7 +441,7 @@ function launchConditionApplies(files) {
 }
 
 /**
- * Fable 俯瞰レビュー行の semantic 検査 (#945)。
+ * 俯瞰レビュー行の semantic 検査 (#945 / #1236 モデル非依存化)。
  *
  * **走査対象は Self-Test Report 節の task 行だけ** (`selfTestRows`)。本文全体から
  * 最初に見つかった 1 行を見る実装では、節の外に準拠した decoy 行を置いたり、
@@ -450,19 +454,19 @@ function launchConditionApplies(files) {
  *
  * @returns {{ ok: true } | { ok: false, reason: string }}
  */
-function validateFableRow(selfTestRows, files) {
-  const rows = (selfTestRows || []).filter((r) => FABLE_LABEL_RE.test(r));
+function validateOverviewReviewRow(selfTestRows, files) {
+  const rows = (selfTestRows || []).filter((r) => OVERVIEW_LABEL_RE.test(r));
 
   // 行の不在は **起動条件に該当する PR でのみ** red。該当しない PR にまで行の存在を
-  // 強制すると、Fable と無関係な PR が本欄の有無で落ちる。
+  // 強制すると、俯瞰レビューと無関係な PR が本欄の有無で落ちる。
   // 該当 PR での削除は塞がる = round 2 [high] の bypass は閉じている。
   if (rows.length === 0) {
     if (launchConditionApplies(files)) {
       return {
         ok: false,
         reason:
-          'Fable 俯瞰レビューの起動条件に該当する PR ですが、Self-Test Report 節に ' +
-          '`Fable 俯瞰レビュー` の行がありません。テンプレートの行を削除・改変しないでください ' +
+          '俯瞰レビューの起動条件に該当する PR ですが、Self-Test Report 節に ' +
+          '`俯瞰レビュー` の行がありません。テンプレートの行を削除・改変しないでください ' +
           '(節の外に置いた行は数えません)。',
       };
     }
@@ -471,16 +475,16 @@ function validateFableRow(selfTestRows, files) {
   if (rows.length > 1) {
     return {
       ok: false,
-      reason: `Self-Test Report 節に \`Fable 俯瞰レビュー\` の行が ${rows.length} 本あります。1 本にしてください。`,
+      reason: `Self-Test Report 節に \`俯瞰レビュー\` の行が ${rows.length} 本あります。1 本にしてください。`,
     };
   }
   const row = rows[0];
 
-  if (FABLE_PLACEHOLDER_RE.test(row)) {
+  if (OVERVIEW_PLACEHOLDER_RE.test(row)) {
     return {
       ok: false,
       reason:
-        'Fable 俯瞰レビュー行が未記入です (テンプレートの placeholder が残っています)。' +
+        '俯瞰レビュー行が未記入です (テンプレートの placeholder が残っています)。' +
         '`実施 (finding <実数> 件 / 消化 <実数> 件 / 残 <実数> 件)` か `非実施 (理由: ...)` に置き換えてください。',
     };
   }
@@ -489,7 +493,7 @@ function validateFableRow(selfTestRows, files) {
     return {
       ok: false,
       reason:
-        'Fable 俯瞰レビュー行に `未実施` / `未実行` と書かれています。' +
+        '俯瞰レビュー行に `未実施` / `未実行` と書かれています。' +
         '本欄の語彙は `実施` または `非実施` の 2 つだけです (`非実施` は起動条件に該当しなかったことを意味します)。',
     };
   }
@@ -497,7 +501,7 @@ function validateFableRow(selfTestRows, files) {
   const declaredHijisshi = /非実施/.test(row);
   const declaredJisshi = !declaredHijisshi && /実施/.test(row);
   if (!declaredJisshi && !declaredHijisshi) {
-    return { ok: false, reason: 'Fable 俯瞰レビュー行が `実施` / `非実施` のどちらでもありません。' };
+    return { ok: false, reason: '俯瞰レビュー行が `実施` / `非実施` のどちらでもありません。' };
   }
 
   if (declaredJisshi) {
@@ -523,8 +527,8 @@ function validateFableRow(selfTestRows, files) {
     return {
       ok: false,
       reason:
-        `Fable 俯瞰レビューの起動条件 ${which} に該当していますが \`非実施\` と記入されています。` +
-        '別途 Claude Code セッションで Fable（allaganeye-fable-consult ロール）を実行し ' +
+        `俯瞰レビューの起動条件 ${which} に該当していますが \`非実施\` と記入されています。` +
+        '独立セッション / 別モデルで俯瞰レビュー（docs/overview-review-guide.md の観点）を実行し ' +
         '`実施 (finding N 件 / 消化 M 件 / 残 K 件)` を実数で記入してください。',
     };
   }
@@ -603,7 +607,7 @@ async function checkPrChecklist({ github, context, core }) {
     return;
   }
 
-  // #945: Fable 行の semantic 検査。checkbox の消化だけでは「実行せずに緑」を防げない。
+  // #945: 俯瞰レビュー行の semantic 検査。checkbox の消化だけでは「実行せずに緑」を防げない。
   // **files が完全に取れなければ fail-closed**。required status check で silent skip は
   // false-green (Codex adversarial-review round 2 [medium])。workflow 側で
   // `permissions: pull-requests: read` を宣言済み。
@@ -635,15 +639,15 @@ async function checkPrChecklist({ github, context, core }) {
   if (!files || files.length === 0) {
     core.setFailed(
       `PR の変更ファイル一覧を取得できませんでした (${fileError || 'empty file list'})。` +
-        'Fable 俯瞰レビュー欄の検査が成立しないため fail-closed で落としています。' +
+        '俯瞰レビュー欄の検査が成立しないため fail-closed で落としています。' +
         'job を再実行するか、workflow の `permissions: pull-requests: read` を確認してください。'
     );
     return;
   }
-  const fable = validateFableRow(selfTestRows, files);
-  if (!fable.ok) {
+  const overview = validateOverviewReviewRow(selfTestRows, files);
+  if (!overview.ok) {
     core.setFailed(
-      `${fable.reason} 詳細は .agents/skills/review-pr/SKILL.md §「optional 俯瞰レビュー」を参照。`
+      `${overview.reason} 詳細は .agents/skills/review-pr/SKILL.md §「optional 俯瞰レビュー」を参照。`
     );
     return;
   }
@@ -653,7 +657,7 @@ async function checkPrChecklist({ github, context, core }) {
 
 module.exports = checkPrChecklist;
 module.exports.countAcceptanceCriteriaCheckboxes = countAcceptanceCriteriaCheckboxes;
-module.exports.validateFableRow = validateFableRow;
+module.exports.validateOverviewReviewRow = validateOverviewReviewRow;
 // #946: `check-preflight-freshness.js` が「GitHub が隠す範囲」の判定を共有するために使う。
 // 同じ近似を 2 本持つと、片方だけ renderer 実測に追従して乖離する (#967 が潰した乖離 14 件と
 // 同じ構図)。判定は 1 箇所に置く。

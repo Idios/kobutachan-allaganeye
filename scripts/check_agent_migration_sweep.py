@@ -14,7 +14,7 @@ Round 4/5 (session-start.sh / docs/versioning.md に slash 残存を個別に拾
 
 検査対象 = living doc のみ (`docs/l2-workflow.md` §「歴史記録の扱い」#854 R2 の
 整合対象と同一方針):
-  - 拡張子 `.md` / `.sh` のファイル (docs / skill / hook / AGENTS.md / README)。
+  - 拡張子 `.md` / `.sh` のファイル (docs / skill / shell script / AGENTS.md / README)。
   - コードファイル (`.py` / `.js` / `.ts` / `.rs` / `.ps1` / `.yml` 等) は対象外。
     コードコメントの旧参照 (GUI ソースの `CLAUDE.md` / `// … /iterate-review Round N`
     等) は #1076 で棚卸した (2026-10 実測で残置 0 件。棚卸 #1044 は未参照ファイルの削除が範囲で、
@@ -25,9 +25,6 @@ Round 4/5 (session-start.sh / docs/versioning.md に slash 残存を個別に拾
   - `gui/**` は GUI ソースのため `.md` でも対象外 (screenshot-freshness 回避)。
   - `build-cache/` は Portable ZIP の build キャッシュ置き場 (`.gitignore` 済) の
     ため対象外 (#1066)。
-  - `.claude/agents/**` は Claude Code 用のロール定義 (frontmatter の `model:` が
-    Claude エイリアスのみ) で用語 sweep の対象外。旧 Codex invocation 契約は
-    #1068 で修正済み (残置 0 件)。
 
 exit code: 0 = clean / 1 = 旧用語残存 (sweep 未完了) または 検査不能 (fail-closed)
          / 2 = 検査自体が壊れている。
@@ -70,9 +67,14 @@ _SLASH_RE = re.compile(
     r"(?<![a-z0-9._-])/(" + "|".join(_SLASH_SKILLS) + r")(?![a-z0-9._-])"
 )
 
-# 旧 path / 旧 filename (literal 一致)
+# 旧 path / 旧 filename (literal 一致。`.claude/plugins` は `_CODEX_OLD_TERMS` で検出)
 _LITERAL_TERMS = [
     ".claude/skills",
+    ".claude/hooks",
+    ".claude/agents",
+    ".claude/settings",
+    ".claude/worktrees",
+    ".claude/state",
     "CLAUDE.md",
 ]
 
@@ -192,7 +194,7 @@ _CLAUDE_AGENT_RE = re.compile(
 # 検出網の制約 (意図的): 上記 regex は **分離可能な旧 idiom のみ** を対象とする。
 # "Claude Code の X" のように文脈依存で維持対象と衝突する形 (X = レビュー専用ツールの
 # 機能か主エージェントの行為か) は regex では判別できないため CI では担保せず、
-# **人手 sweep + Fable 俯瞰レビューに委ねる**。例: リスト "Claude Code / Codex / ..." に
+# **人手 sweep + 俯瞰レビューに委ねる**。例: リスト "Claude Code / Codex / ..." に
 # 主エージェントが欠ける形 / "Claude に再レビューを依頼する" のような維持対象文。
 # これらは #1066 PR で人手 sweep により 0 件を確認済。
 
@@ -200,7 +202,7 @@ _CLAUDE_AGENT_RE = re.compile(
 # 検査対象と除外
 # --------------------------------------------------------------------------
 
-# living doc = doc / skill / hook のみ (コードファイルの旧参照は #1076 で棚卸済み)
+# living doc = doc / skill / shell script のみ (コードファイルの旧参照は #1076 で棚卸済み)
 _SCAN_EXTS = {".md", ".sh"}
 
 _SKIP_DIRS = {
@@ -229,7 +231,6 @@ _SKIP_DIRS = {
 # 等の残置は歴史記録として保持し追跡しない (#1044 で確定)。
 _EXCLUDED_GLOBS = [
     "CHANGELOG.md",
-    ".claude/agents/**",
     ".agents/skills/**/eval/**",
     "docs/superpowers/**",
     "docs/archive/**",
@@ -335,7 +336,9 @@ def main(argv: list[str] | None = None) -> int:
             print(v, file=sys.stderr)
         print(
             "\nslash command は skill 名へ、`.claude/skills` は `.agents/skills` へ、"
-            "`CLAUDE.md` は `AGENTS.md` へ置換すること。\n"
+            "廃止済みの `.claude/{hooks,agents,settings,worktrees,state}` は移設先 "
+            "(`scripts/check_scope.py` / `docs/overview-review-guide.md` 等) へ、"
+            "`CLAUDE.md` は `AGENTS.md` へ置換すること (#1236)。\n"
             "`codex-companion.mjs` / `CLAUDE_PLUGIN_ROOT` / `.claude/plugins` は "
             "`codex` CLI 直呼び (§Codex 運用) へ置換すること (#1043)。\n"
             "主エージェント=Claude の旧表記は `Zed + DeepSeek` (または `主エージェント`) "
@@ -346,9 +349,7 @@ def main(argv: list[str] | None = None) -> int:
             "走査するため)。CHANGELOG / eval fixture / `docs/superpowers/**` / "
             "archive / audits は対象外 (#1044)。`gui/**` は GUI ソースのため対象外 "
             "(screenshot-freshness 回避)。`build-cache/` は build キャッシュ置き場の"
-            "ため対象外 (#1066)。コードコメントの旧参照は #1076 で棚卸済み。\n"
-            "`.claude/agents/**` は Claude Code 用ロール定義のため対象外 "
-            "(旧 invocation 契約は #1068 で修正済み、残置 0 件)。",
+            "ため対象外 (#1066)。コードコメントの旧参照は #1076 で棚卸済み。",
             file=sys.stderr,
         )
         return EXIT_DRIFT

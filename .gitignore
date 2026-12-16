@@ -33,11 +33,7 @@ htmlcov/
 .pyright/
 .mypy_cache/
 
-# Claude Code
-.claude/settings.local.json
-.claude/worktrees/
-.claude/state/
-.claude/scheduled_tasks.lock
+# Local env / role overrides
 .env
 ROLE
 

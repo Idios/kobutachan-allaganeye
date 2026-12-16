@@ -5,7 +5,7 @@
 と同じ規律)。正常系だけを見て「ガードがある」と判断しない。
 
 本 file が特に固定するのは **scope** である:
-- 検査対象 = living doc (`.md` / `.sh` の doc / skill / hook / AGENTS.md / README)。
+- 検査対象 = living doc (`.md` / `.sh` の doc / skill / shell script / AGENTS.md / README)。
 - コードファイル (`.py` / `.js` / `.ts` / `.rs` / `.ps1` / `.yml`) は `_SCAN_EXTS` の
   allowlist (living doc のみ) により対象外。CHANGELOG、eval fixture
   (`.agents/skills/**/eval/**`)、`docs/superpowers/**` (dated 以外も含む)、
@@ -13,8 +13,6 @@
 - GUI ソースは screenshot-freshness 回避のため対象外。
 - `build-cache/` は build キャッシュ置き場のため対象外 (#1066)。
 - コードコメントの旧参照は #1076 で棚卸済み (残置 0 件)。#1044 は未参照ファイルの削除が範囲。
-- `.claude/agents/**` は Claude Code 用のロール定義 (`model:` frontmatter が Claude
-  エイリアスのみ) のため対象外 (旧 invocation 契約は #1068 で修正済み、残置 0 件)。
 - slash command の正規表現は path / branch 名の `/release` 等を誤検出しない
   (`(?<![a-z0-9._-])` + `(?![a-z0-9._-])` の前後境界)。
 """
@@ -264,9 +262,14 @@ def test_claude_branch_removal_breaks_its_sample(name: str, pattern: str) -> Non
     )
 
 
-# literal 系 2 class の positive fixture。key は checker の list と完全一致させる。
+# literal 系 3 class の positive fixture。key は checker の list と完全一致させる。
 _LITERAL_POSITIVE: dict[str, str] = {
     ".claude/skills": "旧 `.claude/skills` 配下を参照する",
+    ".claude/hooks": "旧 `.claude/hooks` 配下を参照する",
+    ".claude/agents": "旧 `.claude/agents` 配下を参照する",
+    ".claude/settings": "旧 `.claude/settings` を編集する",
+    ".claude/worktrees": "旧 `.claude/worktrees` 配下を参照する",
+    ".claude/state": "旧 `.claude/state` 配下を参照する",
     "CLAUDE.md": "`CLAUDE.md` に書かれている",
 }
 _CODEX_OLD_POSITIVE: dict[str, str] = {
@@ -290,7 +293,8 @@ _LITERAL_NEGATIVE_BY_CLASS: dict[str, list[tuple[str, str]]] = {
     "literal": [
         ("replacement-skills", "`.agents/skills/review-pr/SKILL.md`"),
         ("replacement-agents", "`AGENTS.md` を参照"),
-        ("legit-claude-settings", "`.claude/settings.json` を編集"),
+        ("replacement-scope-script", "`scripts/check_scope.py` を実行"),
+        ("replacement-overview-doc", "`docs/overview-review-guide.md` を参照"),
         ("legit-env", "`CLAUDE_PROJECT_DIR` を使う"),
     ],
     "codex-old": [
@@ -514,12 +518,12 @@ def test_runtime_messages_are_pinned(tmp_path: Path) -> None:
     assert result.returncode == 1
     assert "旧用語残存 または 検査不能" in result.stderr
     assert "Zed + DeepSeek" in result.stderr
-    # per-violation label と `.claude/agents/**` の帰属行 (#1068) も pin する
+    # per-violation label と廃止済み `.claude/` 移設先案内 (#1236) を pin する
     assert "主エージェント=Claude の旧表記残存" in result.stderr
-    assert "#1068" in result.stderr
+    assert "scripts/check_scope.py" in result.stderr
+    assert "docs/overview-review-guide.md" in result.stderr
     # hint の除外列挙も pin する (宣言側 drift を止める)
     assert "archive / audits" in result.stderr
-    assert ".claude/agents/**" in result.stderr
     # 本 PR で hint に追加した除外列挙も pin する (宣言 spot の 1 つである以上、
     # 新規文言を assert なしで追加しない)
     assert "`_SCAN_EXTS` の allowlist が living doc のみを走査するため" in result.stderr
@@ -542,10 +546,7 @@ _DETECTION_CLASS_TOKENS = (
 )
 # 除外 class の帰属は「その class を名指しする bullet」単位で pin する
 # (whole-file の部分一致だと、別行の同 token が帰属行の drift を mask する)
-_ATTRIBUTION_RULES = (
-    ("build-cache", "#1066"),
-    (".claude/agents/", "#1068"),
-)
+_ATTRIBUTION_RULES = (("build-cache", "#1066"),)
 _FORBIDDEN_IN_BULLET = (("screenshot-freshness", "#1044"),)
 
 
@@ -795,11 +796,11 @@ def test_living_doc_kept_claude_terms_pass(tmp_path: Path) -> None:
     assert _run_repo(tmp_path) == 0
 
 
-def test_hook_file_is_scanned(tmp_path: Path) -> None:
-    """hook (session-start.sh) の slash 残存も検出する (Round 5 の再発事象)。"""
+def test_shell_script_is_scanned(tmp_path: Path) -> None:
+    """living doc の `.sh` ファイル内の slash 残存も検出する (Round 5 の再発事象)。"""
     _make_repo(tmp_path)
-    (tmp_path / ".claude" / "hooks").mkdir(parents=True)
-    (tmp_path / ".claude" / "hooks" / "session-start.sh").write_text(
+    (tmp_path / "scripts").mkdir(parents=True)
+    (tmp_path / "scripts" / "helper.sh").write_text(
         "cat <<'EOF'\n- `/review-pr` 実行時は...\nEOF\n", encoding="utf-8"
     )
     assert _run_repo(tmp_path) == 1
@@ -880,14 +881,14 @@ def test_build_cache_dir_is_skipped(tmp_path: Path) -> None:
     assert _run_repo(tmp_path) == 0
 
 
-def test_claude_agents_dir_is_excluded(tmp_path: Path) -> None:
-    """`.claude/agents/**` は Claude Code 用ロール定義なので除外する (#1066)。"""
+def test_retired_claude_agents_dir_is_not_excluded(tmp_path: Path) -> None:
+    """`.claude/agents/**` の除外は廃止済み (#1236)。残存・再混入は exit 1 で検出する。"""
     _make_repo(tmp_path)
     (tmp_path / ".claude" / "agents").mkdir(parents=True)
     (tmp_path / ".claude" / "agents" / "role.md").write_text(
         "Claude は自動的に段階を進める。\n", encoding="utf-8"
     )
-    assert _run_repo(tmp_path) == 0
+    assert _run_repo(tmp_path) == 1
 
 
 def test_eval_report_is_excluded(tmp_path: Path) -> None:

@@ -1122,16 +1122,16 @@ test('indented backtick fence (0-3 space indent within list) is stripped', () =>
   assert.equal(result.hasAnySection, true);
 });
 
-// --- #945: Fable 行の semantic 検査 (Codex adversarial-review round 1-2 対応) --------
+// --- #945: 俯瞰レビュー行の semantic 検査 (Codex adversarial-review round 1-2 / #1236 モデル非依存化) --------
 //
 // checkbox の消化だけを見る gate は「レビューを実行せずに緑」を防げない。
 // 走査は **Self-Test Report 節の task 行だけ**に限定する — 本文全体を見る実装では、
 // 行の削除・節外の decoy 行・分割で無効化できた (round 2 [high])。
 
-const { validateFableRow, countAcceptanceCriteriaCheckboxes: countCB } = require('./check-pr-checklist.js');
+const { validateOverviewReviewRow, countAcceptanceCriteriaCheckboxes: countCB } = require('./check-pr-checklist.js');
 
-const ROW_UNRUN = '- [x] Fable 俯瞰レビュー (#945): 非実施 (理由: doc-only でない)';
-const ROW_RUN = '- [x] Fable 俯瞰レビュー (#945): 実施 (finding 2 件 / 消化 2 件 / 残 0 件)';
+const ROW_UNRUN = '- [x] 俯瞰レビュー (#945): 非実施 (理由: doc-only でない)';
+const ROW_RUN = '- [x] 俯瞰レビュー (#945): 実施 (finding 2 件 / 消化 2 件 / 残 0 件)';
 const DOC_ONLY_FILES = [{ filename: 'docs/a.md', status: 'modified' }];
 const CODE_FILES = [
   { filename: 'allaganeye/export/pool.py', status: 'modified' },
@@ -1151,31 +1151,44 @@ function bodyWith(rows) {
 }
 
 test('#945 semantic: doc-only PR で `非実施` は red', () => {
-  const r = validateFableRow(rowsFromBody(bodyWith([ROW_UNRUN])), DOC_ONLY_FILES);
+  const r = validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_UNRUN])), DOC_ONLY_FILES);
   assert.equal(r.ok, false);
   assert.match(r.reason, /doc-only/);
 });
 
 test('#945 semantic: spec 新規追加 PR で `非実施` は red (code file 混在でも (b) で発火)', () => {
-  const r = validateFableRow(rowsFromBody(bodyWith([ROW_UNRUN])), SPEC_ADDED_FILES);
+  const r = validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_UNRUN])), SPEC_ADDED_FILES);
   assert.equal(r.ok, false);
   assert.match(r.reason, /specs\/plans/);
 });
 
 test('#945 semantic: 通常の code PR で `非実施` は green (対照)', () => {
-  assert.equal(validateFableRow(rowsFromBody(bodyWith([ROW_UNRUN])), CODE_FILES).ok, true);
+  assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_UNRUN])), CODE_FILES).ok, true);
 });
 
 test('#945 semantic: `実施` + 実数 3 件は green / 数値不足は red', () => {
-  assert.equal(validateFableRow(rowsFromBody(bodyWith([ROW_RUN])), DOC_ONLY_FILES).ok, true);
-  const short = '- [x] Fable 俯瞰レビュー (#945): 実施 (finding 2 件)';
-  assert.equal(validateFableRow(rowsFromBody(bodyWith([short])), DOC_ONLY_FILES).ok, false);
+  assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_RUN])), DOC_ONLY_FILES).ok, true);
+  const short = '- [x] 俯瞰レビュー (#945): 実施 (finding 2 件)';
+  assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([short])), DOC_ONLY_FILES).ok, false);
+});
+
+test('#945 compat: 旧表記 (Fable 俯瞰レビュー) も既存 open PR 互換として検査対象になる', () => {
+  const legacyRun = '- [x] Fable 俯瞰レビュー (#945): 実施 (finding 1 件 / 消化 1 件 / 残 0 件)';
+  assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([legacyRun])), DOC_ONLY_FILES).ok, true);
+  const legacyUnrun = '- [x] Fable 俯瞰レビュー (#945): 非実施 (理由: x)';
+  assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([legacyUnrun])), DOC_ONLY_FILES).ok, false);
+});
+
+test('#945 false-red guard: 他の Self-Test 行の注記に「俯瞰レビュー」を含んでも重複誤検知しない', () => {
+  const otherRow = '- [x] `node --test .github/scripts/check-pr-checklist.test.js` (俯瞰レビュー行テスト含む)';
+  const r = validateOverviewReviewRow(rowsFromBody(bodyWith([otherRow, ROW_RUN])), DOC_ONLY_FILES);
+  assert.equal(r.ok, true, r.reason);
 });
 
 // --- round 2 [high]: 行の削除 / 節外 decoy / 重複 -----------------------------------
 
-test('#945 bypass: Fable 行を削除すると red (不在は緑にしない)', () => {
-  const r = validateFableRow(rowsFromBody(bodyWith([])), DOC_ONLY_FILES);
+test('#945 bypass: 俯瞰レビュー行を削除すると red (不在は緑にしない)', () => {
+  const r = validateOverviewReviewRow(rowsFromBody(bodyWith([])), DOC_ONLY_FILES);
   assert.equal(r.ok, false);
   assert.match(r.reason, /ありません/);
 });
@@ -1192,13 +1205,13 @@ test('#945 bypass: Self-Test 節の外に置いた行は数えない (decoy 無�
     ROW_RUN, // 節外の decoy
     '',
   ].join('\n');
-  const r = validateFableRow(rowsFromBody(body), DOC_ONLY_FILES);
+  const r = validateOverviewReviewRow(rowsFromBody(body), DOC_ONLY_FILES);
   assert.equal(r.ok, false, '節外 decoy では通らない');
   assert.match(r.reason, /ありません/);
 });
 
 test('#945 bypass: 節内に 2 本あると red (準拠 decoy + 非準拠の併置)', () => {
-  const r = validateFableRow(rowsFromBody(bodyWith([ROW_RUN, ROW_UNRUN])), DOC_ONLY_FILES);
+  const r = validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_RUN, ROW_UNRUN])), DOC_ONLY_FILES);
   assert.equal(r.ok, false);
   assert.match(r.reason, /2 本/);
 });
@@ -1206,18 +1219,18 @@ test('#945 bypass: 節内に 2 本あると red (準拠 decoy + 非準拠の併�
 // --- round 2 [low]: placeholder 判定の範囲 ------------------------------------------
 
 test('#945: placeholder トークンが残っていれば red、山括弧だけなら green', () => {
-  const unfilled = '- [x] Fable 俯瞰レビュー (#945): 実施 (finding N 件 / 消化 M 件 / 残 K 件)';
-  assert.equal(validateFableRow(rowsFromBody(bodyWith([unfilled])), DOC_ONLY_FILES).ok, false);
+  const unfilled = '- [x] 俯瞰レビュー (#945): 実施 (finding N 件 / 消化 M 件 / 残 K 件)';
+  assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([unfilled])), DOC_ONLY_FILES).ok, false);
 
   // 正当な回答に山括弧が入っても弾かない (false-red 回避)
   const withAngle =
-    '- [x] Fable 俯瞰レビュー (#945): 実施 (finding 1 件 / 消化 1 件 / 残 0 件) 詳細 <https://example.com/x>';
-  assert.equal(validateFableRow(rowsFromBody(bodyWith([withAngle])), DOC_ONLY_FILES).ok, true);
+    '- [x] 俯瞰レビュー (#945): 実施 (finding 1 件 / 消化 1 件 / 残 0 件) 詳細 <https://example.com/x>';
+  assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([withAngle])), DOC_ONLY_FILES).ok, true);
 });
 
 test('#945: `未実施` / `未実行` は専用メッセージで red', () => {
   for (const w of ['未実施', '未実行']) {
-    const r = validateFableRow(rowsFromBody(bodyWith([`- [x] Fable 俯瞰レビュー (#945): ${w} (理由: x)`])), DOC_ONLY_FILES);
+    const r = validateOverviewReviewRow(rowsFromBody(bodyWith([`- [x] 俯瞰レビュー (#945): ${w} (理由: x)`])), DOC_ONLY_FILES);
     assert.equal(r.ok, false);
     assert.match(r.reason, /語彙は/);
   }
@@ -1225,22 +1238,22 @@ test('#945: `未実施` / `未実行` は専用メッセージで red', () => {
 
 test('#945: スキップ / N/A 等の語彙も red', () => {
   for (const w of ['スキップ', 'N/A', '省略']) {
-    const r = validateFableRow(rowsFromBody(bodyWith([`- [x] Fable 俯瞰レビュー (#945): ${w}`])), DOC_ONLY_FILES);
+    const r = validateOverviewReviewRow(rowsFromBody(bodyWith([`- [x] 俯瞰レビュー (#945): ${w}`])), DOC_ONLY_FILES);
     assert.equal(r.ok, false, `${w} は red`);
   }
 });
 
 // --- corpus: 実テンプレート ---------------------------------------------------------
 
-test('#945 corpus: 実テンプレートは Self-Test 節に Fable 行を 1 本だけ持つ', () => {
+test('#945 corpus: 実テンプレートは Self-Test 節に俯瞰レビュー行を 1 本だけ持つ', () => {
   const tpl = fs.readFileSync(TEMPLATE_PATH, 'utf8');
-  const fableRows = countCB(tpl).selfTestRows.filter((r) => /Fable[ \t\u3000]*俯瞰レビュー/.test(r));
-  assert.equal(fableRows.length, 1, '節内にちょうど 1 本');
+  const overviewRows = countCB(tpl).selfTestRows.filter((r) => /俯瞰レビュー/.test(r));
+  assert.equal(overviewRows.length, 1, '節内にちょうど 1 本');
 });
 
 test('#945 corpus: 実テンプレートの未記入行は red (placeholder のまま [x] にしただけでは通らない)', () => {
-  const tpl = fs.readFileSync(TEMPLATE_PATH, 'utf8').replace('- [ ] Fable', '- [x] Fable');
-  const r = validateFableRow(countCB(tpl).selfTestRows, DOC_ONLY_FILES);
+  const tpl = fs.readFileSync(TEMPLATE_PATH, 'utf8').replace('- [ ] 俯瞰レビュー', '- [x] 俯瞰レビュー');
+  const r = validateOverviewReviewRow(countCB(tpl).selfTestRows, DOC_ONLY_FILES);
   assert.equal(r.ok, false);
   assert.match(r.reason, /未記入/);
 });

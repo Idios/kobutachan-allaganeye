@@ -39,7 +39,6 @@ EXPECTED_IDS = {
     "exit-codes",
     "cli-options",
     "tauri-commands",
-    "iron-law",
     "bulk-threshold",
     "required-checks",
     "line-refs",
@@ -374,31 +373,8 @@ def test_line_refs_allows_placeholder_and_history(tmp_path: Path) -> None:
 
 
 # --------------------------------------------------------------------------
-# Phase 3 gates: iron law / bulk threshold / required checks / path refs
+# Phase 3 gates: bulk threshold / required checks / path refs
 # --------------------------------------------------------------------------
-
-
-def test_iron_law_is_not_duplicated_in_hook() -> None:
-    """Iron Law 本文は AGENTS.md に 1 つだけ置き、hook は実行時に抽出する。"""
-    assert cd.check_iron_law_mirror(REPO_ROOT) == []
-
-
-def test_iron_law_gate_detects_copy(tmp_path: Path) -> None:
-    hooks = tmp_path / ".claude" / "hooks"
-    hooks.mkdir(parents=True)
-    (hooks / "session-start.sh").write_text(
-        "# NO PR MERGE WITHOUT ALL ACCEPTANCE CRITERIA CHECKED\n", encoding="utf-8"
-    )
-    problems = cd.check_iron_law_mirror(tmp_path)
-    assert any("copy" in p for p in problems)
-
-
-def test_iron_law_gate_requires_agents_md_reference(tmp_path: Path) -> None:
-    hooks = tmp_path / ".claude" / "hooks"
-    hooks.mkdir(parents=True)
-    (hooks / "session-start.sh").write_text("echo hi\n", encoding="utf-8")
-    problems = cd.check_iron_law_mirror(tmp_path)
-    assert any("AGENTS.md" in p for p in problems)
 
 
 def test_bulk_threshold_matches_docs() -> None:
@@ -406,37 +382,44 @@ def test_bulk_threshold_matches_docs() -> None:
 
 
 def test_bulk_threshold_gate_detects_drift(tmp_path: Path) -> None:
-    hooks = tmp_path / ".claude" / "hooks"
     docs = tmp_path / "docs"
-    hooks.mkdir(parents=True)
     docs.mkdir()
-    (hooks / "preuse.py").write_text(
-        "_BULK_THRESHOLD: int = 9\n_BULK_WINDOW_SEC: float = 5.0\n", encoding="utf-8"
+    (tmp_path / "AGENTS.md").write_text(
+        "- 9 件以上の issue 編集は確認必須\n", encoding="utf-8"
     )
-    (docs / "l2-workflow.md").write_text("bulk 閾値 (3 件 / 60s)\n", encoding="utf-8")
+    (docs / "l2-workflow.md").write_text("bulk 閾値 (3 件)\n", encoding="utf-8")
     problems = cd.check_bulk_threshold(tmp_path)
-    assert any(("9" in p and "60" in p) or "5" in p for p in problems)
+    assert any("9 件" in p and "3 件" in p for p in problems)
+
+
+def test_bulk_threshold_gate_detects_second_occurrence_drift(tmp_path: Path) -> None:
+    """2 箇所目の `bulk 閾値 (N 件)` が drift した場合も取り逃がさない。"""
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (tmp_path / "AGENTS.md").write_text(
+        "- 3 件以上の issue 編集は確認必須\n", encoding="utf-8"
+    )
+    (docs / "l2-workflow.md").write_text(
+        "表: bulk 閾値 (3 件)\n本文: bulk 閾値 (5 件)\n", encoding="utf-8"
+    )
+    problems = cd.check_bulk_threshold(tmp_path)
+    assert any("5 件" in p and "3 件" in p for p in problems)
 
 
 def test_bulk_threshold_ignores_unrelated_counts(tmp_path: Path) -> None:
-    """実装値だけを変えても、無関係な「1 件」で green にならない (Codex [P2])。
+    """SSoT 値だけを変えても、無関係な「1 件」で green にならない (Codex [P2])。
 
     実 doc は「サンプル 1 件提示」等を含むため、全文検索だと閾値 3 -> 1 の
     変更を捕まえられない。宣言箇所を特定して比較することを固定する。
     """
-    hooks = tmp_path / ".claude" / "hooks"
     docs = tmp_path / "docs"
-    hooks.mkdir(parents=True)
     docs.mkdir()
-    (hooks / "preuse.py").write_text(
-        "_BULK_THRESHOLD: int = 1\n_BULK_WINDOW_SEC: float = 60.0\n", encoding="utf-8"
+    (tmp_path / "AGENTS.md").write_text(
+        "- 1 件以上の issue 編集は確認必須\n", encoding="utf-8"
     )
     (docs / "l2-workflow.md").write_text(
         (REPO_ROOT / "docs" / "l2-workflow.md").read_text(encoding="utf-8"),
         encoding="utf-8",
-    )
-    (tmp_path / "AGENTS.md").write_text(
-        (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8"), encoding="utf-8"
     )
     problems = cd.check_bulk_threshold(tmp_path)
     assert any("1 件" in p and "3 件" in p for p in problems)
