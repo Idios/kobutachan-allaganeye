@@ -162,22 +162,32 @@ pids_with_staged_bin() {
 }
 
 kill_pid_list() {
-  local pids="$1" pid
+  local pids="$1" pid starttime i
+  local -a kill_pids=()
+  local -a kill_starts=()
   [[ -n "$pids" ]] || return 0
   while IFS= read -r pid; do
     [[ -n "$pid" ]] || continue
-    kill -TERM "$pid" 2>/dev/null || true
-  done <<< "$pids"
-  sleep 0.2
-  while IFS= read -r pid; do
-    [[ -n "$pid" ]] || continue
-    if kill -0 "$pid" 2>/dev/null; then
-      kill -KILL "$pid" 2>/dev/null || true
+    starttime="$(proc_starttime "$pid" || true)"
+    [[ -n "$starttime" ]] || continue
+    kill_pids+=("$pid")
+    kill_starts+=("$starttime")
+    if pid_instance_matches "$pid" "$starttime"; then
+      kill -TERM "$pid" 2>/dev/null || true
     fi
   done <<< "$pids"
+  sleep 0.2
+  for (( i = 0; i < ${#kill_pids[@]}; i++ )); do
+    pid="${kill_pids[$i]}"
+    starttime="${kill_starts[$i]}"
+    if pid_instance_matches "$pid" "$starttime"; then
+      kill -KILL "$pid" 2>/dev/null || true
+    fi
+  done
 }
 
 had_error=0
+dist_cleanup_blocked=0
 
 printf '[wsl-gui-cleanup] repo: %s\n' "$REPO_ROOT"
 if (( REPO_VALID )); then
@@ -234,6 +244,7 @@ for run_dir in "$TMP_ROOT"/allaganeye-wsl-e2e.*; do
     if [[ -n "$runner_starttime" ]]; then
       runner_identity_recorded=1
       if pid_instance_matches "$runner_pid" "$runner_starttime"; then
+        dist_cleanup_blocked=1
         if pid_matches "$runner_pid" "wsl-gui-e2e.sh"; then
           printf '  skipped: runner pid %s is still active\n' "$runner_pid"
           continue
@@ -243,6 +254,7 @@ for run_dir in "$TMP_ROOT"/allaganeye-wsl-e2e.*; do
         continue
       fi
     else
+      dist_cleanup_blocked=1
       printf '  skipped: runner pid %s has no recorded starttime; cannot verify identity\n' \
         "$runner_pid"
       continue
@@ -257,6 +269,7 @@ for run_dir in "$TMP_ROOT"/allaganeye-wsl-e2e.*; do
   )"
 
   if (( ! runner_identity_recorded )) && [[ -n "$owned_pids" ]]; then
+    dist_cleanup_blocked=1
     printf '  skipped: owned processes exist but runner identity is missing/invalid (fail-closed): %s\n' \
       "$(printf '%s' "$owned_pids" | tr '\n' ' ')"
     continue
@@ -274,6 +287,7 @@ for run_dir in "$TMP_ROOT"/allaganeye-wsl-e2e.*; do
         } | sort -u
       )"
       if [[ -n "$remaining" ]]; then
+        dist_cleanup_blocked=1
         printf '  warning: owned processes still alive; leaving run dir in place: %s\n' \
           "$(printf '%s' "$remaining" | tr '\n' ' ')"
         continue
@@ -292,7 +306,10 @@ for run_dir in "$TMP_ROOT"/allaganeye-wsl-e2e.*; do
     if (( APPLY )); then
       kill -TERM -- "-$driver_pgid" 2>/dev/null || true
       sleep 0.2
-      kill -KILL -- "-$driver_pgid" 2>/dev/null || true
+      if pid_instance_matches "$driver_pgid" "$driver_starttime" &&
+        pid_matches "$driver_pgid" "tauri-driver"; then
+        kill -KILL -- "-$driver_pgid" 2>/dev/null || true
+      fi
       printf '  killed tauri-driver process group %s\n' "$driver_pgid"
     else
       printf '  would kill tauri-driver process group %s\n' "$driver_pgid"
@@ -312,7 +329,8 @@ for run_dir in "$TMP_ROOT"/allaganeye-wsl-e2e.*; do
             kill -0 "$xvfb_pid" 2>/dev/null || break
             sleep 0.1
           done
-          if kill -0 "$xvfb_pid" 2>/dev/null; then
+          if pid_instance_matches "$xvfb_pid" "$xvfb_starttime" &&
+            pid_matches "$xvfb_pid" "Xvfb"; then
             kill -KILL "$xvfb_pid" 2>/dev/null || true
           fi
           printf '  killed Xvfb pid %s\n' "$xvfb_pid"
@@ -397,6 +415,7 @@ if (( REPO_VALID )); then
   dist_marker="$REPO_ROOT/gui/.dist-e2e-active"
   if [[ -e "$dist_marker" || -L "$dist_marker" ]]; then
     if [[ -L "$dist_marker" || ! -f "$dist_marker" ]]; then
+      dist_cleanup_blocked=1
       printf '[wsl-gui-cleanup] warning: skipped dist marker (not a regular file): %s\n' \
         "$dist_marker"
     else
@@ -405,6 +424,7 @@ if (( REPO_VALID )); then
         marker_pid="${BASH_REMATCH[1]}"
         marker_starttime="${BASH_REMATCH[2]}"
         if pid_matches_runner_instance "$marker_pid" "$marker_starttime"; then
+          dist_cleanup_blocked=1
           if pid_matches "$marker_pid" "wsl-gui-e2e.sh"; then
             printf '[wsl-gui-cleanup] active runner %s owns dist marker; skipping\n' \
               "$marker_pid"
@@ -422,6 +442,7 @@ if (( REPO_VALID )); then
                 printf '[wsl-gui-cleanup] restored dist backup for crashed run: %s -> gui/dist\n' \
                   "$marker_backup"
               else
+                dist_cleanup_blocked=1
                 printf 'ERROR: failed to restore dist backup for crashed run: %s\n' \
                   "$marker_backup" >&2
                 had_error=1
@@ -431,17 +452,12 @@ if (( REPO_VALID )); then
                 "$marker_backup"
             fi
           elif [[ -e "$REPO_ROOT/gui/dist" || -L "$REPO_ROOT/gui/dist" ]]; then
-            if (( APPLY )); then
-              if rm -rf -- "$REPO_ROOT/gui/dist"; then
-                rm -f -- "$dist_marker" 2>/dev/null || true
-                printf '[wsl-gui-cleanup] removed abandoned E2E gui/dist and marker\n'
-              else
-                printf 'ERROR: failed to remove abandoned E2E gui/dist\n' >&2
-                had_error=1
-              fi
-            else
-              printf '[wsl-gui-cleanup] would remove abandoned E2E gui/dist and marker\n'
-            fi
+            # A marker without a backup proves nothing about dist ownership:
+            # the runner may have died before backing up the original dist, or
+            # after restoring it. Leave both for manual resolution.
+            dist_cleanup_blocked=1
+            printf '[wsl-gui-cleanup] warning: dist marker without backup; leaving gui/dist and marker untouched (inspect manually): %s\n' \
+              "$dist_marker"
           else
             if (( APPLY )); then
               rm -f -- "$dist_marker" 2>/dev/null || true
@@ -452,6 +468,7 @@ if (( REPO_VALID )); then
           fi
         fi
       else
+        dist_cleanup_blocked=1
         printf '[wsl-gui-cleanup] warning: skipped dist marker with invalid content: %s\n' \
           "$dist_marker"
       fi
@@ -474,6 +491,7 @@ if (( REPO_VALID )); then
     backup_pid="${BASH_REMATCH[1]}"
     backup_starttime="${BASH_REMATCH[2]}"
     if pid_matches_runner_instance "$backup_pid" "$backup_starttime"; then
+      dist_cleanup_blocked=1
       if pid_matches "$backup_pid" "wsl-gui-e2e.sh"; then
         printf '[wsl-gui-cleanup] active runner %s owns dist backup; skipping: %s\n' \
           "$backup_pid" "$backup"
@@ -488,6 +506,7 @@ if (( REPO_VALID )); then
         if restore_dist_from_backup "$backup" "$REPO_ROOT/gui/dist"; then
           printf '[wsl-gui-cleanup] restored dist backup: %s -> gui/dist\n' "$backup"
         else
+          dist_cleanup_blocked=1
           printf 'ERROR: failed to restore dist backup: %s\n' "$backup" >&2
           had_error=1
         fi
@@ -502,23 +521,28 @@ if (( REPO_VALID )); then
 fi
 
 if (( BUILD_CACHE )); then
-  for path in \
-    "$REPO_ROOT/gui/dist" \
-    "$REPO_ROOT/gui/node_modules" \
-    "$REPO_ROOT/gui/src-tauri/target"; do
-    if [[ -e "$path" || -L "$path" ]]; then
-      if (( APPLY )); then
-        if rm -rf -- "$path"; then
-          printf '[wsl-gui-cleanup] removed build artifact: %s\n' "$path"
+  if (( dist_cleanup_blocked )); then
+    printf '[wsl-gui-cleanup] ERROR: refusing --build-cache because gui/dist ownership is active or unresolved\n' >&2
+    had_error=1
+  else
+    for path in \
+      "$REPO_ROOT/gui/dist" \
+      "$REPO_ROOT/gui/node_modules" \
+      "$REPO_ROOT/gui/src-tauri/target"; do
+      if [[ -e "$path" || -L "$path" ]]; then
+        if (( APPLY )); then
+          if rm -rf -- "$path"; then
+            printf '[wsl-gui-cleanup] removed build artifact: %s\n' "$path"
+          else
+            printf 'ERROR: failed to remove build artifact: %s\n' "$path" >&2
+            had_error=1
+          fi
         else
-          printf 'ERROR: failed to remove build artifact: %s\n' "$path" >&2
-          had_error=1
+          printf '[wsl-gui-cleanup] would remove build artifact: %s\n' "$path"
         fi
-      else
-        printf '[wsl-gui-cleanup] would remove build artifact: %s\n' "$path"
       fi
-    fi
-  done
+    done
+  fi
 fi
 
 if [[ -n "$WORKSPACE" ]]; then

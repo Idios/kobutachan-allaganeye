@@ -140,6 +140,14 @@ proc_starttime() {
   printf '%s\n' "${fields[19]}"
 }
 
+pid_instance_matches() {
+  local pid="$1" expected_starttime="$2" current
+  [[ "$pid" =~ ^[0-9]+$ ]] && (( pid > 1 )) || return 1
+  [[ -n "$expected_starttime" ]] || return 1
+  current="$(proc_starttime "$pid" || true)"
+  [[ -n "$current" && "$current" == "$expected_starttime" ]]
+}
+
 # True when /proc/<pid>/environ contains the exact NUL-delimited entry.
 # Reads NUL entries directly (no `tr | grep -q` pipeline) so a match does not
 # trigger SIGPIPE on the producer under `set -o pipefail`.
@@ -170,18 +178,40 @@ pids_with_run_id() {
 }
 
 terminate_run_processes() {
-  local run_id="$1" pid pids
+  local run_id="$1" pid pids starttime i
+  local -a target_pids=()
+  local -a target_starts=()
   pids="$(pids_with_run_id "$run_id")"
   [[ -n "$pids" ]] || return 0
   while IFS= read -r pid; do
     [[ -n "$pid" ]] || continue
-    kill -TERM "$pid" 2>/dev/null || true
+    starttime="$(proc_starttime "$pid" || true)"
+    [[ -n "$starttime" ]] || continue
+    target_pids+=("$pid")
+    target_starts+=("$starttime")
+    if pid_instance_matches "$pid" "$starttime" &&
+      proc_environ_has "$pid" "AE_E2E_RUN_ID=$run_id"; then
+      kill -TERM "$pid" 2>/dev/null || true
+    fi
   done <<< "$pids"
   sleep 0.2
+  for (( i = 0; i < ${#target_pids[@]}; i++ )); do
+    pid="${target_pids[$i]}"
+    starttime="${target_starts[$i]}"
+    if pid_instance_matches "$pid" "$starttime" &&
+      proc_environ_has "$pid" "AE_E2E_RUN_ID=$run_id"; then
+      kill -KILL "$pid" 2>/dev/null || true
+    fi
+  done
   pids="$(pids_with_run_id "$run_id")"
   while IFS= read -r pid; do
     [[ -n "$pid" ]] || continue
-    kill -KILL "$pid" 2>/dev/null || true
+    starttime="$(proc_starttime "$pid" || true)"
+    [[ -n "$starttime" ]] || continue
+    if pid_instance_matches "$pid" "$starttime" &&
+      proc_environ_has "$pid" "AE_E2E_RUN_ID=$run_id"; then
+      kill -KILL "$pid" 2>/dev/null || true
+    fi
   done <<< "$pids"
 }
 
@@ -209,20 +239,29 @@ STAGED_BIN=""
 
 terminate_staged_app() {
   [[ -n "$STAGED_BIN" ]] || return 0
-  local proc_dir pid cmdline
+  local proc_dir pid cmdline starttime i
+  local -a target_pids=()
+  local -a target_starts=()
   for proc_dir in /proc/[0-9]*; do
     [[ -r "$proc_dir/cmdline" ]] || continue
     pid="${proc_dir#/proc/}"
     cmdline="$(tr '\0' ' ' < "$proc_dir/cmdline" 2>/dev/null || true)"
     if [[ "$cmdline" == "$STAGED_BIN" || "$cmdline" == "$STAGED_BIN "* ]]; then
-      kill -TERM "$pid" 2>/dev/null || true
+      starttime="$(proc_starttime "$pid" || true)"
+      [[ -n "$starttime" ]] || continue
+      target_pids+=("$pid")
+      target_starts+=("$starttime")
+      if pid_instance_matches "$pid" "$starttime"; then
+        kill -TERM "$pid" 2>/dev/null || true
+      fi
     fi
   done
   sleep 0.1
-  for proc_dir in /proc/[0-9]*; do
-    [[ -r "$proc_dir/cmdline" ]] || continue
-    pid="${proc_dir#/proc/}"
-    cmdline="$(tr '\0' ' ' < "$proc_dir/cmdline" 2>/dev/null || true)"
+  for (( i = 0; i < ${#target_pids[@]}; i++ )); do
+    pid="${target_pids[$i]}"
+    starttime="${target_starts[$i]}"
+    pid_instance_matches "$pid" "$starttime" || continue
+    cmdline="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
     if [[ "$cmdline" == "$STAGED_BIN" || "$cmdline" == "$STAGED_BIN "* ]]; then
       kill -KILL "$pid" 2>/dev/null || true
     fi
@@ -230,14 +269,19 @@ terminate_staged_app() {
 }
 
 stop_xvfb() {
-  if [[ -n "$XVFB_PID" ]] && kill -0 "$XVFB_PID" 2>/dev/null; then
+  if [[ -n "$XVFB_PID" && -n "$XVFB_STARTTIME" ]] &&
+    pid_instance_matches "$XVFB_PID" "$XVFB_STARTTIME"; then
     kill "$XVFB_PID" 2>/dev/null || true
     for _ in 1 2 3 4 5 6 7 8 9 10; do
-      kill -0 "$XVFB_PID" 2>/dev/null || break
+      pid_instance_matches "$XVFB_PID" "$XVFB_STARTTIME" || break
       sleep 0.1
     done
-    if kill -0 "$XVFB_PID" 2>/dev/null; then
-      kill -KILL "$XVFB_PID" 2>/dev/null || true
+    if pid_instance_matches "$XVFB_PID" "$XVFB_STARTTIME"; then
+      local cmdline
+      cmdline="$(tr '\0' ' ' < "/proc/$XVFB_PID/cmdline" 2>/dev/null || true)"
+      if [[ "$cmdline" == *Xvfb* ]]; then
+        kill -KILL "$XVFB_PID" 2>/dev/null || true
+      fi
     fi
     wait "$XVFB_PID" 2>/dev/null || true
   fi
@@ -309,7 +353,11 @@ cleanup() {
       { [[ -z "$driver_starttime" ]] || [[ "$current_starttime" == "$driver_starttime" ]]; }; then
       kill -TERM -- "-$driver_pgid" 2>/dev/null
       sleep 0.2
-      kill -KILL -- "-$driver_pgid" 2>/dev/null
+      if [[ -n "$driver_starttime" ]] &&
+        pid_instance_matches "$driver_pgid" "$driver_starttime" &&
+        proc_environ_has "$driver_pgid" "AE_E2E_RUN_ID=$RUN_ID"; then
+        kill -KILL -- "-$driver_pgid" 2>/dev/null
+      fi
     fi
   fi
   stop_xvfb
@@ -476,6 +524,18 @@ if (( WORKFLOW )); then
       exit 1
     fi
     FIXTURE="$(cd "$(dirname "$FIXTURE")" && pwd -P)/$(basename "$FIXTURE")"
+    # prepare_workflow.py writes metadata/cache beside its input video; stage
+    # the explicit fixture inside RUN_DIR so external recordings are untouched.
+    STAGED_FIXTURE="$WORKFLOW_DIR/$(basename "$FIXTURE")"
+    if [[ -e "$STAGED_FIXTURE" || -L "$STAGED_FIXTURE" ]]; then
+      printf 'ERROR: staged fixture path already exists: %s\n' "$STAGED_FIXTURE" >&2
+      exit 1
+    fi
+    if ! cp -- "$FIXTURE" "$STAGED_FIXTURE"; then
+      printf 'ERROR: failed to copy fixture into run dir: %s\n' "$STAGED_FIXTURE" >&2
+      exit 1
+    fi
+    FIXTURE="$STAGED_FIXTURE"
     "$VENV_BIN/python3" "$REPO_ROOT/scripts/e2e/prepare_workflow.py" \
       --video "$FIXTURE"
   else
@@ -555,6 +615,7 @@ export GDK_BACKEND=x11
 export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
 export WEBKIT_DISABLE_DMABUF_RENDERER=1
 export LIBGL_ALWAYS_SOFTWARE=1
+unset AE_E2E_WORKFLOW AE_E2E_WORKFLOW_DIR
 if (( WORKFLOW )); then
   # The Rust fallback spawns `python3 -m allaganeye`; prepend the venv so the
   # CLI subprocess resolves the project dependencies installed there.

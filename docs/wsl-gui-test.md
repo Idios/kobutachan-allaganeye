@@ -113,7 +113,7 @@ wsl.exe -d Ubuntu -- bash -lc 'cd "$HOME/allaganeye-wsl" && bash scripts/wsl-gui
 | --- | --- |
 | `--skip-build` | 前回の E2E build 済みバイナリを使う（初回や seam 未埋込 build では使わない） |
 | `--keep-temp` | 一時ディレクトリ（スクリーンショット・ログ）を残す。確認後に必ず掃除する |
-| `--fixture PATH` | 既定の `tests/fixtures/smoke_3s.mp4` の代わりに使う動画（相対パス可、解像度は ffprobe で自動検出して検証） |
+| `--fixture PATH` | 既定の `tests/fixtures/smoke_3s.mp4` の代わりに使う動画（相対パス可、解像度は ffprobe で自動検出して検証）。`--workflow` 併用時は `$RUN_DIR` 内へコピーしてから `prepare_workflow.py` を実行するため、元動画の隣には書き込まない |
 | `--workflow` | detect → export → minimap → clips の実操作 E2E を実行する。既定では合成動画を生成し、チェックアウトの `.venv` が必要（`--fixture` を併用すると既存動画で実行） |
 
 ランナーは build を伴う実行時のみ、既存の `gui/dist` を同一 FS 上の
@@ -135,6 +135,8 @@ marker は build 開始前に noclobber（`O_CREAT|O_EXCL`）で原子的に取�
 - `HOME` / `TMPDIR` / `XDG_DATA_HOME` / `XDG_CACHE_HOME` / `XDG_CONFIG_HOME` /
   `XDG_STATE_HOME` / `XDG_RUNTIME_DIR` / `MESA_SHADER_CACHE_DIR`
 - `LOG_DIR_OVERRIDE` と `ALLAGANEYE_*` の上書き環境変数は unset する
+- `AE_E2E_WORKFLOW` / `AE_E2E_WORKFLOW_DIR` は `--workflow` の有無から毎回明示的に設定/unset し、
+  開発者シェルの継承値で smoke モードが workflow に入らないようにする
 
 ## 設計契約（所有権・破壊的操作・隔離）
 
@@ -195,6 +197,7 @@ bash scripts/wsl-gui-cleanup.sh
 bash scripts/wsl-gui-cleanup.sh --apply
 
 # ビルド成果物も削除 (gui/dist, gui/node_modules, gui/src-tauri/target)
+# 実行中または dist 所有権が未解決の marker/backup がある場合は拒否される
 bash scripts/wsl-gui-cleanup.sh --apply --build-cache
 
 # WSL 側の作業チェックアウト自体を削除
@@ -213,13 +216,16 @@ repo root を検証できないため repo 対象の掃除を無効化して警�
 `wsl-gui-cleanup.sh` は実行中の `wsl-gui-e2e.sh`（`runner_pid` + `starttime` が一致）を検出したら
 その run dir をスキップする。記録された PID は `/proc/<pid>/stat` の `starttime` と
 `/proc/<pid>/environ` の `AE_E2E_RUN_ID` / `/proc/<pid>/cmdline` を照合してから停止し、
-`starttime` が無い・一致しない記録は fail-closed でスキップする。PID+starttime が一致する
+`starttime` が無い・一致しない記録は fail-closed でスキップする。SIGTERM 後の SIGKILL 昇格でも
+停止直前の `starttime` を再検証し、PID 再利用時に無関係なプロセスを signal しない。PID+starttime が一致する
 記録は cmdline が想定外でも実行中扱いにしてスキップする（marker / backup の所有者判定も
 同じ二段判定）。古いランナーが `SIGKILL` で残した `gui/.dist-e2e-backup.<pid>.<starttime>` は
 `gui/dist` が不在なら復元し、両方存在する場合は警告して残す。`gui/.dist-e2e-active` が
-残っていて backup があれば、その実行の seam build を退避して backup を復元してから marker を消す
-（backup が無い実行なら seam build の `gui/dist` と marker を削除する）。marker の所有者が
-実行中・内容不正・他 build と未接続な場合は fail-closed で残す。
+残っていて backup があれば、その実行の seam build を退避して backup を復元してから marker を消す。
+backup が無い marker は「退避前の元 dist」と「復元後の dist」を区別できないため、
+`gui/dist` が存在する場合はどちらも削除せず警告して残す（ログ: `marker without backup`。手動で確認する）。marker の所有者が
+実行中・内容不正・他 build と未接続な場合、または実行中/未解決の marker・backup・run がある場合は
+fail-closed で残し、`--build-cache` も拒否する（ログ: `refusing --build-cache`）。
 
 ### 自動テスト
 

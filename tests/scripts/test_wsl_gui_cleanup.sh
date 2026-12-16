@@ -28,6 +28,21 @@ cleanup() {
       rm -f -- "$lock" 2>/dev/null || true
     fi
   done
+  if [[ -d "$WORK/e2e-stub" ]]; then
+    local info xvfb_pid display
+    for info in "$WORK"/e2e-stub/run-*.log.xvfb; do
+      [[ -f "$info" ]] || continue
+      xvfb_pid="$(sed -n 's/^pid=//p' "$info" | sed -n '1p')"
+      display="$(sed -n 's/^display=//p' "$info" | sed -n '1p')"
+      if [[ -n "$xvfb_pid" ]]; then
+        kill -KILL "$xvfb_pid" 2>/dev/null || true
+      fi
+      if [[ -n "$display" && -f "/tmp/.X${display}-lock" ]] &&
+        [[ "$(tr -d '[:space:]' < "/tmp/.X${display}-lock" 2>/dev/null || true)" == "$xvfb_pid" ]]; then
+        rm -f -- "/tmp/.X${display}-lock" "/tmp/.X11-unix/X${display}" 2>/dev/null || true
+      fi
+    done
+  fi
   rm -rf -- "$WORK"
 }
 trap cleanup EXIT
@@ -131,6 +146,23 @@ fi
 wait "$OWN_PID" 2>/dev/null || true
 
 # ---------------------------------------------------------------------------
+# 2b. TERM-ignoring owned process escalates to SIGKILL with starttime recheck.
+# ---------------------------------------------------------------------------
+RUN="$(new_run_dir sigkill)"
+write_dead_runner_pids "$RUN"
+AE_E2E_RUN_ID="$RUN" bash -c 'trap "" TERM; exec sleep 30' &
+OWN_PID=$!
+LIVE_PIDS+=("$OWN_PID")
+sleep 0.1
+if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
+  check "TERM-ignoring process killed via SIGKILL escalation" '! alive "$OWN_PID"'
+  check "sigkill escalation run dir removed" '[[ ! -d "$RUN" ]]'
+else
+  fail "apply sigkill escalation exited non-zero"
+fi
+wait "$OWN_PID" 2>/dev/null || true
+
+# ---------------------------------------------------------------------------
 # 3. Live run-id process with missing runner identity fails closed.
 # ---------------------------------------------------------------------------
 RUN="$(new_run_dir noidentity)"
@@ -172,6 +204,15 @@ if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
 else
   fail "active runner apply exited non-zero"
 fi
+mkdir -p "$FAKE_REPO/gui/node_modules" "$FAKE_REPO/gui/src-tauri/target"
+touch "$FAKE_REPO/gui/node_modules/a" "$FAKE_REPO/gui/src-tauri/target/a"
+if bash "$REPO_SCRIPT" --apply --build-cache > "$OUT" 2>&1; then
+  fail "build-cache should be blocked by active runner"
+else
+  check "active runner blocks build-cache" 'grep -q "refusing --build-cache" "$OUT"'
+  check "active runner build-cache keeps node_modules" '[[ -e "$FAKE_REPO/gui/node_modules/a" ]]'
+fi
+rm -rf -- "$FAKE_REPO/gui/node_modules" "$FAKE_REPO/gui/src-tauri/target"
 rm -rf -- "$RUN"
 
 # ---------------------------------------------------------------------------
@@ -319,16 +360,28 @@ else
 fi
 rm -rf -- "$FAKE_REPO/gui/dist"
 
-# Crashed E2E run with no pre-existing dist -> remove abandoned seam dist + marker.
+# Crashed E2E run with marker but no backup is ambiguous: preserve dist + marker.
 mkdir -p "$FAKE_REPO/gui/dist"
 echo seam-build > "$FAKE_REPO/gui/dist/seam"
 printf '9999999.1\n' > "$MARKER"
 if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
-  check "abandoned E2E dist removed" '[[ ! -e "$FAKE_REPO/gui/dist" ]]'
-  check "abandoned E2E marker removed" '[[ ! -e "$MARKER" ]]'
+  check "ambiguous marker keeps gui/dist" '[[ -f "$FAKE_REPO/gui/dist/seam" ]]'
+  check "ambiguous marker kept" '[[ -f "$MARKER" ]]'
+  check "ambiguous marker warning reported" 'grep -q "marker without backup" "$OUT"'
 else
-  fail "abandoned E2E dist apply exited non-zero"
+  fail "ambiguous marker apply exited non-zero"
 fi
+mkdir -p "$FAKE_REPO/gui/node_modules" "$FAKE_REPO/gui/src-tauri/target"
+touch "$FAKE_REPO/gui/node_modules/a" "$FAKE_REPO/gui/src-tauri/target/a"
+if bash "$REPO_SCRIPT" --apply --build-cache > "$OUT" 2>&1; then
+  fail "--build-cache should refuse while dist ownership is unresolved"
+else
+  check "unresolved dist ownership blocks build-cache" 'grep -q "refusing --build-cache" "$OUT"'
+  check "blocked build-cache keeps gui/dist" '[[ -f "$FAKE_REPO/gui/dist/seam" ]]'
+  check "blocked build-cache keeps node_modules" '[[ -e "$FAKE_REPO/gui/node_modules/a" ]]'
+fi
+rm -rf -- "$FAKE_REPO/gui/node_modules" "$FAKE_REPO/gui/src-tauri/target" \
+  "$FAKE_REPO/gui/dist" "$MARKER"
 
 # Active runner marker must not touch dist/backup/marker.
 ACTIVE_MARKER_BACKUP="$FAKE_REPO/gui/.dist-e2e-backup.$RUNNER_PID.$RUNNER_START"
@@ -344,6 +397,17 @@ if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
 else
   fail "active marker apply exited non-zero"
 fi
+mkdir -p "$FAKE_REPO/gui/node_modules" "$FAKE_REPO/gui/src-tauri/target"
+touch "$FAKE_REPO/gui/node_modules/a" "$FAKE_REPO/gui/src-tauri/target/a"
+if bash "$REPO_SCRIPT" --apply --build-cache > "$OUT" 2>&1; then
+  fail "--build-cache should be blocked by active marker"
+else
+  check "active marker blocks build-cache" 'grep -q "refusing --build-cache" "$OUT"'
+  check "blocked build-cache keeps dist" '[[ -f "$FAKE_REPO/gui/dist/seam" ]]'
+  check "blocked build-cache keeps node_modules" '[[ -e "$FAKE_REPO/gui/node_modules/a" ]]'
+  check "blocked build-cache keeps target" '[[ -e "$FAKE_REPO/gui/src-tauri/target/a" ]]'
+fi
+rm -rf -- "$FAKE_REPO/gui/node_modules" "$FAKE_REPO/gui/src-tauri/target"
 rm -rf -- "$ACTIVE_MARKER_BACKUP" "$FAKE_REPO/gui/dist" "$MARKER"
 
 # Invalid marker content is left in place with a warning.
@@ -495,6 +559,120 @@ if bash "$REPO_SCRIPT" --apply --build-cache > "$OUT" 2>&1; then
   check "build-cache removes target" '[[ ! -e "$FAKE_REPO/gui/src-tauri/target" ]]'
 else
   fail "build-cache apply exited non-zero"
+fi
+
+# ---------------------------------------------------------------------------
+# 12. wsl-gui-e2e.sh run-local fixture staging and inherited workflow env.
+# ---------------------------------------------------------------------------
+E2E_WORK="$WORK/e2e-stub"
+E2E_REPO="$E2E_WORK/repo"
+STUB_BIN="$E2E_WORK/bin"
+mkdir -p "$E2E_REPO/scripts/e2e" "$E2E_REPO/.venv/bin" \
+  "$E2E_REPO/gui/src-tauri/target/debug" "$E2E_REPO/gui/node_modules" \
+  "$E2E_REPO/tests/fixtures" "$E2E_REPO/allaganeye" "$STUB_BIN" \
+  "$E2E_WORK/outside"
+printf '[project]\n' > "$E2E_REPO/pyproject.toml"
+cp "$PROJECT_ROOT/scripts/wsl-gui-e2e.sh" "$E2E_REPO/scripts/wsl-gui-e2e.sh"
+cp "$PROJECT_ROOT/scripts/e2e/prepare_workflow.py" \
+  "$E2E_REPO/scripts/e2e/prepare_workflow.py"
+printf 'dummy' > "$E2E_REPO/gui/src-tauri/target/debug/allaganeye-gui"
+chmod +x "$E2E_REPO/gui/src-tauri/target/debug/allaganeye-gui"
+printf 'dummy' > "$E2E_REPO/tests/fixtures/smoke_3s.mp4"
+printf 'real-fixture' > "$E2E_WORK/outside/video.mp4"
+
+cat > "$E2E_REPO/.venv/bin/python3" <<'PY' || true
+#!/usr/bin/env bash
+if [[ "${1:-}" == "-c" ]]; then
+  exit 0
+fi
+video=""
+while (( $# > 0 )); do
+  if [[ "$1" == "--video" ]]; then
+    shift
+    video="${1:-}"
+  fi
+  shift || true
+done
+if [[ -n "$video" ]]; then
+  exists=0
+  if [[ -f "$video" ]]; then exists=1; fi
+  printf '%s exists=%s\n' "$video" "$exists" > "$E2E_TEST_LOG.prepare_video"
+fi
+exit 0
+PY
+chmod +x "$E2E_REPO/.venv/bin/python3"
+cat > "$STUB_BIN/node" <<'SH' || true
+#!/usr/bin/env bash
+if [[ "${1:-}" == "-p" ]]; then
+  printf '22\n'
+  exit 0
+fi
+printf 'workflow=%s\nworkflow_dir=%s\nfixture=%s\n' \
+  "${AE_E2E_WORKFLOW-__unset__}" \
+  "${AE_E2E_WORKFLOW_DIR-__unset__}" \
+  "${AE_E2E_FIXTURE-__unset__}" > "$E2E_TEST_LOG.node_env"
+exit 0
+SH
+cat > "$STUB_BIN/ffprobe" <<'SH' || true
+#!/usr/bin/env bash
+printf '160,90\n'
+exit 0
+SH
+cat > "$STUB_BIN/xdpyinfo" <<'SH' || true
+#!/usr/bin/env bash
+display="${2#:}"
+lock="/tmp/.X${display}-lock"
+[[ -f "$lock" ]] || exit 1
+pid="$(tr -d '[:space:]' < "$lock")"
+kill -0 "$pid" 2>/dev/null
+SH
+cat > "$STUB_BIN/Xvfb" <<'SH' || true
+#!/usr/bin/env bash
+display="${1#:}"
+printf 'pid=%s\ndisplay=%s\n' "$$" "$display" > "$E2E_TEST_LOG.xvfb"
+printf '%s\n' "$$" > "/tmp/.X${display}-lock"
+cleanup_x() {
+  rm -f -- "/tmp/.X${display}-lock" "/tmp/.X11-unix/X${display}" 2>/dev/null || true
+  exit 0
+}
+trap cleanup_x TERM INT
+while :; do
+  sleep 1
+done
+SH
+for cmd in npm cargo tauri-driver WebKitWebDriver; do
+  printf '#!/usr/bin/env bash\nexit 0\n' > "$STUB_BIN/$cmd"
+done
+chmod +x "$STUB_BIN"/*
+
+E2E_TEST_LOG="$E2E_WORK/run-workflow.log"
+if PATH="$STUB_BIN:$PATH" E2E_TEST_LOG="$E2E_TEST_LOG" \
+  AE_E2E_WORKFLOW=0 AE_E2E_WORKFLOW_DIR="$E2E_WORK/outside/stale" \
+  bash "$E2E_REPO/scripts/wsl-gui-e2e.sh" --workflow \
+  --fixture "$E2E_WORK/outside/video.mp4" --skip-build > "$OUT" 2>&1; then
+  check "workflow stages fixture inside RUN_DIR" \
+    'grep -q "^$FAKE_TMP/allaganeye-wsl-e2e\..*/video\.mp4 exists=1$" "$E2E_TEST_LOG.prepare_video"'
+  check "workflow sets AE_E2E_WORKFLOW=1" 'grep -qx "workflow=1" "$E2E_TEST_LOG.node_env"'
+  check "workflow sets AE_E2E_WORKFLOW_DIR inside RUN_DIR" \
+    'grep -q "^workflow_dir=$FAKE_TMP/allaganeye-wsl-e2e\..*/workflow$" "$E2E_TEST_LOG.node_env"'
+  check "workflow passes staged fixture to node" \
+    'grep -q "^fixture=$FAKE_TMP/allaganeye-wsl-e2e\..*/video\.mp4$" "$E2E_TEST_LOG.node_env"'
+  check "workflow leaves source fixture directory untouched" \
+    '[[ ! -e "$E2E_WORK/outside/video_allaganeye" ]]'
+else
+  fail "e2e workflow stub exited non-zero"
+fi
+
+E2E_TEST_LOG="$E2E_WORK/run-smoke.log"
+if PATH="$STUB_BIN:$PATH" E2E_TEST_LOG="$E2E_TEST_LOG" \
+  AE_E2E_WORKFLOW=1 AE_E2E_WORKFLOW_DIR="$E2E_WORK/outside/inherited" \
+  bash "$E2E_REPO/scripts/wsl-gui-e2e.sh" --skip-build > "$OUT" 2>&1; then
+  check "smoke mode clears inherited AE_E2E_WORKFLOW" \
+    'grep -qx "workflow=__unset__" "$E2E_TEST_LOG.node_env"'
+  check "smoke mode clears inherited AE_E2E_WORKFLOW_DIR" \
+    'grep -qx "workflow_dir=__unset__" "$E2E_TEST_LOG.node_env"'
+else
+  fail "e2e smoke stub exited non-zero"
 fi
 
 for pid in "${LIVE_PIDS[@]:-}"; do

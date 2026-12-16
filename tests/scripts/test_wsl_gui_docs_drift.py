@@ -115,9 +115,12 @@ def test_wsl_gui_scripts_prerequisites_and_options_documented() -> None:
     # Isolation / ownership contract must stay documented alongside the code.
     for token in (
         "AE_E2E_RUN_ID",
+        "AE_E2E_WORKFLOW",
         "XDG_RUNTIME_DIR",
         ".dist-e2e-backup.",
         ".dist-e2e-active",
+        "marker without backup",
+        "refusing --build-cache",
     ):
         assert token in doc, (
             f"docs/wsl-gui-test.md is missing safety-contract token `{token}`"
