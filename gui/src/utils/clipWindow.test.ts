@@ -819,6 +819,30 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
     ]);
   });
 
+  it('repeats overlap splitting after a split makes a clip contained (mutation)', () => {
+    // 1 パス目で A/B を分けた結果 B が C に包含され、2 パス目で A/C の橋渡し
+    // 分割が必要になる。ループを 1 回で打ち切ると C.start が 212 のまま残り、
+    // B [216, 280] と重なる。
+    const matches = [{ index: 1, start_time: 0, end_time: 300 }];
+    const events = [
+      event(190, 200, { clip_start: 180, clip_end: 216 }),
+      event(255, 260),
+      event(257, 266),
+    ];
+    const plan = planRankedHighlightClips(
+      events,
+      matches,
+      [highlight(1, 0.9, [1]), highlight(2, 0.8, [2]), highlight(3, 0.7, [3])],
+      45,
+      20,
+    );
+    expect(plan.map((clip) => [clip.start, clip.end, clip.positions])).toEqual([
+      [180, 216, [1]],
+      [216, 280, [2]],
+      [216, 286, [3]],
+    ]);
+  });
+
   it('splits around a contained short manual range (ae-eval7 clip-plan7-01)', () => {
     const matches = [{ index: 1, start_time: 0, end_time: 600 }];
     const events = [

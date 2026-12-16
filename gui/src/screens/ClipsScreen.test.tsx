@@ -1729,6 +1729,42 @@ describe('ClipsScreen L6 scores (#135)', () => {
     expect(screen.queryByTestId('clips-shared-2')).not.toBeInTheDocument();
   });
 
+  it('keeps every top N row cuttable even when two highlights bundle in the all-view plan', async () => {
+    const user = userEvent.setup();
+    const events: HighlightEvent[] = [
+      { ...EVENTS[0], timestamp: 200, end: 201 },
+      { ...EVENTS[0], timestamp: 205, end: 206 },
+    ];
+    const highlights: Highlight[] = [
+      {
+        index: 1,
+        match_index: 1,
+        start: 200,
+        end: 201,
+        score: 0.9,
+        event_positions: [1],
+        signal_ids: ['ko_indicator'],
+      },
+      {
+        index: 2,
+        match_index: 1,
+        start: 205,
+        end: 206,
+        score: 0.5,
+        event_positions: [2],
+        signal_ids: ['ko_indicator'],
+      },
+    ];
+    renderClips({}, { events, metadataPatch: { highlights } });
+    // 通常表示では 2 行が同じクリップに束ねられる。
+    expect(screen.getByTestId('clips-cut-2')).toBeDisabled();
+    await user.type(screen.getByTestId('clips-top'), '2');
+    // 上位 N 表示は 1 行 = 1 クリップなので 2 行目も切り抜ける。
+    expect(screen.getByTestId('clips-cut-1')).toBeEnabled();
+    expect(screen.getByTestId('clips-cut-2')).toBeEnabled();
+    expect(screen.queryByTestId('clips-shared-2')).not.toBeInTheDocument();
+  });
+
   it('recomputes shared-clip representatives when events change', () => {
     const shared: HighlightEvent[] = [
       { ...EVENTS[0], signal_id: 'assist_indicator', timestamp: 512.1, end: 513.6 },
