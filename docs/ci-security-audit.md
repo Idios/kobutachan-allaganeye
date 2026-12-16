@@ -222,7 +222,8 @@ cd gui && npm audit --json
 `cargo audit` が `serde_json 1.0.149` に対して RUSTSEC-2026-0659 / 0649 / 0650
 (いずれも patched >= 1.0.157) を検出したため、`gui/src-tauri/Cargo.toml` の exact pin を
 `=1.0.157` へ更新し、`Cargo.lock` を再生成した。serde_json は runtime 依存 (出荷物に含まれる)
-のため、ignore せず patched 版へ上げる。
+のため、ignore せず patched 版へ上げる。あわせて yanked になった `pin-project-lite 0.2.17` を
+非 yanked の 0.2.19 へ更新した。
 
 ### tauri 2.11 transitive 制約 (PR #760 v0.2.1 Track A)
 
