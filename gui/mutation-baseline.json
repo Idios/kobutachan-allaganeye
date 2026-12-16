@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-16T01:43:30.925Z",
-  "head": "8d561bfb2b264851e1e12e43e1b329799a33a893",
-  "mode": "full",
+  "completedAt": "2026-12-16T01:58:29.494Z",
+  "head": "3e0061bbe54a2202c85b9e8697ac27070dc115ab",
+  "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 142,
-    "hash": "37c0d8dd302a572e06bba99d4f43884a7c72cb2de19bd5c814279cc796f224d6"
+    "hash": "d2731ddf45377db6c6df387614763ee737f9f1f3cfe0bbc9ba31d398e105acf5"
   },
   "config": {
     "hash": "dd961519f267e0ec546a24bd26d8180e9a887febfc4ef40fc771d629527e1b1d"
@@ -494,7 +494,7 @@
     },
     {
       "path": "src/screens/PreviewScreen.mutations.test.tsx",
-      "sha256": "bb8e81fb2b6a866c7bbed7a13fdcc1abd991d0c7f119bb3f51d1067758b5c668"
+      "sha256": "18c6c4a901bff9a01637c24cd6ad8d21ec24613eb600a82a20550ea52bd01f4f"
     },
     {
       "path": "src/screens/PreviewScreen.test.tsx",
@@ -758,5 +758,5 @@
     "Timeout": 7,
     "RuntimeError": 4
   },
-  "carriedFrom": null
+  "carriedFrom": "2026-12-16T01:43:30.925Z"
 }
