@@ -463,6 +463,12 @@ ae-eval6 の X1 / X2・minor・P3 を修正した。作り込み要因は、X1 �
 | Codex 再レビュー P2 カスタム `--name-pattern` が一時ファイル命名規則に一致 | fixed: 一時ファイルの名前空間を予約名として CLI sandbox / GUI プレビューで拒否 | `test_resolver_rejects_reserved_temp_file_name` / `namePatternSandbox.test.ts` |
 | Codex 再レビュー P2 `events` sanitize で位置がずれた旧 `highlights[]` を preserve | fixed: 要素数が変わったら preserve せず再計算（reuse / `--from-metadata`） | `test_split_from_metadata_recomputes_highlights_when_events_are_filtered` / `test_detect_indicators_recomputes_highlights_when_reused_events_are_filtered` |
 
+### base マージと最終仕上げ（2026-12-16）
+
+- base `origin/develop-0.4.0` の進行（`64cf7e25` #1231 WSL ヘッドレス GUI E2E / `c595ee44` #1233）を `68f1beb1` で取り込み。コンフリクト解消: `gui/src-tauri/src/lib.rs`（base の Linux `xdg-open` と HEAD の `explorer_path` / `explorer_arg` / `explorer_path_too_long` を併合）、`ExportScreen.tsx` / `MinimapScreen.tsx`（`cancelNotice` と base の `isAbsoluteOutputPath`）、`docs/tauri-commands.md`、`image/screenshot-manifest.json`（再撮影で更新）。
+- mutation 差分ゲート（`--since c595ee44 --fail-on-survived`）に残った 16 survived + 4 NoCoverage をトリアージ。`clipWindow.ts` の重なり分割ループ再実行と `ClipsScreen.tsx:1209` の上位 N 共有判定は回帰テストで kill（`repeats overlap splitting after a split makes a clip contained (mutation)` / `keeps every top N row cuttable even when two highlights bundle in the all-view plan`）。残り 18 件は等価 / 到達不能を理由付きで `mutator.accepted.json` に記録。差分ゲートは score 100.0%（Killed 903 / Timeout 1 / Ignored 30 / CompileError 700 / Survived 0 / NoCoverage 0）。
+- base マージで `gui/package.json` / `package-lock.json` が変わったため full 計測を実施し台帳を更新（`9fbce326`）。全ソース 10012 mutants（Killed 5010 / Timeout 53 / RuntimeError 4 / Survived 878 / NoCoverage 127 / CompileError 3811 / Ignored 129、score 83.4%）と marker を更新し、`npm run test:mutation:status` は **FRESH**。full 側の Survivor は base から存在するコード・データ（`sampleMetadata` ほか）で、本ブランチ差分のゲート対象は 0。
+
 ### 設計監査（2026-12-15、追加指摘予防）
 
 外部レビューを待たずに CLI/GUI の計画ロジック・入力境界・丸め・docs の契約を突き合わせ、以下の設計穴を本 PR 内で修正した。
