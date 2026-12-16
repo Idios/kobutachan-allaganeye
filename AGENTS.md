@@ -188,6 +188,7 @@ MP4/MKV入力 → probe.py（ffprobe でメタデータ取得）
 | `export/encoder.py` | H.264 エンコーダ選択ロジック (#761)。GUI Rust 側から移植し CLI / GUI で単一の正を共有 |
 | `export/nvenc_probe.py` | SKU テーブルによる NVENC 物理エンジン数の推定 (#761)。live な `nvidia-smi` probe は不採用 |
 | `export/pool.py` | 並列 export オーケストレータ (#761)。`ThreadPoolExecutor` で N ワーカーを起動し、`cancel_event` で in-flight ffmpeg を kill |
+| `export/paths.py` | 書き出しパスの共通ヘルパ (#1229)。長い Windows パスの `\\?\` 変換 (`os_path`) / 確認用の解決 (`resolve_for_check`) / OSError 表示の `\\?\` 除去 (`display_os_error`) / パス長・不正文字の注釈 (`path_error_note`)。書き出し・事前確認・ロック検査のすべてが同じ変換を通るよう集約する |
 | `export/clips.py` | L4 イベントから切り抜きクリップを計画する純関数 (#135 / #1050 Phase A)。近接イベントの束ね（`--gap`）/ 前後マージン（`--pre` / `--post`）/ 試合区間へのクランプを担い、ffmpeg は呼ばない。設計の正は [docs/superpowers/specs/2026-11-16-l4-event-output-format-design.md](docs/superpowers/specs/2026-11-16-l4-event-output-format-design.md) と同じ `events[]` |
 | `export/ffmpeg_runner.py` | 単一 match の ffmpeg 起動 + libx264 fallback retry (#761)。NVDEC/NVENC 失敗パターン検知は `_nvenc_decode_stage_failure` (#791 / #899) |
 | `highlights/scoring.py` | L6 価値評価 (#1049)。`events[]` の KO / ASSIST を時間窓（既定 ±10 秒、`window_seconds` で変更可）でストリークに束ね、重み付き長さ（KO > ASSIST）+ 密度で 0..1 にスコア化する純関数。束ねは `match_index` ごとに分ける。設計と GT 検証（Spearman / 上限 / 限界）は [docs/superpowers/specs/2026-11-25-l6-streak-scoring-design.md](docs/superpowers/specs/2026-11-25-l6-streak-scoring-design.md)。GT 裁定用のコンタクトシート生成は `scripts/highlights_gt_sheets.py`（dev 専用、`output/` は gitignore） |

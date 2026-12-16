@@ -260,6 +260,12 @@ Metadata: <metadata.json path>
 
 関連: `export` コマンドの構文・オプション・wire protocol の詳細は [`docs/cli-spec.md` §「export コマンド」](cli-spec.md) を参照。
 
+`export` / `minimap` / `clips` の書き出しは、同じフォルダの一時ファイル
+`.allaganeye-part.<名前>.<12桁hex>.part<suffix>` へ書いて成功時のみ `os.replace` で
+最終名へ公開する（失敗・中断で既存の完成品を壊さない）。中断などで残った一時ファイルは
+同じフォルダで次回書き出すと 1 時間より古い `.allaganeye-part.` 接頭辞のものが
+自動掃除される（入力動画と書き出し先そのものは消さない、#1132）。
+
 | モード | 生成ファイル | 備考 |
 | --- | --- | --- |
 | `export --codec copy` | `{idx:03}_{type}_{start}.mp4` (match ごと) | ストリームコピー MP4 (再エンコードなし)。`split` 出力と同じバイト内容を既存 `metadata.json` から生成 |
@@ -270,6 +276,8 @@ Metadata: <metadata.json path>
 ## minimap コマンド出力
 
 関連: `minimap` コマンドの構文・オプション・exit code の詳細は [`docs/cli-spec.md` §「minimap コマンド」](cli-spec.md) を参照。
+
+書き出しの一時ファイル・成功時公開・古い残骸の自動掃除は [export コマンド出力](#export-コマンド出力) の共通規則と同じ（#1132）。
 
 | モード | 生成ファイル | 備考 |
 | --- | --- | --- |

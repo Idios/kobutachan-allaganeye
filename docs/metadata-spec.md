@@ -242,8 +242,8 @@ metadata.json（未実行 / `skipped` / `failed`）は持たない（optional）
 | `score` | number [0,1] | ✓ | 検出の確信度（区間内の最大テンプレートマッチスコア） |
 | `evidence` | object | ✓ | 検出根拠。文書化キーは `samples`（連続ヒットした走査サンプル数）。追加キーは自由 |
 | `match_index` | integer >= 1 または null | ✓ | 属する試合の `matches[].index`。試合外は `null`（イベント自体は捨てない） |
-| `clip_start` | number >= 0 | | ユーザー指定のクリップ開始（絶対秒、#1139）。`clip_end` と揃って初めて有効 |
-| `clip_end` | number >= 0 | | ユーザー指定のクリップ終端（同じ時間基準）。揃っていれば `allaganeye clips` は `--pre` / `--post` ではなくこの区間を切り抜く |
+| `clip_start` | number >= 0 | | ユーザー指定のクリップ開始（絶対秒、#1139）。`clip_end` と揃って初めて有効。試合区間と交わらない区間は無視して自動範囲に戻る（通常表示 / `--rank` 共通、ae-eval5 N17） |
+| `clip_end` | number >= 0 | | ユーザー指定のクリップ終端（同じ時間基準）。揃っていれば `allaganeye clips` は `--pre` / `--post` ではなくこの区間を切り抜く（通常表示は束ね対象外。`--rank` は同じハイライトの手動範囲の包絡（最初の開始〜最後の終了）をクリップ区間にする。詳細は [cli-spec.md](cli-spec.md) の `--rank`） |
 
 **互換ルール**: producer はフィールドを追加してよい（event item は
 `additionalProperties: true`）。consumer は未知フィールドと未知の `signal_id` を
