@@ -80,6 +80,11 @@ describe('containedUnitIndexes (CLI contained clip filter parity)', () => {
     const extending = [unit(0, 10), unit(5, 20), unit(12, 18)];
     expect([...containedUnitIndexes(extending)]).toEqual([2]);
   });
+
+  it('keeps using the widest earlier interval for duplicate inner spans', () => {
+    const group = [unit(0, 10), unit(5, 10), unit(5, 10)];
+    expect([...containedUnitIndexes(group)].sort()).toEqual([1, 2]);
+  });
 });
 
 describe('roundScore3 (Python round(..., 3) parity)', () => {

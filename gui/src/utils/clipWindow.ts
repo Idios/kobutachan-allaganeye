@@ -172,7 +172,6 @@ function clampCore(
  * 2 本に分けられないときは null を返す (同じ端で 0.01 秒の重なりのとき)。
  */
 function splitOverlapBoundary(
-  aStart: number,
   aEnd: number,
   aCoreStart: number,
   aCoreEnd: number,
@@ -180,7 +179,6 @@ function splitOverlapBoundary(
   bEnd: number,
   bCoreStart: number,
 ): number | null {
-  const aStartC = Math.round(aStart * 100);
   const bEndC = Math.round(bEnd * 100);
   const overlapStartC = Math.round(bStart * 100);
   const overlapEndC = Math.round(Math.min(aEnd, bEnd) * 100);
@@ -189,7 +187,7 @@ function splitOverlapBoundary(
   let coreEndC = Math.round(aCoreEnd * 100);
   // ADV-04: 左クリップの守る区間が 0 幅なら境界を 1 センチ秒後ろへずらす。
   if (Math.round(aCoreStart * 100) === coreEndC) coreEndC += 1;
-  const validLow = Math.max(overlapStartC, aStartC + 1, coreEndC);
+  const validLow = Math.max(overlapStartC, coreEndC);
   const validHigh = Math.min(
     overlapEndC,
     bEndC - 1,
@@ -207,17 +205,16 @@ export function containedUnitIndexes(
     .map((unit, index) => ({ unit, index }))
     .sort((a, b) => a.unit.start - b.unit.start || b.unit.end - a.unit.end);
   const contained = new Set<number>();
-  let bestStart: number | null = null;
+  let bestStart = 0;
   let bestEnd = -Infinity;
   for (const { unit, index } of order) {
     if (
-      bestStart !== null &&
       bestEnd >= unit.end &&
       (bestStart < unit.start || bestEnd > unit.end)
     ) {
       contained.add(index);
     }
-    if (bestStart === null || unit.end > bestEnd) {
+    if (unit.end > bestEnd) {
       bestStart = unit.start;
       bestEnd = unit.end;
     }
@@ -886,7 +883,6 @@ export function planRankedHighlightClips(
       for (const [a, b] of orderedPairs) {
         if (a.end <= b.start) continue;
         const boundary = splitOverlapBoundary(
-          a.start,
           a.end,
           a.coreStart,
           a.coreEnd,
