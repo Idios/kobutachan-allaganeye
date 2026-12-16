@@ -361,6 +361,66 @@ def test_split_from_metadata_preserves_events_and_layout(tmp_path):
     assert fresh["indicator_status"] == "skipped"
 
 
+def test_split_from_metadata_recomputes_highlights_when_events_are_filtered(
+    tmp_path,
+):
+    """Codex review P2: events から不正要素が落ちたら旧 position の scores を使わない。"""
+    source = tmp_path / "input.mp4"
+    source.write_bytes(b"")
+    metadata_path = tmp_path / "metadata.json"
+    metadata_path.write_text(
+        json.dumps(
+            {
+                "schema_version": "1",
+                "source": str(source),
+                "source_duration": PROBE_RESULT["duration"],
+                "source_fps": PROBE_RESULT["fps"],
+                "detected_at": "2026-11-18T00:00:00Z",
+                "matches": [
+                    {
+                        "index": 1,
+                        "start_time": 0.0,
+                        "end_time": 600.0,
+                        "duration": 600.0,
+                        "type": "fl_match",
+                        "output_file": "match_001.mp4",
+                    }
+                ],
+                "gaps": [],
+                "warnings": [],
+                "indicator_layout": LAYOUT,
+                "indicator_status": "detected",
+                "events": [{"signal_id": ""}, *EVENTS],
+                "highlights": [
+                    {
+                        "index": 1,
+                        "match_index": 1,
+                        "start": 100.0,
+                        "end": 101.0,
+                        "score": 0.123,
+                        "event_positions": [2],
+                        "signal_ids": ["ko_indicator"],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    config = SplitConfig(output_dir=tmp_path / "out", min_match_duration=60.0)
+    with (
+        patch(f"{MODULE_SPLIT}.probe_video", return_value=PROBE_RESULT),
+        patch(
+            f"{MODULE_SPLIT}.split_video",
+            return_value=[tmp_path / "out" / "match_001.mp4"],
+        ),
+    ):
+        run_split_from_metadata(metadata_path, config, quiet=True)
+
+    fresh = json.loads((tmp_path / "out" / "metadata.json").read_text("utf-8"))
+    assert fresh["events"] == EVENTS
+    assert fresh["highlights"] == highlight_payloads(EVENTS)
+
+
 def test_split_from_metadata_preserves_valid_highlights(tmp_path):
     """妥当な highlights[] は `--from-metadata` で再計算せず preserve する。"""
     source = tmp_path / "input.mp4"
@@ -835,6 +895,53 @@ def test_detect_indicators_reuses_the_previous_result_on_cache_hit(tmp_path):
     # 再利用した run も「走査済み」として記録する。
     assert payload["indicator_status"] == "detected"
     assert payload["warnings"] == []
+
+
+def test_detect_indicators_recomputes_highlights_when_reused_events_are_filtered(
+    tmp_path,
+):
+    """Codex review P2: reuse 時に events が絞られたら旧 position の scores を使わない。"""
+    video = tmp_path / "input.mp4"
+    video.write_bytes(b"x" * 16)
+    config = SplitConfig(output_dir=tmp_path, min_match_duration=60.0)
+    with (
+        patch(f"{MODULE_DETECT}.probe_video", return_value=PROBE_RESULT),
+        patch(f"{MODULE_DETECT}._run_detection", return_value=BOUNDARIES),
+        patch(f"{MODULE_STAGE}.detect_indicator_events", new=_fake_stage()),
+    ):
+        run_detect(video, config, quiet=True, indicators=True)
+
+    payload = _read(tmp_path)
+    payload["events"] = [{"signal_id": ""}, *EVENTS]
+    payload["highlights"] = [
+        {
+            "index": 1,
+            "match_index": 1,
+            "start": 100.0,
+            "end": 101.0,
+            "score": 0.123,
+            "event_positions": [2],
+            "signal_ids": ["ko_indicator"],
+        }
+    ]
+    (tmp_path / "metadata.json").write_text(json.dumps(payload), encoding="utf-8")
+
+    with (
+        patch(f"{MODULE_DETECT}.probe_video", return_value=PROBE_RESULT),
+        patch(
+            f"{MODULE_DETECT}._run_detection",
+            side_effect=AssertionError("cache hit なのに再検知した"),
+        ),
+        patch(
+            f"{MODULE_STAGE}.detect_indicator_events",
+            side_effect=AssertionError("cache hit なのに再走査した"),
+        ),
+    ):
+        run_detect(video, config, quiet=True, indicators=True)
+
+    fresh = _read(tmp_path)
+    assert fresh["events"] == EVENTS
+    assert fresh["highlights"] == highlight_payloads(EVENTS)
 
 
 def test_detect_indicators_runs_when_cache_hit_has_no_previous_result(tmp_path):

@@ -711,8 +711,15 @@ def run_split_from_metadata(
 
     # #135 -- highlights[] も preserve する。妥当な値が無い場合は events[] から
     # 既定窓で再計算する (再検知しないだけで、スコアは events の純関数)。
-    preserve_highlights = sanitize_highlights(
-        payload.get("highlights"), preserve_events
+    # Codex review P2: events の sanitize で要素が落ちると position がずれるので、
+    # 件数が変わったら preserve せず再計算する。
+    events_changed = isinstance(old_events, list) and (
+        preserve_events is None or len(preserve_events) != len(old_events)
+    )
+    preserve_highlights = (
+        []
+        if events_changed
+        else sanitize_highlights(payload.get("highlights"), preserve_events)
     )
     if not preserve_highlights and preserve_events is not None:
         preserve_highlights = highlight_payloads(preserve_events)

@@ -628,14 +628,20 @@ def reuse_indicators(
     if os.path.abspath(previous_source) != os.path.abspath(video):
         return None
     layout = _sanitize_indicator_layout(previous.get("indicator_layout"))
-    events = _sanitize_highlight_events(previous.get("events"))
+    raw_events = previous.get("events")
+    events = _sanitize_highlight_events(raw_events)
     if layout is None or events is None:
         return None
     payload["indicator_layout"] = layout
     payload["events"] = events
     # #135: 前回の highlights[] が妥当なら preserve し、無い / 壊れている場合は
     # events[] から既定窓で計算する (events が SSoT)。
-    highlights = sanitize_highlights(previous.get("highlights"), events)
+    # Codex review P2: events の sanitize で要素が落ちると position がずれるので、
+    # 件数が変わったら preserve せず再計算する (別イベントへスコアを付け替えない)。
+    if isinstance(raw_events, list) and len(events) != len(raw_events):
+        highlights = []
+    else:
+        highlights = sanitize_highlights(previous.get("highlights"), events)
     if not highlights:
         highlights = highlight_payloads(events)
     payload["highlights"] = highlights
