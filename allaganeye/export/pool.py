@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import threading
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -182,6 +183,16 @@ def _render_and_sandbox(
     # any component below the anchor that, after Win32's trailing-dot/space
     # trim, is exactly a reserved name is rejected up front (cheap, certain).
     # An extension keeps the component legal (``NUL.mp4`` is an ordinary file).
+    # ae-eval7 Codex P2: 一時ファイルの命名規則 (`.allaganeye-part.<name>.<12 hex>.part<suffix>`)
+    # を最終名に使うと、同じ命名規則の古い完成品を次回の掃除が消してしまう。
+    # 名前空間を予約名として拒否する (未リリースの #1132 で導入した規則)。
+    final_part = rendered.replace("\\", "/").rsplit("/", 1)[-1]
+    if re.match(r"^\.allaganeye-part\..+\.[0-9a-f]{12}\.part(?:\..*)?$", final_part):
+        raise ConfigValidationError(
+            f"--name-pattern produced a reserved temporary-file name {rendered!r}: "
+            "names matching .allaganeye-part.<name>.<12 hex>.part<suffix> are "
+            "reserved for in-progress exports. Choose another --name-pattern"
+        )
     if _IS_WINDOWS:
         for part in rendered.replace("\\", "/").split("/"):
             if not part or not part.strip(". "):

@@ -807,6 +807,28 @@ def test_resolver_rejects_dirty_pattern(
         )
 
 
+def test_resolver_rejects_reserved_temp_file_name(tmp_path: Path) -> None:
+    """ae-eval7 Codex P2: 一時ファイル命名規則に一致する最終名を予約として拒否する。"""
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    source = tmp_path / "sample.mkv"
+    source.write_bytes(b"SRC")
+    pattern = ".allaganeye-part.match_{idx:03}.0123456789ab.part.mp4"
+    with pytest.raises(ConfigValidationError) as exc_info:
+        resolve_output_path(
+            _export_match(), pattern, output_dir=out_dir, source_video=source
+        )
+    assert "reserved temporary-file name" in str(exc_info.value)
+    # 接頭辞が同じだけの普通の名前は通す
+    ok = resolve_output_path(
+        _export_match(),
+        ".allaganeye-part.note.mp4",
+        output_dir=out_dir,
+        source_video=source,
+    )
+    assert ok.name == ".allaganeye-part.note.mp4"
+
+
 def test_backslash_traversal_never_escapes_the_output_dir(tmp_path: Path) -> None:
     """``..\\victim.mp4`` は **どのプラットフォームでも出力先の外へ出ない**。
 

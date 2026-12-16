@@ -221,6 +221,16 @@ export function computeNamePatternIssues(opts: {
     // 3. Windows 不正名 (CLI: `:` は resolved component 内で禁止 / 末尾のドット・空白 / 予約デバイス名)
     // ae-eval6 adversarial-07: 末尾のドット・空白は CLI (`_render_and_sandbox`) が
     // rendered の component に対して拒否する。GUI プレビューも同じ規則で警告する。
+    const finalPart = rendered.replace(/\\/g, '/').split('/').pop() ?? '';
+    if (/^\.allaganeye-part\..+\.[0-9a-f]{12}\.part(?:\..*)?$/.test(finalPart)) {
+      return {
+        issue: {
+          kind: 'invalidWindowsName',
+          sampleName: rendered,
+          message: `"${rendered}" はツールの一時ファイル名（.allaganeye-part.<名前>.<12桁hex>.part...）に一致します。この名前は書き出し中の一時ファイル用に予約されています。書き出し時に拒否されます`,
+        },
+      };
+    }
     for (const part of rendered.replace(/\\/g, '/').split('/')) {
       if (!part || /^[. ]+$/.test(part)) continue;
       if (part.endsWith('.') || part.endsWith(' ')) {

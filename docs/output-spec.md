@@ -240,7 +240,7 @@ Metadata: <metadata.json path>
 
 **name-pattern sandbox 検証の層構造 (#930 + #937)**: CLI の出力パス検証は preflight の文字列・解決パス検査だけでは塞げない経路 (hardlink / 8.3 短縮名 / 予約デバイス名) があるため、**判定の置き場所**を 3 層に分けている。
 
-1. **preflight (書き込み前・文字列/解決パス)**: `resolve_output_paths` が ①出力ディレクトリ外への脱出 ②source video への上書き ③同一ファイルへの衝突 (大文字小文字・`..`・末尾 dot/space は `_identity_key` で fold) ④Windows 不正名 (`:` = NTFS ADS、`#930`) ⑤`--name-pattern` の展開結果で成分が末尾のドット / 空白で終わる名前 (Windows が開くと取り除かれ別名と衝突するため、ae-eval5 runner-05) ⑥予約デバイス名 (`NUL`/`CON`/`PRN`/`AUX`/`COM1-9`/`LPT1-9`、`#937` (a)) を exit 5 で拒否。`allaganeye/export/pool.py` の `_render_and_sandbox` / `resolve_output_paths`
+1. **preflight (書き込み前・文字列/解決パス)**: `resolve_output_paths` が ①出力ディレクトリ外への脱出 ②source video への上書き ③同一ファイルへの衝突 (大文字小文字・`..`・末尾 dot/space は `_identity_key` で fold) ④Windows 不正名 (`:` = NTFS ADS、`#930`) ⑤`--name-pattern` の展開結果で成分が末尾のドット / 空白で終わる名前 (Windows が開くと取り除かれ別名と衝突するため、ae-eval5 runner-05) ⑥予約デバイス名 (`NUL`/`CON`/`PRN`/`AUX`/`COM1-9`/`LPT1-9`、`#937` (a))、⑦一時ファイルの命名規則 `.allaganeye-part.<名前>.<12桁hex>.part<suffix>` に一致する最終名 (書き出し中の一時ファイル用の予約名) を exit 5 で拒否。`allaganeye/export/pool.py` の `_render_and_sandbox` / `resolve_output_paths`
 2. **worker 再検証 + source hardlink ガード (書き込み直前)**: `export_matches` が per-match で層 1 を再検証 (preflight を通らない caller = GUI / in-process の最終防壁) し、さらに書き込み対象が **source video の hardlink alias** (`st_dev`/`st_ino` 一致) なら書き込み前に拒否 (#937 (b))。path 比較では見えない「出力名 = source の別名」による入力 truncate を防ぐ
 3. **post-write identity 検証 (書き込み後)**: `_verify_written_identity` が成功出力の実ファイルを (st_dev, st_ino) で突合し、**hardlink pair / NTFS 8.3 短縮名 alias** を exit 5 で報告 (#937 (b))。preflight は出力ファイルが未作成のため原理的に見えない経路の事後検出 (事前拒否ではなく「成功と誤報告しない」)
 

@@ -105,6 +105,17 @@ describe('computeNamePatternIssues: invalid Windows filename', () => {
     // 先頭がドットでも末尾のドットは別途拒否する (skip 条件を末尾一致に保つ)
     const leadingDot = issues('{type}', 'C:/videos/out', rows('.clip.'));
     expect(leadingDot.map((i) => i.kind)).toEqual(['invalidWindowsName']);
+    // 一時ファイルの命名規則に一致する最終名は予約名として拒否 (ae-eval7 Codex P2)
+    const reserved = issues(
+      '{type}',
+      'C:/videos/out',
+      rows('.allaganeye-part.match_001.0123456789ab.part.mp4'),
+    );
+    expect(reserved.map((i) => i.kind)).toEqual(['invalidWindowsName']);
+    expect(reserved[0].message).toContain('予約');
+    expect(issues('{type}', 'C:/videos/out', rows('.allaganeye-part.note.mp4'))).toEqual(
+      [],
+    );
     // 内部のドットは許容する (末尾だけを見る)
     expect(issues('{type}', 'C:/videos/out', rows('a.b.mp4'))).toEqual([]);
     expect(issues('match_{idx:03}.mp4', 'C:/videos/out', rows('match'))).toEqual([]);
