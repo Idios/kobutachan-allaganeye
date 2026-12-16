@@ -101,6 +101,12 @@ describe('computeNamePatternIssues: invalid Windows filename', () => {
 });
 
 describe('computeNamePatternIssues: duplicate identity', () => {
+  it('keeps distinct component boundaries in the identity key (ae-eval6)', () => {
+    expect(
+      issues('{type}', 'C:/videos/out', rows('a/bc.mp4', 'ab/c.mp4')),
+    ).toEqual([]);
+  });
+
   it('rejects two matches mapping to one file (case difference)', () => {
     const got = issues('{type}.mp4', 'C:/videos/out', rows('Clip', 'clip'));
     expect(got.map((i) => i.kind)).toEqual(['collision']);
