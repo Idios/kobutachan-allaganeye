@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-16T02:44:31.021Z",
-  "head": "caea41c236e150ef90d886383c93755db9a990b3",
+  "completedAt": "2026-12-16T03:04:00.682Z",
+  "head": "9d0491e098c50dfd4729264577a73cb92e9a37b4",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 143,
-    "hash": "41ce69fd8a15210bb7d7a5e8a382d9aa7e96b9a1230699aef2f9835fd498271e"
+    "hash": "dcab6212e80d2930f2dc0c35f39baa880e8f0ab4b954701dd1e5264e0dadf43e"
   },
   "config": {
     "hash": "2e0b66aaa01ab0a8e96cdd4ca139d3e449de745f5b226e9cf536c7b37a8bdfe7"
@@ -690,11 +690,11 @@
     },
     {
       "path": "src/utils/namePatternSandbox.test.ts",
-      "sha256": "0632893b3ef64f6b24c88aed89e5b3c8596bd57ee1a8b02429f07517d4ec42f6"
+      "sha256": "194b0a024545c986316437e90c42161f029a222f61c13354d45c23e54bbc09b6"
     },
     {
       "path": "src/utils/namePatternSandbox.ts",
-      "sha256": "b143caaf7ffe7b09336ba8c06c2e36e6736d533b8c3f76df20136643e3224209"
+      "sha256": "20f9acd01c351cad2f53ce6dad7995fc2f79d25b7b4dfc8531e9b2e868b7da5a"
     },
     {
       "path": "src/utils/path.test.ts",
@@ -762,5 +762,5 @@
     "Timeout": 7,
     "RuntimeError": 4
   },
-  "carriedFrom": "2026-12-16T00:58:13.502Z"
+  "carriedFrom": "2026-12-16T02:44:31.021Z"
 }
