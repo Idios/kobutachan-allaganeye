@@ -197,10 +197,7 @@ export function computeNamePatternIssues(opts: {
     };
     // 1. containment (CLI: resolved == root または外 → escape)
     if (!isStrictlyInside(root, candidate)) {
-      const atRoot =
-        candidate.drive === root.drive &&
-        candidate.parts.length === root.parts.length &&
-        samePathCaseInsensitive(candidate, root);
+      const atRoot = samePathCaseInsensitive(candidate, root);
       return {
         issue: {
           kind: 'escape',

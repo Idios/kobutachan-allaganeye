@@ -200,7 +200,7 @@ function splitOverlapBoundary(
 }
 
 /** 他のクリップに丸ごと包含されるクリップの位置 (CLI `_contained_unit_indexes` の鏡)。 */
-function containedUnitIndexes(
+export function containedUnitIndexes(
   group: readonly { start: number; end: number }[],
 ): Set<number> {
   const order = group
@@ -869,8 +869,6 @@ export function planRankedHighlightClips(
   }
   for (const group of byMatch.values()) {
     group.sort(compareProtectedUnits);
-    const unitOrder = new Map<Unit, number>();
-    group.forEach((unit, index) => unitOrder.set(unit, index));
     let changed = true;
     while (changed) {
       changed = false;
@@ -885,11 +883,7 @@ export function planRankedHighlightClips(
         bridgePairs.push([active[index], active[index + 1]]);
       }
       const orderedPairs = [...adjacentPairs, ...bridgePairs];
-      const seenPairs = new Set<string>();
       for (const [a, b] of orderedPairs) {
-        const key = `${unitOrder.get(a)}:${unitOrder.get(b)}`;
-        if (seenPairs.has(key)) continue;
-        seenPairs.add(key);
         if (a.end <= b.start) continue;
         const boundary = splitOverlapBoundary(
           a.start,

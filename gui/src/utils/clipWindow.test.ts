@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   compareProtectedUnits,
+  containedUnitIndexes,
   planClipBaseline,
   planClipWindows,
   planClipWindowsDetailed,
@@ -58,6 +59,28 @@ function highlight(
     signal_ids: [],
   };
 }
+
+describe('containedUnitIndexes (CLI contained clip filter parity)', () => {
+  const unit = (start: number, end: number) => ({ start, end });
+
+  it('finds strictly contained clips regardless of input order', () => {
+    const group = [unit(10, 20), unit(0, 100), unit(30, 40)];
+    expect([...containedUnitIndexes(group)].sort()).toEqual([0, 2]);
+  });
+
+  it('treats equal-start and equal-end containment as contained, identical spans as not', () => {
+    expect([...containedUnitIndexes([unit(5, 10), unit(5, 20)])]).toEqual([0]);
+    expect([...containedUnitIndexes([unit(0, 10), unit(5, 10)])]).toEqual([1]);
+    expect([...containedUnitIndexes([unit(0, 10), unit(0, 10)])]).toEqual([]);
+  });
+
+  it('keeps the widest end seen when shorter clips follow', () => {
+    const group = [unit(0, 100), unit(10, 20), unit(30, 40)];
+    expect([...containedUnitIndexes(group)].sort()).toEqual([1, 2]);
+    const extending = [unit(0, 10), unit(5, 20), unit(12, 18)];
+    expect([...containedUnitIndexes(extending)]).toEqual([2]);
+  });
+});
 
 describe('roundScore3 (Python round(..., 3) parity)', () => {
   it('rounds to 3 decimals with ties to even', () => {

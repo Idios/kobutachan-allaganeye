@@ -96,7 +96,15 @@ describe('computeNamePatternIssues: invalid Windows filename', () => {
     for (const dotsOnly of ['...', '.. ', ' ', '. ', ' .', '....']) {
       const got = issues('{type}', 'C:/videos/out', rows(dotsOnly));
       expect(got.map((i) => i.kind)).toEqual(['escape']);
+      expect(got[0].message).toContain('出力先フォルダ自身');
     }
+    // 外に抜ける名前は従来どおり外のメッセージ (自身の文言と取り違えない)
+    expect(issues('../victim.mp4', 'C:/videos/out', rows('x'))[0].message).toContain(
+      '外に解決されます',
+    );
+    // 先頭がドットでも末尾のドットは別途拒否する (skip 条件を末尾一致に保つ)
+    const leadingDot = issues('{type}', 'C:/videos/out', rows('.clip.'));
+    expect(leadingDot.map((i) => i.kind)).toEqual(['invalidWindowsName']);
     // 内部のドットは許容する (末尾だけを見る)
     expect(issues('{type}', 'C:/videos/out', rows('a.b.mp4'))).toEqual([]);
     expect(issues('match_{idx:03}.mp4', 'C:/videos/out', rows('match'))).toEqual([]);
