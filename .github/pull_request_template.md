@@ -102,15 +102,15 @@ Fable 俯瞰レビュー (#945) の起動条件 — 次のいずれかに該当�
 
 - [ ] `ruff check .` (python-core 変更時)
 - [ ] `ruff format --check .` (python-core 変更時)
-- [ ] `pyright --pythonpath <repo root の .venv の python>` (python-core 変更時。`--pythonpath` 省略は false-red、#974)
+- [ ] `pyright --pythonpath <repo root の .venv の python>` (python-core 変更時。WSL2/Linux は `.venv/bin/python`、Windows は `.venv/Scripts/python.exe`。`--pythonpath` 省略は false-red、#974)
 - [ ] `pytest` (python-core 変更時、slow 除外)
 - [ ] `cd gui && npm run lint` (gui-frontend 変更時)
 - [ ] `cd gui && npm run typecheck` (gui-frontend 変更時)
 - [ ] `cd gui && npm test` (gui-frontend 変更時)
 - [ ] `cd gui && npm run build` (gui-frontend 変更時)
 - [ ] `cargo check --manifest-path gui/src-tauri/Cargo.toml` (gui-rust 変更時)
-- [ ] `cd gui && npm run test:mutation:status` (gui mutation — 差分の計測と台帳更新を済ませて FRESH にする。CI job `mutation-baseline` と同じ判定)
-- [ ] `Invoke-Pester -Path scripts/tests/` (installer-pester 変更時、Windows 上で)
+- [ ] `cd gui && npm run test:mutation:status` (gui mutation — WSL2 Node 24+ で差分の計測と台帳更新を済ませて FRESH にする。CI job `mutation-baseline` と同じ判定)
+- [ ] `Invoke-Pester -Path scripts/tests/` (installer-pester 変更時、Windows 上または CI `installer-pester` で検証)
 - [ ] Fable 俯瞰レビュー (#945): <上のコメントの起動条件を見て「実施 (finding N 件 / 消化 M 件 / 残 K 件)」または「非実施 (理由: ...)」に置き換える>
 
 #### 関連ドキュメント / マトリクス更新
@@ -131,8 +131,9 @@ validate-checklist は plain bullet `-` を無視するため未実施でもブ�
 (Refs #635) checkbox convention: 本節は machine-unverifiable なので plain bullet `-` (checkbox なし)。CI validate-checklist は本節を無視
 -->
 
-- (例) `pytest -m slow_gpu tests/test_gpu_detector.py` — PR 提出時点で実施済 (Windows + NVIDIA RTX 4070, ffmpeg 8.1, NVENC 動作確認)
-- (例) `npm run tauri dev` で export 画面の H.264 再エンコード目視確認 — PR 提出時点では未実施 (レビュー時にユーザー確認依頼)
+- (例 / WSL2 GUI E2E) `bash scripts/wsl-gui-e2e.sh --workflow --keep-temp` — PR 提出時点で実施済 (検証操作・出力 MP4 ffprobe・スクリーンショット確認・観測ゼロ)
+- (例 / Windows 実機) `pytest -m slow_gpu tests/test_gpu_detector.py` — PR 提出時点で実施済 (Windows + NVIDIA RTX 4070, ffmpeg 8.1, NVENC 動作確認)
+- (例 / Windows 固有) WebView2 / `explorer.exe` / NTFS ロック / GPU エンコーダ実機確認 — PR 提出時点では未実施 (レビュー時に Windows 実機確認依頼)
 - (例) 該当なし (gpu_detector.py / audio/ / video/detector.py / gui/ 変更なし)
 
 ## 関連

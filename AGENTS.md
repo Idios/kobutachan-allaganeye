@@ -113,7 +113,8 @@ ruff check .
 ruff format --check .
 # 型チェック。--pythonpath 必須 (素の pyright も python -m pyright も PATH の python を見るため false-red、#974)
 # git 解決形にすると repo root / worktree の両方で効く (worktree に .venv は無い)
-pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/Scripts/python.exe"  # macOS / Linux は .venv/bin/python
+pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/python"          # WSL2 / Linux / macOS
+pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/Scripts/python.exe"  # Windows
 bash scripts/check-markdownlint.sh   # markdownlint (CI と同 version で全 .md チェック、--fix で自動修正)
 # violation の fix recipe / ignore pattern 規約は docs/markdownlint-guide.md を参照
 
@@ -296,11 +297,11 @@ MP4/MKV入力 → probe.py（ffprobe でメタデータ取得）
   - Windows: `ALLAGANEYE_FFMPEG` で BtbN LGPL ビルドを指定する運用を推奨。既存 winget (`Gyan.FFmpeg`, GPL) のインストール先も後方互換で自動検索される
   - macOS: Homebrew (`/opt/homebrew/bin`, `/usr/local/bin`) を自動検索
 - **Python パッケージ**: numpy, typer, click, scipy, opencv-python-headless（scorebar V2 検出で使用 #307）。click は `allaganeye/cli.py` / `commands/split_matches.py` / tests が直接 import するため明示依存として宣言し、`typer<0.25` / `click<8.4` に pin している (#808)
-- **対応プラットフォーム**: Windows のみ（実動画での動作確認済み）。Linux・macOS は未検証（CI では lint/型チェックのみ ubuntu で実行）
+- **配布・対応プラットフォーム**: エンドユーザー向け配布・サポート対象は **Windows のみ**（Portable ZIP / 実動画動作確認済み）。macOS は未検証。開発自体は **WSL2 (日常開発・GUI E2E・mutation testing) + Windows (重い実動画テスト・L5 OBS プラグイン・Windows 固有実機検証)** の二拠点並列運用で行う（責務分担の正: [`docs/l2-workflow.md` §二拠点並列開発](docs/l2-workflow.md#二拠点並列開発-wsl2--windows)）
 
 ### 動画サンプルデータ
 
-テスト・開発用の録画データは環境変数 `ALLAGANEYE_SAMPLE_VIDEO_DIR` で指定する。
+テスト・開発用の長時間録画データ（`slow` マーカー付きテスト、~632 GiB）は **Windows 側担当** で管理し、環境変数 `ALLAGANEYE_SAMPLE_VIDEO_DIR` で指定する（WSL2 側の日常開発では unit test のみ回し、`/mnt/e` 経由の長時間 slow テストは行わない。詳細は [`docs/l2-workflow.md` §二拠点並列開発](docs/l2-workflow.md#二拠点並列開発-wsl2--windows)）。
 
 ```bash
 # Windows (デフォルトの録画保存先)
@@ -344,7 +345,7 @@ Python 依存は 2 層構成 (#916)。`pyproject.toml` = **外部への互換範
 
 ## 開発ワークフロー
 
-L2 からは**単一ワークツリー + skill ベースディスパッチ**を採用。詳細は `docs/l2-workflow.md` を参照。
+**WSL2 + Windows の二拠点並列開発 + skill ベースディスパッチ**を採用。拠点別の責務分担・運用ルールの正は [`docs/l2-workflow.md` §二拠点並列開発](docs/l2-workflow.md#二拠点並列開発-wsl2--windows) を参照。
 
 - 既存 skill: `review-pr`, `iterate-review`, `enforce-acceptance-criteria`, `scope-guard`, `create-task`, `close-issue`, `release`, `gui-eval`, `mutator`, `mutation-test-loop`（`.agents/skills/` に配置。Zed では skill tool または手動追従で実行）。`mutator` / `mutation-test-loop` は `@mizchi/mutator` 同梱の skill を無改変で置いたもの（GUI mutation testing 用。手順は `docs/testing-guide.md` §GUI mutation testing）
 - 計画立案・実装・PR テストは Plan モード + 通常ツール + TodoWrite で代替
@@ -487,7 +488,7 @@ sweep は **「旧用語リスト更新 → sweep 前の実 tree で red を確�
 - **Brainstorming**: creative work (新規 feature / bug fix / refactor) 前に必ず行う
 - **Plan execution**: plan 実行時は fresh subagent + 2-stage review (spec + code quality) を採用する
 - **Code review**: `review-pr` skill が code quality 部分を subagent レビューへ委譲する。base sync / acceptance criteria gate / triage / post-merge handoff の project 固有部分は維持
-- **Worktree**: トリガー別に住み分け（L2 workflow §単一ワークツリー）
+- **Worktree**: 拠点・トリガー別に住み分け（[`docs/l2-workflow.md`](docs/l2-workflow.md) §二拠点並列開発）
 
 ## Codex 運用
 

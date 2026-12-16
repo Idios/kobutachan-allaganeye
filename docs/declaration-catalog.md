@@ -42,6 +42,7 @@
 | gui-eval | GUI 評価の標準機構 (WSL headless GUI E2E) と非実施時の記録義務 | AGENTS.md | docs/l2-workflow.md, .agents/skills/gui-eval/SKILL.md, docs/wsl-gui-test.md, docs/testing-guide.md, docs/l2-e2e-checklist.md | prose-only | none | active |
 | pages-site | GitHub Pages の公開 URL / デプロイ元 branch / 公開対象 | docs/github-pages.md | .github/workflows/pages.yml, _config.yml, README.md, assets/js/site.js | prose-only | none | active |
 | convergence-gate | レビュー収束の定義と変更時検証（再現・差分・層間一致・OS境界・Codex最終レビュー・ID トリアージ） | AGENTS.md | .agents/skills/review-pr/SKILL.md, .agents/skills/iterate-review/SKILL.md | prose-only | none | active |
+| dual-env-workflow | WSL2 + Windows 二拠点並列開発の責務分担と開発環境前提 | docs/l2-workflow.md | AGENTS.md, docs/developer-setup.md, docs/gui-development.md, docs/wsl-gui-test.md, docs/testing-guide.md, docs/release-process.md | prose-only | none | active |
 
 ## 備考
 
@@ -72,3 +73,4 @@
 - `layer-model`: レイヤー構成 (L1〜L8 の名称・目的) は設計の narrative で、**repo 内に機械可読な正が無い** (コード側に層分割は存在しない)。同じ構成が 5 spot に現れるため台帳に載せる。SSoT は `AGENTS.md` §段階的アーキテクチャ。**リリース割当は本行の対象外** (正は `docs/release-process.md` のバージョンマトリクス)。**gate を持たない理由**: 層名と目的は散文で、一致検査は自然言語の意味判定になる (弱い gate を `checked` として提示すると検証範囲を誤読させる)。**再確認トリガー**: レイヤーの挿入・繰り下げ・統合を決定したとき (2026-11-10 の L5 = OBS プラグイン挿入が該当)。このときは層番号で個別の層を指す doc を grep で掃く (#1108 のレビューで `release-process.md` / `design-overview.md` / `bug-report-guide.md` の取りこぼしが見つかっている)
 - `indicator-status`: enum の**形**は `scripts/codegen/generate.py` の drift gate (`metadata-schema` 行) が押さえる。**gate を持たない理由**: どの値をどの writer が書くかは実行経路の事実で、schema だけからは検証できない。値の意味は `docs/metadata-spec.md` §`indicator_status` を正とする。**再確認トリガー**: 値を追加・改名したとき / writer を追加・削除したとき / GUI の空状態分岐 (§2.8.0) を変えたとき
 - `convergence-gate`: SSoT は `AGENTS.md` §レビュー収束の定義。複製は `review-pr` Step 5.2 (R-P1) と `iterate-review` Step 2.4 / 3.1 (R-I11) の手順内にある。**gate を持たない理由**: 「元の再現条件で fail→pass を実測したか」「旧 vs 新の差分が意図したものだけか」「OS 実挙動を確認したか」は実行結果の評価で、CI で機械検証できない（弱い gate を checked として提示しない）。**再確認トリガー**: 収束ゲートの条件や review / iterate skill の手順を変えたとき / PR が 2 巡以上収束しなかったとき (2026-12-14 に PR #1229 の ae-eval3 で発火、ae-eval4 N11 で requirement pin を review-pr にも拡張)
+- `dual-env-workflow`: SSoT は `docs/l2-workflow.md` §二拠点並列開発 (WSL2 + Windows)。他 doc は対象領域のポインタ・拠点別手順のみを持つ。**gate を持たない理由**: 拠点間の開発責務分担は自然言語の運用方針であり、機械検証できない（弱い gate を checked として提示しない）。**再確認トリガー**: L5 OBS プラグイン等の新規開発領域を追加するとき / ユーザー配布ターゲットを変更するとき / WSL2・Windows CI ジョブ境界を変更するとき (#1236)

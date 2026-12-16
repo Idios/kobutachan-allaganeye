@@ -295,7 +295,7 @@ issue 本文中の `## 受け入れ条件` 以外の `- [ ]` (例: `## 確認項
 - **close 直前に本文を再確認する**: 本文を編集した場合は承認済みの編集案と、編集しない場合は Step 4 の **verified snapshot** と、現在の本文が一致することを確認する（一致しなければ close せず Step 5 の再検証と Step 7 の承認をやり直す）。**本行が発火点** [R-C13]。
 - **Step 7 の承認を close コメントに記録する**: 承認を受けた日時と Idios の答えを close コメントに書く（日時は `AskUserQuestion` の回答時刻。外部記録の値を使う場合は採用した値をそのまま書く）。**本行が発火点** [R-C9]。
 
-承認後、close コマンドを実行 (Windows + Git Bash で日本語本文は HEREDOC):
+承認後、close コマンドを実行 (日本語本文の破損を環境非依存で防ぐため HEREDOC を使用; Windows + Git Bash でも有効):
 
 ```bash
 gh issue close "<issue番号>" --repo Idios/kobutachan-allaganeye --comment "$(cat <<'EOF'

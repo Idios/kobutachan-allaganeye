@@ -14,10 +14,11 @@
 ```bash
 ruff check .
 ruff format --check .
-pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/Scripts/python.exe"  # macOS / Linux は .venv/bin/python   # --pythonpath 必須 (#974、docs/developer-setup.md §4 参照)
+pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/python"          # WSL2 / Linux / macOS (#974、docs/developer-setup.md §4 参照)
+pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/Scripts/python.exe"  # Windows
 
-# Markdown (Node.js 必須、ローカル実行は任意)
-npx -y markdownlint-cli2@0.18.1
+# Markdown (CI と同一 version で全 .md チェック)
+bash scripts/check-markdownlint.sh
 ```
 
 設定は [`.markdownlint-cli2.yaml`](../.markdownlint-cli2.yaml)。既存違反のあるルールを disable し、新規コミット時の違反を CI で捕捉する構成。段階的に disable を外す計画は `#474` 系の follow-up issue で管理する。
@@ -57,6 +58,7 @@ Conventional Commits 形式:
 - 置換ルール: `→` -> `->`, `—` -> `--`, `≈` -> `~=`, `≥` -> `>=`
 - docstring・コメント内も同様に ASCII を推奨（pytest -v 等で出力される可能性があるため）
 - 日本語テキストは引き続き OK（コメント・docstring 内）
+- **WSL2 開発時の注意**: WSL2 (UTF-8 / LF 既定) 上では Windows の `cp932` 起因の `UnicodeEncodeError` / `UnicodeDecodeError` や CRLF 混入がローカルで再現しにくい。実行時出力の ASCII 制約と下記 `encoding="utf-8"` 明示を守り、改行コードは `.gitattributes`（`.sh` 等は LF、`.bat` は CRLF、`.ps1` は UTF-8 BOM 維持）に従うこと
 
 ### subprocess.run の text=True と encoding (#656)
 

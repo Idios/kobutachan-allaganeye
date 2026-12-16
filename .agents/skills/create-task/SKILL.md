@@ -27,7 +27,7 @@ description: issue-policy.md に沿って GitHub issue を対話的に作成す�
    - 本文全文
    - (refactor/task/risk の場合) preamble 3 セクションの中身が空 or placeholder 残留でないことの self-check 結果 (`期待値: 埋め済 / 現状: 埋め済 / 影響: 埋め済` を 1 行で表示)
    - 選択肢: 「はい / 修正箇所を指摘 / やめる」
-6. ユーザーが承認したら以下のコマンドで作成する（Windows + Git Bash での日本語本文破損回避のため `printf | --body-file -` 方式）:
+6. ユーザーが承認したら以下のコマンドで作成する（日本語本文の文字化け・クォート破損を環境非依存で避けるため `printf | --body-file -` 方式を使用; Windows + Git Bash でも有効）:
 
    ```bash
    printf '%s\n' "<本文>" | gh issue create \
