@@ -20,7 +20,11 @@ from pathlib import Path
 from collections.abc import Callable
 
 from allaganeye.export.encoder import H264Encoder
-from allaganeye.export.paths import display_os_error, os_path as _os_path
+from allaganeye.export.paths import (
+    display_os_error,
+    os_path as _os_path,
+    resolve_for_check as _resolve_for_check,
+)
 from allaganeye.export.schema import ExportError, ExportResult
 from allaganeye.ffmpeg_path import find_ffmpeg
 
@@ -140,7 +144,7 @@ def _partial_suffix(output: Path) -> str:
     return f".part{output.suffix}" if output.suffix else ".part"
 
 
-def _cleanup_stale_partials(output: Path) -> None:
+def _cleanup_stale_partials(output: Path, *, source: Path | None = None) -> None:
     """出力先ディレクトリの**自分の命名規則の**古い残骸を消す (#1132 / #1229 review 1-4b, R2, codex P1)。
 
     GUI の [中断] は Python の後始末を待たずにプロセスを死なせるため、前回の一時ファイルが残る。
@@ -151,6 +155,10 @@ def _cleanup_stale_partials(output: Path) -> None:
     #1229 R2: 対象を **同じ最終名に限らない** (別名で再実行すると古い名前の残骸が
     永久に残るため)。``_STALE_PARTIAL_MIN_AGE_SECONDS`` より古いものに限ることで、
     実行中の別 process の temp (新しい) は消さない。
+
+    Codex 再レビュー (2026-12-16): 入力動画 (``source``) と最終出力 (``output``)
+    自身が命名規則に一致して古い場合も消してはいけない。書き込み先を 1 箇所でも
+    消すと原本が失われるため、解決後の同一性で比較して保護する。
     """
     suffix = _partial_suffix(output)
     name_re = re.compile(rf"^\.allaganeye-part\..+\.[0-9a-f]{{12}}{re.escape(suffix)}$")
@@ -158,12 +166,17 @@ def _cleanup_stale_partials(output: Path) -> None:
         candidates = list(_os_path(output.parent).iterdir())
     except OSError:
         return
+    protected = {
+        _resolve_for_check(path) for path in (output, source) if path is not None
+    }
     now = time.time()
     for candidate in candidates:
         if not name_re.match(candidate.name):
             continue
         try:
             fs_candidate = _os_path(candidate)
+            if _resolve_for_check(candidate) in protected:
+                continue
             if now - fs_candidate.stat().st_mtime < _STALE_PARTIAL_MIN_AGE_SECONDS:
                 continue
             fs_candidate.unlink()
@@ -180,7 +193,7 @@ def _name_units(name: str) -> int:
     return len(name.encode("utf-16-le", errors="surrogatepass")) // 2
 
 
-def _partial_output_path(output: Path) -> Path:
+def _partial_output_path(output: Path, *, source: Path | None = None) -> Path:
     """ffmpeg が書き込む一時名を排他的に予約する (#1132 / codex P1 / #1229 review 1-4a, 1-4c)。
 
     最終名は成功時にだけ ``os.replace`` で作る。中断 (GUI の kill) では Python の
@@ -224,7 +237,7 @@ def _partial_output_path(output: Path) -> Path:
             ),
             hint="Check that the output directory is writable.",
         ) from exc
-    _cleanup_stale_partials(output)
+    _cleanup_stale_partials(output, source=source)
     # NTFS の 1 component 255 文字を超えないよう stem を切る。短い名前は不変。
     temp_stem = output.stem[:64]
     for _ in range(8):
@@ -612,7 +625,7 @@ def run_export_attempt(
     _assert_output_replaceable(output)
     # #1132: ffmpeg は一時名に書く。最終名は成功時の os.replace だけが作るので、
     # kill で Python の cleanup が走らなくても「書きかけの最終名」は残らない。
-    partial = _partial_output_path(output)
+    partial = _partial_output_path(output, source=video)
 
     # 1st attempt
     args = _build_ffmpeg_args(

@@ -69,6 +69,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   出力フォルダに `.part.mp4`（書きかけ）が残ることがあります。完成品ではないので
   削除して構いません。古い残骸（`.allaganeye-part.<名前>.<12桁hex>.part.mp4`）は同じ
   フォルダで次回の書き出し時に（1 時間より古いものを）自動で掃除します。
+  入力動画と書き出し先そのものは消しません。
 
 - **活躍の多い場面をスコア順に選べるようになりました**
   ([#1049](https://github.com/Idios/kobutachan-allaganeye/issues/1049)):
@@ -96,7 +97,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   残ります。一時ファイル名は既存ファイルと衝突しない一意な名前
   （`.allaganeye-part.<名前>.<12桁hex>.part<suffix>`）にしています。中断で残った
   一時ファイルは完成品ではないので削除してよいです。同じフォルダで次に書き出すと、
-  1 時間より古い同接頭辞の一時ファイルは自動で掃除されます。
+  1 時間より古い同接頭辞の一時ファイルは自動で掃除されます（入力動画と書き出し先
+  そのものは消しません）。
 
 - **ミニマップの「切り抜きを開始」が押せない理由と、自動検出に失敗した理由が画面に出るようになりました**
   ([#1224](https://github.com/Idios/kobutachan-allaganeye/issues/1224) /

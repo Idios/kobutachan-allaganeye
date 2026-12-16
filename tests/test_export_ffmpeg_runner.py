@@ -1081,6 +1081,56 @@ def test_stale_partial_for_a_renamed_output_is_removed(
 
 
 @patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
+def test_stale_partial_cleanup_preserves_source_video(
+    mock_popen: MagicMock, tmp_path: Path
+):
+    """Codex 再レビュー: 入力動画が一時ファイル命名規則に一致し古くても消さない。"""
+    source = tmp_path / ".allaganeye-part.recording.012345abcdef.part.mp4"
+    source.write_bytes(b"SOURCE")
+    old = time.time() - 7200
+    os.utime(source, (old, old))
+    output = tmp_path / "clip.mp4"
+    orphan = tmp_path / ".allaganeye-part.clip.deadbeef1234.part.mp4"
+    orphan.write_bytes(b"orphan")
+    os.utime(orphan, (old, old))
+
+    def popen_side(*args, **kwargs):  # type: ignore[no-untyped-def]
+        assert source.read_bytes() == b"SOURCE", "source must exist when ffmpeg runs"
+        Path(args[0][-1]).write_bytes(b"new")
+        return _make_proc(0, [b"progress=end\n"])
+
+    mock_popen.side_effect = popen_side
+
+    run_export_attempt(
+        video=source,
+        start=0.0,
+        end=10.0,
+        output=output,
+        codec="copy",
+        encoder=H264Encoder.LIBX264,
+        progress_cb=lambda p, s: None,
+        fallback_cb=None,
+        cancel_event=threading.Event(),
+    )
+    assert source.read_bytes() == b"SOURCE", "source video must not be deleted"
+    assert not orphan.exists(), "stale temp of this tool is still removed"
+    assert output.read_bytes() == b"new"
+
+
+def test_stale_partial_cleanup_preserves_output_matching_pattern(tmp_path: Path):
+    """Codex 再レビュー: 既存の最終出力自身も残骸として消さない。"""
+    output = tmp_path / ".allaganeye-part.out.abcdef123456.part.mp4"
+    output.write_bytes(b"previous")
+    old = time.time() - 7200
+    os.utime(output, (old, old))
+    partial = _fr._partial_output_path(output)
+    try:
+        assert output.read_bytes() == b"previous"
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+@patch("allaganeye.export.ffmpeg_runner.subprocess.Popen")
 @pytest.mark.skipif(os.name != "nt", reason="Windows file-sharing semantics")
 def test_locked_output_fails_before_ffmpeg(mock_popen: MagicMock, tmp_path: Path):
     """#1229 R1: 別プロセスが開いている実ファイルはエンコード前に output.locked で止まる。

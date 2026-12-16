@@ -434,7 +434,7 @@ stateDiagram-v2
 - 実行は通常表示の行なら 1 件ずつ、上位 N 表示なら `--rank --top N` の一括。store が走行中の再入を拒否するので、連続クリックで複数 CLI が重なることはない
 - `dirty` (未適用の編集) / sample mode の間は [⬦ 切り抜く] を disabled にする。CLI は **disk の metadata.json** を読むため、in-memory の `events[]` と位置がずれる可能性がある
 - spawn 直前にも `get_metadata_mtime` で disk の mtime を照合し、load 後に `events[]` が外部書き換えされていれば実行しない (候補を読み直して再クリックを促す。mtime 不明時も fail-closed)
-- 既存出力があると CLI は exit 5 で拒否する (無確認の truncate 防止)。Rust が返す `io.already_exists` または CLI 自身の文言 `clip output(s) already exist` のときだけ [上書きして切り抜く] を出し、それ以外の exit 5 (秒数の入力ミス / OS の already exists 等) では出さない。中断で残る一時ファイルは `.allaganeye-part.<stem>.<12 hex>.part<suffix>` で、次回の書き出し時に古いものだけ自動掃除する (#1132 / #1229 R2)
+- 既存出力があると CLI は exit 5 で拒否する (無確認の truncate 防止)。Rust が返す `io.already_exists` または CLI 自身の文言 `clip output(s) already exist` のときだけ [上書きして切り抜く] を出し、それ以外の exit 5 (秒数の入力ミス / OS の already exists 等) では出さない。中断で残る一時ファイルは `.allaganeye-part.<stem>.<12 hex>.part<suffix>` で、次回の書き出し時に古いものだけ自動掃除する（入力動画と書き出し先そのものは消さない。#1132 / #1229 R2）
 - [◀ 一覧へ] は常に enabled (indicators と同じ)。走行中に離れても subprocess は走り続ける
 - 画面内の UI 部品ごとの操作 → store mutation は [ui-interaction-spec.md §2.8](ui-interaction-spec.md) が正
 

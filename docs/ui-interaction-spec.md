@@ -1672,7 +1672,7 @@ global toast 未採用 (画面が log 中心で各情報源と表示位置が固
 | 状態 | `status === 'error'` のとき。上書き再実行は Rust の `io.already_exists` または CLI 自身の文言 `clip output(s) already exist` のとき**だけ**出す（OS の `already exists.` は拾わない） |
 | 遷移トリガー | [上書きして切り抜く] → 直前に実行したアクション（通常の 1 件は `position`、上位 N 表示の行は `rank` + `top` + `position`、一括は `top`）を `overwrite: true` で `executeCut()` へ直接再送する |
 | store mutation | `clipsStore.start()` |
-| 例外 / edge case | CLI は既存出力を既定で拒否する (exit 5、無確認の truncate 防止)。exit 5 はオプション値不正と共用なので、`io.already_exists` / CLI 文言でのみ上書き導線を出す (秒数のミスで勝手に上書きしない)。上書き再実行も `executeCut()` のガードを通るので、`dirty` / mtime 不一致 / sample mode では同じく止まる (§2.8 ヘッダ)。exit 6 (read-time CAS) は `state.mtime_conflict` として `error.message` に出る。中断ノートは `.part.mp4` を削除してよいこと、保存先（既定は metadata と同じフォルダの `clips`）と、同じフォルダで次回の書き出し時に 1 時間より古い残骸（ツール固有の接頭辞 `.allaganeye-part.` を持つ一時ファイル）が自動掃除されることを伝える（[#1132](https://github.com/Idios/kobutachan-allaganeye/issues/1132) / #1229 R2） |
+| 例外 / edge case | CLI は既存出力を既定で拒否する (exit 5、無確認の truncate 防止)。exit 5 はオプション値不正と共用なので、`io.already_exists` / CLI 文言でのみ上書き導線を出す (秒数のミスで勝手に上書きしない)。上書き再実行も `executeCut()` のガードを通るので、`dirty` / mtime 不一致 / sample mode では同じく止まる (§2.8 ヘッダ)。exit 6 (read-time CAS) は `state.mtime_conflict` として `error.message` に出る。中断ノートは `.part.mp4` を削除してよいこと、保存先（既定は metadata と同じフォルダの `clips`）と、同じフォルダで次回の書き出し時に 1 時間より古い残骸（ツール固有の接頭辞 `.allaganeye-part.` を持つ一時ファイル）が自動掃除されることを伝える（入力動画と書き出し先そのものは消さない。[#1132](https://github.com/Idios/kobutachan-allaganeye/issues/1132) / #1229 R2） |
 
 #### §2.8.7 [◀ 一覧へ] / [⬦ KO / ASSIST を検出] / header
 
