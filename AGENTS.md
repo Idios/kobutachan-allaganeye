@@ -442,7 +442,7 @@ subprocess / IPC / OS API を介した encoding fix を行うときは、**以�
 
 repo 全域の用語 sweep (slash command の skill 名化、旧 path / 旧 filename の置換、主エージェント表記の反転 (#1043)、Codex invocation 契約の一本化、Claude Code plugin 旧表記の置換 (#1064)) を含む PR は、**「まとめて置換」だけでは漏れる** (PR #1051 は Round 4/5 まで session-start.sh / versioning.md の残存を個別に拾った)。
 
-sweep の完全性は [`scripts/check_agent_migration_sweep.py`](scripts/check_agent_migration_sweep.py) が living doc (`.md` / `.sh` の doc / skill / hook) の旧用語残存を検出し、CI job `doc-agent-migration-sweep` が gate する。本 checklist の対象は、この check が検出する **5 class** — slash command / 旧 path・旧 filename / 主エージェント=Claude 表記 / Codex 旧 invocation 契約 / Claude Code plugin 旧表記 — である。
+sweep の完全性は [`scripts/check_agent_migration_sweep.py`](scripts/check_agent_migration_sweep.py) が living doc (`.md` / `.sh` の doc / skill / shell script) の旧用語残存を検出し、CI job `doc-agent-migration-sweep` が gate する。本 checklist の対象は、この check が検出する **5 class** — slash command / 旧 path・旧 filename / 主エージェント=Claude 表記 / Codex 旧 invocation 契約 / Claude Code plugin 旧表記 — である。
 
 sweep は **「旧用語リスト更新 → sweep 前の実 tree で red を確認 → sweep → CI green で完全性を実証」** の順で行う。red を確認せず green だけを見ると、追加した class が実際に発火することを示せない。
 

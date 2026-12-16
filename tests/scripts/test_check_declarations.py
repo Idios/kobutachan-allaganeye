@@ -392,6 +392,20 @@ def test_bulk_threshold_gate_detects_drift(tmp_path: Path) -> None:
     assert any("9 件" in p and "3 件" in p for p in problems)
 
 
+def test_bulk_threshold_gate_detects_second_occurrence_drift(tmp_path: Path) -> None:
+    """2 箇所目の `bulk 閾値 (N 件)` が drift した場合も取り逃がさない。"""
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (tmp_path / "AGENTS.md").write_text(
+        "- 3 件以上の issue 編集は確認必須\n", encoding="utf-8"
+    )
+    (docs / "l2-workflow.md").write_text(
+        "表: bulk 閾値 (3 件)\n本文: bulk 閾値 (5 件)\n", encoding="utf-8"
+    )
+    problems = cd.check_bulk_threshold(tmp_path)
+    assert any("5 件" in p and "3 件" in p for p in problems)
+
+
 def test_bulk_threshold_ignores_unrelated_counts(tmp_path: Path) -> None:
     """SSoT 値だけを変えても、無関係な「1 件」で green にならない (Codex [P2])。
 

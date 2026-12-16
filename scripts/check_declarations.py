@@ -471,17 +471,20 @@ def check_bulk_threshold(root: Path) -> list[str]:
     doc_text = doc.read_text(encoding="utf-8")
     # 全文検索は使わない。無関係な「1 件」(サンプル提示の指示等) が混ざると、
     # 閾値が変わっても green になる (Codex adversarial-review [P2])。
-    doc_decl = re.search(r"bulk 閾値 \(([0-9]+) 件\)", doc_text)
-    if not doc_decl:
+    # 複数箇所に宣言がある場合は全出現を検査する (先頭 1 件だけの re.search だと
+    # 2 箇所目の drift を取り逃がす)。
+    doc_decls = re.findall(r"bulk 閾値 \(([0-9]+) 件\)", doc_text)
+    if not doc_decls:
         return [
             "bulk-threshold: l2-workflow に「bulk 閾値 (N 件)」の宣言が無い (検査不能)"
         ]
     problems: list[str] = []
-    if int(doc_decl.group(1)) != count:
-        problems.append(
-            f"bulk-threshold: l2-workflow の閾値 {doc_decl.group(1)} 件が"
-            f" AGENTS.md の SSoT {count} 件と不一致"
-        )
+    for idx, raw_val in enumerate(doc_decls, 1):
+        if int(raw_val) != count:
+            problems.append(
+                f"bulk-threshold: l2-workflow の閾値 ({idx} 箇所目) {raw_val} 件が"
+                f" AGENTS.md の SSoT {count} 件と不一致"
+            )
     return problems
 
 

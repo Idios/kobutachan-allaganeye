@@ -5,7 +5,7 @@
 と同じ規律)。正常系だけを見て「ガードがある」と判断しない。
 
 本 file が特に固定するのは **scope** である:
-- 検査対象 = living doc (`.md` / `.sh` の doc / skill / hook / AGENTS.md / README)。
+- 検査対象 = living doc (`.md` / `.sh` の doc / skill / shell script / AGENTS.md / README)。
 - コードファイル (`.py` / `.js` / `.ts` / `.rs` / `.ps1` / `.yml`) は `_SCAN_EXTS` の
   allowlist (living doc のみ) により対象外。CHANGELOG、eval fixture
   (`.agents/skills/**/eval/**`)、`docs/superpowers/**` (dated 以外も含む)、

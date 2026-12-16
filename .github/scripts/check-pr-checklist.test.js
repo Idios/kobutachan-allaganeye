@@ -1179,6 +1179,12 @@ test('#945 compat: 旧表記 (Fable 俯瞰レビュー) も既存 open PR 互換
   assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([legacyUnrun])), DOC_ONLY_FILES).ok, false);
 });
 
+test('#945 false-red guard: 他の Self-Test 行の注記に「俯瞰レビュー」を含んでも重複誤検知しない', () => {
+  const otherRow = '- [x] `node --test .github/scripts/check-pr-checklist.test.js` (俯瞰レビュー行テスト含む)';
+  const r = validateOverviewReviewRow(rowsFromBody(bodyWith([otherRow, ROW_RUN])), DOC_ONLY_FILES);
+  assert.equal(r.ok, true, r.reason);
+});
+
 // --- round 2 [high]: 行の削除 / 節外 decoy / 重複 -----------------------------------
 
 test('#945 bypass: 俯瞰レビュー行を削除すると red (不在は緑にしない)', () => {

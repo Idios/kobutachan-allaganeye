@@ -1,6 +1,6 @@
 # GitHub Issue 作成ポリシー
 
-> 対象: このリポジトリで作業する全エージェント（Zed + DeepSeek (主エージェント) / Claude Code (レビュー・相談専用) / Codex / その他 LLM）および人間
+> 対象: このリポジトリで作業する全エージェント（OpenCode / Zed 上の主エージェント / Codex / その他 LLM）および人間
 
 ---
 
@@ -105,7 +105,7 @@ issue の優先度を示すラベル。全 issue に必須ではなく、優先�
 
 #### 判定規則
 
-- **distinct scope 数 ≥ 2**: multi-scope change。`scripts/check_scope.py` が exit 1 で警告を出し、Iron Law 3 (`scope-guard`) に従い (a) revert / (b) 別 issue / (c) 計画文書記載済みの scope 拡大 として整理する
+- **distinct scope 数 ≥ 2**: multi-scope change。`scripts/check_scope.py` が exit 1 で警告を出し、Iron Law 3 (`scope-guard`) に従い (a) revert / (b) 別 issue / (c) ユーザー承認による scope 拡大 として整理する
 - **unknown path**: 上記表に hit しない path が含まれている。`scripts/check_scope.py` が exit 1 で警告する。本表と `scripts/check_scope.py` に追記するか、不要な変更を除外する
 
 #### メンテナンス

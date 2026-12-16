@@ -56,6 +56,8 @@ _PATH_SCOPE_MAP: list[tuple[re.Pattern[str], str]] = [
 def classify_path(path: str) -> str | None:
     """Return scope label for ``path`` or ``None`` if not in mapping."""
     normalized = path.replace("\\", "/")
+    while normalized.startswith("./"):
+        normalized = normalized[2:]
     for pattern, scope in _PATH_SCOPE_MAP:
         if pattern.match(normalized):
             return scope
@@ -66,7 +68,15 @@ def get_staged_paths(repo_root: Path) -> tuple[list[str], str | None]:
     """Run ``git diff --staged --name-only`` and return ``(paths, error)``."""
     try:
         result = subprocess.run(
-            ["git", "diff", "--staged", "--name-only"],
+            [
+                "git",
+                "-c",
+                "core.quotepath=false",
+                "diff",
+                "-z",
+                "--staged",
+                "--name-only",
+            ],
             cwd=str(repo_root),
             capture_output=True,
             text=True,
@@ -78,14 +88,25 @@ def get_staged_paths(repo_root: Path) -> tuple[list[str], str | None]:
     if result.returncode != 0:
         msg = result.stderr.strip() or f"exit {result.returncode}"
         return [], f"git diff --staged failed: {msg}"
-    return [line.strip() for line in result.stdout.splitlines() if line.strip()], None
+    return [p for p in result.stdout.split("\0") if p], None
 
 
 def get_diff_paths(repo_root: Path, base: str) -> tuple[list[str], str | None]:
     """Run ``git diff --name-only <base>...HEAD`` and return ``(paths, error)``."""
+    if not base or base.startswith("-"):
+        return [], f"invalid --base ref: {base!r} (must not be empty or start with '-')"
     try:
         result = subprocess.run(
-            ["git", "diff", "--name-only", f"{base}...HEAD"],
+            [
+                "git",
+                "-c",
+                "core.quotepath=false",
+                "diff",
+                "-z",
+                "--name-only",
+                f"{base}...HEAD",
+                "--",
+            ],
             cwd=str(repo_root),
             capture_output=True,
             text=True,
@@ -97,7 +118,7 @@ def get_diff_paths(repo_root: Path, base: str) -> tuple[list[str], str | None]:
     if result.returncode != 0:
         msg = result.stderr.strip() or f"exit {result.returncode}"
         return [], f"git diff {base}...HEAD failed: {msg}"
-    return [line.strip() for line in result.stdout.splitlines() if line.strip()], None
+    return [p for p in result.stdout.split("\0") if p], None
 
 
 def check_scope_creep(paths: list[str]) -> tuple[bool, str]:
@@ -123,7 +144,7 @@ def check_scope_creep(paths: list[str]) -> tuple[bool, str]:
         return True, (
             f"multi-scope change detected (scopes: {sorted(scopes)}).\n"
             f"paths (first 5): {paths[:5]}.\n"
-            "Iron Law 3 (scope-guard) チェック: 意図的な横断変更 / 計画文書に記録済みの波及なら承認、"
+            "Iron Law 3 (scope-guard) チェック: 意図的な横断変更ならユーザー承認の上で進行、"
             "スコープ外の混入なら revert または別 issue 分離してください。\n"
             "参照: docs/issue-policy.md §path↔scope 対応表"
         )
@@ -166,6 +187,9 @@ def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+
+    if args.paths and args.base is not None:
+        parser.error("--base cannot be combined with explicit positional paths")
 
     if args.paths:
         paths = list(args.paths)

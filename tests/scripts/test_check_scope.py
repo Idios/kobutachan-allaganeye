@@ -56,8 +56,10 @@ def test_classify_path_known_scopes() -> None:
     assert check_scope.classify_path("pyproject.toml") == "l1-cli"
     assert check_scope.classify_path(".markdownlint-cli2.yaml") == "l2-ci"
     assert check_scope.classify_path(".gitignore") == "l2-workflow"
-    # Windows backslash separator is normalized
+    # Windows backslash separator and leading ./ are normalized
     assert check_scope.classify_path(r"allaganeye\video\detector.py") == "l1-cli"
+    assert check_scope.classify_path("./allaganeye/cli.py") == "l1-cli"
+    assert check_scope.classify_path(r".\allaganeye\cli.py") == "l1-cli"
 
 
 def test_classify_path_unknown() -> None:
@@ -215,3 +217,102 @@ def test_cli_staged_and_base_in_git_repo(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert rc2.returncode == 2
+
+    # Leading-dash --base (option injection) -> exit 2
+    rc_dash = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "--repo-root",
+            str(tmp_path),
+            "--base=--cached",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert rc_dash.returncode == 2
+    assert "invalid --base ref" in rc_dash.stderr
+
+    # Conflicting --base + positional paths -> exit 2 (argparse error)
+    rc_conflict = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "--base",
+            "main",
+            "docs/a.md",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert rc_conflict.returncode == 2
+
+
+def test_cli_non_ascii_staged_and_diff_paths(tmp_path: Path) -> None:
+    """Non-ASCII filenames must not be misclassified due to git core.quotepath."""
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True)
+    # Explicitly force default core.quotepath=true to reproduce octal quoting
+    subprocess.run(
+        ["git", "config", "core.quotepath", "true"], cwd=tmp_path, check=True
+    )
+    (tmp_path / "README.md").write_text("init\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=t@t.invalid",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-qm",
+            "init",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "日本語.md").write_text("# test\n", encoding="utf-8")
+    subprocess.run(["git", "add", "docs/日本語.md"], cwd=tmp_path, check=True)
+
+    staged = subprocess.run(
+        [sys.executable, str(SCRIPT_PATH), "--repo-root", str(tmp_path)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert staged.returncode == 0, staged.stderr
+    assert "l2-docs" in staged.stdout
+
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=t@t.invalid",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-qm",
+            "add jp doc",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+    diff_rc = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "--repo-root",
+            str(tmp_path),
+            "--base",
+            "HEAD~1",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert diff_rc.returncode == 0, diff_rc.stderr
+    assert "l2-docs" in diff_rc.stdout

@@ -266,7 +266,7 @@ tier 1 が成功している限り「Codex review 実施済」の記載は正当
 
 **`--base` と `[PROMPT]` は併用できない (2026-10-22 実測、codex-cli 0.163.0)。** `codex review --base <base> "<focus>"` は `error: the argument '--base <BRANCH>' cannot be used with '[PROMPT]'` で落ちる。**focus を渡すときは `--base` を外し、prompt 内で diff を指示する** — `codex review "Review the diff against <base> (run: git diff <base>...HEAD). Focus: <focus>"` は同日の実測で成功し、base 差分を読んだ finding を返した。`--base` 単独 (`codex review --base <base>`) も成功するが、その場合は focus を渡せない。CLI 側の受理仕様が変わったら本注記を再実測して更新する (#1068)。
 
-> **歴史記録の扱い (#854 R2 確定)**: 実行済み dated plans/specs (`docs/superpowers/plans/` / `docs/superpowers/specs/`) 内の slash 表記 (`/codex:review` 等) は当時の実行記録 (historical record) であり、本 3-tier への遡及書き換えは行わない。sweep で検出しても対応不要 (living doc = AGENTS.md / 本 doc / skill / hook / 現行 roadmap (現時点は `docs/superpowers/plans/2026-09-04-v040-roadmap.md`。roadmap 交代時は本注記も更新する) のみが整合対象)。
+> **歴史記録の扱い (#854 R2 確定)**: 実行済み dated plans/specs (`docs/superpowers/plans/` / `docs/superpowers/specs/`) 内の slash 表記 (`/codex:review` 等) は当時の実行記録 (historical record) であり、本 3-tier への遡及書き換えは行わない。sweep で検出しても対応不要 (living doc = AGENTS.md / 本 doc / skill / shell script / 現行 roadmap (現時点は `docs/superpowers/plans/2026-09-04-v040-roadmap.md`。roadmap 交代時は本注記も更新する) のみが整合対象)。
 
 #### Codex 出力の読み取り (#949→#1043 で `codex` CLI に統合)
 
@@ -1121,7 +1121,7 @@ typo fix / リンク更新では過剰。`iterate-review` のような中核 ski
 1. **前段階の事例調査**: 指摘ラウンドが多かった実在 PR を 3 本ピックアップし、Explore agent 並列で指摘パターンを抽出してからモック設計へ
 2. **モック設計**: 中央値 1 + edge 2 (束ね PR / 孤立 PR / doc-only 等) を `.agents/skills/<skill-name>/eval/scenario_*.md` に書き出す
 3. **要件チェックリスト**: `[critical]` タグ付きで事前固定。`eval/requirements.md` に集約
-4. **subagent dispatch**: `general-purpose` を `model: sonnet`、3 並列・`run_in_background: true` で起動
+4. **subagent dispatch**: 独立した fresh subagent（利用環境の `subagent` / `spawn_agent`）を 3 並列で起動
 5. **empirical 規範遵守**: Iteration 1 再評価では必ず**新規 subagent** (empirical Red Flag「同じ subagent を使い回そう」に該当するため同一 agent は不可)
 6. **打ち切り基準**: 2 consecutive clears (new unclear=0 + accuracy +3pt 以下 + step ±10% + duration ±15%) で打ち切り。または構造的欠陥 (新節欠落 / 判定基準不在レベル) が解消された時点で打ち切り可。残る細部不明瞭点は deferred issue として追跡
 

@@ -14,7 +14,7 @@ Round 4/5 (session-start.sh / docs/versioning.md に slash 残存を個別に拾
 
 検査対象 = living doc のみ (`docs/l2-workflow.md` §「歴史記録の扱い」#854 R2 の
 整合対象と同一方針):
-  - 拡張子 `.md` / `.sh` のファイル (docs / skill / hook / AGENTS.md / README)。
+  - 拡張子 `.md` / `.sh` のファイル (docs / skill / shell script / AGENTS.md / README)。
   - コードファイル (`.py` / `.js` / `.ts` / `.rs` / `.ps1` / `.yml` 等) は対象外。
     コードコメントの旧参照 (GUI ソースの `CLAUDE.md` / `// … /iterate-review Round N`
     等) は #1076 で棚卸した (2026-10 実測で残置 0 件。棚卸 #1044 は未参照ファイルの削除が範囲で、
@@ -202,7 +202,7 @@ _CLAUDE_AGENT_RE = re.compile(
 # 検査対象と除外
 # --------------------------------------------------------------------------
 
-# living doc = doc / skill / hook のみ (コードファイルの旧参照は #1076 で棚卸済み)
+# living doc = doc / skill / shell script のみ (コードファイルの旧参照は #1076 で棚卸済み)
 _SCAN_EXTS = {".md", ".sh"}
 
 _SKIP_DIRS = {

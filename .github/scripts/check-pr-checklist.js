@@ -411,9 +411,11 @@ function countAcceptanceCriteriaCheckboxes(body) {
   };
 }
 
-// モデル非依存の「俯瞰レビュー」欄を検出する (#945 / #1236)。
+// モデル非依存の「俯瞰レビュー」欄を task 行先頭のラベル位置で検出する (#945 / #1236)。
+// 他の Self-Test 行の注記内で「俯瞰レビュー」に言及しても 2 本重複と誤検知しないよう先頭アンカーする。
 // 旧表記「Fable 俯瞰レビュー」も既存 open PR 互換のため同一正規表現で受理する。
-const OVERVIEW_LABEL_RE = /俯瞰レビュー/;
+const OVERVIEW_LABEL_RE =
+  /^(?:[-*+]|\d+[.)])[ \t]+\[[xX\s]\][ \t]+(?:\*\*|`)?(?:Fable[ \t\u3000]+)?俯瞰レビュー/;
 // 未記入 placeholder の検出は **既知のトークンのみ**を見る。
 // 「山括弧が 1 組でもあれば未記入」とすると、正当な回答に含まれる <URL> や型名まで
 // 弾いて false-red になる (Codex adversarial-review round 2 [low])。
