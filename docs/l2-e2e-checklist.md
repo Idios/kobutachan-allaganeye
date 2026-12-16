@@ -2,7 +2,7 @@
 
 > **Status**: v0.2.0 リリース直前に Idios が手動実施
 > **本 doc の用途**: 2 スコープ (GUI / installer) 合流後のリグレッション検出。`docs/release-process.md §94` v0.2.0 固有項目から本 doc を必須参照
-> **CI 自動化方針**: 本 spec で **手動 checklist 主体** に確定。Playwright / Tauri mock driver の feasibility 検討は [#671](https://github.com/Idios/kobutachan-allaganeye/issues/671) で v0.3.0+ に follow-up
+> **GUI 評価 / CI 自動化方針**: GUI 変更の評価は WSL2 + Xvfb + WebDriver による実 Tauri バイナリ E2E（`scripts/wsl-gui-e2e.sh --workflow`）を標準機構とし、ローカル開発者向けに実行する（CI 非実行）。ルールは `AGENTS.md` §Iron Law 6、手順は [`docs/wsl-gui-test.md`](./wsl-gui-test.md)、運用は skill [`gui-eval`](../.agents/skills/gui-eval/SKILL.md)。v0.2.0 当時の手動 checklist（§3〜§6）は履歴として残す。採用判断と CI コストは §7 を参照
 
 ## §1 Overview
 
@@ -14,7 +14,7 @@ L2 (v0.2.0) の 2 スコープ (`l2a-gui` / `l2b-installer`) が合流したリ�
 
 - `docs/release-process.md §94 v0.2.0 (L2: GUI サポート + ゼロ環境構築配布) 固有項目` のチェックリストから本 doc が必須参照される
 - 既存 §97 Portable ZIP smoke test を T1 (§3 で定義) に置換 (集約)
-- 自動化は v0.2.0 範囲外、別 issue で deferred
+- v0.2.0 時点では自動化は範囲外（現行の GUI 評価・自動化方針は §7 を参照）
 
 ### 成功条件
 
@@ -273,20 +273,57 @@ L2 (v0.2.0) の 2 スコープ (`l2a-gui` / `l2b-installer`) が合流したリ�
 
 ## §7 CI 自動化方針
 
-### v0.2.0 方針 (本 spec で確定)
+### 現行方針 (v0.4.0 以降)
 
-- **手動 checklist 主体** (本 doc) のみ
+- **GUI 変更の評価は WSL2 + Xvfb + WebDriver による実 Tauri バイナリ E2E を標準機構とする**。`scripts/wsl-gui-e2e.sh --workflow` が detect → export → minimap crop → clip cut を実 Tauri バイナリ（`tauri-driver` + `WebKitWebDriver`）に対して実行し、出力 MP4 を `ffprobe` で検証する
+- 実行環境は WSL2 (Ubuntu 24.04) + Xvfb + `tauri-driver` + `WebKitWebDriver`。前提パッケージ・実行手順・クリーンアップは [`docs/wsl-gui-test.md`](./wsl-gui-test.md)、運用手順は skill [`gui-eval`](../.agents/skills/gui-eval/SKILL.md)、ルールは `AGENTS.md` §Iron Law 6 を参照
+- 実行場所は**ローカル開発者の WSL2**。CI では実行しない。既存の Linux CI job `gui-rust-linux` は Linux 向けのビルドと `cargo test --lib --no-default-features` のみを担当し、Xvfb / WebDriver / 実バイナリ起動は行わない
+- `vitest` は UI ロジック・コンポーネント・store の高速な単体検証を担い、実 Tauri バイナリ操作の代替にはしない（分界: UI 単体は `vitest`、実画面操作と CLI / ffmpeg / ファイル出力は `scripts/wsl-gui-e2e.sh --workflow`）
+- fixture は大容量録画を使わない:
+  - smoke: `tests/fixtures/smoke_3s.mp4`（3 秒）
+  - `--workflow`: `scripts/e2e/prepare_workflow.py` が ffmpeg の `testsrc2` で合成動画（既定 60 秒 / 320×180 / 10fps）を生成し、検知キャッシュと bootstrap `metadata.json` を置く。実試合の動画は不要
+- E2E 本体は `AE_E2E_TIMEOUT`（既定 180 秒）で timeout される。別途 frontend build と Rust debug build が先行し、build 時間は環境依存（`--skip-build` で再利用可能）
+
+### 採用しなかった候補と理由
+
+| 候補 | 判定 | 理由 |
+| --- | --- | --- |
+| Playwright + Tauri webview | 不採用 | リポジトリの既存 Playwright 利用は `scripts/capture-readme-screens.mjs` の Vite dev + サンプル metadata による README スクリーンショット撮影のみで、実 Tauri バイナリを操作しない。Playwright は実 Tauri の WebView2 / WebKitGTK に接続する公式経路を持たず、Rust command・CLI subprocess・ffmpeg を含む実経路を検証できない。Tauri 公式の WebDriver 経路（`tauri-driver` + プラットフォームの WebDriver）で実バイナリを操作する方式を採用した |
+| Tauri mock driver | 不採用 | frontend の IPC をモックに置き換える評価用 driver で、Rust command / CLI subprocess / ffmpeg / 実 WebView 描画を検証できない。mock の pass を GUI 評価完了としない `AGENTS.md` §Iron Law 6 / skill `gui-eval` の方針に合わない |
+
+### CI 実行コストの見積
+
+| 項目 | 見積 | 根拠 |
+| --- | --- | --- |
+| Windows runner の増設 | 不要 | GUI の CI job は既存の `gui-rust` (windows-latest) と `gui-rust-linux` (ubuntu-latest) のままで、WSL E2E は CI に載せない |
+| Linux CI (`gui-rust-linux`) | 既存 job の範囲内 | Linux WebKitGTK 依存を入れて `cargo test --lib --no-default-features` を実行する。Xvfb / WebDriver / 実バイナリ起動は行わない |
+| WSL E2E の実行コスト | 開発者ローカルのみ | `scripts/wsl-gui-e2e.sh` はローカル実行前提。CI の runner 時間・分課金は増えない |
+| fixture の配布・取得コスト | なし | 合成動画を実行時に生成する（`scripts/e2e/prepare_workflow.py`）。試合動画 fixture を repo / CI に置かない |
+| E2E 本体の実行上限 | 180 秒（既定） | `scripts/wsl-gui-e2e.sh` が `AE_E2E_TIMEOUT`（既定 180）で `scripts/e2e/gui-smoke.mjs` を timeout する。build 時間は別途（環境依存） |
+
+### #671 確認項目との対応
+
+| #671 の確認項目 | 判定 / 根拠 |
+| --- | --- |
+| 1. Playwright + Tauri webview の feasibility 検証 | 不採用。理由は「採用しなかった候補と理由」 |
+| 2. Tauri mock driver の Phase 0 評価 | 不採用。frontend-only mock は実バイナリ E2E の代替にならないため Phase 0 評価は実施せず、実バイナリ + WebDriver 方式を採用した |
+| 3. CI 実行コスト見積 | 「CI 実行コストの見積」のとおり。Windows runner 追加なし・`gui-rust-linux` は既存範囲・WSL E2E はローカル・fixture は合成生成 |
+| 4. 既存 vitest と切り分けた spec / scope | 「現行方針」の vitest / E2E の分界を参照 |
+| 5. 採用案決定後の実装 | PR [#1231](https://github.com/Idios/kobutachan-allaganeye/pull/1231) で実装済み |
+
+### v0.2.0 方針 (当時の記録)
+
+- **手動 checklist 主体**（本 doc §3〜§6）のみ
 - CI 実行は対象外
-- Idios 実機 (Windows + ALLAGANEYE_SAMPLE_VIDEO_DIR 設定済) で実施
+- Idios 実機（Windows + `ALLAGANEYE_SAMPLE_VIDEO_DIR` 設定済）で実施
 
-### v0.3.0+ で feasibility 検討 (別 issue で deferred 追跡)
-
-- **Playwright** (Tauri webview 対応): browser context で assertion 可、cross-platform 制約あり
-- **Tauri mock driver** (公式提供): Phase 0 で feasibility 検証必要、frontend のみ vitest e2e に近い
-- 詳細: [#671](https://github.com/Idios/kobutachan-allaganeye/issues/671) で v0.3.0+ に follow-up
+> 上記は v0.2.0 リリース当時の記録。現行の採用判断と CI 方針は本節冒頭「現行方針 (v0.4.0 以降)」を正とする。
 
 ## §8 References
 
+- [`docs/wsl-gui-test.md`](./wsl-gui-test.md) — GUI 評価の標準機構 (WSL2 + Xvfb + WebDriver) の手順・クリーンアップ
+- skill [`gui-eval`](../.agents/skills/gui-eval/SKILL.md) — GUI 評価の運用
+- [`docs/gui-development.md`](./gui-development.md) — GUI 開発ガイド (CI 構成)
 - [`docs/release-process.md` §94 v0.2.0 (L2: GUI サポート + ゼロ環境構築配布) 固有項目](./release-process.md#v020-l2-gui-サポート--ゼロ環境構築配布-固有項目) — 本 doc を必須参照
 - [`docs/l2-workflow.md` §実機検証 trigger 表](./l2-workflow.md) — 実機検証ルール
 - [`docs/ui-architecture.md` §5 preview](./ui-architecture.md#5-各画面の-phase-state) — preview 画面の状態機械
