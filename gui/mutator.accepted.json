@@ -67,10 +67,7 @@
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (open / draft / restore, metadataStore.ts:337/530/628/674) require the field via SystemInfoSchema (types/metadata.schema.ts:83-86), and the only unparsed ingress (loadSample, metadataStore.ts:599) loads sampleMetadata, which carries no system_info, so ExportScreen.tsx:194 returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:202:63 ['nvidia', 'amd', 'intel'] -> []"
   },
-  "1lic525skah": {
-    "reason": "equivalent: starting at units.length + 2 only adds out-of-range iterations whose inner loop never runs; the first in-range index is still units.length - 2, so the overlap scan is identical",
-    "where": "src/utils/clipWindow.ts:805:22 units.length - 2 -> units.length + 2"
-  },
+
   "1m8kew9bm2b": {
     "reason": "equivalent: after flushUpdate commits, pendingPatchRef is null, so the leftover timer callback is a no-op; any later edit clears the stale handle because debounceTimerRef still holds it (line 194). No observable difference.",
     "where": "src/screens/PreviewScreen.tsx:205:44 { clearTimeout(debounceTimerRef.current); debounceTimerRef.… -> {}"

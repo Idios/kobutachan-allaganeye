@@ -144,14 +144,14 @@ function samePathCaseInsensitive(a: WinPath, b: WinPath): boolean {
   return a.parts.every((seg, i) => seg.toLowerCase() === b.parts[i].toLowerCase());
 }
 
-/** component 単位の identity fold (pool.py `_identity_key` の TS mirror)。 */
+/**
+ * component 単位の identity fold (pool.py `_identity_key` の TS mirror)。
+ *
+ * 末尾のドット・空白は per-row 検証で先に `invalidWindowsName` として拒否される
+ * (ae-eval5 runner-05 / ae-eval6 adversarial-07) ため、ここでは fold しない。
+ */
 function identityKey(candidate: WinPath): string {
-  return candidate.parts
-    .map((part) => {
-      const trimmed = part.replace(/[. ]+$/, '');
-      return (trimmed || part).toLowerCase();
-    })
-    .join('/');
+  return candidate.parts.map((part) => part.toLowerCase()).join('/');
 }
 
 /** per-row 検証結果。collision 判定のため通過行は identity を保持する。 */

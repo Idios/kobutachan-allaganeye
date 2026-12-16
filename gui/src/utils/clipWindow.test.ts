@@ -838,6 +838,13 @@ describe('planRankedHighlightClips (CLI plan_highlight_clips + rank_clips の鏡
     ).toBe(2500);
     expect(
       unionCents([
+        { start: 5, end: 15 },
+        { start: 10, end: 20 },
+        { start: 25, end: 35 },
+      ]),
+    ).toBe(2000);
+    expect(
+      unionCents([
         { start: 0, end: 10 },
         { start: 10, end: 20 },
       ]),
