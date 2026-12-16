@@ -3,6 +3,10 @@
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (open / draft / restore, metadataStore.ts:337/530/628/674) require the field via SystemInfoSchema (types/metadata.schema.ts:83-86), and the only unparsed ingress (loadSample, metadataStore.ts:599) loads sampleMetadata, which carries no system_info, so ExportScreen.tsx:194 returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:201:64 [] -> [\"Stryker was here!\"]"
   },
+  "11mslq4axhh": {
+    "reason": "equivalent: identityKey is equality-only; uniform upper-casing preserves case-insensitive collision detection",
+    "where": "src/utils/namePatternSandbox.ts:154:45 toLowerCase -> toUpperCase"
+  },
   "12ta6ibpmx0": {
     "reason": "equivalent: same as 676:27 - the empty-string reason is unused while the export control is enabled.",
     "where": "src/screens/PreviewScreen.tsx:676:53 '' -> 'Stryker was here!'"
@@ -15,9 +19,17 @@
     "reason": "synthesizeFrames: count<=0 を false / count<0 にしても for (i<count) が走らないので結果は [] のまま (equivalent)",
     "where": "src/components/FrameStrip.tsx:77:7 count <= 0 -> false"
   },
+  "15br4hnk6lg": {
+    "reason": "equivalent: when b == current end, b > and b >= leave the end unchanged",
+    "where": "src/utils/clipWindow.ts:131:16 b > current[1] -> b >= current[1]"
+  },
   "15dhs62akc3": {
     "reason": "unreachable: the error view renders only after onError, which always assigns both error and errorHint before DETECT_ERROR, so the retry reset of error is never observable (DetectingScreen.tsx:463-467). #1180 lists :434-435 under keep (not scheduled for deletion).",
     "where": "src/screens/DetectingScreen.tsx:434:5 setError(null); -> ;"
+  },
+  "15n0p3xddpu": {
+    "reason": "equivalent: same-start intervals merge regardless of order; a[1]+b[1] only changes tie order and the union length is order-independent",
+    "where": "src/utils/clipWindow.ts:124:36 a[1] - b[1] -> a[1] + b[1]"
   },
   "17jgo2d32h1": {
     "reason": "unreachable: the apply button is disabled whenever filePath is null - isSample (filePath === null and metadata !== null) is part of applyDisabled, and a null metadata returns early - so handleApply's if (filePath) false branch cannot be entered from the UI.",
@@ -27,9 +39,17 @@
     "reason": "equivalent: server is only read via .length>0 and rest.slice(0,idx) is non-empty whenever idx>0 (the only reachable case), same as rest",
     "where": "src/utils/path.ts:82:20 rest.slice(0, idx) -> rest"
   },
+  "19dwjmjywq6": {
+    "reason": "equivalent: for a.end <= b.start _overlap_boundary always returns null",
+    "where": "src/utils/clipWindow.ts:849:13 a.end <= b.start -> false"
+  },
   "1cg2086i63y": {
     "reason": "equivalent: at exponent 0 both the shift path (scaled << 0n) and the denominator path (denominator = 1n) produce the same scaled integer, so the boundary comparison does not change the result (same mutants as 276ofkx46ol / 1ioe0f4vuv3 before round2 -> roundToDigits rename)",
     "where": "src/utils/clipWindow.ts:109:7 exponent > 0 -> exponent >= 0"
+  },
+  "1cyid2mlcdg": {
+    "reason": "equivalent: _overlap_boundary guarantees b.end > b.start",
+    "where": "src/utils/clipWindow.ts:867:32 b.end > b.start -> true"
   },
   "1d9302ddvib": {
     "reason": "unreachable: 早期 return 節に入るのは !v || !dragStart || !dragCur のときだけだが、dragStart / dragCur / dragRect は同時に設定され (:246-253) 同時にクリアされる (:289-291) ため 3 つとも既に null。setX(null) は no-op で return だけが効く。#1180 はこの箇所を「残す」に分類している（削除予定ではない。MinimapScreen.tsx:270-274）",
@@ -38,6 +58,10 @@
   "1e2ftysc7k6": {
     "reason": "equivalent: ErrorState.code is not rendered (only message and hint reach the diagnostic), and isAppError accepts an empty string code, so the UI output is unchanged.",
     "where": "src/screens/PreviewScreen.tsx:498:25 'unknown.error' -> ''"
+  },
+  "1efurip4p6v": {
+    "reason": "equivalent: accepted splits only shrink windows; adjacent protected pairs reach fixed point in one pass (200k random verified); loop defensive",
+    "where": "src/utils/clipWindow.ts:874:19 true -> false"
   },
   "1fe7xho5357": {
     "reason": "equivalent: tick effect の cropStartMs===null 早期 return は直後の phase!=='running' ガードと同値。cropStartMs と phase は同じバッチで更新されるため phase==='running' かつ cropStartMs===null の描画は存在しない (MinimapScreen.tsx:142:9 / :143:9)",
@@ -63,11 +87,14 @@
     "reason": "equivalent: openFolderErrorHint renders only inside `completed && openFolderError` (ExportScreen.tsx:813-827) and every catch writes error and hint together (:471-473); the RESTART path re-enters a fresh screen state either way.",
     "where": "src/screens/ExportScreen.tsx:840:19 setOpenFolderErrorHint(null); -> ;"
   },
+  "1knlafxxov": {
+    "reason": "equivalent: _overlap_boundary guarantees positive width for both clips when non-null",
+    "where": "src/utils/clipWindow.ts:867:13 a.end > a.start && b.end > b.start -> true"
+  },
   "1krdoy7r8nz": {
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (open / draft / restore, metadataStore.ts:337/530/628/674) require the field via SystemInfoSchema (types/metadata.schema.ts:83-86), and the only unparsed ingress (loadSample, metadataStore.ts:599) loads sampleMetadata, which carries no system_info, so ExportScreen.tsx:194 returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:202:63 ['nvidia', 'amd', 'intel'] -> []"
   },
-
   "1m8kew9bm2b": {
     "reason": "equivalent: after flushUpdate commits, pendingPatchRef is null, so the leftover timer callback is a no-op; any later edit clears the stale handle because debounceTimerRef still holds it (line 194). No observable difference.",
     "where": "src/screens/PreviewScreen.tsx:205:44 { clearTimeout(debounceTimerRef.current); debounceTimerRef.… -> {}"
@@ -152,9 +179,17 @@
     "reason": "equivalent: exportStartMs is set in the same batch as START_CLICKED and never reset, so whenever it is null the phase is idle and the `phase !== running` guard at ExportScreen.tsx:176 returns anyway.",
     "where": "src/screens/ExportScreen.tsx:175:9 exportStartMs === null -> false"
   },
+  "22y179kr7xv": {
+    "reason": "equivalent: _overlap_boundary guarantees a.end > a.start",
+    "where": "src/utils/clipWindow.ts:867:13 a.end > a.start -> a.end >= a.start"
+  },
   "24z7hynuyhg": {
     "reason": "unreachable: same cancel-effect guard - 'cancelling' never returns to 'running' via CANCEL_CONFIRMED and post-unmount dispatch is ignored, so the flag value is unobservable (reducers/detecting.ts:30-34,46-48).",
     "where": "src/screens/DetectingScreen.tsx:421:16 false -> true"
+  },
+  "254bznuguvq": {
+    "reason": "equivalent/unreachable: reaching this requires a.end > b.start so both equal checks cannot hold",
+    "where": "src/utils/clipWindow.ts:858:35 a.end === boundary && b.start === boundary -> false"
   },
   "25av405pugg": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:239)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:282, :311)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:239-245, :282:9)",
@@ -272,9 +307,17 @@
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し (MinimapScreen.tsx:239)、消費者はいずれも frameW > 0 && frameH > 0 を再テストする (:282, :311)。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる (MinimapScreen.tsx:239-245, :282:9)",
     "where": "src/screens/MinimapScreen.tsx:282:9 frameW > 0 -> true"
   },
+  "dh8xgpg2tq": {
+    "reason": "equivalent: for a.end < b.start boundary is null; for a.end == b.start boundary equals both ends and is skipped",
+    "where": "src/utils/clipWindow.ts:849:13 a.end <= b.start -> a.end < b.start"
+  },
   "eibs41tb14": {
     "reason": "brightness は 0.08 / 0.35 / 0.85 の 3 値しか取らず 0.15 と等しくならないため < と <= は同値 (equivalent)",
     "where": "src/components/FrameStrip.tsx:206:33 f.brightness < 0.15 -> f.brightness <= 0.15"
+  },
+  "exfdw6n4hc": {
+    "reason": "equivalent: adjacent intervals split vs merged yield the same total length",
+    "where": "src/utils/clipWindow.ts:128:29 a > current[1] -> a >= current[1]"
   },
   "g35zp94v0s": {
     "reason": "overlayWindowSeconds は findBlackoutRegions の duration と x 軸スケールの両方に同じ係数で効くため、帯の正規化位置は変わらない (equivalent)",
@@ -287,6 +330,10 @@
   "hn91xeswb7": {
     "reason": "equivalent: any match span with end<=start yields clamped windows with end<=start and is dropped by the later end<=start / windowSurvives checks; invalid spans cannot produce output either way",
     "where": "src/utils/clipWindow.ts:300:7 match.end_time > match.start_time -> match.end_time >= match.start_time"
+  },
+  "ho06ej6stn": {
+    "reason": "equivalent: _overlap_boundary guarantees positive width so the width check is always false",
+    "where": "src/utils/clipWindow.ts:867:13 a.end > a.start && b.end > b.start -> (a.end > a.start || b.end > b.start)"
   },
   "i1xrvwo4q4": {
     "reason": "equivalent: server.length>=0 is always true and server is non-empty whenever reached, so the result is unchanged",
@@ -323,6 +370,10 @@
   "m75crx2i96": {
     "reason": "equivalent: 既定 prior が {} になっても観測差がない。未知 stage では status を代入する分岐が無く、mark は done/running/error/skipped のどれにも当たらず既定の ○ に落ちる ({} では status=undefined、比較は結局どの分岐にも一致しない)。percent は直後の object literal が p.percent で必ず上書きする (MinimapScreen.tsx:173:48 / :190-201、mark 分岐は :1009-1019)",
     "where": "src/screens/MinimapScreen.tsx:173:48 { status: 'pending' as MatchStatus, percent: 0 } -> {}"
+  },
+  "ndni004adr": {
+    "reason": "equivalent: _overlap_boundary guarantees b.end > b.start",
+    "where": "src/utils/clipWindow.ts:867:32 b.end > b.start -> b.end >= b.start"
   },
   "nubev0i47a": {
     "reason": "equivalent: brightnessWindow.t_start is never read. Only brightnessWindow.samples is passed to FrameStrip, so the synthetic t_start value does not affect the DOM.",
@@ -399,6 +450,10 @@
   "x8olul65nj": {
     "reason": "not strictly equivalent but unreachable in the normal flow: the only observable difference is defaultPrevented for arrow keys on the no-match placeholder when metadata and filePath are both null. PreviewScreen is reached only after a metadata load (drop/detect/complete) or in sample mode (metadata present), so metadata===null with the placeholder is not a reachable GUI state.",
     "where": "src/screens/PreviewScreen.tsx:114:67 s.metadata !== null -> true"
+  },
+  "xo2irbp50w": {
+    "reason": "equivalent: _overlap_boundary guarantees positive width; forcing it true cannot accept invalid splits",
+    "where": "src/utils/clipWindow.ts:867:13 a.end > a.start -> true"
   },
   "xxhq89j5s1": {
     "reason": "equivalent: constant dependency in the mount-once detect-progress effect - the effect still runs exactly once because a literal string never changes across renders (DetectingScreen.tsx:722-724).",
