@@ -311,21 +311,22 @@ _LITERAL_NEGATIVE_BY_CLASS: dict[str, list[tuple[str, str]]] = {
             "adopted-superpowers-skill",
             "`systematic-debugging` スキルで根本原因を調査する",
         ),
-        # 上流 skill への帰属 URL は維持対象 (Codex adversarial-review の P2)
+        # 上流 skill への帰属 URL は維持対象 (Codex adversarial-review の P2)。
+        # _PLUGIN_OLD_TERMS に実在する語を使い、_URL_RE 除外が実際に効くことを pin する。
         (
             "upstream-skill-url",
-            "https://github.com/obra/superpowers/tree/main/skills/systematic-debugging/SKILL.md",
+            "https://github.com/obra/superpowers/tree/main/skills/subagent-driven-development/SKILL.md",
         ),
         (
             "upstream-skill-url-branch-name",
             "[skill](https://github.com/obra/superpowers/tree/main/skills/requesting-code-review)",
         ),
-        # scheme 無しの URL / repo 内 anchor も出典参照として維持する
+        # scheme 無しの URL / repo 内 anchor も出典参照として維持する (_URL_RE 第 2 分岐)
         (
             "upstream-scheme-less-url",
-            "github.com/obra/superpowers/tree/main/skills/systematic-debugging/SKILL.md を参照",
+            "github.com/obra/superpowers/tree/main/skills/subagent-driven-development/SKILL.md を参照",
         ),
-        ("internal-anchor", "docs/guide.md#systematic-debugging-section を見よ"),
+        ("internal-anchor", "docs/guide.md#requesting-code-review-section を見よ"),
         # markdown リンクの label が上流 skill 名の場合は出典帰属として許容する
         # (Round 1 Q2=(a) の「帰属は維持対象」と同方向。Round 5 の ambiguous をこの向きで確定)
         (
@@ -768,7 +769,7 @@ def test_living_doc_upstream_skill_url_passes(tmp_path: Path) -> None:
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "guide.md").write_text(
         "# Guide\n\n"
-        "https://github.com/obra/superpowers/tree/main/skills/systematic-debugging/SKILL.md\n",
+        "https://github.com/obra/superpowers/tree/main/skills/subagent-driven-development/SKILL.md\n",
         encoding="utf-8",
     )
     assert _run_repo(tmp_path) == 0

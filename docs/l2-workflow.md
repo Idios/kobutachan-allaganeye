@@ -39,14 +39,22 @@
     │   ├── check_scope.py           ← path↔scope multi-scope 検出 (M7、#1236 で移設)
     │   └── cleanup-claude-branches.sh  ← マージ済みローカルブランチ掃除
     ├── .agents/skills/
-    │   ├── review-pr/               ← PR レビュー (#367 対策強化版)
-    │   ├── enforce-acceptance-criteria/  ← 受け入れ条件逐条検証ゲート (Iron Law 1)
-    │   ├── scope-guard/             ← スコープ逸脱検知 (Iron Law 3)
-    │   ├── create-task/             ← issue 起票
-    │   ├── close-issue/             ← PR マージ後の実測再検証 + issue クローズ
-    │   ├── iterate-review/          ← PR review-fix ループ自動化
-    │   ├── gui-eval/                ← WSL2 headless GUI E2E 評価
-    │   └── release/                 ← リリース作業
+    │   ├── impact-converge/               ← 変更収束ループ (影響確認→文書化→波及立ち戻り→収束)
+    │   ├── systematic-debugging/          ← 根本原因調査 (obra/superpowers v7.1.0, MIT)
+    │   ├── writing-plans/                 ← 計画文書作成 (obra/superpowers v7.1.0, MIT)
+    │   ├── executing-plans/               ← 計画の段階実行 (obra/superpowers v7.1.0, MIT)
+    │   ├── test-driven-development/       ← TDD RED→GREEN→REFACTOR (obra/superpowers v7.1.0, MIT)
+    │   ├── verification-before-completion/ ← 完了前の実測確認 (obra/superpowers v7.1.0, MIT)
+    │   ├── review-pr/                     ← PR レビュー (#367 対策強化版)
+    │   ├── enforce-acceptance-criteria/   ← 受け入れ条件逐条検証ゲート (Iron Law 1)
+    │   ├── scope-guard/                   ← スコープ逸脱検知 (Iron Law 3)
+    │   ├── create-task/                   ← issue 起票
+    │   ├── close-issue/                   ← PR マージ後の実測再検証 + issue クローズ
+    │   ├── iterate-review/                ← PR review-fix ループ自動化
+    │   ├── gui-eval/                      ← WSL2 headless GUI E2E 評価
+    │   ├── mutator/                       ← GUI mutation testing (@mizchi/mutator, MIT)
+    │   ├── mutation-test-loop/            ← mutation survivor 消化 (@mizchi/mutator, MIT)
+    │   └── release/                       ← リリース作業
     └── docs/                        ← 設計・運用ドキュメント群（`overview-review-guide.md` 含む）
 ```
 
@@ -1025,7 +1033,7 @@ orphan 検出の `--no-reflogs` は省略しない: reflog に残る detached co
 **単一セッションが順次タスクを実行**するため、フェーズ間のハンドオフは不要:
 
 ```text
-Plan モードで計画合意 → 実装 (TodoWrite で進捗管理) → PR 作成 → review-pr → (修正あれば再実装) → テスト実行 → ユーザー承認 → ユーザーがマージ
+影響確認・文書化 (writing-plans / impact-converge) → TDD 実装・テスト・波及立ち戻り (executing-plans / systematic-debugging / test-driven-development) → 実測確認 (verification-before-completion) → PR 作成 → review-pr / iterate-review → ユーザー承認 → ユーザーがマージ
 ```
 
 各フェーズの完了時点で次フェーズに渡すコンテキストを明示する (PR 番号、テスト結果等)。

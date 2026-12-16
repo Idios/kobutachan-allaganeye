@@ -522,28 +522,70 @@ _ADOPTED_SUPERPOWERS_SKILLS = (
     "verification-before-completion",
 )
 
-_CONVERGENCE_WORKFLOW_REQUIRED_TOKENS: dict[str, tuple[str, ...]] = {
-    "l2-workflow": (
+_CONVERGENCE_WORKFLOW_SECTIONS: tuple[
+    tuple[str, Path, str, str, tuple[str, ...]], ...
+] = (
+    (
+        "l2-workflow:change-convergence",
+        L2_WORKFLOW,
         "## 変更収束ワークフロー (#1236)",
-        "最小 5 行の軽量変更メモ",
-        "影響確認: 影響なし（純粋な誤字修正）",
-        "計画・波及収束:",
-        "impact-converge",
+        "## Issue ラベル運用",
+        (
+            "- **必須対象**",
+            "- **唯一の省略例外**",
+            "- **受け入れる拡大（直接の波及）**",
+            "- **拒否する逸脱（無計画なついで直し）**",
+            "1. **発火点**",
+            "2. **完了時・省略時の 1 行記録義務**",
+            "3. **発火側の red 実証**",
+        ),
     ),
-    "AGENTS.md": (
-        "NO UNDOCUMENTED SCOPE CREEP",
-        "最小 5 行の軽量変更メモ",
-        "影響確認: 影響なし（純粋な誤字修正）",
-        "計画・波及収束:",
-        "systematic-debugging",
+    (
+        "AGENTS.md:iron-law-3",
+        AGENTS_MD,
+        "3. **NO UNDOCUMENTED SCOPE CREEP",
+        "4. **NO Closes",
+        (
+            "- 影響範囲外の無関係な変更",
+            "- 一方で、影響範囲調査・テスト・レビューで判明した**直接の波及先**",
+            "- 大規模化（touched > 30 file または diff > 1000 line）",
+        ),
     ),
-    "scope-guard": (
-        "文書化済みの波及拡大",
-        "無計画なスコープ逸脱",
-        "scripts/check_scope.py",
-        "impact-converge",
+    (
+        "AGENTS.md:dev-workflow",
+        AGENTS_MD,
+        "## 開発ワークフロー",
+        "### `iterate-review`",
+        (
+            "- 既存 skill: `impact-converge`",
+            "- **変更収束ワークフロー（基本プロセス、#1236）**",
+        ),
     ),
-}
+    (
+        "AGENTS.md:bugfix-policy",
+        AGENTS_MD,
+        "### バグ修正時の方針",
+        "#### encoding boundary",
+        (
+            "1. **根本原因調査・類似箇所横展開 (`systematic-debugging` Phase 1–2)**",
+            "2. **影響確認と計画文書化 (`impact-converge` / `writing-plans`)**",
+            "3. **再現テスト先行 (`test-driven-development`)**",
+            "4. **波及立ち戻り・収束 (`impact-converge` / `verification-before-completion`)**",
+        ),
+    ),
+    (
+        "scope-guard:step2-and-allowance",
+        SCOPE_GUARD,
+        "### Step 2: 変更範囲の確認",
+        "## 参考",
+        (
+            "python3 scripts/check_scope.py",
+            "| (ファイル 2) |",
+            "- **コード・テスト・同種バグの波及**",
+            "- **同 PR で波及収束する目安**",
+        ),
+    ),
+)
 
 
 def test_impact_converge_requirements_are_pinned() -> None:
@@ -562,26 +604,63 @@ def test_impact_converge_requirements_are_pinned() -> None:
         )
 
 
-def test_change_convergence_workflow_ssot_and_entries_pinned() -> None:
-    """変更収束ワークフローの SSoT・入口・scope-guard 整合と削除時の red を実証する (#1236)。"""
-    docs_map = {
-        "l2-workflow": L2_WORKFLOW.read_text(encoding="utf-8"),
-        "AGENTS.md": AGENTS_MD.read_text(encoding="utf-8"),
-        "scope-guard": SCOPE_GUARD.read_text(encoding="utf-8"),
-    }
-    for name, tokens in _CONVERGENCE_WORKFLOW_REQUIRED_TOKENS.items():
-        text = docs_map[name]
-        missing = [t for t in tokens if t not in text]
-        assert not missing, f"{name} に変更収束ワークフローの必須語 {missing} が無い"
-        # 赤の実証: 各語を含む行を除去したテキストでは検出される
-        for token in tokens:
-            stripped = "\n".join(
-                line for line in text.splitlines() if token not in line
-            )
-            assert token not in stripped, f"{name}: {token!r} の除去が機能していない"
-            assert [t for t in tokens if t not in stripped], (
-                f"{name}: {token!r} を削っても検出されない (= no-op)"
-            )
+@pytest.mark.parametrize(
+    ("label", "path", "start_marker", "end_marker", "bullets"),
+    _CONVERGENCE_WORKFLOW_SECTIONS,
+    ids=[spec[0] for spec in _CONVERGENCE_WORKFLOW_SECTIONS],
+)
+def test_change_convergence_workflow_sections_pinned(
+    label: str,
+    path: Path,
+    start_marker: str,
+    end_marker: str,
+    bullets: tuple[str, ...],
+) -> None:
+    """変更収束ワークフローの対象節に必須箇条が揃うことを pin する (#1236)。"""
+    text = path.read_text(encoding="utf-8")
+    missing = _missing_convergence_bullets(text, start_marker, end_marker, bullets)
+    assert not missing, f"{label} に必須箇条 {missing} が無い"
+
+
+@pytest.mark.parametrize(
+    ("label", "path", "start_marker", "end_marker", "bullets"),
+    _CONVERGENCE_WORKFLOW_SECTIONS,
+    ids=[spec[0] for spec in _CONVERGENCE_WORKFLOW_SECTIONS],
+)
+def test_removing_change_convergence_workflow_bullet_is_detected(
+    label: str,
+    path: Path,
+    start_marker: str,
+    end_marker: str,
+    bullets: tuple[str, ...],
+) -> None:
+    """赤の実証: 対象節内の 1 箇条だけ削除 / 対象節本文のみ削除すると検出される (#1236)。
+
+    他節のテキストは残したまま検査するため、全文部分一致マスキングや恒真検査にならない。
+    """
+    text = path.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    start = next(n for n, line in enumerate(lines) if start_marker in line)
+    end = next(n for n, line in enumerate(lines) if n > start and end_marker in line)
+
+    # 1. 対象節内の各箇条を 1 行だけ削除したテキストで、ちょうどその 1 件が欠落検出される
+    for bullet in bullets:
+        section_lines = [
+            line
+            for line in lines[start + 1 : end]
+            if not line.strip().startswith(bullet)
+        ]
+        mutated = "\n".join(lines[: start + 1] + section_lines + lines[end:])
+        missing = _missing_convergence_bullets(
+            mutated, start_marker, end_marker, bullets
+        )
+        assert missing == [bullet], f"{label}: {bullet} を消しても検出できない"
+
+    # 2. 対象節の本文を丸ごと削除すると（他節に同語が残っていても）全箇条が欠落検出される
+    emptied = "\n".join(lines[: start + 1] + lines[end:])
+    assert _missing_convergence_bullets(
+        emptied, start_marker, end_marker, bullets
+    ) == list(bullets), f"{label}: 対象節を削除しても他節に吸われて検出できない"
 
 
 @pytest.mark.parametrize("skill_name", _ADOPTED_SUPERPOWERS_SKILLS)

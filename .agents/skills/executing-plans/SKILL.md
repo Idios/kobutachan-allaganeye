@@ -12,7 +12,7 @@ Execute an approved implementation plan task by task in the current session: fol
 
 **Core principle:** The plan captures the design and impact scope. Execute it faithfully, prove each step with a test you watched fail and then pass, update the plan whenever ripples emerge, and leave verifiable evidence on the final HEAD.
 
-**Never on main:** If `git branch --show-current` prints `main` or `master`, create a feature branch off the active `develop-x.x.x` branch before touching any file (per `docs/l2-workflow.md` §PR 規約).
+**Never on main or develop:** If `git branch --show-current` prints `main`, `master`, or `develop-*`, create a dedicated feature branch (or git worktree) off the active `develop-x.x.x` branch before touching any file (per `docs/l2-workflow.md` §PR 規約).
 
 **Stop conditions:** Stop and ask the user (`AskUserQuestion`) when encountering:
 
@@ -70,7 +70,7 @@ digraph process {
 
 ## Setup
 
-1. **Verify branch:** Run `git branch --show-current`. Ensure you are on a dedicated branch off `develop-x.x.x` (not `main` or `master`).
+1. **Verify branch:** Run `git branch --show-current`. Ensure you are on a dedicated feature branch off `develop-x.x.x` (not `main`, `master`, or `develop-*` directly).
 2. **Read the plan completely:** Read the plan document (and referenced spec, if any) before editing any file. Note Global Constraints, Review Focus, task interfaces, and existing Ripple Log entries.
 3. **Load core sub-skills:**
    - `impact-converge` governs ripple-back and convergence.
