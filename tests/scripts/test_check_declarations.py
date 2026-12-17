@@ -66,6 +66,7 @@ EXPECTED_IDS = {
     "dual-env-workflow",
     "change-convergence-workflow",
     "overview-review-launch-condition",
+    "source-issue-extraction",
 }
 
 

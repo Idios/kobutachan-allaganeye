@@ -10,7 +10,7 @@ description: PR マージ後の issue クローズを担う skill。受け入れ
 
 ## 0. 要求 (contract、#1188)
 
-本 skill が**保証する**のは次の 13 件だけである。各行は「記録に残す義務」であり、手順本文で
+本 skill が**保証する**のは次の 14 件だけである。各行は「記録に残す義務」であり、手順本文で
 自己標識と要求 ID を併記した行がその実装点である。発火点の機械検査は
 `tests/scripts/test_skill_record_verification.py` が**本表を読んで**行うので、
 **発火行に含む語の正は本表の第 3 列**である (本文の言い回しを変えるときは本表の語も同時に直す。
@@ -20,7 +20,7 @@ test 側に語を複製しない)。
 | --- | --- | --- |
 | R-C1 | close 対象 issue に紐づく merge 済み PR を全件列挙し、その一覧でケースを判定する (最後の PR だけに縮めない) | `PR 一覧` / `最後の PR だけに縮めない` |
 | R-C2 | 各 PR の根拠を verified base の tree で個別に確かめ、基準点 (base sha / HEAD==base / clean tree) を記録する | `最新の base` / `git status --porcelain` |
-| R-C3 | 受け入れ条件を逐条で ○/×/部分的/実測必要 に判定し、判定ごとに根拠を対応づける | `逐条` / `判定を付ける` |
+| R-C3 | 受け入れ条件を一件ずつ ○/×/partial/実測必要 に判定し、判定ごとに根拠を対応づける | `逐条` / `判定を付ける` |
 | R-C4 | 本文注記は PR の事実から集計する (固定文言を書かない。0 件でも「確かめた PR と確認箇所」を書く) | `PR の事実` / `固定文言` |
 | R-C5 | 移管の集計単位を固定する (移管先 issue ごと。括弧内の数字を合算しない) | `集計の単位` / `移管先 issue ごと` |
 | R-C6 | 同じ移管先・同じキーの移管は 1 件として数える | `移管の重複排除` / `同じキー` |
@@ -92,7 +92,7 @@ gh issue view "<issue番号>" --repo Idios/kobutachan-allaganeye \
    gh search prs '"Refs #'"<issue番号>"'"' --repo Idios/kobutachan-allaganeye --json number,state,title,url
    ```
 
-   - PR 本文中の `Refs #N` 文字列で全 PR を検索
+   - PR 本文中の `Refs #N` 文字列で全 PR を検索する。なお複数 issue 同行表記（`- Refs #1145 #1137`）の 2 件目以降にはフレーズ検索が当たらないため、Step 1 §Refs #N fallback の timeline API (第 1 段) を主経路とし、必要時は `gh search prs '"#<issue番号>"'` の結果を `enforce-acceptance-criteria` §「元 issue の抽出定義」で絞り込んで補完する
    - `state==merged` を直接返すため state 判定が明確
 
 3. **dedupe ポリシー**: 両方ヒットした PR は **`gh search prs` の `state==merged` を真値**として採用 (timeline の `closed` は近似情報)。両ルート結果の和集合を取り、PR 番号で重複排除する。
@@ -100,14 +100,11 @@ gh issue view "<issue番号>" --repo Idios/kobutachan-allaganeye \
 
 ### 2. 紐づく PR の関係性判定 (ケース分岐)
 
-Step 1 で取得した PR 一覧 (closedByPullRequestsReferences または fallback 経路) の件数と、各 PR の close 対象 issue 件数 (closingIssuesReferences または PR 本文 `Refs #(\d+)` 抽出) でケース判定する。列挙は Step 1 で得た**全件**を対象とし、最後の PR だけに縮めない。**本行が発火点** [R-C1]。
+Step 1 で取得した PR 一覧 (closedByPullRequestsReferences または fallback 経路) の件数と、各 PR の close 対象 issue 件数（抽出の正は [`.agents/skills/enforce-acceptance-criteria/SKILL.md`](../enforce-acceptance-criteria/SKILL.md) §「元 issue の抽出定義」）でケース判定する。列挙は Step 1 で得た**全件**を対象とし、最後の PR だけに縮めない。**本行が発火点** [R-C1]。
 
 #### ケース A: 1:1 (issue 1 件 + PR 1 件)
 
-Step 1 で取得した PR 一覧が 1 件、かつその PR の close 対象 issue が本 issue 1 件のみ。最も典型的なパターン。
-
-- `closingIssuesReferences` (`gh pr view <PR#> --json closingIssuesReferences`) が本 issue 1 件のみ、または
-- `closingIssuesReferences` が空でも PR 本文 `Refs #(\d+)` 抽出結果が本 issue 1 件のみ (本プロジェクト運用)
+Step 1 で取得した PR 一覧が 1 件、かつ §「元 issue の抽出定義」による当該 PR の元 issue 集合が本 issue 1 件のみ。最も典型的なパターン。
 
 #### ケース B: 束ね PR (1 PR で N issue close)
 
@@ -117,16 +114,8 @@ Step 1 で取得した PR 一覧が 1 件だが、その PR が複数 issue を 
 
 **本プロジェクトでの判定** (Iron Law 4 で `Closes` 禁止のため `closingIssuesReferences` も通常空):
 
-- PR 本文から `Refs #(\d+)` 表記を正規表現で抽出する fallback ルートを使う:
-
-  ```bash
-  gh pr view <PR#> --repo Idios/kobutachan-allaganeye --json body --jq '.body' \
-    | grep -oE '^([-*][[:space:]]+)?Refs #[0-9]+' | grep -oE '[0-9]+' | sort -u
-  ```
-
-- **抽出範囲**: 対象は PR 本文の **`Refs` 宣言行**（行頭、または箇条書きの `- Refs #N`）だけとする。本文中で言及される移管先・関連 issue の `#N`（例: `Related example: Refs #1206 is non-binding.`）を close 対象に含めない。行頭に限定しない `grep -oE '#[0-9]+'` は使わない（1 PR が複数 issue を close するケース B と誤判定する）。
-
-- `closingIssuesReferences` が非空ならそれを優先、空なら PR 本文 `Refs` 抽出結果を採用
+- PR 本文からの元 issue 抽出は [`.agents/skills/enforce-acceptance-criteria/SKILL.md`](../enforce-acceptance-criteria/SKILL.md) §「元 issue の抽出定義」の標準コマンド（`closingIssuesReferences` ∪ 行頭・箇条書きの `Refs` 宣言行、複数 `Refs #N #M` 対応）をそのまま使う。
+- 本文中の裸の `#N`（対応表番号・移管先・関連言及）を拾う `grep -oE '#[0-9]+'` は使わない（1 PR が複数 issue を close するケース B と誤判定する）。
 
 #### ケース C: Phase 分割 (N PR で 1 issue close)
 
@@ -148,10 +137,10 @@ gh pr view <PR#> --repo Idios/kobutachan-allaganeye \
 
 issue body から `## 受け入れ条件` 節 (または `## 確認項目 / 作業項目`) を抽出し、各項目を以下の表に整理する。抽出に使った本文を **verified snapshot** として保存し、Step 5c の edit 前の original がこれと一致することを要求する（検証後に本文が変わったら再検証する）。
 
-| # | 受け入れ条件項目 | 対応 PR | 関連 diff (path:line) | 関連テスト | 検証方法 |
+| ID | 受け入れ条件項目 | 対応 PR | 関連 diff (path:line) | 関連テスト | 検証方法 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | <条件 1 を逐条引用> | #PR# | `path/to/file.py:123` | `tests/test_x.py::test_y` | 静的 / 動的 / 実測必要 |
-| 2 | ... | ... | ... | ... | ... |
+| AC1 | <条件 1 を逐条引用> | #PR# | `path/to/file.py:123` | `tests/test_x.py::test_y` | 静的 / 動的 / 実測必要 |
+| AC2 | ... | ... | ... | ... | ... |
 
 - ケース B: 本 issue 分の受け入れ条件のみ抽出 (他 issue 分は除外)。「束ねたから条件は共通」という独断は Iron Law 1 違反
 - ケース C: 全 PR の diff を統合してマッピング (Phase ごとに切り分けない)
@@ -197,7 +186,7 @@ git log origin/<baseRefName> --oneline -20  # マージ済 PR の commit が含�
 
 - **各 PR の根拠を最新の base で確かめる**: merge 済み PR をすべて列挙し、各 PR の根拠を最新の base で確かめる（ケース C でも最後の PR だけを再検証して他を省略しない。最後の PR だけでは受け入れ条件を満たさない場合、各 PR の変更を個別に base の tree で確認する）。静的検証は `git show origin/<base>:<path>` を使い、動的検証は `git rev-parse HEAD` と `origin/<base>` の一致、および `git status --porcelain` が空（検証に関わるソース・テスト・fixture・設定を含むリポジトリ全体）であることを確かめてから行い、その sha を close コメントに書く（未コミットがある場合は clean な isolated checkout で検証する）。mutation 計測のような長時間の根拠は、PR の生成果物（計測 JSON / ログ）の引用で確認する。ただし引用する計測の対象ソース・テスト・設定・受け入れ記録が verified base と一致することを確かめ、食い違えば再計測するか STOP する。mutation の kill 判定は `docs/testing-guide.md` §生存 mutant の扱い に従い、`Timeout` を kill の証拠にしない（判定不能なら再計測するか close を保留する）。**本行が発火点** [R-C2] [R-C12]。
 
-- **受け入れ条件の各項目を実測で判定する** (R-C3): 各項目に**逐条で**判定を付ける: ○ (満たす) / × (満たさない) / 部分的 / 実測必要。各行の根拠は Step 4 の表の該当行に紐づける。**受け入れ条件の語が移管宣言と重なっても**、条件の判定は実測 (base tree + テスト) だけで行い、移管の有無で相殺しない (移管は残タスクとして別に記録する)。**本行が発火点** [R-C3]。
+- **受け入れ条件の各項目を実測で判定する** (R-C3): 各項目に**逐条で**判定を付ける: ○ (満たす) / × (満たさない) / partial / 実測必要（`enforce-acceptance-criteria` §判定記号の統一記号に、マージ後手動確認待ちの `実測必要` を加えた 4 値）。各行の根拠は Step 4 の表の該当行に紐づける。**受け入れ条件の語が移管宣言と重なっても**、条件の判定は実測 (base tree + テスト) だけで行い、移管の有無で相殺しない (移管は残タスクとして別に記録する)。**本行が発火点** [R-C3]。
 
 ### 5b. 受け入れ条件以外のチェックボックス確認
 
@@ -261,16 +250,16 @@ issue 本文中の `## 受け入れ条件` 以外の `- [ ]` (例: `## 確認項
 ### 6. トリアージと残タスク処置
 
 - **全項目 ○**: ユーザーに close 提案 (Step 7 へ)
-- **1 項目以上 × or 部分的**: 残タスクを必ずトリアージ表に記載し、(B) / (C) のいずれかに振り分ける (Iron Law 1, 3 と整合、握り潰し禁止)
+- **1 項目以上 × or partial**: 残タスクを必ずトリアージ表に記載し、(B) / (C) のいずれかに振り分ける (Iron Law 1, 3 と整合、握り潰し禁止)
   - **(B) 新 issue 起票**: 残タスクが本 issue のスコープから外れる場合、`create-task` で別 issue として起票
   - **(C) 既存 issue 追記**: 既存の関連 issue に `gh issue comment` で残タスクを追記。追記を省略できるのは、追跡先が open の既存 issue で、**その issue の本文またはコメントに同じキーが既に記録されていることを確認できた**場合だけ (PR 本文の宣言は「記録」に含めない)。**確認できない場合は追記する** (取りこぼしを重複より優先する)。省略した事実は close コメントの「非実施手順」に 1 行書く
 - **「実測必要」が残る場合**: ユーザーに PR 検証等の手動検証実施を提案し、結果が来てから本 skill を再 dispatch
 
 トリアージ表テンプレート:
 
-| # | 残タスク | 出所 (受け入れ条件 #N / 確認項目 / その他) | 処置 (B/C) | 起票/追記先 |
+| ID | 残タスク | 出所 (受け入れ条件 ACN / 確認項目 / その他) | 処置 (B/C) | 起票/追記先 |
 | --- | --- | --- | --- | --- |
-| 1 | <具体的な残タスク> | 受け入れ条件 #3 が部分的 | (B) | 新 issue (`create-task` で起票予定) |
+| F1 | <具体的な残タスク> | 受け入れ条件 AC3 が partial | (B) | 新 issue (`create-task` で起票予定) |
 
 「軽微だから記載不要」は禁止 (Iron Law 3 違反 / 握り潰しパターン)。
 
@@ -330,7 +319,7 @@ PR は 1 件、close 対象 issue は N 件。本 skill は **issue 単位** で
 
 - 各 issue の受け入れ条件は**独立**に逐条検証 (Step 4 で他 issue 分を混ぜない)
 - 例: PR #500 が #401 と #402 を close する場合 → `close-issue 401` と `close-issue 402` を別個に実行する
-- `review-pr` の Step 5b で束ね PR の独立検証は完了している前提 (本 skill ではマージ後の実測再検証のみ担当)
+- `review-pr` の Step 3 / §F で束ね PR の独立検証は完了している前提 (本 skill ではマージ後の実測再検証のみ担当)
 - ただし `review-pr` 段階で独立検証が省略されていた疑いがある場合 (Step 5b トリアージ表に各 issue 分が分けられていない等)、本 skill 内で独立検証を補完する。「レビュー段階で済んでいるはず」の楽観で済ませない (Iron Law 1)
 
 ### ケース C: Phase 分割 (N PR で 1 issue close)
@@ -340,7 +329,7 @@ Phase 1 / Phase 2 のように複数 PR で 1 issue を分割消化するケー�
 - 受け入れ条件は全 PR 統合状態で初めて実測可能 (Step 5 で全 PR 統合済み base ブランチを参照)
 - Phase 途中段階で呼び出された場合 (Step 3 で未マージ PR を検出): close 不可、ユーザーに「全 Phase マージ完了後に再実行」と報告
 - Step 4 の対応表では PR を縦に並べて受け入れ条件項目との対応を整理する (どの PR がどの項目を満たすか可視化)
-- Phase 分割は `closedByPullRequestsReferences` が複数件で機械判定可能。手動検出に頼らない
+- Phase 分割は Step 1（`Refs #N` fallback を含む）で取得した PR 一覧が複数件になることで機械判定する。手動推測に頼らない
 
 ## 環境制約とフォールバック
 
@@ -400,16 +389,6 @@ close 後に追加情報 (関連 PR 番号 / 検証ログ / 残タスク子 issu
 | 「受け入れ条件節が無いから自分の判断で close 基準を決めよう」 | Iron Law 5 違反。`AskUserQuestion` でユーザー確認 (環境制約 §A) |
 | 「ユーザー承認なしで close したほうが速い」 | Iron Law 4 + Iron Law 5 違反。close は必ず Step 7 のユーザー承認を経由 |
 | 「`closedByPullRequestsReferences` 空 = 紐づく PR なし」と即断してよい | Iron Law 4 で `Closes` 禁止のため当該フィールドは通常空。Step 1 fallback ルート (`gh api .../timeline` cross-referenced-event + `gh search prs '"Refs #N"'`) で再列挙する (`Refs #N` fallback サブセクション) |
-
-## よくある失敗
-
-- **`closedByPullRequestsReferences` のみで PR 件数判定**: 本プロジェクトは Iron Law 4 (`Closes` 禁止) のため当該フィールドは**通常空**。Step 1 fallback ルート (`gh api .../timeline` cross-referenced-event + `gh search prs '"Refs #N"'`) を経由して紐づく PR を列挙する。timeline API の state は `closed` (実態は merged の近似)、search の state は `merged` で明確 — dedupe 時は search の `merged` を真値として採用
-- **Phase 分割の見落とし**: 単一 PR で完結したつもりが、`Refs #N` 記述由来で複数 PR が立っているケースあり。Step 1 fallback で取得した PR 一覧の件数で機械判定する (Step 2 ケース C)
-- **束ね PR で他 issue 分の受け入れ条件まで検証**: ケース B では本 issue 分のみ抽出する。他 issue は別 `close-issue` 呼び出しで扱う
-- **実測必要項目を skill 内で動的検証しようとする**: long-running は範囲外。ユーザーに PR 検証の既実施を確認するに留める (Step 5)
-- **× 項目を「軽微」と自己判定して close**: Iron Law 3 違反。トリアージ表で (B)/(C) に振り分ける (Step 6)
-- **close コメントから session-id / 検証方法サマリを省略**: 監査・トレーサビリティ用。Step 7 のテンプレートを省略しない
-- **未マージ PR があるのに skill を続行**: Step 3 で全 PR `MERGED` を確認、未マージなら terminate (環境制約 §B)
 
 ## 呼び出し例
 
