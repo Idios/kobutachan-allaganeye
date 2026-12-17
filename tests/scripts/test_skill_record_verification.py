@@ -36,8 +36,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 CLOSE_ISSUE = REPO_ROOT / ".agents" / "skills" / "close-issue" / "SKILL.md"
 ITERATE_REVIEW = REPO_ROOT / ".agents" / "skills" / "iterate-review" / "SKILL.md"
 REVIEW_PR = REPO_ROOT / ".agents" / "skills" / "review-pr" / "SKILL.md"
+IMPACT_CONVERGE = REPO_ROOT / ".agents" / "skills" / "impact-converge" / "SKILL.md"
+SCOPE_GUARD = REPO_ROOT / ".agents" / "skills" / "scope-guard" / "SKILL.md"
+L2_WORKFLOW = REPO_ROOT / "docs" / "l2-workflow.md"
 AGENTS_MD = REPO_ROOT / "AGENTS.md"
-SKILLS = (CLOSE_ISSUE, ITERATE_REVIEW, REVIEW_PR)
+SKILLS = (CLOSE_ISSUE, ITERATE_REVIEW, REVIEW_PR, IMPACT_CONVERGE)
 
 # 発火点の自己標識。これを欠く行は (旧本文の飾り行を含め) 発火点とみなさない。
 SELF_MARKER = "本行が発火点"
@@ -262,6 +265,7 @@ _REVIEW_PR_CONVERGENCE_BULLETS = (
     "- **docs 同期**",
     "- **ID 単位のトリアージ**",
     "- **記録行**",
+    "- **計画・波及の収束**",
     "- **最終 HEAD の証拠**",
 )
 _ITERATE_REVIEW_CONVERGENCE_BULLETS = (
@@ -270,6 +274,7 @@ _ITERATE_REVIEW_CONVERGENCE_BULLETS = (
     "- **docs / help / CHANGELOG 同期**",
     "- **ID 単位のトリアージ**",
     "- **記録行**",
+    "- **計画・波及の収束**",
     "- **差分検証**",
 )
 _AGENTS_MD_CONVERGENCE_BULLETS = (
@@ -505,3 +510,166 @@ def test_agents_md_convergence_gate_firing_point_is_pinned() -> None:
         assert needle in text, (
             f"AGENTS.md に収束ゲートの参照 {needle!r} が無い (ae-eval4 N11)"
         )
+
+
+# --- 変更収束ワークフロー 3 点セット pin (#1236) ------------------------------
+
+_ADOPTED_SUPERPOWERS_SKILLS = (
+    "systematic-debugging",
+    "writing-plans",
+    "executing-plans",
+    "test-driven-development",
+    "verification-before-completion",
+)
+
+_CONVERGENCE_WORKFLOW_SECTIONS: tuple[
+    tuple[str, Path, str, str, tuple[str, ...]], ...
+] = (
+    (
+        "l2-workflow:change-convergence",
+        L2_WORKFLOW,
+        "## 変更収束ワークフロー (#1236)",
+        "## Issue ラベル運用",
+        (
+            "- **必須対象**",
+            "- **唯一の省略例外**",
+            "- **受け入れる拡大（直接の波及）**",
+            "- **拒否する逸脱（無計画なついで直し）**",
+            "1. **発火点**",
+            "2. **完了時・省略時の 1 行記録義務**",
+            "3. **発火側の red 実証**",
+        ),
+    ),
+    (
+        "AGENTS.md:iron-law-3",
+        AGENTS_MD,
+        "3. **NO UNDOCUMENTED SCOPE CREEP",
+        "4. **NO Closes",
+        (
+            "- 影響範囲外の無関係な変更",
+            "- 一方で、影響範囲調査・テスト・レビューで判明した**直接の波及先**",
+            "- 大規模化（touched > 30 file または diff > 1000 line）",
+        ),
+    ),
+    (
+        "AGENTS.md:dev-workflow",
+        AGENTS_MD,
+        "## 開発ワークフロー",
+        "### `iterate-review`",
+        (
+            "- 既存 skill（repo 内 `.agents/skills/`）: `impact-converge`",
+            "- **変更収束ワークフロー（基本プロセス、#1236）**",
+        ),
+    ),
+    (
+        "AGENTS.md:bugfix-policy",
+        AGENTS_MD,
+        "### バグ修正時の方針",
+        "#### encoding boundary",
+        (
+            "1. **根本原因調査・類似箇所横展開 (`systematic-debugging` Phase 1-2)**",
+            "2. **影響確認と計画文書化 (`impact-converge` / `writing-plans`)**",
+            "3. **再現テスト先行 (`test-driven-development`)**",
+            "4. **波及立ち戻り・収束 (`impact-converge` / `verification-before-completion`)**",
+        ),
+    ),
+    (
+        "scope-guard:step2-and-allowance",
+        SCOPE_GUARD,
+        "### Step 2: 変更範囲の確認",
+        "## 参考",
+        (
+            "python3 scripts/check_scope.py",
+            "| (ファイル 2) |",
+            "- **コード・テスト・同種バグの波及**",
+            "- **同 PR で波及収束する目安**",
+        ),
+    ),
+)
+
+
+def test_impact_converge_requirements_are_pinned() -> None:
+    """impact-converge の固定要求 ID (R-W1〜R-W4) と発火行の同時消失を防ぐ (#1236)。"""
+    expected = {"R-W1", "R-W2", "R-W3", "R-W4"}
+    table = requirement_table(IMPACT_CONVERGE)
+    assert expected <= set(table), (
+        f"impact-converge の要求 ID が不足: {sorted(expected - set(table))}"
+    )
+    for req_id in sorted(expected):
+        tagged = [
+            line for line in firing_lines(IMPACT_CONVERGE) if req_id in tags(line)
+        ]
+        assert len(tagged) == 1, (
+            f"impact-converge: {req_id} の発火行が {len(tagged)} 行 (#1236)"
+        )
+
+
+@pytest.mark.parametrize(
+    ("label", "path", "start_marker", "end_marker", "bullets"),
+    _CONVERGENCE_WORKFLOW_SECTIONS,
+    ids=[spec[0] for spec in _CONVERGENCE_WORKFLOW_SECTIONS],
+)
+def test_change_convergence_workflow_sections_pinned(
+    label: str,
+    path: Path,
+    start_marker: str,
+    end_marker: str,
+    bullets: tuple[str, ...],
+) -> None:
+    """変更収束ワークフローの対象節に必須箇条が揃うことを pin する (#1236)。"""
+    text = path.read_text(encoding="utf-8")
+    missing = _missing_convergence_bullets(text, start_marker, end_marker, bullets)
+    assert not missing, f"{label} に必須箇条 {missing} が無い"
+
+
+@pytest.mark.parametrize(
+    ("label", "path", "start_marker", "end_marker", "bullets"),
+    _CONVERGENCE_WORKFLOW_SECTIONS,
+    ids=[spec[0] for spec in _CONVERGENCE_WORKFLOW_SECTIONS],
+)
+def test_removing_change_convergence_workflow_bullet_is_detected(
+    label: str,
+    path: Path,
+    start_marker: str,
+    end_marker: str,
+    bullets: tuple[str, ...],
+) -> None:
+    """赤の実証: 対象節内の 1 箇条だけ削除 / 対象節本文のみ削除すると検出される (#1236)。
+
+    他節のテキストは残したまま検査するため、全文部分一致マスキングや恒真検査にならない。
+    """
+    text = path.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    start = next(n for n, line in enumerate(lines) if start_marker in line)
+    end = next(n for n, line in enumerate(lines) if n > start and end_marker in line)
+
+    # 1. 対象節内の各箇条を 1 行だけ削除したテキストで、ちょうどその 1 件が欠落検出される
+    for bullet in bullets:
+        section_lines = [
+            line
+            for line in lines[start + 1 : end]
+            if not line.strip().startswith(bullet)
+        ]
+        mutated = "\n".join(lines[: start + 1] + section_lines + lines[end:])
+        missing = _missing_convergence_bullets(
+            mutated, start_marker, end_marker, bullets
+        )
+        assert missing == [bullet], f"{label}: {bullet} を消しても検出できない"
+
+    # 2. 対象節の本文を丸ごと削除すると（他節に同語が残っていても）全箇条が欠落検出される
+    emptied = "\n".join(lines[: start + 1] + lines[end:])
+    assert _missing_convergence_bullets(
+        emptied, start_marker, end_marker, bullets
+    ) == list(bullets), f"{label}: 対象節を削除しても他節に吸われて検出できない"
+
+
+@pytest.mark.parametrize("skill_name", _ADOPTED_SUPERPOWERS_SKILLS)
+def test_external_superpowers_skills_are_not_vendored_in_repo(
+    skill_name: str,
+) -> None:
+    """外部基盤 5 スキルは repo (.agents/skills/) に同梱せず ~/.config/opencode/skills/ 配置とする (#1236)。"""
+    skill_dir = REPO_ROOT / ".agents" / "skills" / skill_name
+    assert not skill_dir.exists(), (
+        f"{skill_name} が .agents/skills/ に混入している。"
+        " 外部スキルは ~/.config/opencode/skills/ へ配置する方針 (#1236)"
+    )

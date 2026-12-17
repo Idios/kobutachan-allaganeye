@@ -42,7 +42,7 @@ test 側に語を複製しない)。
 | R-I8 | 収束判定は findings 0・受け入れ条件全実証・Codex 見出し全処置の 3 条件すべて | `収束` / `未処置` |
 | R-I9 | PR 本文の更新は close-issue §5c の共通 5 段手順を使う | `取得` / `再取得一致` |
 | R-I10 | 収束は findings 0・受け入れ条件全実証・Codex 見出し全処置の 3 条件すべて | `(A)/(B)/(C) all 0` / `全件実証済` |
-| R-I11 | 収束は差分検証ゲートと収束ゲート（再現条件・副作用列挙・docs 同期・ID 単位トリアージ・記録行・不変条件・旧vs新・層間一致・OS境界・Codex最終レビュー・最終HEAD証拠・deferred の issue #）を満たす | `再現条件` / `副作用` / `docs 同期` / `ID 単位` / `記録行` / `差分検証` / `最終 HEAD` |
+| R-I11 | 収束は差分検証ゲートと収束ゲート（再現条件・副作用列挙・docs 同期・ID 単位トリアージ・記録行・不変条件・旧vs新・層間一致・OS境界・Codex最終レビュー・最終HEAD証拠・deferred の issue #・計画文書への波及立ち戻り）を満たす | `再現条件` / `副作用` / `docs 同期` / `ID 単位` / `記録行` / `差分検証` / `最終 HEAD` / `計画・波及` |
 
 ### 保証しないこと (本 skill が決めないもの。**成果物を変える不明点はここに入れない**)
 
@@ -373,8 +373,8 @@ Iron Law 3 と AGENTS.md plugin override 規約は「user の明示判断が最�
 
 各 (A) に対し主セッションが:
 
-1. 該当 path:line を Read で内容確認
-2. Edit で修正
+1. 該当 path:line を Read で内容確認し、修正が波及するコード・テスト・CI・ドキュメント・機械ガードを洗い出す。当初の計画文書（または軽量変更メモ）に未記載の波及が見つかった場合は、**修正前に計画文書（波及ログ）へ立ち戻って追記**してから編集に入る（`impact-converge` 準拠）
+2. 失敗テスト先行（`test-driven-development`）で Edit・修正を実施
 3. 変更 path に応じた local check (Iron Law 6 サブ条 = `docs/l2-workflow.md` §「PR 作成 path 別自動チェック」):
    - Python (`*.py`): `ruff check . && ruff format --check . && pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/python" && pytest` (`--pythonpath` 省略は false-red、#974。Windows は `.venv/Scripts/python.exe`)
    - GUI (`gui/src/**`, `gui/src-tauri/**`): `npm run lint && npm run typecheck && npm test && npm run build && cargo check`
@@ -481,9 +481,10 @@ Iron Law 3 と AGENTS.md plugin override 規約は「user の明示判断が最�
 - **docs / help / CHANGELOG 同期**: ユーザーに見える変化を help / `docs/cli-spec.md` / `docs/output-spec.md` / `docs/ui-interaction-spec.md` / README / quickstart / CHANGELOG に同じ PR で反映する。
 - **ID 単位のトリアージ**: 全 finding ID（P3 含む）を fixed / deferred(#) / won't-fix(理由) に振り分け、行を消さない。
 - **記録行**: PR 本文に `収束ゲート: 再現 <実測> / 差分検証 <旧vs新・層間一致・OS境界> / docs <更新先> / ID トリアージ <fixed|deferred(#)|won't-fix(理由)>` を置く。
+- **計画・波及の収束**: 修正中に見つかった波及は計画文書（または最小 5 行の軽量変更メモ）へ立ち戻って追記してから修正・テストし、未処理波及 0 件で収束していること（`impact-converge`、PR 本文に `計画・波及収束:` 行、純粋な誤字修正のみ `影響確認: 影響なし（純粋な誤字修正）`）。
 - **差分検証**: 不変条件の維持（対応テストが CI で走る）/ 旧 vs 新の差分実測 / 層間一致（CLI と GUI を同じ metadata × 格子で）/ OS 境界の実挙動 / 最終 diff の Codex adversarial-review / 最終 HEAD での PR 数値再計測 / deferred の issue 番号。
 
-**再現条件・副作用・docs 同期・ID 単位・記録行・差分検証・最終 HEAD の全項目を満たすまで収束させない。本行が発火点** [R-I11]。
+**再現条件・副作用・docs 同期・ID 単位・記録行・差分検証・最終 HEAD・計画・波及の全項目を満たすまで収束させない。本行が発火点** [R-I11]。
 
 #### Step 3.2 発散検知
 

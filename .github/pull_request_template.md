@@ -43,8 +43,8 @@ heading 名は `pr-checklist.yml` workflow の section-aware regex と完全一�
 
 ### Iron Law 3: スコープ遵守 (scope-guard)
 
-- [ ] 変更ファイルがすべて元 issue のスコープ内であることを確認した (`git diff --stat` で確認)
-- [ ] スコープ外変更がある場合、その理由と対応する子 issue 番号を「## 備考」に記載した
+- [ ] 変更ファイルがすべて元 issue のスコープ内、または計画文書（波及ログ）へ記録済みの直接の波及拡大 (`impact-converge`) であることを確認した (`git diff --stat` / `scripts/check_scope.py` で確認)
+- [ ] 無関係なスコープ外変更がある場合、revert またはその理由と対応する子 issue 番号を「## 備考」に記載した
 
 ### Iron Law 4: クローズキーワード禁止
 
@@ -135,6 +135,7 @@ validate-checklist は plain bullet `-` を無視するため未実施でもブ�
 - (例 / Windows 実機) `pytest -m slow_gpu tests/test_gpu_detector.py` — PR 提出時点で実施済 (Windows + NVIDIA RTX 4070, ffmpeg 8.1, NVENC 動作確認)
 - (例 / Windows 固有) WebView2 / `explorer.exe` / NTFS ロック / GPU エンコーダ実機確認 — PR 提出時点では未実施 (レビュー時に Windows 実機確認依頼)
 - (例) 該当なし (gpu_detector.py / audio/ / video/detector.py / gui/ 変更なし)
+- (例 / 変更収束ワークフロー #1236) 計画・波及収束: `<計画文書パス または 軽量変更メモ>` / 波及 `<N>` 件 (未処理 0 件)（純粋な誤字修正のみ: `影響確認: 影響なし（純粋な誤字修正）`）
 
 ## 関連
 

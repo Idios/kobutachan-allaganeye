@@ -105,7 +105,7 @@ issue の優先度を示すラベル。全 issue に必須ではなく、優先�
 
 #### 判定規則
 
-- **distinct scope 数 ≥ 2**: multi-scope change。`scripts/check_scope.py` が exit 1 で警告を出し、Iron Law 3 (`scope-guard`) に従い (a) revert / (b) 別 issue / (c) ユーザー承認による scope 拡大 として整理する
+- **distinct scope 数 ≥ 2**: multi-scope change。`scripts/check_scope.py` が exit 1 で警告を出し、Iron Law 3 (`scope-guard` / `impact-converge`) に従い (a) 計画文書に記録済みの直接の波及拡大として同 PR 進行 / (b) 無関係な混入の revert または別 issue 分離 / (c) ユーザー承認による scope 拡大 として整理する
 - **unknown path**: 上記表に hit しない path が含まれている。`scripts/check_scope.py` が exit 1 で警告する。本表と `scripts/check_scope.py` に追記するか、不要な変更を除外する
 
 #### メンテナンス

@@ -428,6 +428,18 @@ Windows は使用中ファイルのロックで上書き・削除を拒否する
 
     これが成功するなら原因はリポジトリ配下の `.venv` ロックに特定される。失敗するなら Antivirus / 権限周り (書き込み禁止フォルダ等) を疑う。
 
+### 外部基盤スキル（OpenCode ユーザー環境、#1236）
+
+変更収束ワークフロー（[`docs/l2-workflow.md`](l2-workflow.md) §変更収束ワークフロー）で使用する `obra/superpowers` v7.1.0（MIT License）の基盤 5 スキルは、リポジトリ（`.agents/skills/`）には登録せず、開発者の OpenCode ユーザー環境ディレクトリ `~/.config/opencode/skills/` に配置する:
+
+- `~/.config/opencode/skills/systematic-debugging/`
+- `~/.config/opencode/skills/writing-plans/`
+- `~/.config/opencode/skills/executing-plans/`
+- `~/.config/opencode/skills/test-driven-development/`
+- `~/.config/opencode/skills/verification-before-completion/`
+
+各ディレクトリに `SKILL.md` と上流 MIT `LICENSE` を配置する。本リポジトリ固有のスキル（`impact-converge` / `scope-guard` / `review-pr` / `iterate-review` 等）のみ `.agents/skills/` で管理する。
+
 ## 3. 更新
 
 ```bash

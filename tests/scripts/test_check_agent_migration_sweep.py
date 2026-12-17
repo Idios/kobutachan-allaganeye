@@ -54,6 +54,7 @@ _SLASH_POSITIVE: list[tuple[str, str]] = [
     ("leading", "/iterate-review <PR#> で処理"),
     ("paren", "(/scope-guard を呼ぶ)"),
     ("gui-eval", "(/gui-eval を呼ぶ)"),
+    ("impact-converge", "(/impact-converge を呼ぶ)"),
 ]
 
 # (label, text) -- いずれも「slash command と誤検出してはならない」。
@@ -281,7 +282,6 @@ _PLUGIN_OLD_POSITIVE: dict[str, str] = {
     "superpowers:": "`superpowers:brainstorming` を invoke する",
     "subagent-driven-development": "`subagent-driven-development` の Task 実装",
     "requesting-code-review": "`requesting-code-review` 相当を代行する",
-    "systematic-debugging": "`systematic-debugging` 相当で調査する",
     "GPT-5.4": "Codex (GPT-5.4) の second opinion",
 }
 
@@ -305,21 +305,27 @@ _LITERAL_NEGATIVE_BY_CLASS: dict[str, list[tuple[str, str]]] = {
         ("superpowers-attribution", "`obra/superpowers` の pattern に倣う"),
         ("superpowers-parenthetical", "session-start.sh は superpowers 方式"),
         ("model-agnostic", "Codex は独立 model の second opinion"),
-        # 上流 skill への帰属 URL は維持対象 (Codex adversarial-review の P2)
+        # #1236 でユーザー環境 `~/.config/opencode/skills/systematic-debugging/` として正式採用したため bare 名は維持対象
+        (
+            "adopted-superpowers-skill",
+            "`systematic-debugging` スキルで根本原因を調査する",
+        ),
+        # 上流 skill への帰属 URL は維持対象 (Codex adversarial-review の P2)。
+        # _PLUGIN_OLD_TERMS に実在する語を使い、_URL_RE 除外が実際に効くことを pin する。
         (
             "upstream-skill-url",
-            "https://github.com/obra/superpowers/tree/main/skills/systematic-debugging/SKILL.md",
+            "https://github.com/obra/superpowers/tree/main/skills/subagent-driven-development/SKILL.md",
         ),
         (
             "upstream-skill-url-branch-name",
             "[skill](https://github.com/obra/superpowers/tree/main/skills/requesting-code-review)",
         ),
-        # scheme 無しの URL / repo 内 anchor も出典参照として維持する
+        # scheme 無しの URL / repo 内 anchor も出典参照として維持する (_URL_RE 第 2 分岐)
         (
             "upstream-scheme-less-url",
-            "github.com/obra/superpowers/tree/main/skills/systematic-debugging/SKILL.md を参照",
+            "github.com/obra/superpowers/tree/main/skills/subagent-driven-development/SKILL.md を参照",
         ),
-        ("internal-anchor", "docs/guide.md#systematic-debugging-section を見よ"),
+        ("internal-anchor", "docs/guide.md#requesting-code-review-section を見よ"),
         # markdown リンクの label が上流 skill 名の場合は出典帰属として許容する
         # (Round 1 Q2=(a) の「帰属は維持対象」と同方向。Round 5 の ambiguous をこの向きで確定)
         (
@@ -720,7 +726,7 @@ def test_living_doc_old_term_after_fullwidth_bracket_is_exit_1(
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "guide.md").write_text(
         "# Guide\n\n"
-        "出典（https://github.com/obra/superpowers）によればsystematic-debuggingを使う。\n",
+        "出典（https://github.com/obra/superpowers）によればrequesting-code-reviewを使う。\n",
         encoding="utf-8",
     )
     assert _run_repo(tmp_path) == 1
@@ -736,7 +742,7 @@ def test_living_doc_old_term_after_bare_url_is_exit_1(tmp_path: Path) -> None:
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "guide.md").write_text(
         "# Guide\n\n"
-        "詳細はhttps://example.comを参照してsystematic-debuggingを実行する。\n",
+        "詳細はhttps://example.comを参照してrequesting-code-reviewを実行する。\n",
         encoding="utf-8",
     )
     assert _run_repo(tmp_path) == 1
@@ -762,7 +768,7 @@ def test_living_doc_upstream_skill_url_passes(tmp_path: Path) -> None:
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "guide.md").write_text(
         "# Guide\n\n"
-        "https://github.com/obra/superpowers/tree/main/skills/systematic-debugging/SKILL.md\n",
+        "https://github.com/obra/superpowers/tree/main/skills/subagent-driven-development/SKILL.md\n",
         encoding="utf-8",
     )
     assert _run_repo(tmp_path) == 0
@@ -778,7 +784,7 @@ def test_living_doc_old_term_after_markdown_link_is_exit_1(tmp_path: Path) -> No
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "guide.md").write_text(
         "# Guide\n\n"
-        "[仕様](https://example.com/spec)に従い、`systematic-debugging` を実行する。\n",
+        "[仕様](https://example.com/spec)に従い、`requesting-code-review` を実行する。\n",
         encoding="utf-8",
     )
     assert _run_repo(tmp_path) == 1

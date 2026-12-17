@@ -144,8 +144,8 @@ def check_scope_creep(paths: list[str]) -> tuple[bool, str]:
         return True, (
             f"multi-scope change detected (scopes: {sorted(scopes)}).\n"
             f"paths (first 5): {paths[:5]}.\n"
-            "Iron Law 3 (scope-guard) チェック: 意図的な横断変更ならユーザー承認の上で進行、"
-            "スコープ外の混入なら revert または別 issue 分離してください。\n"
+            "Iron Law 3 (scope-guard) チェック: 計画文書へ記録済みの直接の波及拡大 (impact-converge 準拠) "
+            "またはユーザー承認済みの横断変更なら進行、無関係なスコープ外混入なら revert または別 issue 分離してください。\n"
             "参照: docs/issue-policy.md §path↔scope 対応表"
         )
     if unknown:

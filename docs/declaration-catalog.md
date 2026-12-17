@@ -42,6 +42,7 @@
 | pages-site | GitHub Pages の公開 URL / デプロイ元 branch / 公開対象 | docs/github-pages.md | .github/workflows/pages.yml, _config.yml, README.md, assets/js/site.js | prose-only | none | active |
 | convergence-gate | レビュー収束の定義と変更時検証（再現・差分・層間一致・OS境界・Codex最終レビュー・ID トリアージ） | AGENTS.md | .agents/skills/review-pr/SKILL.md, .agents/skills/iterate-review/SKILL.md | prose-only | none | active |
 | dual-env-workflow | WSL2 + Windows 二拠点並列開発の責務分担と開発環境前提 | docs/l2-workflow.md | AGENTS.md, docs/developer-setup.md, docs/gui-development.md, docs/wsl-gui-test.md, docs/testing-guide.md, docs/release-process.md | prose-only | none | active |
+| change-convergence-workflow | 変更収束ワークフロー（影響確認 → 文書化 → 実装・テスト → 波及立ち戻り → 収束、S2 適用境界、Iron Law 3 波及拡大境界） | docs/l2-workflow.md | AGENTS.md, .agents/skills/impact-converge/SKILL.md, .agents/skills/scope-guard/SKILL.md, .agents/skills/review-pr/SKILL.md, .agents/skills/iterate-review/SKILL.md, docs/issue-policy.md, .github/pull_request_template.md | prose-only | none | active |
 
 ## 備考
 
@@ -70,3 +71,4 @@
 - `indicator-status`: enum の**形**は `scripts/codegen/generate.py` の drift gate (`metadata-schema` 行) が押さえる。**gate を持たない理由**: どの値をどの writer が書くかは実行経路の事実で、schema だけからは検証できない。値の意味は `docs/metadata-spec.md` §`indicator_status` を正とする。**再確認トリガー**: 値を追加・改名したとき / writer を追加・削除したとき / GUI の空状態分岐 (§2.8.0) を変えたとき
 - `convergence-gate`: SSoT は `AGENTS.md` §レビュー収束の定義。複製は `review-pr` Step 5.2 (R-P1) と `iterate-review` Step 2.4 / 3.1 (R-I11) の手順内にある。**gate を持たない理由**: 「元の再現条件で fail→pass を実測したか」「旧 vs 新の差分が意図したものだけか」「OS 実挙動を確認したか」は実行結果の評価で、CI で機械検証できない（弱い gate を checked として提示しない）。**再確認トリガー**: 収束ゲートの条件や review / iterate skill の手順を変えたとき / PR が 2 巡以上収束しなかったとき (2026-12-14 に PR #1229 の ae-eval3 で発火、ae-eval4 N11 で requirement pin を review-pr にも拡張)
 - `dual-env-workflow`: SSoT は `docs/l2-workflow.md` §二拠点並列開発 (WSL2 + Windows)。他 doc は対象領域のポインタ・拠点別手順のみを持つ。**gate を持たない理由**: 拠点間の開発責務分担は自然言語の運用方針であり、機械検証できない（弱い gate を checked として提示しない）。**再確認トリガー**: L5 OBS プラグイン等の新規開発領域を追加するとき / ユーザー配布ターゲットを変更するとき / WSL2・Windows CI ジョブ境界を変更するとき (#1236)
+- `change-convergence-workflow`: SSoT は `docs/l2-workflow.md` §変更収束ワークフロー。複製 spot は入口ルール・手順実装・収束ゲート接続を持つ。**gate を持たない理由**: 「影響確認を実施したか」「波及判明時に計画文書へ立ち戻ってから修正したか」は実行過程の判断であり CI で機械検証できない（発火行と必須条項の pin は `tests/scripts/test_skill_record_verification.py` が担うが、弱い gate を checked として提示しない）。**再確認トリガー**: 変更収束ループの段階・S2 適用境界・Iron Law 3 の波及拡大基準・導入スキル構成を変更するとき (#1236)

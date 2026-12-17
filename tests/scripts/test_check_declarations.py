@@ -64,6 +64,7 @@ EXPECTED_IDS = {
     "pages-site",
     "convergence-gate",
     "dual-env-workflow",
+    "change-convergence-workflow",
 }
 
 
