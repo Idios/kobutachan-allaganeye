@@ -1,8 +1,9 @@
 // mutation testing の設定 (#1154、@mizchi/mutator)。
 //
-// 実行は `npm run test:mutation` (scripts/mutation.mjs)。初回は snapshot が
-// 無いので全ソース、2 回目以降は snapshot を再利用して差分 (`--since`) だけを
-// 回す。ここでは「何を mutant にするか」だけを決め、閾値は意図的に緩めている。
+// 実行は `npm run test:mutation` (scripts/mutation.mjs)。初回は
+// `.mutator/full-run.json` (marker) が無いので全ソース、marker が有効で
+// 設定と基準が揃っていれば差分 (`--since`) だけを回す。ここでは「何を mutant
+// にするか」だけを決め、閾値は意図的に緩めている。
 //
 // - スコアは KPI にしない: equivalent mutant で 100% にはならないため、
 //   `break` を外して品質ゲートにしない (生存は 1 件ずつ

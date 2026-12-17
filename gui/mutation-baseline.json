@@ -1,15 +1,15 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-16T05:29:44.262Z",
-  "head": "5a226d9c20cc8ed68b73863efcc065e78ce65033",
-  "mode": "full",
+  "completedAt": "2026-12-17T05:30:51.956Z",
+  "head": "f6c984080eadbc6c39364242add2d73e683456bb",
+  "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 143,
     "hash": "779a33681f0839e00b6dfdd031861beafdf81f6b6a4f3051fd14e2ad8c4b0408"
   },
   "config": {
-    "hash": "9c79033200081b69c416f3592a8386165577013e95fe75d8d9ac46732dfd178b"
+    "hash": "0c622f1fb4f89e0e28c42ebbbfb0f75b6730f52c2a939b3b8d50a781d06acd07"
   },
   "entries": [
     {
@@ -18,7 +18,7 @@
     },
     {
       "path": "mutator.config.ts",
-      "sha256": "5be25d44645e29c1527433dd8216332a10b1e213b166f55df22f3e0d7e623e02"
+      "sha256": "1293ef7596ff2028c1fd843c43f00bc46b607265f0d411e43868dcd1a8cb66dd"
     },
     {
       "path": "package-lock.json",
@@ -30,7 +30,7 @@
     },
     {
       "path": "scripts/mutation.mjs",
-      "sha256": "8deb655f3b04ca2122799efe7fe40d838ef12dd490cf54015d5af8e5cac55ea1"
+      "sha256": "97b74432a4114444041717a715d972ba356e5e4efa2964711179b4c858e86495"
     },
     {
       "path": "src/App.module.css",
@@ -750,17 +750,24 @@
     }
   ],
   "fullRun": {
-    "completedAt": "2026-12-16T05:29:44.262Z",
+    "completedAt": "2026-12-17T05:23:09.328Z",
     "mutants": 10012,
-    "killed": 5010,
-    "survived": 983,
-    "NoCoverage": 145,
-    "Killed": 5010,
-    "Survived": 983,
-    "Timeout": 53,
+    "killed": 5004,
+    "survived": 984,
+    "NoCoverage": 143,
     "Ignored": 6,
     "CompileError": 3811,
+    "Survived": 984,
+    "Killed": 5004,
+    "Timeout": 60,
     "RuntimeError": 4
   },
-  "carriedFrom": null
+  "carriedFrom": "2026-12-17T05:23:09.328Z",
+  "gate": {
+    "applied": true,
+    "base": "840283eed94b7edcca4c4fb1bf201b61c4ae379c",
+    "source": "diff",
+    "notice": null,
+    "skippedReason": null
+  }
 }

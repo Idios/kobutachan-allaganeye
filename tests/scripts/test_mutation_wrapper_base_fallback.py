@@ -1,13 +1,16 @@
-"""gui/scripts/mutation.mjs の差分基準フォールバック (#1168) の結合テスト.
+"""gui/scripts/mutation.mjs のモード判定・ゲート基準・fail-closed (#1168/#1179/#1203/#1204) の結合テスト.
 
-squash merge で台帳 (`gui/mutation-baseline.json`) の `head` が履歴から消えると、
-従来は `coverageOf()` の履歴検証が fail-closed で full run（約 44 分）に落としていた。
-現在は「計測内容が現在の tree と一致していれば HEAD を基準に置き換える」ので、
-`--plan` の `mode` が `incremental` になることを確認する。計測 commit 自体が手元から
-消えている (`git gc`) 場合も同じ。
-
-内容が変わっている場合は従来どおり `full` に落ちる（fail-closed の維持）ことも pin する。
-台帳にある file の**削除は許容**する（消えた file に測る mutant はいない）が、**追加は不可**。
+wrapper が `--plan` と実実行で守る不変条件を pin する:
+- squash merge / `git gc` で前回計測 commit が履歴から消えても、tree 一致なら HEAD、
+  内容一致祖先 (`merge-base(HEAD, DEFAULT_SINCE)`) があればその祖先で差分モード + ゲートを使う。
+- 前進した `origin/develop-*` へ rebase した場合は `mode=full` に落としつつ、
+  `merge-base(HEAD, DEFAULT_SINCE)..HEAD`（自ブランチ変更分）を `--fail-on-survived` で
+  ゲートしてから full pass を回す (#1204)。
+- 台帳 / marker が既に存在するのにゲート基準が全く解決できない場合 (ref 未 fetch /
+  `merge-base === HEAD` / 破損台帳) は fail-closed (exit 2) で停止し、
+  `MUTATION_ALLOW_UNGATED=1` 明示時と本当の初回のみゲートなし certify を許可する (#1204)。
+- `DEFAULT_SINCE` の最新 `origin/develop-*` 動的解決、`configChanged`、marker 欠如/破損、
+  tip と merge-base の区別、`base === HEAD` ガードの未 pin 分岐を固定する (#1203)。
 """
 
 from __future__ import annotations
@@ -390,10 +393,12 @@ def test_squash_with_unmeasured_source_addition_falls_back_to_full(gui: Path) ->
     assert "mode=full" in plan
 
 
-def test_full_mode_skips_gate_when_ancestor_hides_unmeasured_source(gui: Path) -> None:
-    """#1179 round1 finding1: 祖先が台帳に無い source を隠す場合は、full モード
-    でもゲート基準に採らない (ゲートを掛けず理由を出す)。resolveGateBase が
-    diffCoversChangedSources を通すことを pin する。
+def test_full_mode_uses_merge_base_gate_when_ancestor_adds_unmeasured_source(
+    gui: Path,
+) -> None:
+    """#1179 / #1204: squash commit に台帳外の b.ts が追加され、その上で a.ts を変更したとき、
+    差分モードへは昇格させず `mode=full` に落とし (b.ts を未計測スキップしない)、
+    かつ full pass の前に `merge-base..HEAD` (自ブランチ変更分 a.ts) をゲートする。
     """
     repo = gui.parent
     measured = _git(repo, "rev-parse", "HEAD")
@@ -411,20 +416,18 @@ def test_full_mode_skips_gate_when_ancestor_hides_unmeasured_source(gui: Path) -
     )
     _git(repo, "add", "-A")
     _git(repo, "commit", "-m", "change")
-    plan = _plan(gui, repo, env={"MUTATION_FULL": "1"})
+    # default run でも差分モードへ昇格させず full + merge-base ゲートになる
+    plan = _plan(gui, repo)
     assert "mode=full" in plan
-    assert "gate=none" in plan  # 祖先 (b.ts を隠す) を基準に採らない
-    assert '"--fail-on-survived"' not in plan
-    assert "ゲート" in plan and "基準" in plan
-    assert "差分に含まれない" in plan  # finding3: 棄却理由を 1 行に連結
+    assert f"gate={squash}" in plan
+    assert "gateSource=merge-base-fallback" in plan
+    assert f'"--since","{squash}","--fail-on-survived"' in plan
 
 
-def test_full_mode_with_ledger_but_no_base_records_reason(gui: Path) -> None:
-    """#1179 round1 finding5: 台帳はあるが基準が決まらない full run (head が履歴に無く、
-    内容一致する祖先も無い) でも理由 1 行を出し、ゲート pass を足さない。
-
-    `test_full_mode_without_base_records_reason` (台帳・marker ゼロ) とは別分岐
-    (previous が存在するが base を採れない) を pin する。
+def test_full_mode_with_ledger_but_no_base_blocks_fail_closed(gui: Path) -> None:
+    """#1204: 台帳はあるが基準が決まらない full run (head が履歴に無く、
+    DEFAULT_SINCE の ref も未 fetch) は fail-closed でゲート停止 (gate=blocked / exit 2)
+    し、構造化理由 `ref_missing` と解除方法 (`MUTATION_ALLOW_UNGATED=1`) を出す。
     """
     repo = gui.parent
     measured = _git(repo, "rev-parse", "HEAD")
@@ -439,13 +442,25 @@ def test_full_mode_with_ledger_but_no_base_records_reason(gui: Path) -> None:
     _git(repo, "commit", "-m", "change")
     plan = _plan(gui, repo, env={"MUTATION_FULL": "1"})
     assert "mode=full" in plan
-    assert "ゲート" in plan and "基準" in plan
+    assert "gate=blocked" in plan
+    assert "reason=ref_missing" in plan
+    assert "MUTATION_ALLOW_UNGATED=1" in plan
     assert '"--fail-on-survived"' not in plan
+
+    # 実実行では mutator を呼ばず exit 2 で止まり、台帳も書き換えない
+    _fake_mutator(gui, fail_on_gate=False)
+    before = (gui / "mutation-baseline.json").read_bytes()
+    result = _run_wrapper(gui, repo, env={"MUTATION_FULL": "1"})
+    assert result.returncode == 2
+    assert "MUTATION_ALLOW_UNGATED=1" in result.stderr
+    assert not (gui / ".mutator" / "invocations.log").exists()
+    assert (gui / "mutation-baseline.json").read_bytes() == before
 
 
 def test_corrupt_ledger_entries_does_not_crash_full_mode(gui: Path) -> None:
-    """#1179 round2 finding1: entries が配列でない台帳 (head は実在の祖先) でも
-    --full が TypeError で落ちない (shape guard)。理由を 1 行出す。
+    """#1179 round2 finding1 / #1204: entries が配列でない台帳 (head は実在の祖先) でも
+    --full が TypeError で落ちない (shape guard)。既測定状態のため fail-closed (gate=blocked)
+    になり、破損理由を出す。
     """
     repo = gui.parent
     a = _git(repo, "rev-parse", "HEAD")
@@ -465,6 +480,8 @@ def test_corrupt_ledger_entries_does_not_crash_full_mode(gui: Path) -> None:
     )
     plan = _plan(gui, repo, env={"MUTATION_FULL": "1"})
     assert "mode=full" in plan
+    assert "gate=blocked" in plan
+    assert "reason=corrupt_ledger" in plan
     assert "ゲート" in plan and "基準" in plan
 
 
@@ -628,3 +645,277 @@ def test_accept_via_wrapper_passes_through_and_keeps_ledger_marker(gui: Path) ->
     assert "--fail-on-survived" not in lines[0]
     assert (gui / "mutation-baseline.json").read_bytes() == ledger_before
     assert (gui / ".mutator" / "full-run.json").read_bytes() == marker_before
+
+
+# #1204: rebase 時のゲートフォールバック & fail-closed / MUTATION_ALLOW_UNGATED=1
+
+
+def test_rebase_onto_advanced_develop_gates_branch_changes_before_full(
+    gui: Path,
+) -> None:
+    """#1204: 計測済みブランチを前進した origin/develop-* へ rebase してソースを変えた場合、
+    mode=full に落ちつつ merge-base(HEAD, DEFAULT_SINCE)..HEAD をゲートしてから full pass を回す。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)
+
+    # develop が他 PR で前進し、その先端へ rebase した状態を作る
+    _git(repo, "checkout", "--orphan", "advanced-develop")
+    (gui / "src" / "other.ts").write_text(
+        "export const other = 1;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "develop advanced")
+    develop_tip = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/develop-0.4.0", develop_tip)
+
+    # rebase 後、自ブランチで a.ts を変更して commit
+    (gui / "src" / "a.ts").write_text(
+        "export const a = 42;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "branch edit after rebase")
+
+    plan = _plan(gui, repo)
+    assert "mode=full" in plan
+    assert f"gate={develop_tip}" in plan
+    assert "gateSource=merge-base-fallback" in plan
+    assert f'"--since","{develop_tip}","--fail-on-survived"' in plan
+
+    # ゲート pass が survivor で落ちたら full pass を回さず台帳も書かない
+    _fake_mutator(gui, fail_on_gate=True)
+    before = (gui / "mutation-baseline.json").read_bytes()
+    failed = _run_wrapper(gui, repo)
+    assert failed.returncode == 2
+    assert (gui / "mutation-baseline.json").read_bytes() == before
+    inv_fail = (
+        (gui / ".mutator" / "invocations.log").read_text(encoding="utf-8").splitlines()
+    )
+    assert len(inv_fail) == 1
+    assert "--fail-on-survived" in inv_fail[0]
+
+    # ゲート pass が通れば full pass を回し、台帳の gate メタに記録する
+    (gui / ".mutator" / "invocations.log").unlink()
+    _fake_mutator(gui, fail_on_gate=False)
+    passed = _run_wrapper(gui, repo)
+    assert passed.returncode == 0, passed.stderr
+    baseline = json.loads((gui / "mutation-baseline.json").read_text(encoding="utf-8"))
+    assert baseline["mode"] == "full"
+    assert baseline["gate"]["applied"] is True
+    assert baseline["gate"]["base"] == develop_tip
+    assert baseline["gate"]["source"] == "merge-base-fallback"
+    assert isinstance(baseline["gate"]["notice"], str) and baseline["gate"]["notice"]
+    assert baseline["gate"]["skippedReason"] is None
+
+
+def test_allow_ungated_override_permits_certify_and_records_gate_metadata(
+    gui: Path,
+) -> None:
+    """#1204: 既測定状態で基準が解決不能でも MUTATION_ALLOW_UNGATED=1 なら明示解除で
+    certify を許可し、台帳 gate メタと --status にゲートなし記録を残す。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)
+    _git(repo, "checkout", "--orphan", "squashed")
+    _git(repo, "commit", "-m", "squashed")
+    (gui / "src" / "a.ts").write_text(
+        "export const a = 99;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "change")
+
+    env = {"MUTATION_FULL": "1", "MUTATION_ALLOW_UNGATED": "1"}
+    plan = _plan(gui, repo, env=env)
+    assert "mode=full" in plan
+    assert "gate=none" in plan
+    assert "certify=true" in plan
+    assert "reason=ref_missing" in plan
+
+    _fake_mutator(gui, fail_on_gate=False)
+    res = _run_wrapper(gui, repo, env=env)
+    assert res.returncode == 0, res.stderr
+    baseline = json.loads((gui / "mutation-baseline.json").read_text(encoding="utf-8"))
+    assert baseline["gate"]["applied"] is False
+    assert baseline["gate"]["base"] is None
+    assert baseline["gate"]["skippedReason"] is not None
+
+    status = _run_wrapper(gui, repo, args=["--status"])
+    assert status.returncode == 0
+    assert "FRESH" in status.stderr
+    assert "ゲートなし" in status.stderr
+
+
+def test_truly_initial_run_without_state_certifies_and_records_initial_gate_meta(
+    gui: Path,
+) -> None:
+    """#1204: 台帳も marker も無い本当の初回は MUTATION_ALLOW_UNGATED 無しで certify できる。"""
+    repo = gui.parent
+    _fake_mutator(gui, fail_on_gate=False)
+    res = _run_wrapper(gui, repo)
+    assert res.returncode == 0, res.stderr
+    baseline = json.loads((gui / "mutation-baseline.json").read_text(encoding="utf-8"))
+    assert baseline["mode"] == "full"
+    assert baseline["gate"]["applied"] is False
+    assert baseline["gate"]["base"] is None
+    assert "初回" in baseline["gate"]["skippedReason"]
+
+
+# #1203 項目 1 / 2 / 3: 未 pin 4 分岐 + 理由構造化 + DEFAULT_SINCE 動的解決
+
+
+def test_config_changed_forces_full_mode(gui: Path) -> None:
+    """#1203 項目 1: CONFIG_FILES (mutator.config.ts) が変わったら mode=full になる。"""
+    repo = gui.parent
+    cfg = gui / "mutator.config.ts"
+    cfg.write_text("export default { v: 1 };\n", encoding="utf-8", newline="\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "add config")
+    # まず wrapper 実実行で config.hash 付きの正規台帳・marker を書く
+    _fake_mutator(gui, fail_on_gate=False)
+    init_res = _run_wrapper(gui, repo)
+    assert init_res.returncode == 0, init_res.stderr
+    measured = _git(repo, "rev-parse", "HEAD")
+
+    # config を 1 行変更して commit -> configChanged で full、ただし履歴ありなのでゲート付き
+    cfg.write_text("export default { v: 2 };\n", encoding="utf-8", newline="\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "edit config")
+    plan = _plan(gui, repo)
+    assert "mode=full" in plan
+    assert "設定" in plan
+    assert f"gate={measured}" in plan
+    assert '"--fail-on-survived"' in plan
+
+
+def test_missing_marker_forces_full_mode_in_default_run(gui: Path) -> None:
+    """#1203 項目 1: 台帳があっても marker (.mutator/full-run.json) が無ければ default 実行は full。"""
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)
+    (gui / ".mutator" / "full-run.json").unlink()
+    plan = _plan(gui, repo)
+    assert "mode=full" in plan
+    assert f"gate={measured}" in plan
+
+
+def test_corrupt_marker_forces_full_mode_in_default_run(gui: Path) -> None:
+    """#1203 項目 1: marker が壊れている / 旧形式なら default 実行は full になる。"""
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)
+    (gui / ".mutator" / "full-run.json").write_text("{broken json", encoding="utf-8")
+    plan = _plan(gui, repo)
+    assert "mode=full" in plan
+    assert "壊れている" in plan
+
+
+def test_default_since_tip_ahead_of_merge_base_uses_merge_base(gui: Path) -> None:
+    """#1203 項目 1: DEFAULT_SINCE の tip が分岐点より先行していても、
+    tip ではなく merge-base(HEAD, DEFAULT_SINCE) (squash commit) を基準に採用する。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)
+
+    # squash commit (台帳内容と一致)
+    _git(repo, "checkout", "--orphan", "squashed")
+    _git(repo, "commit", "-m", "squashed")
+    squash = _git(repo, "rev-parse", "HEAD")
+
+    # develop 側が squash の先に 1 commit 前進する (別ブランチで tip を進める)
+    _git(repo, "checkout", "-b", "develop-tip")
+    (gui / "src" / "other.ts").write_text(
+        "export const other = 1;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "develop moved ahead")
+    tip = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/develop-0.4.0", tip)
+
+    # 作業ブランチは squash から分岐して a.ts を編集
+    _git(repo, "checkout", "-b", "feature", squash)
+    _write_state(gui, measured)
+    (gui / "src" / "a.ts").write_text(
+        "export const a = 2;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "gui/src/a.ts")
+    _git(repo, "commit", "-m", "feature change")
+
+    assert squash != tip
+    plan = _plan(gui, repo)
+    assert "mode=incremental" in plan
+    assert f"since={squash}" in plan
+    assert tip not in plan
+
+
+def test_base_equals_head_guard_blocks_before_first_commit(gui: Path) -> None:
+    """#1203 項目 1 / 2: merge-base(HEAD, DEFAULT_SINCE) === HEAD のとき
+    HEAD 自身を祖先基準として誤採用せず、reason=base_equals_head で full + fail-closed になる。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)
+    _git(repo, "checkout", "--orphan", "squashed")
+    _git(repo, "commit", "-m", "squashed")
+    squash = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/develop-0.4.0", squash)
+    # 最初の commit 前に未コミット編集のみ -> HEAD == squash (merge-base == HEAD)
+    (gui / "src" / "a.ts").write_text(
+        "export const a = 7;\n", encoding="utf-8", newline="\n"
+    )
+    plan = _plan(gui, repo)
+    assert "mode=full" in plan
+    assert "gate=blocked" in plan
+    assert "reason=base_equals_head" in plan
+
+
+def test_dynamic_default_since_picks_latest_develop_and_supports_override(
+    gui: Path,
+) -> None:
+    """#1203 項目 3: origin/develop-* が複数あるときは semver 最新を自動選択し、
+    MUTATION_BASE_REF で明示上書きできる。
+    """
+    repo = gui.parent
+    measured = _git(repo, "rev-parse", "HEAD")
+    _write_state(gui, measured)
+
+    # 旧 develop-0.4.0 (不一致内容)
+    _git(repo, "checkout", "--orphan", "old-dev")
+    (gui / "src" / "a.ts").write_text(
+        "export const a = 999;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "old dev")
+    old_dev = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/develop-0.4.0", old_dev)
+
+    # 新 develop-0.5.0 (台帳内容と一致する squash commit)
+    _git(repo, "checkout", "--orphan", "new-dev")
+    (gui / "src" / "a.ts").write_text(
+        "export const a = 1;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "new dev 0.5.0")
+    new_dev = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/develop-0.5.0", new_dev)
+
+    # develop-0.5.0 から分岐して変更を commit
+    (gui / "src" / "a.ts").write_text(
+        "export const a = 2;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "feature on 0.5.0")
+
+    # 自動解決は origin/develop-0.5.0 を見つけて incremental になる
+    plan_auto = _plan(gui, repo)
+    assert "mode=incremental" in plan_auto
+    assert f"since={new_dev}" in plan_auto
+
+    # MUTATION_BASE_REF=origin/develop-0.4.0 で上書きすると old-dev は存在するが共通祖先不在 -> no_common_ancestor
+    plan_override = _plan(gui, repo, env={"MUTATION_BASE_REF": "origin/develop-0.4.0"})
+    assert "mode=full" in plan_override
+    assert "gate=blocked" in plan_override
+    assert "reason=no_common_ancestor" in plan_override
+    assert "origin/develop-0.4.0" in plan_override
