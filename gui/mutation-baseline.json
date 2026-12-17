@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-17T05:23:09.328Z",
-  "head": "840283eed94b7edcca4c4fb1bf201b61c4ae379c",
-  "mode": "full",
+  "completedAt": "2026-12-17T05:30:51.956Z",
+  "head": "f6c984080eadbc6c39364242add2d73e683456bb",
+  "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 143,
@@ -30,7 +30,7 @@
     },
     {
       "path": "scripts/mutation.mjs",
-      "sha256": "13eed53256e64198de681753b8df9fb73126e2fd95be58a498022c7f647f4270"
+      "sha256": "97b74432a4114444041717a715d972ba356e5e4efa2964711179b4c858e86495"
     },
     {
       "path": "src/App.module.css",
@@ -762,11 +762,12 @@
     "Timeout": 60,
     "RuntimeError": 4
   },
-  "carriedFrom": null,
+  "carriedFrom": "2026-12-17T05:23:09.328Z",
   "gate": {
     "applied": true,
-    "base": "bde7e1115b23f9771e28a0a45b68337b81c1d3b5",
-    "source": "squash-ancestor",
+    "base": "840283eed94b7edcca4c4fb1bf201b61c4ae379c",
+    "source": "diff",
+    "notice": null,
     "skippedReason": null
   }
 }
