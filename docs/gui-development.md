@@ -123,8 +123,8 @@ Linux 向けのビルド・単体テストは `gui-rust-linux` が ubuntu-latest
 
 - **UI 層**: React 19 + TypeScript が `gui/src/` 配下。state 管理は [Zustand](https://github.com/pmndrs/zustand) (#482 で決定)。
 - **IPC**: `@tauri-apps/api` の `invoke('command', args)` / `listen('event', cb)` で Rust 側と通信。
-- **Rust 層**: `gui/src-tauri/` が Cargo crate。plugin として `dialog` / `fs` / `shell` を有効化。axum HTTP サーバ (動画配信用) は #465 Phase 3 で実装。
-- **外部バイナリ**: `allaganeye` CLI・`ffmpeg` は `tauri-plugin-shell` + `tokio::process::Command` で子プロセス起動。stdout/stderr の両方を行単位で event emit し、exit code もフロントに返す。
+- **Rust 層**: `gui/src-tauri/` が Cargo crate。plugin として `dialog` / `fs` を有効化（`tauri-plugin-shell` は `#742` で撤去済み）。axum HTTP サーバ (動画配信用) は #465 Phase 3 で実装。
+- **外部バイナリ**: `allaganeye` CLI・`ffmpeg`・`ffprobe` 等は Rust バックエンドから `tokio::process::Command` で子プロセス起動する（`tauri-plugin-shell` へ移行しない根拠と全 spawn site の一覧は [`docs/process-tree-orphan-audit.md`](process-tree-orphan-audit.md) を参照）。stdout/stderr の両方を行単位で event emit し、exit code もフロントに返す。
 - **設計源流**: [`docs/design/phase0-tauri-reference.md`](design/phase0-tauri-reference.md) に Phase 0 で検証済みの全実装断片がある。
 
 ## トラブルシュート

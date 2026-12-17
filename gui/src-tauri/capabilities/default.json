@@ -10,9 +10,6 @@
     "dialog:allow-ask",
     "fs:default",
     "fs:allow-read-file",
-    "fs:allow-stat",
-    "shell:default",
-    "shell:allow-execute",
-    "shell:allow-spawn"
+    "fs:allow-stat"
   ]
 }

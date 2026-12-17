@@ -2023,13 +2023,13 @@ fn validate_open_folder_request(path: &str) -> Result<(), AppError> {
 /// 許可せず、ローカル path は `Scoped command argument failed regex
 /// validation` で reject される。`open` の scope を path 許可に拡張する代わ
 /// りに、Windows の `explorer.exe` を直接 spawn する独自 command を用意して
-/// 確実に動かす (#545 review、2026-04-25)。
+/// 確実に動かす (#545 review、2026-04-25)。なお #742 で `tauri-plugin-shell`
+/// 移行を中止し、未使用の同プラグイン依存および `shell:*` 権限も撤去済み。
 ///
-/// **#727 (2026-05-13)**: 元 `std::process::Command` から `tokio::process::Command`
-/// に切り替え、lib.rs 内 spawn site (probe_video_with / ensure_thumbnail_exists
-/// / start_detect / start_export / enumerate_h264_encoders /
-/// extract_brightness_window_impl / 本関数) を `tokio::process::Command` 系で
-/// 統一する refactor (gui spawn 統一)。
+/// **#727 (2026-05-13) / #742**: 元 `std::process::Command` から
+/// `tokio::process::Command` に切り替え、lib.rs 内全 spawn site を
+/// `tokio::process::Command` で統一維持する (一覧は
+/// `docs/process-tree-orphan-audit.md` を参照)。
 ///
 /// **apply_no_window 非適用**: explorer.exe は Win32 GUI subsystem アプリで
 /// そもそも console window を生成しないため、`process_util::apply_no_window`
@@ -2069,11 +2069,9 @@ async fn open_folder_in_explorer(path: String) -> Result<(), AppError> {
 
     #[cfg(target_os = "windows")]
     {
-        // #727 -- spawn explorer.exe via tokio::process::Command for parity
-        // with the other spawn sites (probe_video_with /
-        // ensure_thumbnail_exists / start_detect / start_export /
-        // enumerate_h264_encoders / extract_brightness_window_impl). The
-        // returned Child is dropped
+        // #727 / #742 -- spawn explorer.exe via tokio::process::Command for
+        // parity with all other spawn sites in lib.rs (see
+        // docs/process-tree-orphan-audit.md). The returned Child is dropped
         // immediately: explorer.exe is the user's file manager UI and should
         // outlive this Tauri app; Windows has no zombie process model so
         // the drop is safe.
@@ -5271,7 +5269,6 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_shell::init())
         .setup(move |app| {
             // #614 -- Install panic hook now that we have an AppHandle for
             // best-effort emit. File log is the source of truth (panic emit

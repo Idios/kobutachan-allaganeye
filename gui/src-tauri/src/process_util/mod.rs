@@ -5,12 +5,14 @@
 //! the `windows_subsystem = "windows"` release bundle doesn't spawn a
 //! console window for each ffmpeg / ffprobe / allaganeye child.
 //!
-//! #756 added [`job_object`] (Windows-only): a wrapper around Win32 Job
-//! Objects with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` so that closing the
-//! Job handle kills the assigned process AND every descendant it has
-//! spawned. Used by `start_detect` to reap the Python CLI plus the N
-//! ffmpeg children the GPU detector spawns when the user cancels detection
-//! or closes the GUI (`kill_tracked_processes`).
+//! #756 added [`job_object`] (Windows-only) and [`apply_process_group`]
+//! (Unix): Windows uses Win32 Job Objects with
+//! `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, and Unix places the child in its own
+//! process group (`kill(-pgid, SIGKILL)`), so cancelling or closing the GUI
+//! (`kill_tracked_processes`) reaps both the Python CLI and every ffmpeg
+//! descendant across all 6 tracked CLI spawn sites (`start_detect`,
+//! `start_export`, `start_minimap`, `detect_minimap_regions`,
+//! `start_indicators`, `start_clips`).
 
 #[cfg(windows)]
 pub mod job_object;
@@ -90,42 +92,591 @@ mod tests {
         // the builder accepted the configuration mutation.
     }
 
-    /// #679 spec §5.4 Option a: adoption の retention を CI で pin する。
-    /// 将来の merge で各 spawn site のいずれかから `apply_no_window`
-    /// 呼び出しが落ちると、本 test が source 文字列マッチで気付ける。
-    ///
-    /// 各 spawn 経路の **関数名直後** ~ **`.spawn()` / `.output()`**
-    /// の間に `apply_no_window` 文字列が現れることを assert する。
-    /// 関数定義の境界判定は次の関数定義 `fn NAME(` まで、または `}\n\n`
-    /// など緩い heuristic ではなく、関数名の出現位置から固定 window
-    /// (5000 char) を見ることで誤検出を避ける。
-    ///
-    /// #645 で `extract_brightness_window_impl` を 5 番目の spawn site
-    /// として追加。`impl` 関数は `pub` (integration test から呼ぶため)
-    /// なので `pub async fn ...` で match する。
-    /// #761 で `start_export` (Job Object + apply_no_window) と
-    /// `enumerate_h264_encoders` (apply_no_window のみ) を追加。
-    /// Extract one top-level function body from lib.rs up to the next function
-    /// definition / `#[tauri::command]` attribute. Fixed-size windows can spill
-    /// into the next function and falsely pass after a regression.
-    fn function_body<'a>(src: &'a str, header: &str) -> &'a str {
-        let pos = src
-            .find(header)
-            .unwrap_or_else(|| panic!("function `{header}` not found in lib.rs"));
-        let rest = &src[pos + header.len()..];
-        let markers = [
-            "\n#[tauri::command]",
-            "\nasync fn ",
-            "\npub async fn ",
-            "\nfn ",
-            "\npub fn ",
-        ];
-        let end = markers
+    /// Strip Rust comments and string/char literals while preserving newlines
+    /// so brace matching and `Command::new(` / `track_child(` scans ignore
+    /// prose and test fixtures embedded in strings or comments.
+    fn strip_comments_and_strings(src: &str) -> String {
+        let bytes = src.as_bytes();
+        let len = bytes.len();
+        let mut out = String::with_capacity(len);
+        let mut i = 0;
+
+        while i < len {
+            // Line comment: // ... \n
+            if i + 1 < len && bytes[i] == b'/' && bytes[i + 1] == b'/' {
+                out.push_str("  ");
+                i += 2;
+                while i < len && bytes[i] != b'\n' {
+                    out.push(' ');
+                    i += 1;
+                }
+                continue;
+            }
+            // Nested block comment: /* ... */
+            if i + 1 < len && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+                out.push_str("  ");
+                i += 2;
+                let mut depth = 1usize;
+                while i < len && depth > 0 {
+                    if i + 1 < len && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+                        depth += 1;
+                        out.push_str("  ");
+                        i += 2;
+                    } else if i + 1 < len && bytes[i] == b'*' && bytes[i + 1] == b'/' {
+                        depth -= 1;
+                        out.push_str("  ");
+                        i += 2;
+                    } else if bytes[i] == b'\n' {
+                        out.push('\n');
+                        i += 1;
+                    } else {
+                        out.push(' ');
+                        i += 1;
+                    }
+                }
+                continue;
+            }
+            // Raw string literal: r"...", r#"..."#, br#"..."#, cr#"..."#
+            let raw_prefix = if bytes[i] == b'r' {
+                Some(1usize)
+            } else if i + 1 < len
+                && (bytes[i] == b'b' || bytes[i] == b'c')
+                && bytes[i + 1] == b'r'
+            {
+                Some(2usize)
+            } else {
+                None
+            };
+            if let Some(plen) = raw_prefix {
+                // Ensure `r` / `br` / `cr` is not the tail of an identifier.
+                let prev_ident = i > 0
+                    && (bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
+                if !prev_ident {
+                    let mut j = i + plen;
+                    let mut hashes = 0usize;
+                    while j < len && bytes[j] == b'#' {
+                        hashes += 1;
+                        j += 1;
+                    }
+                    if j < len && bytes[j] == b'"' {
+                        for _ in i..=j {
+                            out.push(' ');
+                        }
+                        i = j + 1;
+                        while i < len {
+                            if bytes[i] == b'"' {
+                                let mut k = i + 1;
+                                let mut matched = 0usize;
+                                while k < len && matched < hashes && bytes[k] == b'#' {
+                                    matched += 1;
+                                    k += 1;
+                                }
+                                if matched == hashes {
+                                    for _ in i..k {
+                                        out.push(' ');
+                                    }
+                                    i = k;
+                                    break;
+                                }
+                            }
+                            if bytes[i] == b'\n' {
+                                out.push('\n');
+                            } else {
+                                out.push(' ');
+                            }
+                            i += 1;
+                        }
+                        continue;
+                    }
+                }
+            }
+            // Normal string literal: "..."
+            if bytes[i] == b'"' {
+                out.push(' ');
+                i += 1;
+                while i < len {
+                    if bytes[i] == b'\\' && i + 1 < len {
+                        out.push(' ');
+                        if bytes[i + 1] == b'\n' {
+                            out.push('\n');
+                        } else {
+                            out.push(' ');
+                        }
+                        i += 2;
+                    } else if bytes[i] == b'"' {
+                        out.push(' ');
+                        i += 1;
+                        break;
+                    } else if bytes[i] == b'\n' {
+                        out.push('\n');
+                        i += 1;
+                    } else {
+                        out.push(' ');
+                        i += 1;
+                    }
+                }
+                continue;
+            }
+            // Char literal: 'x', '\'', '\\', '\x7f', '\u{...}' (do not swallow lifetimes like `'a`)
+            if bytes[i] == b'\'' {
+                if i + 2 < len && bytes[i + 1] == b'\\' {
+                    let mut j = i + 2;
+                    if j < len {
+                        j += 1;
+                        while j < len && bytes[j] != b'\'' && bytes[j] != b'\n' {
+                            j += 1;
+                        }
+                        if j < len && bytes[j] == b'\'' {
+                            for _ in i..=j {
+                                out.push(' ');
+                            }
+                            i = j + 1;
+                            continue;
+                        }
+                    }
+                } else if i + 2 < len && bytes[i + 1] != b'\'' && bytes[i + 1] != b'\n' {
+                    // Handle single UTF-8 char literal `'c'`
+                    if let Some(ch) = src[i + 1..].chars().next() {
+                        let end_quote = i + 1 + ch.len_utf8();
+                        if end_quote < len && bytes[end_quote] == b'\'' {
+                            for _ in i..=end_quote {
+                                out.push(' ');
+                            }
+                            i = end_quote + 1;
+                            continue;
+                        }
+                    }
+                }
+            }
+
+            // Copy non-comment/non-string UTF-8 char verbatim.
+            let ch = src[i..].chars().next().unwrap();
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+        out
+    }
+
+    /// Remove every `#[cfg(test)]`-annotated item (modules, helper functions,
+    /// impl blocks, etc.) from comment/string-stripped Rust source while
+    /// preserving newlines.
+    fn strip_cfg_test_items(cleaned: &str) -> String {
+        let bytes = cleaned.as_bytes();
+        let len = bytes.len();
+        let mut out = String::with_capacity(len);
+        let mut pos = 0usize;
+
+        while pos < len {
+            let line_end = cleaned[pos..]
+                .find('\n')
+                .map(|off| pos + off)
+                .unwrap_or(len);
+            let line = &cleaned[pos..line_end];
+            let trimmed = line.trim();
+
+            if trimmed.starts_with("#[") && trimmed.contains("cfg(test)") {
+                // Blank out the attribute line itself.
+                for _ in pos..line_end {
+                    out.push(' ');
+                }
+                if line_end < len {
+                    out.push('\n');
+                }
+                pos = (line_end + 1).min(len);
+
+                // Skip any following attributes / blank lines until the annotated item body.
+                let mut i = pos;
+                while i < len {
+                    let le = cleaned[i..].find('\n').map(|off| i + off).unwrap_or(len);
+                    let tr = cleaned[i..le].trim();
+                    if tr.is_empty() || tr.starts_with("#[") {
+                        for _ in i..le {
+                            out.push(' ');
+                        }
+                        if le < len {
+                            out.push('\n');
+                        }
+                        i = (le + 1).min(len);
+                    } else {
+                        break;
+                    }
+                }
+
+                // Consume the item up to its matching closing `}` or terminating `;`.
+                let mut depth = 0usize;
+                let mut seen_brace = false;
+                while i < len {
+                    let b = bytes[i];
+                    if b == b'\n' {
+                        out.push('\n');
+                    } else {
+                        out.push(' ');
+                    }
+                    i += 1;
+                    if b == b'{' {
+                        seen_brace = true;
+                        depth += 1;
+                    } else if b == b'}' && seen_brace {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    } else if b == b';' && !seen_brace {
+                        break;
+                    }
+                }
+                pos = i;
+                continue;
+            }
+
+            out.push_str(line);
+            if line_end < len {
+                out.push('\n');
+            }
+            pos = (line_end + 1).min(len);
+        }
+
+        out
+    }
+
+    /// Return comment/string-stripped production source with all `#[cfg(test)]`
+    /// items removed.
+    fn cleaned_production_source(src: &str) -> String {
+        strip_cfg_test_items(&strip_comments_and_strings(src))
+    }
+
+    /// Parse a function signature line at any indentation (top-level, inside
+    /// `impl` blocks, or inside nested `mod` blocks) and return the function
+    /// name if the line starts a `fn` item.
+    fn parse_fn_name(line: &str) -> Option<String> {
+        let mut rest = line.trim_start();
+        if let Some(after_pub) = rest.strip_prefix("pub") {
+            if let Some(after_ws) = after_pub.strip_prefix(' ') {
+                rest = after_ws.trim_start();
+            } else if after_pub.starts_with('(') {
+                let close = after_pub.find(')')?;
+                rest = after_pub[close + 1..].trim_start();
+            } else {
+                return None;
+            }
+        }
+        if let Some(after_const) = rest.strip_prefix("const ") {
+            rest = after_const.trim_start();
+        }
+        if let Some(after_async) = rest.strip_prefix("async ") {
+            rest = after_async.trim_start();
+        }
+        if let Some(after_unsafe) = rest.strip_prefix("unsafe ") {
+            rest = after_unsafe.trim_start();
+        }
+        let after_fn = rest.strip_prefix("fn ")?;
+        let name: String = after_fn
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+            .collect();
+        if name.is_empty() {
+            None
+        } else {
+            Some(name)
+        }
+    }
+
+    /// Extract all production function/method `(name, body)` pairs from
+    /// `prod_cleaned` (including methods inside `impl` blocks and functions
+    /// inside nested `mod` blocks). Function bodies are consumed as a whole so
+    /// nested local helpers do not double-count occurrences inside their parent.
+    fn production_functions(prod_cleaned: &str) -> Vec<(String, String)> {
+        let mut results = Vec::new();
+        let bytes = prod_cleaned.as_bytes();
+        let len = bytes.len();
+        let mut line_start = 0usize;
+
+        while line_start < len {
+            let line_end = prod_cleaned[line_start..]
+                .find('\n')
+                .map(|off| line_start + off)
+                .unwrap_or(len);
+            let line = &prod_cleaned[line_start..line_end];
+
+            if let Some(name) = parse_fn_name(line) {
+                // Find the opening `{` of the function body (skipping trait
+                // method declarations ending in `;` before any `{`).
+                let rest = &prod_cleaned[line_start..];
+                let open_rel = rest.find('{');
+                let semi_rel = rest.find(';');
+                if let Some(open_off) = open_rel {
+                    if semi_rel.is_none_or(|s| open_off < s) {
+                        let open_idx = line_start + open_off;
+                        let mut depth = 0usize;
+                        let mut close_idx = len;
+                        for (off, &b) in bytes[open_idx..].iter().enumerate() {
+                            if b == b'{' {
+                                depth += 1;
+                            } else if b == b'}' {
+                                depth -= 1;
+                                if depth == 0 {
+                                    close_idx = open_idx + off + 1;
+                                    break;
+                                }
+                            }
+                        }
+                        results.push((name, prod_cleaned[open_idx..close_idx].to_string()));
+                        line_start = close_idx;
+                        continue;
+                    }
+                }
+            }
+
+            line_start = (line_end + 1).min(len);
+        }
+
+        results
+    }
+
+    const EXPECTED_APPLY_NO_WINDOW_SITES: &[&str] = &[
+        "probe_video_with",
+        "ensure_thumbnail_exists",
+        "extract_brightness_window_impl",
+        "start_detect",
+        "enumerate_h264_encoders",
+        "start_export",
+        "start_minimap",
+        "detect_minimap_regions",
+        "start_indicators",
+        "start_clips",
+    ];
+
+    /// `open_folder_in_explorer` launches a Win32 GUI subsystem app
+    /// (`explorer.exe`) / Linux `xdg-open`, so `CREATE_NO_WINDOW` does not
+    /// apply and it is intentionally excluded.
+    const EXEMPT_APPLY_NO_WINDOW_SITES: &[&str] = &["open_folder_in_explorer"];
+
+    const EXPECTED_TRACKED_SPAWN_SITES: &[&str] = &[
+        "start_detect",
+        "start_export",
+        "start_minimap",
+        "detect_minimap_regions",
+        "start_indicators",
+        "start_clips",
+    ];
+
+    fn verify_apply_no_window_coverage(src: &str) -> Result<(), String> {
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let prod_cleaned = cleaned_production_source(src);
+        let funcs_vec = production_functions(&prod_cleaned);
+        let mut funcs: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (name, body) in funcs_vec {
+            funcs.entry(name).or_default().push(body);
+        }
+
+        let actual_spawn_sites: BTreeSet<String> = funcs
             .iter()
-            .filter_map(|marker| rest.find(marker))
-            .min()
-            .unwrap_or(rest.len());
-        &rest[..end]
+            .filter(|(_, bodies)| bodies.iter().any(|b| b.contains("Command::new(")))
+            .map(|(name, _)| name.clone())
+            .collect();
+
+        let expected_apply: BTreeSet<String> = EXPECTED_APPLY_NO_WINDOW_SITES
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect();
+        let expected_exempt: BTreeSet<String> = EXEMPT_APPLY_NO_WINDOW_SITES
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect();
+        let expected_all: BTreeSet<String> =
+            expected_apply.union(&expected_exempt).cloned().collect();
+
+        let unregistered: Vec<&String> = actual_spawn_sites.difference(&expected_all).collect();
+        if !unregistered.is_empty() {
+            return Err(format!(
+                "unregistered Command::new spawn site(s) in production code: {:?}. \
+                 Apply `process_util::apply_no_window(&mut cmd)`, add the function to \
+                 EXPECTED_APPLY_NO_WINDOW_SITES, and update docs/process-tree-orphan-audit.md.",
+                unregistered
+            ));
+        }
+
+        let stale: Vec<&String> = expected_all.difference(&actual_spawn_sites).collect();
+        if !stale.is_empty() {
+            return Err(format!(
+                "stale spawn site(s) no longer calling Command::new: {:?}. \
+                 Sync EXPECTED_APPLY_NO_WINDOW_SITES and docs/process-tree-orphan-audit.md.",
+                stale
+            ));
+        }
+
+        // Cross-check total `Command::new(` occurrences across the entire
+        // production source so a spawn hidden outside parsed functions (e.g.
+        // inside a macro or static initializer) can never slip past unnoticed.
+        let total_occurrences = prod_cleaned.matches("Command::new(").count();
+        let accounted_occurrences: usize = expected_all
+            .iter()
+            .filter_map(|name| funcs.get(name))
+            .flat_map(|bodies| bodies.iter())
+            .map(|body| body.matches("Command::new(").count())
+            .sum();
+        if total_occurrences != accounted_occurrences {
+            return Err(format!(
+                "unaccounted Command::new( occurrence(s) in production code: \
+                 total={total_occurrences}, accounted_in_expected_fns={accounted_occurrences}."
+            ));
+        }
+
+        for name in &expected_apply {
+            let bodies = funcs
+                .get(name)
+                .ok_or_else(|| format!("expected spawn site `{name}` not found"))?;
+            if bodies.len() != 1 {
+                return Err(format!(
+                    "expected unique function `{name}`, found {} definitions",
+                    bodies.len()
+                ));
+            }
+            if !bodies[0].contains("apply_no_window") {
+                return Err(format!(
+                    "function `{name}` calls Command::new but does not call `apply_no_window`. \
+                     #679 fix has regressed -- re-apply the helper at the spawn site."
+                ));
+            }
+        }
+
+        for name in &expected_exempt {
+            let bodies = funcs
+                .get(name)
+                .ok_or_else(|| format!("exempt spawn site `{name}` not found"))?;
+            if bodies.iter().any(|b| b.contains("apply_no_window")) {
+                return Err(format!(
+                    "exempt function `{name}` unexpectedly calls `apply_no_window`."
+                ));
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Count occurrences of `<ident>(` where the character immediately
+    /// preceding `<ident>` is not an ASCII identifier character (`[A-Za-z0-9_]`),
+    /// so `untrack_child(` is never confused with `track_child(`.
+    fn count_ident_calls(haystack: &str, ident: &str) -> usize {
+        let needle = format!("{ident}(");
+        let bytes = haystack.as_bytes();
+        let mut count = 0usize;
+        let mut start = 0usize;
+        while let Some(rel) = haystack[start..].find(&needle) {
+            let pos = start + rel;
+            let prev_is_ident =
+                pos > 0 && (bytes[pos - 1].is_ascii_alphanumeric() || bytes[pos - 1] == b'_');
+            if !prev_is_ident {
+                count += 1;
+            }
+            start = pos + needle.len();
+        }
+        count
+    }
+
+    fn verify_tracked_spawn_site_coverage(src: &str) -> Result<(), String> {
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let prod_cleaned = cleaned_production_source(src);
+        let funcs_vec = production_functions(&prod_cleaned);
+        let mut funcs: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (name, body) in funcs_vec {
+            funcs.entry(name).or_default().push(body);
+        }
+
+        let actual_tracked: BTreeSet<String> = funcs
+            .iter()
+            .filter(|(name, bodies)| {
+                name.as_str() != "track_child"
+                    && bodies.iter().any(|b| count_ident_calls(b, "track_child") > 0)
+            })
+            .map(|(name, _)| name.clone())
+            .collect();
+
+        let expected_tracked: BTreeSet<String> = EXPECTED_TRACKED_SPAWN_SITES
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect();
+
+        if actual_tracked != expected_tracked {
+            return Err(format!(
+                "tracked spawn sites drifted: actual={:?}, expected={:?}. \
+                 Ensure new tracked subprocesses apply both Windows ProcessJob and Unix \
+                 apply_process_group, then update EXPECTED_TRACKED_SPAWN_SITES and \
+                 docs/process-tree-orphan-audit.md.",
+                actual_tracked, expected_tracked
+            ));
+        }
+
+        // Cross-check total `track_child(` call sites across production code
+        // (subtracting `fn track_child(` declaration(s), ignoring `untrack_child(`).
+        let total_track_tokens = count_ident_calls(&prod_cleaned, "track_child");
+        let decl_tokens = prod_cleaned.matches("fn track_child(").count();
+        let total_track_calls = total_track_tokens.saturating_sub(decl_tokens);
+        let accounted_calls: usize = expected_tracked
+            .iter()
+            .filter_map(|name| funcs.get(name))
+            .flat_map(|bodies| bodies.iter())
+            .map(|body| count_ident_calls(body, "track_child"))
+            .sum();
+        if total_track_calls != accounted_calls {
+            return Err(format!(
+                "unaccounted track_child( call(s) in production code: \
+                 total={total_track_calls}, accounted_in_expected_fns={accounted_calls}."
+            ));
+        }
+
+        for name in &expected_tracked {
+            let bodies = funcs
+                .get(name)
+                .ok_or_else(|| format!("tracked spawn site `{name}` not found"))?;
+            if bodies.len() != 1 {
+                return Err(format!(
+                    "expected unique tracked function `{name}`, found {} definitions",
+                    bodies.len()
+                ));
+            }
+            let body = &bodies[0];
+            if !body.contains("apply_process_group") {
+                return Err(format!(
+                    "function `{name}` no longer calls apply_process_group. \
+                     Unix process-tree kill has regressed."
+                ));
+            }
+            // Allow both shorthand (`process_group,`) and explicit (`process_group: ...`) field init.
+            let sets_process_group_field =
+                body.contains("process_group,") || body.contains("process_group:");
+            if !sets_process_group_field || !body.contains("unix_process_group_of_child") {
+                return Err(format!(
+                    "function `{name}` no longer records unix_process_group_of_child on TrackedChild. \
+                     Unix process-tree kill has regressed."
+                ));
+            }
+            if !body.contains("ProcessJob::new()") {
+                return Err(format!(
+                    "function `{name}` no longer assigns a Windows ProcessJob. \
+                     Windows process-tree kill (#756) has regressed."
+                ));
+            }
+        }
+
+        Ok(())
+    }
+
+    fn collect_rs_files_recursively(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        let mut entries: Vec<std::path::PathBuf> = std::fs::read_dir(dir)
+            .unwrap_or_else(|e| panic!("failed to read {}: {e}", dir.display()))
+            .map(|e| e.expect("dir entry").path())
+            .collect();
+        entries.sort();
+        for path in entries {
+            if path.is_dir() {
+                collect_rs_files_recursively(&path, out);
+            } else if path.extension().and_then(|s| s.to_str()) == Some("rs") {
+                out.push(path);
+            }
+        }
     }
 
     #[test]
@@ -158,52 +709,173 @@ mod tests {
     #[test]
     fn lib_rs_applies_process_group_at_all_tracked_spawn_sites() {
         let src = include_str!("../lib.rs");
-        for func in [
-            "async fn start_detect(",
-            "async fn start_export(",
-            "async fn start_minimap(",
-            "async fn detect_minimap_regions(",
-            "async fn start_indicators(",
-            "async fn start_clips(",
-        ] {
-            let body = function_body(src, func);
-            assert!(
-                body.contains("apply_process_group"),
-                "function `{}` no longer calls apply_process_group. \
-                 Unix process-tree kill has regressed.",
-                func
-            );
-            assert!(
-                body.contains("process_group,"),
-                "function `{}` no longer stores process_group on TrackedChild. \
-                 Unix process-tree kill has regressed.",
-                func
-            );
-        }
+        verify_tracked_spawn_site_coverage(src).expect("tracked spawn site policy check failed");
     }
 
     #[test]
     fn lib_rs_applies_apply_no_window_at_all_spawn_sites() {
-        // #756 -- after `process_util.rs` was promoted to a directory module
-        // (`process_util/mod.rs` + `process_util/job_object.rs`), `lib.rs`
-        // lives one level up.
+        // #679 / #742 -- covers all 10 non-UI spawn sites in lib.rs plus
+        // intentional exclusion of `open_folder_in_explorer`, and fails
+        // automatically whenever a new `Command::new(` site is introduced.
         let src = include_str!("../lib.rs");
-        for func in [
-            "fn probe_video_with",
-            "async fn ensure_thumbnail_exists",
-            "async fn start_detect",
-            "pub async fn extract_brightness_window_impl",
-            "async fn start_export",            // #761 new
-            "async fn enumerate_h264_encoders", // #761 new
-            "async fn start_clips",             // #1131 new
-        ] {
-            let body = function_body(src, func);
-            assert!(
-                body.contains("apply_no_window"),
-                "function `{}` no longer calls `apply_no_window`. \
-                 #679 fix has regressed -- re-apply the helper at the spawn site.",
-                func
+        verify_apply_no_window_coverage(src).expect("apply_no_window spawn site check failed");
+    }
+
+    #[test]
+    fn other_tauri_modules_have_no_production_command_spawns() {
+        // Recursively scan every .rs file under `gui/src-tauri/src/` except
+        // `lib.rs` (including `process_util/mod.rs` itself and any future
+        // modules) so spawn sites cannot silently bypass `lib.rs` checks.
+        let src_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let lib_rs = src_dir.join("lib.rs");
+        let mut rs_files = Vec::new();
+        collect_rs_files_recursively(&src_dir, &mut rs_files);
+
+        let mut checked = 0usize;
+        for path in rs_files {
+            if path == lib_rs {
+                continue;
+            }
+            checked += 1;
+            let content = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
+            let prod = cleaned_production_source(&content);
+            let count = prod.matches("Command::new(").count();
+            assert_eq!(
+                count,
+                0,
+                "unexpected production Command::new( spawn ({count} occurrence(s)) in {}. \
+                 Keep spawn sites audited under process_util tests and \
+                 docs/process-tree-orphan-audit.md.",
+                path.display()
             );
         }
+        assert!(
+            checked >= 6,
+            "expected at least 6 non-lib .rs files under {}, scanned {checked}",
+            src_dir.display()
+        );
+    }
+
+    #[test]
+    fn verify_apply_no_window_coverage_rejects_unregistered_spawn_site() {
+        let mut src = include_str!("../lib.rs").to_string();
+        let insert_at = src
+            .find("\n#[cfg(test)]\nmod tests {")
+            .expect("lib.rs test module marker");
+        src.insert_str(
+            insert_at,
+            "\nasync fn rogue_unregistered_spawn() {\n    let _ = tokio::process::Command::new(\"ffmpeg\");\n}\n",
+        );
+        let err = verify_apply_no_window_coverage(&src)
+            .expect_err("unregistered Command::new site must fail verification");
+        assert!(
+            err.contains("rogue_unregistered_spawn"),
+            "error should name the unregistered function, got: {err}"
+        );
+    }
+
+    #[test]
+    fn verify_apply_no_window_coverage_rejects_spawn_inside_impl_and_nested_mod() {
+        let src = include_str!("../lib.rs");
+        let insert_at = src
+            .find("\n#[cfg(test)]\nmod tests {")
+            .expect("lib.rs test module marker");
+
+        let mut with_impl = src.to_string();
+        with_impl.insert_str(
+            insert_at,
+            "\nimpl VideoServer {\n    fn rogue_impl_spawn() {\n        let _ = tokio::process::Command::new(\"ffmpeg\");\n    }\n}\n",
+        );
+        let err_impl = verify_apply_no_window_coverage(&with_impl)
+            .expect_err("Command::new inside impl method must fail verification");
+        assert!(
+            err_impl.contains("rogue_impl_spawn"),
+            "error should name rogue_impl_spawn, got: {err_impl}"
+        );
+
+        let mut with_mod = src.to_string();
+        with_mod.insert_str(
+            insert_at,
+            "\nmod rogue_submod {\n    pub fn nested_spawn() {\n        let _ = tokio::process::Command::new(\"ffprobe\");\n    }\n}\n",
+        );
+        let err_mod = verify_apply_no_window_coverage(&with_mod)
+            .expect_err("Command::new inside nested mod must fail verification");
+        assert!(
+            err_mod.contains("nested_spawn"),
+            "error should name nested_spawn, got: {err_mod}"
+        );
+    }
+
+    #[test]
+    fn verify_apply_no_window_coverage_rejects_missing_apply_no_window() {
+        let src = include_str!("../lib.rs");
+        let start = src
+            .find("async fn start_indicators(")
+            .expect("start_indicators");
+        let call_rel = src[start..]
+            .find("process_util::apply_no_window(&mut cmd);")
+            .expect("apply_no_window in start_indicators");
+        let call_pos = start + call_rel;
+        let mut mutated = String::with_capacity(src.len());
+        mutated.push_str(&src[..call_pos]);
+        mutated.push_str(&src[call_pos + "process_util::apply_no_window(&mut cmd);".len()..]);
+
+        let err = verify_apply_no_window_coverage(&mutated)
+            .expect_err("missing apply_no_window in start_indicators must fail");
+        assert!(
+            err.contains("start_indicators"),
+            "error should name start_indicators, got: {err}"
+        );
+    }
+
+    #[test]
+    fn verify_apply_no_window_coverage_ignores_command_new_in_comments_and_strings() {
+        let mut src = include_str!("../lib.rs").to_string();
+        let insert_at = src
+            .find("\n#[cfg(test)]\nmod tests {")
+            .expect("lib.rs test module marker");
+        src.insert_str(
+            insert_at,
+            "\nfn doc_mention_only() {\n    // tokio::process::Command::new(\"fake\")\n    let _s = \"Command::new(fake)\";\n    let _r = r#\"Command::new(raw)\"#;\n}\n",
+        );
+        verify_apply_no_window_coverage(&src)
+            .expect("comments and string literals must not trigger false positives");
+    }
+
+    #[test]
+    fn verify_tracked_spawn_site_coverage_rejects_unregistered_or_incomplete_tracked_site() {
+        let src = include_str!("../lib.rs");
+        let insert_at = src
+            .find("\n#[cfg(test)]\nmod tests {")
+            .expect("lib.rs test module marker");
+        let mut with_unregistered = src.to_string();
+        with_unregistered.insert_str(
+            insert_at,
+            "\nimpl VideoServer {\n    async fn rogue_tracked_site() {\n        let _ = track_child(TrackedChild::no_job(todo!())).await;\n    }\n}\n",
+        );
+        let err = verify_tracked_spawn_site_coverage(&with_unregistered)
+            .expect_err("unregistered track_child site inside impl must fail");
+        assert!(
+            err.contains("rogue_tracked_site"),
+            "error should name rogue_tracked_site, got: {err}"
+        );
+
+        let start = src.find("async fn start_minimap(").expect("start_minimap");
+        let job_rel = src[start..]
+            .find("ProcessJob::new()")
+            .expect("ProcessJob::new in start_minimap");
+        let job_pos = start + job_rel;
+        let mut without_job = String::with_capacity(src.len());
+        without_job.push_str(&src[..job_pos]);
+        without_job.push_str("None::<process_util::job_object::ProcessJob>");
+        without_job.push_str(&src[job_pos + "ProcessJob::new()".len()..]);
+
+        let err_job = verify_tracked_spawn_site_coverage(&without_job)
+            .expect_err("missing ProcessJob::new() in start_minimap must fail");
+        assert!(
+            err_job.contains("start_minimap"),
+            "error should name start_minimap, got: {err_job}"
+        );
     }
 }
