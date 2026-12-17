@@ -410,3 +410,51 @@ def test_gt_role_problems_red_when_positive_case_has_no_bbox():
     }
     problems = slow._gt_role_problems(gt)
     assert len(problems) == len(slow._POSITIVE_GT_CASES)
+
+
+def _role_gt(slow, *, positive_visible=True, negative_visible=False, drop=()):
+    return {
+        "videos": [
+            {
+                "id": vid,
+                "cases": [
+                    {"t": t, "visible": positive_visible, "bbox": [0.0, 0.0, 0.1, 0.1]}
+                    for (v, t) in slow._POSITIVE_GT_CASES
+                    if v == vid and (v, t) not in drop
+                ]
+                + [
+                    {"t": t, "visible": negative_visible, "bbox": None}
+                    for (v, t) in slow._NEGATIVE_GT_CASES
+                    if v == vid and (v, t) not in drop
+                ],
+            }
+            for vid in slow._EXPECTED_GT_CASES
+        ]
+    }
+
+
+def test_gt_role_problems_accepts_consistent_labels():
+    slow = _slow_module()
+    assert slow._gt_role_problems(_role_gt(slow)) == []
+
+
+def test_gt_role_problems_red_when_positive_case_is_not_visible():
+    slow = _slow_module()
+    problems = slow._gt_role_problems(_role_gt(slow, positive_visible=False))
+    assert len(problems) == len(slow._POSITIVE_GT_CASES)
+    assert all(p.startswith("positive GT case") for p in problems)
+
+
+def test_gt_role_problems_red_when_negative_case_is_visible():
+    slow = _slow_module()
+    problems = slow._gt_role_problems(_role_gt(slow, negative_visible=True))
+    assert len(problems) == len(slow._NEGATIVE_GT_CASES)
+    assert all(p.startswith("negative GT case") for p in problems)
+
+
+def test_gt_role_problems_red_when_declared_case_is_missing_from_manifest():
+    slow = _slow_module()
+    pos, neg = slow._POSITIVE_GT_CASES[0], slow._NEGATIVE_GT_CASES[0]
+    problems = slow._gt_role_problems(_role_gt(slow, drop=(pos, neg)))
+    assert any(str(pos) in p and p.endswith(": None") for p in problems)
+    assert any(str(neg) in p and p.endswith(": None") for p in problems)
