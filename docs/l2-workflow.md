@@ -216,7 +216,7 @@ gh pr list --search "<元issue#>" --state all \
 #   # 注意: 非同期化が要る場合は Bash tool 側の run_in_background: true を使う
 # focus 文字列は固定の例示から選ぶのではなく本 PR の diff から導出する。
 # 手順は下記 §「Step 5 の focus 導出手順」 に従う (省略不可)。
-# 出力の finding は DeepSeek (主エージェント) が triage し (A) PR 内修正 / (B)(C) handoff のいずれかへ振り分け。
+# 出力の finding は主エージェントが triage し (A) PR 内修正 / (B)(C) handoff のいずれかへ振り分け。
 # finding の取り込み元は stdout (§「Codex 出力の読み取り」)。
 # Codex 自身に commit させない (M3 整合)。Codex CLI が fail した場合は
 # `docs/l2-workflow.md` §Codex fallback (L-β β-5 で追加) に従う (tier 2)。
@@ -270,8 +270,8 @@ Codex は **standalone CLI (`codex`) 直呼び** (terminal 権限依存)。旧 c
 
 | tier | path | trigger | 実行者 |
 | --- | --- | --- | --- |
-| 1 (default) | **`codex` CLI 直接呼び出し**: `codex review "<focus + diff 指示>"` を Bash 経由で実行 (§Codex 運用、AGENTS.md)。本物の Codex review が agent 一気通貫で回る (focus は ASCII 推奨)。**`--base` と `[PROMPT]` は併用できない**ため、base は prompt 内で `git diff <base>...HEAD` として指定する (§直下の注記)。finding は stdout に直接出るので、そのまま §「Codex 出力の読み取り」の手順で取り込む | 常時 (Pre-flight Step 5 必須実行) | agent (DeepSeek) |
-| 2 (fallback) | Codex CLI が rate-limit / quota / network / auth 等で fail した場合のみ、レビューを実行している agent 自身（主エージェント。dispatch 時はその subagent）が直接レビュー (検出条件・重要 PR 判定・「Codex fallback notice」必須記載は §Codex fallback (C6) に従う) | tier 1 の Codex CLI fail | agent (DeepSeek) |
+| 1 (default) | **`codex` CLI 直接呼び出し**: `codex review "<focus + diff 指示>"` を Bash 経由で実行 (§Codex 運用、AGENTS.md)。本物の Codex review が agent 一気通貫で回る (focus は ASCII 推奨)。**`--base` と `[PROMPT]` は併用できない**ため、base は prompt 内で `git diff <base>...HEAD` として指定する (§直下の注記)。finding は stdout に直接出るので、そのまま §「Codex 出力の読み取り」の手順で取り込む | 常時 (Pre-flight Step 5 必須実行) | 主エージェント |
+| 2 (fallback) | Codex CLI が rate-limit / quota / network / auth 等で fail した場合のみ、レビューを実行している agent 自身（主エージェント。dispatch 時はその subagent）が直接レビュー (検出条件・重要 PR 判定・「Codex fallback notice」必須記載は §Codex fallback (C6) に従う) | tier 1 の Codex CLI fail | 主エージェント |
 | 3 (escalation) | Idios 自身が `codex review` を直接 invoke し、結果を agent に share して PR 本文に追記 | Idios が tier 1/2 の review 内容・結果に不足ありと判断した場合 | Idios |
 
 tier 1 が成功している限り「Codex review 実施済」の記載は正当 (Iron Law 5 整合)。tier 2 で代替した場合は Codex fallback notice を必ず記載し、Codex review 済と誤認させない。
@@ -1201,7 +1201,7 @@ typo fix / リンク更新では過剰。`iterate-review` のような中核 ski
 | exit code 非ゼロ + stderr に `rate.?limit`, `quota`, `429`, `usage_limit` のいずれか | **token 枯渇 (明確)** → 自動 fallback |
 | exit code 非ゼロ + stderr に `auth`, `unauthorized`, `401`, `403`, `api.?key` | **認証失敗 (明確)** → 自動 fallback + user notify |
 | exit code 非ゼロ + stderr に `timeout`, `EHOSTUNREACH`, `ENETUNREACH`, `ECONNRESET` | **network failure (明確)** → 自動 fallback |
-| exit code 非ゼロ + 上記いずれにも該当しない stderr | **曖昧** → user に AskUserQuestion (再試行 / DeepSeek 直接レビュー / abort) |
+| exit code 非ゼロ + 上記いずれにも該当しない stderr | **曖昧** → user に AskUserQuestion (再試行 / 主エージェント直接レビュー / abort) |
 | exit code 0 + stdout (§「Codex 出力の読み取り」) が空 / parse 不能 | **応答異常** → user に AskUserQuestion |
 
 ### 検出 + fallback の擬似コード (skill 内実装イメージ)
@@ -1215,23 +1215,23 @@ if run.exit_code != 0:
     stderr_lower = run.stderr.lower()
     if matches_any(stderr_lower, ["rate", "quota", "429", "usage_limit"]):
         fallback_reason = "token 枯渇"
-        invoke_fallback("DeepSeek 直接レビュー")
+        invoke_fallback("主エージェント直接レビュー")
     elif matches_any(stderr_lower, ["auth", "unauthorized", "401", "403", "api"]):
         fallback_reason = "認証失敗"
-        invoke_fallback("DeepSeek 直接レビュー")
+        invoke_fallback("主エージェント直接レビュー")
         notify_user("Codex auth failed; check token / api key")
     elif matches_any(stderr_lower, ["timeout", "ehostunreach", "enetunreach", "econnreset"]):
         fallback_reason = "network failure"
-        invoke_fallback("DeepSeek 直接レビュー")
+        invoke_fallback("主エージェント直接レビュー")
     else:
         # 曖昧 → user 判断
-        ask_user_question(["再試行", "DeepSeek 直接レビュー", "abort"])
+        ask_user_question(["再試行", "主エージェント直接レビュー", "abort"])
 else:
     # 成功時は stdout を finding として読む (§「Codex 出力の読み取り」)
     findings_text = run.stdout
     if findings_text.empty() or not parseable(findings_text):
         fallback_reason = "応答異常"
-        ask_user_question(["再試行", "DeepSeek 直接レビュー", "abort"])
+        ask_user_question(["再試行", "主エージェント直接レビュー", "abort"])
     else:
         integrate_findings(findings_text)
 
@@ -1239,14 +1239,14 @@ if fallback_invoked:
     report.append(format_fallback_notice(fallback_reason, run.stderr[:200]))
 ```
 
-実装は skill prompt 側 (`review-pr` SKILL.md Step 5a / `iterate-review` SKILL.md Step 2.1) で行う。fallback は**レビューを実行している agent 自身**（主エージェント。dispatch 時はその subagent）が直接レビュー (code review subagent 相当を Zed で代替)、「Codex fallback notice」記載は必須 (§Codex 運用 C6)。
+実装は skill prompt 側 (`review-pr` SKILL.md Step 5a / `iterate-review` SKILL.md Step 2.1) で行う。fallback は**レビューを実行している agent 自身**（主エージェント。dispatch 時はその subagent）が直接レビュー、「Codex fallback notice」記載は必須 (§Codex 運用 C6)。
 
 ### Fallback 戦略
 
 | Codex 実行 (agent の通常 path) | 通常用途 | Fallback 内容 |
 | --- | --- | --- |
 | `codex review "<focus + diff 指示>"` (C3 / C2 で Bash 実行 = tier 1) | code quality adversarial pass / Pre-flight 第 5 ゲート | レビューを実行している agent 自身 (主エージェント。dispatch 時はその subagent) が直接レビュー。focus は Codex に渡したもの (PROMPT 形式) と同じ導出結果を用いる。「adversarial / approve させない姿勢」を明示 |
-| `codex exec` (C4 で root-cause 調査時に invoke) | bug 根本原因 + 類似バグ探索 | 主エージェント (DeepSeek) が体系的なデバッグ手順で自力調査。`scope-guard` 規約は維持 (独断 fix 禁止) |
+| `codex exec` (C4 で root-cause 調査時に invoke) | bug 根本原因 + 類似バグ探索 | 主エージェントが体系的なデバッグ手順で自力調査。`scope-guard` 規約は維持 (独断 fix 禁止) |
 
 ### Fallback 実行時の必須記載 (Iron Law 5 整合)
 
@@ -1254,7 +1254,7 @@ skill report (`review-pr` Step 6 レビュー報告 / `iterate-review` **Final s
 
 ```text
 > **Codex fallback notice**: 本 review は Codex CLI が <検出条件> で fail したため、
-> DeepSeek (主エージェント) の直接レビューで代替実行しました。
+> 主エージェントの直接レビューで代替実行しました。
 > Codex 側の review は次セッションで再試行を推奨します。
 > stderr 要約: <stderr の先頭 200 字>
 ```
@@ -1263,8 +1263,8 @@ skill report (`review-pr` Step 6 レビュー報告 / `iterate-review` **Final s
 
 ### Fallback の限界 (明示)
 
-- Codex は独立 model の second opinion。DeepSeek 直接レビュー（実行者が主エージェントでも dispatch された subagent でも同一 model）は self-review に近く、bias 構造が同じになる
-- 重要 PR (release 直前 / 大規模 refactor / [`.agents/skills/review-pr/SKILL.md`](../.agents/skills/review-pr/SKILL.md) §「core 変更対象ファイル」の表に該当する変更) で Codex fallback が trigger した場合、user に AskUserQuestion で「Codex 復旧待ち / DeepSeek 直接レビュー / abort」の 3 択を提示
+- Codex は独立 model の second opinion。主エージェント直接レビュー（実行者が主エージェントでも dispatch された subagent でも同一 model）は self-review に近く、bias 構造が同じになる
+- 重要 PR (release 直前 / 大規模 refactor / [`.agents/skills/review-pr/SKILL.md`](../.agents/skills/review-pr/SKILL.md) §「core 変更対象ファイル」の表に該当する変更) で Codex fallback が trigger した場合、user に AskUserQuestion で「Codex 復旧待ち / 主エージェント直接レビュー / abort」の 3 択を提示
 - fallback report には「fallback で実行済」を明示することで、後日 Codex 復旧時に再 review が要否を判断可能にする
 
 ## 俯瞰レビュー fallback（独立セッション / 別モデル不可時）
@@ -1298,7 +1298,7 @@ skill report (`review-pr` Step 6 レビュー報告 / `iterate-review` **Final s
 
 ## subagent + Codex 直列構成 (C5)
 
-大規模実装 / 重要 PR では fresh subagent (Zed `spawn_agent`) が実装し、Codex review (§Codex 運用) を **直列**で組み合わせる。並列ではなく直列にする理由: Codex 自身に fix させない (Iron Law 3 / 5 整合)。agent からの Codex 実行は §Step 5 の invocation path (3-tier、#795) と同じく **`codex` CLI 直接呼び出し (`codex review`)**。
+大規模実装 / 重要 PR では fresh subagent (`subagent` / `spawn_agent`) が実装し、Codex review (§Codex 運用) を **直列**で組み合わせる。並列ではなく直列にする理由: Codex 自身に fix させない (Iron Law 3 / 5 整合)。agent からの Codex 実行は §Step 5 の invocation path (3-tier、#795) と同じく **`codex` CLI 直接呼び出し (`codex review`)**。
 
 ### Flow
 
@@ -1349,7 +1349,7 @@ skill report (`review-pr` Step 6 レビュー報告 / `iterate-review` **Final s
 
 ### Fallback (Codex fail 時)
 
-Stage 3 で Codex CLI が token 枯渇 / network failure 等で fail した場合は §Codex fallback (C6、本 doc 内) に従い、主エージェント (DeepSeek) の直接レビューを Stage 3 の代替として起動する。Stage 4 triage は同様に実施し、fallback notice を report に必須記載する。
+Stage 3 で Codex CLI が token 枯渇 / network failure 等で fail した場合は §Codex fallback (C6、本 doc 内) に従い、主エージェントの直接レビューを Stage 3 の代替として起動する。Stage 4 triage は同様に実施し、fallback notice を report に必須記載する。
 
 ## 外部依存規約 (#649/#651/#703/#721 教訓)
 

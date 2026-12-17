@@ -6,7 +6,7 @@
 
 - 複数セッションで再利用する汎用知見（同じ調査を繰り返さないための記録）
 - 環境依存のトラブルシュート（OS / ffmpeg / GPU / エディタごとの挙動と回避策）
-- 外部ツール（`codex` CLI / Zed / GitHub Actions）の実測メモ
+- 外部ツール（`codex` CLI / OpenCode / Zed / GitHub Actions）の実測メモ
 
 ## 何を置かないか
 

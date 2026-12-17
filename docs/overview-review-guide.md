@@ -17,9 +17,11 @@
 - spec / design doc / 計画書 執筆完了後・ユーザーレビュー前
 - brainstorming で選択肢が割れて決めきれないとき
 - 受け入れ条件を新規策定した issue の起票前
-- PR 作成時・レビュー時の CI ゲート起動条件（`#945`、`.github/scripts/check-pr-checklist.js`）:
-  - `(a)` doc-only PR（`docs/**` / `*.md` のみでコード変更ゼロ）
+- PR 作成時・レビュー時の CI ゲート起動条件（`#945` / `#1234`、`.github/scripts/check-pr-checklist.js`）:
+  - `(a)` doc-only PR（`CHANGELOG.md` を除く全変更ファイルが `docs/**` / `*.md`）
   - `(b)` `docs/superpowers/specs/**` または `docs/superpowers/plans/**` への新規ファイル追加を含む PR
+  - `(c)` `CHANGELOG.md` を除く変更ファイルのうち doc ファイル数が過半の PR
+  - `(d)` `CHANGELOG.md` を除く doc 変更行数が 50 行以上かつ全変更行数の 50% 以上の PR
 - リリース手順の Step 0a-2（`.agents/skills/release/SKILL.md`、必須）
 
 ## 非対象（Codex 等の技術 adversarial review へ）

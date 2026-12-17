@@ -75,7 +75,7 @@ env -u TMPDIR bash scripts/wsl-gui-e2e.sh --workflow --keep-temp  # 実操作 wo
   - **Windows 側から実行している場合（補足）**: `wsl.exe -l -v` でディストリビューション有無、`wsl.exe -d Ubuntu -- bash -lc 'rc=0; for c in Xvfb WebKitWebDriver tauri-driver; do PATH="$HOME/.cargo/bin:$PATH" command -v "$c" || { echo "missing: $c"; rc=1; }; done; (exit $rc)'` でコマンド有無・終了コード・stderr を記録する
   - **実 PR 評価では事前確認の実測結果をシナリオや想定より優先する**: 実環境が使えると分かったのに「使えない前提」で進めない。逆に想定では使えるはずが実測で欠けていれば実測を根拠に未実施とする（齟齬は報告に 1 行書く）。なお、ドライラン・評価用の仮想シナリオで呼び出し側から環境制約が明示指定されている場合は、その前提を明記したうえで制約下のフローを報告する
 - 評価対象の PR diff が実在する場合はそれを正とする。diff が提示されない仮想シナリオなら、判断に使った前提を明記する
-- WSL 未セットアップ・環境制約で実行できない場合は、`AskUserQuestion` で Idios に実機検証を依頼する (Recommended 付き 2-4 択。Zed 等で `AskUserQuestion` tool が無い場合は同じ 2-4 択を散文で提示する)。選択肢の標準テンプレート:
+- WSL 未セットアップ・環境制約で実行できない場合は、`AskUserQuestion` で Idios に実機検証を依頼する (Recommended 付き 2-4 択。`AskUserQuestion` / `question` tool が無い環境では同じ 2-4 択を散文で提示する)。選択肢の標準テンプレート:
   1. **(Recommended)** Idios が Windows 実機で GUI を操作して検証 (変更操作・確認観点・期待結果を列挙して依頼)
   2. WSL 環境をセットアップ / 復旧してから `scripts/wsl-gui-e2e.sh --workflow` を再実行 (必要なパッケージは `docs/wsl-gui-test.md` §1、手順と所要時間の見積りを示す)
   3. GUI 評価を未完了として PR を保留 (マージ不可。実機検証または E2E 完了後に再開)

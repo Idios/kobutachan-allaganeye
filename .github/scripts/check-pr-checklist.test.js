@@ -32,7 +32,7 @@ const context = {
   },
 };
 // PR_FILES 未指定なら「1 file の code PR」を既定にする。#945 で checker が fail-closed に
-// なったため、files を渡さない既存テストが全部 red になるのを避ける (それらは Fable 検査の
+// なったため、files を渡さない既存テストが全部 red になるのを避ける (それらは俯瞰レビュー検査の
 // 対象外を見ているテストであり、file list の可用性を測る意図ではない)。
 const DEFAULT_FILES = [{ filename: 'allaganeye/x.py', status: 'modified' }];
 const listFiles = process.env.PR_FAIL_LIST_FILES
@@ -1128,18 +1128,51 @@ test('indented backtick fence (0-3 space indent within list) is stripped', () =>
 // 走査は **Self-Test Report 節の task 行だけ**に限定する — 本文全体を見る実装では、
 // 行の削除・節外の decoy 行・分割で無効化できた (round 2 [high])。
 
-const { validateOverviewReviewRow, countAcceptanceCriteriaCheckboxes: countCB } = require('./check-pr-checklist.js');
+const {
+  validateOverviewReviewRow,
+  launchConditionApplies,
+  countAcceptanceCriteriaCheckboxes: countCB,
+} = require('./check-pr-checklist.js');
 
-const ROW_UNRUN = '- [x] 俯瞰レビュー (#945): 非実施 (理由: doc-only でない)';
+const ROW_UNRUN = '- [x] 俯瞰レビュー (#945): 非実施 (理由: 起動条件に非該当)';
 const ROW_RUN = '- [x] 俯瞰レビュー (#945): 実施 (finding 2 件 / 消化 2 件 / 残 0 件)';
-const DOC_ONLY_FILES = [{ filename: 'docs/a.md', status: 'modified' }];
+const ROW_RUN_WITH_METHOD =
+  '- [x] 俯瞰レビュー (#945): 実施 (手段/モデル: 独立セッション / Gemini 4 Neon / finding 2 件 / 消化 2 件 / 残 0 件)';
+const DOC_ONLY_FILES = [{ filename: 'docs/a.md', status: 'modified', additions: 10, deletions: 2, changes: 12 }];
 const CODE_FILES = [
-  { filename: 'allaganeye/export/pool.py', status: 'modified' },
-  { filename: 'docs/cli-spec.md', status: 'modified' },
+  { filename: 'allaganeye/export/pool.py', status: 'modified', additions: 30, deletions: 10, changes: 40 },
+  { filename: 'docs/cli-spec.md', status: 'modified', additions: 5, deletions: 2, changes: 7 },
 ];
 const SPEC_ADDED_FILES = [
-  { filename: 'allaganeye/export/pool.py', status: 'modified' },
-  { filename: 'docs/superpowers/specs/2026-08-21-x.md', status: 'added' },
+  { filename: 'allaganeye/export/pool.py', status: 'modified', additions: 20, deletions: 5, changes: 25 },
+  { filename: 'docs/superpowers/specs/2026-08-21-x.md', status: 'added', additions: 100, deletions: 0, changes: 100 },
+];
+const PR_1108_EQUIVALENT_FILES = [
+  ...Array.from({ length: 8 }, (_, i) => ({
+    filename: `docs/doc-${i}.md`,
+    status: 'modified',
+    additions: 10,
+    deletions: 2,
+    changes: 12,
+  })),
+  { filename: 'tests/test_sample.py', status: 'modified', additions: 1, deletions: 0, changes: 1 },
+];
+const CODE_HEAVY_DOC_MINOR_FILES = [
+  { filename: 'allaganeye/export/pool.py', status: 'modified', additions: 40, deletions: 10, changes: 50 },
+  { filename: 'allaganeye/export/clips.py', status: 'modified', additions: 30, deletions: 10, changes: 40 },
+  { filename: 'tests/test_clips.py', status: 'modified', additions: 25, deletions: 5, changes: 30 },
+  { filename: 'docs/cli-spec.md', status: 'modified', additions: 8, deletions: 2, changes: 10 },
+];
+const DOC_LINE_DOMINANT_FILES = [
+  { filename: 'allaganeye/cli.py', status: 'modified', additions: 6, deletions: 4, changes: 10 },
+  { filename: 'docs/l2-workflow.md', status: 'modified', additions: 60, deletions: 20, changes: 80 },
+];
+const CODE_PLUS_LARGE_CHANGELOG_FILES = [
+  { filename: 'allaganeye/export/clips.py', status: 'modified', additions: 15, deletions: 5, changes: 20 },
+  { filename: 'CHANGELOG.md', status: 'modified', additions: 60, deletions: 0, changes: 60 },
+];
+const CHANGELOG_ONLY_FILES = [
+  { filename: 'CHANGELOG.md', status: 'modified', additions: 1, deletions: 1, changes: 2 },
 ];
 
 /** Self-Test 節の task 行だけを渡す (checker 本体と同じ経路で抽出する) */
@@ -1166,17 +1199,116 @@ test('#945 semantic: 通常の code PR で `非実施` は green (対照)', () =
   assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_UNRUN])), CODE_FILES).ok, true);
 });
 
-test('#945 semantic: `実施` + 実数 3 件は green / 数値不足は red', () => {
+test('#945 semantic: `実施` + 実数 3 件は green / 手段・モデル併記も green / 数値不足は red', () => {
   assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_RUN])), DOC_ONLY_FILES).ok, true);
+  assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_RUN_WITH_METHOD])), DOC_ONLY_FILES).ok, true);
   const short = '- [x] 俯瞰レビュー (#945): 実施 (finding 2 件)';
   assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([short])), DOC_ONLY_FILES).ok, false);
 });
 
-test('#945 compat: 旧表記 (Fable 俯瞰レビュー) も既存 open PR 互換として検査対象になる', () => {
+test('#1234: 旧表記 (Fable 俯瞰レビュー) は廃止済みのため俯瞰レビュー行として受理しない', () => {
   const legacyRun = '- [x] Fable 俯瞰レビュー (#945): 実施 (finding 1 件 / 消化 1 件 / 残 0 件)';
-  assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([legacyRun])), DOC_ONLY_FILES).ok, true);
-  const legacyUnrun = '- [x] Fable 俯瞰レビュー (#945): 非実施 (理由: x)';
-  assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([legacyUnrun])), DOC_ONLY_FILES).ok, false);
+  const r = validateOverviewReviewRow(rowsFromBody(bodyWith([legacyRun])), DOC_ONLY_FILES);
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /ありません/);
+});
+
+test('#1234: PR #1108 相当 (docs 8 + test 1 行) は起動条件に該当し `非実施` は red', () => {
+  assert.equal(launchConditionApplies(PR_1108_EQUIVALENT_FILES), true);
+  const r = validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_UNRUN])), PR_1108_EQUIVALENT_FILES);
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /過半|50/);
+
+  // 生 exit code でも red / green を実証
+  const red = runCheckerProcess(bodyWith([ROW_UNRUN]), undefined, PR_1108_EQUIVALENT_FILES);
+  assert.equal(red.status, 1);
+  const green = runCheckerProcess(bodyWith([ROW_RUN_WITH_METHOD]), undefined, PR_1108_EQUIVALENT_FILES);
+  assert.equal(green.status, 0);
+});
+
+test('#1234: 逆方向 (code 主体 + doc 数行) は起動条件に非該当で `非実施` は green', () => {
+  assert.equal(launchConditionApplies(CODE_HEAVY_DOC_MINOR_FILES), false);
+  assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_UNRUN])), CODE_HEAVY_DOC_MINOR_FILES).ok, true);
+});
+
+test('#1234: 条件 (c) doc ファイル過半が条件 (d) 非該当時に単独発火する (50% 同数境界と additions+deletions fallback 含む)', () => {
+  // 2 docs x 5 行 = 10 行 (< 50 なので (d) は false) vs 1 code x 30 行 → (c) 過半のみで発火
+  const majorityOnly = [
+    { filename: 'docs/a.md', status: 'modified', additions: 3, deletions: 2 },
+    { filename: 'docs/b.md', status: 'modified', additions: 4, deletions: 1 },
+    { filename: 'allaganeye/x.py', status: 'modified', additions: 25, deletions: 5 },
+  ];
+  assert.equal(launchConditionApplies(majorityOnly), true);
+  const r = validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_UNRUN])), majorityOnly);
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /過半/);
+  assert.doesNotMatch(r.reason, /50 行以上/);
+
+  // 50% 同数境界 (1 doc + 1 code、doc 行数 < 50) は非該当
+  assert.equal(
+    launchConditionApplies([
+      { filename: 'docs/a.md', status: 'modified', additions: 10, deletions: 0 },
+      { filename: 'allaganeye/x.py', status: 'modified', additions: 10, deletions: 0 },
+    ]),
+    false
+  );
+
+  // changes フィールド省略時は additions + deletions 合計にフォールバックして (d) が発火する
+  assert.equal(
+    launchConditionApplies([
+      { filename: 'docs/a.md', status: 'modified', additions: 40, deletions: 10 },
+      { filename: 'allaganeye/x.py', status: 'modified', additions: 20, deletions: 10 },
+    ]),
+    true
+  );
+});
+
+test('#1234: doc 変更行数 50 行以上かつ 50% 以上で起動する (境界値 pin)', () => {
+  assert.equal(launchConditionApplies(DOC_LINE_DOMINANT_FILES), true);
+  const r = validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_UNRUN])), DOC_LINE_DOMINANT_FILES);
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /50/);
+
+  // 境界: 49 行は非該当、50 行かつ 50% は該当、50 行だが 50% 未満は非該当
+  assert.equal(
+    launchConditionApplies([
+      { filename: 'allaganeye/a.py', status: 'modified', additions: 10, deletions: 0, changes: 10 },
+      { filename: 'docs/a.md', status: 'modified', additions: 49, deletions: 0, changes: 49 },
+    ]),
+    false
+  );
+  assert.equal(
+    launchConditionApplies([
+      { filename: 'allaganeye/a.py', status: 'modified', additions: 50, deletions: 0, changes: 50 },
+      { filename: 'docs/a.md', status: 'modified', additions: 50, deletions: 0, changes: 50 },
+    ]),
+    true
+  );
+  assert.equal(
+    launchConditionApplies([
+      { filename: 'allaganeye/a.py', status: 'modified', additions: 51, deletions: 0, changes: 51 },
+      { filename: 'docs/a.md', status: 'modified', additions: 50, deletions: 0, changes: 50 },
+    ]),
+    false
+  );
+});
+
+test('#1234: CHANGELOG.md は比率・行数計算から除外する (機能 PR 誤発火と日付単独 PR 誤発火を防止)', () => {
+  assert.equal(launchConditionApplies(CODE_PLUS_LARGE_CHANGELOG_FILES), false);
+  assert.equal(
+    validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_UNRUN])), CODE_PLUS_LARGE_CHANGELOG_FILES).ok,
+    true
+  );
+  assert.equal(launchConditionApplies(CHANGELOG_ONLY_FILES), false);
+  assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_UNRUN])), CHANGELOG_ONLY_FILES).ok, true);
+  // CHANGELOG.md 以外の変更ファイルがすべて doc なら (a) doc-only として発火
+  assert.equal(
+    launchConditionApplies([
+      { filename: 'docs/a.md', status: 'modified', additions: 5, deletions: 1, changes: 6 },
+      { filename: 'CHANGELOG.md', status: 'modified', additions: 5, deletions: 0, changes: 5 },
+    ]),
+    true
+  );
 });
 
 test('#945 false-red guard: 他の Self-Test 行の注記に「俯瞰レビュー」を含んでも重複誤検知しない', () => {
@@ -1222,6 +1354,14 @@ test('#945: placeholder トークンが残っていれば red、山括弧だけ�
   const unfilled = '- [x] 俯瞰レビュー (#945): 実施 (finding N 件 / 消化 M 件 / 残 K 件)';
   assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([unfilled])), DOC_ONLY_FILES).ok, false);
 
+  // #1234: 数値だけ埋めて 手段/モデル の placeholder を放置した場合も red (false-green 防止)
+  for (const ph of ['...', '<使用した手段・モデル>']) {
+    const unfilledMethod = `- [x] 俯瞰レビュー (#945): 実施 (手段/モデル: ${ph} / finding 0 件 / 消化 0 件 / 残 0 件)`;
+    const r = validateOverviewReviewRow(rowsFromBody(bodyWith([unfilledMethod])), DOC_ONLY_FILES);
+    assert.equal(r.ok, false, `placeholder "${ph}" は red`);
+    assert.match(r.reason, /未記入/);
+  }
+
   // 正当な回答に山括弧が入っても弾かない (false-red 回避)
   const withAngle =
     '- [x] 俯瞰レビュー (#945): 実施 (finding 1 件 / 消化 1 件 / 残 0 件) 詳細 <https://example.com/x>';
@@ -1256,6 +1396,32 @@ test('#945 corpus: 実テンプレートの未記入行は red (placeholder の�
   const r = validateOverviewReviewRow(countCB(tpl).selfTestRows, DOC_ONLY_FILES);
   assert.equal(r.ok, false);
   assert.match(r.reason, /未記入/);
+});
+
+test('#1234 corpus: release/SKILL.md Step 3-6 テンプレートは Self-Test Report・俯瞰レビュー行・Pre-flight 宣言 2 行を含み実数記入で pass', () => {
+  const { parseDeclaredPrSet } = require('./check-preflight-freshness.js');
+  const skillPath = path.join(__dirname, '..', '..', '.agents', 'skills', 'release', 'SKILL.md');
+  const text = fs.readFileSync(skillPath, 'utf8');
+  const m = text.match(/printf '%s\\n' "(## Release[\s\S]*?作成: <session-id>)"/);
+  assert.ok(m, 'release/SKILL.md Step 3-6 の PR 本文テンプレートが見つからない');
+  const filled = m[1]
+    .replace(/^    /gm, '')
+    .replace(/\\`/g, '`')
+    .replace(/<なし または #N, \.\.\.>/g, 'なし')
+    .replace(/<使用した手段・モデル>/g, '独立セッション / Gemini')
+    .replace(/<実数>/g, '0');
+  const r = runCheckerProcess(filled, undefined, [
+    { filename: 'pyproject.toml', status: 'modified', additions: 1, deletions: 1, changes: 2 },
+    { filename: 'CHANGELOG.md', status: 'modified', additions: 1, deletions: 1, changes: 2 },
+  ]);
+  assert.equal(r.status, 0, `stdout:\n${r.stdout}`);
+
+  const sameIssue = parseDeclaredPrSet(filled, 'Pre-flight 時点の同 issue open PR');
+  const sameBase = parseDeclaredPrSet(filled, 'Pre-flight 時点の同 base open PR');
+  assert.equal(sameIssue.found, true, '同 issue open PR 宣言行が認識されること');
+  assert.equal(sameIssue.valid, true, '同 issue open PR 宣言行が valid であること');
+  assert.equal(sameBase.found, true, '同 base open PR 宣言行が認識されること');
+  assert.equal(sameBase.valid, true, '同 base open PR 宣言行が valid であること');
 });
 
 // --- fail-closed: files が取れない場合 ----------------------------------------------

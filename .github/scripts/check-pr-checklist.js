@@ -411,15 +411,14 @@ function countAcceptanceCriteriaCheckboxes(body) {
   };
 }
 
-// モデル非依存の「俯瞰レビュー」欄を task 行先頭のラベル位置で検出する (#945 / #1236)。
+// モデル非依存の「俯瞰レビュー」欄を task 行先頭のラベル位置で検出する (#945 / #1234 / #1236)。
 // 他の Self-Test 行の注記内で「俯瞰レビュー」に言及しても 2 本重複と誤検知しないよう先頭アンカーする。
-// 旧表記「Fable 俯瞰レビュー」も既存 open PR 互換のため同一正規表現で受理する。
-const OVERVIEW_LABEL_RE =
-  /^(?:[-*+]|\d+[.)])[ \t]+\[[xX\s]\][ \t]+(?:\*\*|`)?(?:Fable[ \t\u3000]+)?俯瞰レビュー/;
+const OVERVIEW_LABEL_RE = /^(?:[-*+]|\d+[.)])[ \t]+\[[xX\s]\][ \t]+(?:\*\*|`)?俯瞰レビュー/;
 // 未記入 placeholder の検出は **既知のトークンのみ**を見る。
 // 「山括弧が 1 組でもあれば未記入」とすると、正当な回答に含まれる <URL> や型名まで
 // 弾いて false-red になる (Codex adversarial-review round 2 [low])。
-const OVERVIEW_PLACEHOLDER_RE = /finding[ 	]*N|消化[ 	]*M|残[ 	]*K|理由:[ 	]*\.\.\.|置き換える/;
+const OVERVIEW_PLACEHOLDER_RE =
+  /finding[ \t]*N|消化[ \t]*M|残[ \t]*K|理由:[ \t]*\.\.\.|手段\/モデル:[ \t]*(?:\.\.\.|<使用した手段・モデル>)|置き換える/;
 
 function isDocPath(p) {
   // `.agents/skills/**/*.md` のような**振る舞いを規定する prompt** も documentation 側に含める。
@@ -432,12 +431,62 @@ function isSpecOrPlanPath(p) {
   return p.startsWith('docs/superpowers/specs/') || p.startsWith('docs/superpowers/plans/');
 }
 
-/** 起動条件: (a) doc-only PR / (b) specs・plans への新規ファイル追加 */
-function launchConditionApplies(files) {
-  if (!Array.isArray(files) || files.length === 0) return false;
-  const docOnly = files.every((f) => isDocPath(f.filename));
+function isExcludedFromOverviewRatio(p) {
+  // 通常の機能 PR で CHANGELOG だけ大きく追記した場合や Step 4 の日付単独 PR での誤発火を防ぐ (#1234)。
+  return p === 'CHANGELOG.md';
+}
+
+function fileChangedLines(f) {
+  if (typeof f.changes === 'number' && Number.isFinite(f.changes) && f.changes >= 0) {
+    return f.changes;
+  }
+  const add = typeof f.additions === 'number' && Number.isFinite(f.additions) && f.additions >= 0 ? f.additions : 0;
+  const del = typeof f.deletions === 'number' && Number.isFinite(f.deletions) && f.deletions >= 0 ? f.deletions : 0;
+  return add + del;
+}
+
+const OVERVIEW_DOC_LINES_THRESHOLD = 50;
+
+/**
+ * 俯瞰レビューの起動条件 (#945 / #1234):
+ *   (a) CHANGELOG.md を除く全変更ファイルが doc (非空)
+ *   (b) docs/superpowers/{specs,plans}/ への新規ファイル追加
+ *   (c) CHANGELOG.md を除く変更ファイルのうち doc ファイル数が過半
+ *   (d) CHANGELOG.md を除く doc 変更行数が 50 行以上かつ全変更行数の 50% 以上
+ *
+ * @returns {{ applies: boolean, reasons: string[] }}
+ */
+function evaluateLaunchCondition(files) {
+  if (!Array.isArray(files) || files.length === 0) {
+    return { applies: false, reasons: [] };
+  }
+  const reasons = [];
   const addedSpecOrPlan = files.some((f) => f.status === 'added' && isSpecOrPlanPath(f.filename));
-  return docOnly || addedSpecOrPlan;
+  const ratioFiles = files.filter((f) => !isExcludedFromOverviewRatio(f.filename));
+
+  let docOnly = false;
+  let docMajority = false;
+  let docLineDominant = false;
+  if (ratioFiles.length > 0) {
+    const docFiles = ratioFiles.filter((f) => isDocPath(f.filename));
+    docOnly = docFiles.length === ratioFiles.length;
+    docMajority = !docOnly && docFiles.length * 2 > ratioFiles.length;
+    const docLines = docFiles.reduce((sum, f) => sum + fileChangedLines(f), 0);
+    const totalLines = ratioFiles.reduce((sum, f) => sum + fileChangedLines(f), 0);
+    docLineDominant =
+      !docOnly && docLines >= OVERVIEW_DOC_LINES_THRESHOLD && totalLines > 0 && docLines * 2 >= totalLines;
+  }
+
+  if (docOnly) reasons.push('(a) doc-only PR');
+  if (addedSpecOrPlan) reasons.push('(b) specs/plans への新規追加');
+  if (docMajority) reasons.push('(c) doc ファイル過半');
+  if (docLineDominant) reasons.push(`(d) doc 変更行数 ${OVERVIEW_DOC_LINES_THRESHOLD} 行以上かつ 50% 以上`);
+
+  return { applies: reasons.length > 0, reasons };
+}
+
+function launchConditionApplies(files) {
+  return evaluateLaunchCondition(files).applies;
 }
 
 /**
@@ -485,7 +534,7 @@ function validateOverviewReviewRow(selfTestRows, files) {
       ok: false,
       reason:
         '俯瞰レビュー行が未記入です (テンプレートの placeholder が残っています)。' +
-        '`実施 (finding <実数> 件 / 消化 <実数> 件 / 残 <実数> 件)` か `非実施 (理由: ...)` に置き換えてください。',
+        '`実施 (手段/モデル: <使用した手段・モデル> / finding <実数> 件 / 消化 <実数> 件 / 残 <実数> 件)` か `非実施 (理由: ...)` に置き換えてください。',
     };
   }
 
@@ -518,18 +567,15 @@ function validateOverviewReviewRow(selfTestRows, files) {
   }
 
   // 非実施 — 起動条件に該当していないことを変更ファイルで裏取りする (files は完全前提)
-  const docOnly = files.every((f) => isDocPath(f.filename));
-  const addedSpecOrPlan = files.some((f) => f.status === 'added' && isSpecOrPlanPath(f.filename));
-  if (docOnly || addedSpecOrPlan) {
-    const which = [docOnly ? '(a) doc-only PR' : null, addedSpecOrPlan ? '(b) specs/plans への新規追加' : null]
-      .filter(Boolean)
-      .join(' / ');
+  const launch = evaluateLaunchCondition(files);
+  if (launch.applies) {
+    const which = launch.reasons.join(' / ');
     return {
       ok: false,
       reason:
         `俯瞰レビューの起動条件 ${which} に該当していますが \`非実施\` と記入されています。` +
         '独立セッション / 別モデルで俯瞰レビュー（docs/overview-review-guide.md の観点）を実行し ' +
-        '`実施 (finding N 件 / 消化 M 件 / 残 K 件)` を実数で記入してください。',
+        '`実施 (手段/モデル: ... / finding N 件 / 消化 M 件 / 残 K 件)` を実数で記入してください。',
     };
   }
   return { ok: true };
@@ -658,6 +704,7 @@ async function checkPrChecklist({ github, context, core }) {
 module.exports = checkPrChecklist;
 module.exports.countAcceptanceCriteriaCheckboxes = countAcceptanceCriteriaCheckboxes;
 module.exports.validateOverviewReviewRow = validateOverviewReviewRow;
+module.exports.launchConditionApplies = launchConditionApplies;
 // #946: `check-preflight-freshness.js` が「GitHub が隠す範囲」の判定を共有するために使う。
 // 同じ近似を 2 本持つと、片方だけ renderer 実測に追従して乖離する (#967 が潰した乖離 14 件と
 // 同じ構図)。判定は 1 箇所に置く。

@@ -155,6 +155,7 @@ cd gui/src-tauri && cargo check         # Rust 型/依存チェック
 ```
 
 ## 文章の書き方
+
 会話での回答やドキュメントなど、日本語の文章を生成するときは次のルールに従う。
 
 - ユーザーが意思を持って行うことは能動態、システムが自動で行うことは受動態で書く
@@ -179,7 +180,7 @@ cd gui/src-tauri && cargo check         # Rust 型/依存チェック
   - 書き出しで、質問や依頼の内容を言い直さない
   - 本文が短いときは、要点のまとめを書かない
   - 会話の前の回答や、文書の前の章で書いた内容はくり返さず、「前の回答で挙げた〜」のように参照する
-- 引用する原文（仕様書など）にこれらのルールに合わない表現があるときも、原文を書き換えずにそのまま引用する 
+- 引用する原文（仕様書など）にこれらのルールに合わない表現があるときも、原文を書き換えずにそのまま引用する
 
 ## アーキテクチャ
 
@@ -362,7 +363,7 @@ Python 依存は 2 層構成 (#916)。`pyproject.toml` = **外部への互換範
 
 ## セキュリティ検査（allaganeye-guard 運用連携）
 
-外部ユーザーから受領した動画ファイルを処理する前に、独立ツール `allaganeye-guard` でセキュリティ検査を行う。**プログラムレベルでの結合は行わず**、主エージェント (Zed + DeepSeek) + 人間メンテナ Idios が手動で `allaganeye-guard verify` を実行する運用ルールとする (2026-04-21 方針確定、#454 参照)。詳細は [`docs/guard-integration.md`](docs/guard-integration.md)、外部ユーザー向けバグ報告案内は [`docs/bug-report-guide.md`](docs/bug-report-guide.md) を参照。
+外部ユーザーから受領した動画ファイルを処理する前に、独立ツール `allaganeye-guard` でセキュリティ検査を行う。**プログラムレベルでの結合は行わず**、主エージェント + 人間メンテナ Idios が手動で `allaganeye-guard verify` を実行する運用ルールとする (2026-04-21 方針確定、#454 参照)。詳細は [`docs/guard-integration.md`](docs/guard-integration.md)、外部ユーザー向けバグ報告案内は [`docs/bug-report-guide.md`](docs/bug-report-guide.md) を参照。
 
 - **リポジトリ**: [Idios/kobutachan-allaganeye-guard](https://github.com/Idios/kobutachan-allaganeye-guard) (独立パッケージ)
 - **運用**: `allaganeye-guard verify <file>` → PASS (exit 0 / 1) 後に `allaganeye split` で処理
@@ -536,7 +537,7 @@ Codex を Iron Law 3 / 5 と衝突しない形で workflow に統合する。設
 - 全 turn 自動の Stop-time review gate は **OFF のまま**保持 (spec O1 (b) 確定)
 - 代わりに `review-pr` (Step 5a) と `iterate-review` 内で**明示 invocation**
 - Iron Law 6 Pre-flight Step 5 として Codex adversarial-review を必ず実行 ([`docs/l2-workflow.md` §PR 作成 Pre-flight](docs/l2-workflow.md#pr-作成-pre-flight-iron-law-6-サブ条))
-- **invocation path は 3-tier** (#795): **tier 1 (default) = `codex` CLI 直接呼び出し** (`codex review`、terminal から Codex を実行) / tier 2 (fallback) = Codex CLI fail 時のみ主エージェント (DeepSeek) が直接レビュー + Codex fallback notice (C6) / tier 3 (escalation) = Idios が直接 invoke。詳細は [`docs/l2-workflow.md` §Step 5 の invocation path](docs/l2-workflow.md#step-5-の-invocation-path-3-tier795)
+- **invocation path は 3-tier** (#795): **tier 1 (default) = `codex` CLI 直接呼び出し** (`codex review`、terminal から Codex を実行) / tier 2 (fallback) = Codex CLI fail 時のみ主エージェントが直接レビュー + Codex fallback notice (C6) / tier 3 (escalation) = Idios が直接 invoke。詳細は [`docs/l2-workflow.md` §Step 5 の invocation path](docs/l2-workflow.md#step-5-の-invocation-path-3-tier795)
 
 ### rescue (C4)
 
@@ -556,7 +557,7 @@ Codex CLI が rate-limit / quota / network / auth 等で fail した場合、**�
 
 ### subagent + Codex 直列構成 (C5)
 
-大規模実装 / 重要 PR では fresh subagent が実装 → controller が reachability 確認 → Codex review (agent 実行は `codex` CLI review = 3-tier の tier 1 と同様) で adversarial pass → DeepSeek + Idios で triage、の **4 stage 直列**で進める。Iron Law 6 Pre-flight Step 5 (C2、PR 作成直前 / 必須) とは別用途で、`review-pr` 段階の **deep-dive** で使う optional flow。
+大規模実装 / 重要 PR では fresh subagent が実装 → controller が reachability 確認 → Codex review (agent 実行は `codex` CLI review = 3-tier の tier 1 と同様) で adversarial pass → 主エージェント + Idios で triage、の **4 stage 直列**で進める。Iron Law 6 Pre-flight Step 5 (C2、PR 作成直前 / 必須) とは別用途で、`review-pr` 段階の **deep-dive** で使う optional flow。
 
 詳細 (Flow 図 / 違い table / 並列ではなく直列にする理由) は [`docs/l2-workflow.md` §subagent + Codex 直列構成](docs/l2-workflow.md#subagent--codex-直列構成-c5) を参照。
 
@@ -580,7 +581,7 @@ Codex CLI が rate-limit / quota / network / auth 等で fail した場合、**�
 - spec / design doc / 計画書 執筆完了後・ユーザーレビュー前
 - brainstorming で選択肢が割れて決めきれないとき
 - 受け入れ条件を新規策定した issue の起票前
-- PR 作成時の CI ゲート起動条件（`#945`: doc-only PR または `docs/superpowers/{specs,plans}/` への新規追加）およびリリース Step 0a-2
+- PR 作成時の CI ゲート起動条件（`#945` / `#1234`: `(a)` doc-only PR / `(b)` `docs/superpowers/{specs,plans}/` への新規追加 / `(c)` doc ファイル過半 / `(d)` doc 変更行数 50 行以上かつ 50% 以上。`CHANGELOG.md` は比率・行数計算から除外）およびリリース Step 0a-2
 
 ### 俯瞰レビューと Codex の棲み分け
 
