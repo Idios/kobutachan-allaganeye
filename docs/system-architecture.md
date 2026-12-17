@@ -63,7 +63,7 @@ Allagan Eye は **別 exe 方式**を採用する (2026-04-23 確定、#527)。�
 
 ### 2.3 GUI → CLI subprocess 経路
 
-GUI は以下のタイミングで CLI を subprocess として呼び出す (`tokio::process::Command` で実装済み)。
+GUI は以下のタイミングで CLI を subprocess として呼び出す (`tokio::process::Command` で実装済み。`#742` で `tauri-plugin-shell` への移行を中止し、未使用プラグイン依存および `shell:*` 権限も撤去済み。継続採用の根拠と全 11 spawn site の一覧は [process-tree-orphan-audit.md](process-tree-orphan-audit.md) を参照)。
 
 **本表が GUI → CLI 呼び出し口の正 (SSoT) であり、網羅である。**他節・他 doc は呼び出し口の一覧と argv を再掲せず本表を参照すること (#818 の doc SSoT 規約を doc 内の列挙にも適用。同じ列挙が複数箇所にあると、そのたびに片方だけ古くなる余地が生まれるため)。個別の呼び出しに言及すること自体は妨げないが、その場合も argv 全体は書かず本表に委ねる。
 

@@ -4,6 +4,8 @@
 
 プロトタイプ本体 (`.claude/prototypes/tauri-phase0/`) は worktree 内 gitignore のため、worktree 削除で消滅する。本ドキュメントが唯一の保存先。
 
+> **現行実装との差分 (`#742`)**: 以下は Phase 0 プロトタイプ構築当時の構成抜粋である。現行実装では Windows Job Object (`#756`) / Unix process group / `raw_arg` 等への依存から `tokio::process::Command` に一本化しており、`tauri-plugin-shell` 依存および `capabilities/default.json` の `shell:*` 権限は撤去済み（詳細は [`docs/process-tree-orphan-audit.md`](../process-tree-orphan-audit.md) §6 を参照）。
+
 ## 背景
 
 Phase 0 で実測した Tauri 2.10.3 の挙動:
