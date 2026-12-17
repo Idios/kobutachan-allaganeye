@@ -557,7 +557,7 @@ _CONVERGENCE_WORKFLOW_SECTIONS: tuple[
         "## 開発ワークフロー",
         "### `iterate-review`",
         (
-            "- 既存 skill: `impact-converge`",
+            "- 既存 skill（repo 内 `.agents/skills/`）: `impact-converge`",
             "- **変更収束ワークフロー（基本プロセス、#1236）**",
         ),
     ),
@@ -664,16 +664,12 @@ def test_removing_change_convergence_workflow_bullet_is_detected(
 
 
 @pytest.mark.parametrize("skill_name", _ADOPTED_SUPERPOWERS_SKILLS)
-def test_adopted_superpowers_skills_have_mit_license_and_attribution(
+def test_external_superpowers_skills_are_not_vendored_in_repo(
     skill_name: str,
 ) -> None:
-    """obra/superpowers 導入 5 スキルに SKILL.md・MIT LICENSE・出典表記が揃う (#1236)。"""
+    """外部基盤 5 スキルは repo (.agents/skills/) に同梱せず ~/.config/opencode/skills/ 配置とする (#1236)。"""
     skill_dir = REPO_ROOT / ".agents" / "skills" / skill_name
-    skill_md = skill_dir / "SKILL.md"
-    license_file = skill_dir / "LICENSE"
-    assert skill_md.is_file(), f"{skill_name}/SKILL.md が存在しない"
-    assert license_file.is_file(), f"{skill_name}/LICENSE が存在しない"
-    license_text = license_file.read_text(encoding="utf-8")
-    assert "MIT License" in license_text and "Jesse Vincent" in license_text
-    md_text = skill_md.read_text(encoding="utf-8")
-    assert "obra/superpowers" in md_text and "MIT" in md_text
+    assert not skill_dir.exists(), (
+        f"{skill_name} が .agents/skills/ に混入している。"
+        " 外部スキルは ~/.config/opencode/skills/ へ配置する方針 (#1236)"
+    )

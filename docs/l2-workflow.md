@@ -40,11 +40,6 @@
     │   └── cleanup-claude-branches.sh  ← マージ済みローカルブランチ掃除
     ├── .agents/skills/
     │   ├── impact-converge/               ← 変更収束ループ (影響確認→文書化→波及立ち戻り→収束)
-    │   ├── systematic-debugging/          ← 根本原因調査 (obra/superpowers v7.1.0, MIT)
-    │   ├── writing-plans/                 ← 計画文書作成 (obra/superpowers v7.1.0, MIT)
-    │   ├── executing-plans/               ← 計画の段階実行 (obra/superpowers v7.1.0, MIT)
-    │   ├── test-driven-development/       ← TDD RED→GREEN→REFACTOR (obra/superpowers v7.1.0, MIT)
-    │   ├── verification-before-completion/ ← 完了前の実測確認 (obra/superpowers v7.1.0, MIT)
     │   ├── review-pr/                     ← PR レビュー (#367 対策強化版)
     │   ├── enforce-acceptance-criteria/   ← 受け入れ条件逐条検証ゲート (Iron Law 1)
     │   ├── scope-guard/                   ← スコープ逸脱検知 (Iron Law 3)
@@ -56,6 +51,14 @@
     │   ├── mutation-test-loop/            ← mutation survivor 消化 (@mizchi/mutator, MIT)
     │   └── release/                       ← リリース作業
     └── docs/                        ← 設計・運用ドキュメント群（`overview-review-guide.md` 含む）
+
+<ユーザー環境（repo 外）>
+~/.config/opencode/skills/
+    ├── systematic-debugging/              ← 根本原因調査 (obra/superpowers v7.1.0, MIT)
+    ├── writing-plans/                     ← 計画文書作成 (obra/superpowers v7.1.0, MIT)
+    ├── executing-plans/                   ← 計画の段階実行 (obra/superpowers v7.1.0, MIT)
+    ├── test-driven-development/           ← TDD RED→GREEN→REFACTOR (obra/superpowers v7.1.0, MIT)
+    └── verification-before-completion/    ← 完了前の実測確認 (obra/superpowers v7.1.0, MIT)
 ```
 
 計画立案・実装・PR 提出前の実機検証等は本ドキュメント (§タスク種別と進め方) の手順に従い、AskUserQuestion や subagent 呼び出し、TodoWrite で構成する。
@@ -827,7 +830,7 @@ grep -rnE '(別 ?issue|別途 ?issue|後続 ?issue|follow-?up issue)[^#]*(で|�
 | 4. 波及立ち戻り | 実装・テスト・レビュー中に未記載の波及が見つかったら**無記録に直さず計画文書へ立ち戻って追記**してから修正・テストを反復する | `impact-converge` + `scope-guard` |
 | 5. 収束判定 | ① 変更台帳全 ID 完了 ② 未処理波及 0 件 ③ 全チェック最新実測 pass ④ 取りこぼし横断 grep 0 件 のすべてを満たすまで 1〜4 を反復 | `impact-converge` + `verification-before-completion` + `review-pr` / `iterate-review` |
 
-> 上記 5 つの基盤スキル（`systematic-debugging`, `writing-plans`, `executing-plans`, `test-driven-development`, `verification-before-completion`）は `obra/superpowers` v7.1.0 (MIT) の本 repo 適合版として `.agents/skills/` に同梱し、`impact-converge` が波及立ち戻り・収束ループを統括する。
+> 上記 5 つの外部基盤スキル（`systematic-debugging`, `writing-plans`, `executing-plans`, `test-driven-development`, `verification-before-completion`）は `obra/superpowers` v7.1.0 (MIT) 由来で、**repo 内（`.agents/skills/`）には登録せずユーザー環境の `~/.config/opencode/skills/` へ配置**して利用する（配置手順は [`docs/developer-setup.md`](developer-setup.md) §外部基盤スキル を参照）。本 repo には固有の収束スキル `.agents/skills/impact-converge/` を置き、波及立ち戻り・収束ループを統括する。
 
 ### 波及によるスコープ拡大と無計画な「ついで直し」の境界 (Iron Law 3)
 

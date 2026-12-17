@@ -350,7 +350,7 @@ Python 依存は 2 層構成 (#916)。`pyproject.toml` = **外部への互換範
 
 **WSL2 + Windows の二拠点並列開発 + skill ベースディスパッチ**を採用。拠点別の責務分担・運用ルールの正は [`docs/l2-workflow.md` §二拠点並列開発](docs/l2-workflow.md#二拠点並列開発-wsl2--windows) を参照。
 
-- 既存 skill: `impact-converge`, `systematic-debugging`, `writing-plans`, `executing-plans`, `test-driven-development`, `verification-before-completion`, `review-pr`, `iterate-review`, `enforce-acceptance-criteria`, `scope-guard`, `create-task`, `close-issue`, `release`, `gui-eval`, `mutator`, `mutation-test-loop`（`.agents/skills/` に配置。利用環境の skill tool または手動追従で実行）。`systematic-debugging` / `writing-plans` / `executing-plans` / `test-driven-development` / `verification-before-completion` は `obra/superpowers` v7.1.0 (MIT) の本 repo 適合版（#1236）。`mutator` / `mutation-test-loop` は `@mizchi/mutator` 同梱の skill を無改変で置いたもの（GUI mutation testing 用。手順は `docs/testing-guide.md` §GUI mutation testing）
+- 既存 skill（repo 内 `.agents/skills/`）: `impact-converge`, `review-pr`, `iterate-review`, `enforce-acceptance-criteria`, `scope-guard`, `create-task`, `close-issue`, `release`, `gui-eval`, `mutator`, `mutation-test-loop`（利用環境の skill tool または手動追従で実行）。`mutator` / `mutation-test-loop` は `@mizchi/mutator` 同梱の skill を無改変で置いたもの（GUI mutation testing 用。手順は `docs/testing-guide.md` §GUI mutation testing）。外部基盤 5 スキル（`obra/superpowers` v7.1.0, MIT: `systematic-debugging`, `writing-plans`, `executing-plans`, `test-driven-development`, `verification-before-completion`）は repo に同梱せず、ユーザー環境の `~/.config/opencode/skills/` に配置して利用する（#1236、配置案内: `docs/developer-setup.md`）
 - **変更収束ワークフロー（基本プロセス、#1236）**: 機能追加・リファクタだけでなく**すべてのコード変更・設定変更・バグ修正**で「**影響確認 → 文書化 → 実装・テスト → 波及立ち戻り → 収束**」を標準プロセスとする（詳細 SSoT: [`docs/l2-workflow.md` §変更収束ワークフロー](docs/l2-workflow.md#変更収束ワークフロー-1236)）。小規模変更も**最小 5 行の軽量変更メモ**を必須とし、**純粋な誤字修正のみ** `影響確認: 影響なし（純粋な誤字修正）` の 1 行確認で省略可。発火点は `impact-converge`（`R-W1`〜`R-W4`）・`scope-guard`・`review-pr` Step 5.2（`R-P1`）・`iterate-review` Step 2.4/3.1（`R-I11`）、pin test は `tests/scripts/test_skill_record_verification.py`。完了時は PR 本文へ `計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 0 件)` を 1 行記録する（空欄・無記載は未実施扱い）
 - ユーザー (Idios) が戦略・方針を判断し、主エージェントは選択肢提示と実装を担う
 - skill (`.agents/skills/*/SKILL.md`) 改修 PR は mizchi `empirical-prompt-tuning` protocol に従う。詳細は [`docs/l2-workflow.md` §skill 改修ワークフロー](docs/l2-workflow.md#skill-改修ワークフロー-empirical-prompt-tuning) を参照
@@ -489,7 +489,7 @@ sweep は **「旧用語リスト更新 → sweep 前の実 tree で red を確�
 
 ## プロセス規律（採用事項）
 
-以下のプロセス規律を採用する。基盤 5 スキル（`obra/superpowers` v7.1.0, MIT）と本 repo の収束スキル（`impact-converge`）を `.agents/skills/` に配置し、OpenCode / Codex / Zed 等の利用環境から呼び出して遵守する（#1236）。
+以下のプロセス規律を採用する。本 repo 固有の収束スキル（`impact-converge`）は `.agents/skills/` に配置し、外部基盤 5 スキル（`obra/superpowers` v7.1.0, MIT）は repo に登録せずユーザー環境の `~/.config/opencode/skills/` に配置して OpenCode 等から呼び出して遵守する（#1236）。
 
 - **変更収束ループ (`impact-converge`)**: 影響確認 → 文書化（計画文書 / 最小 5 行変更メモ）→ 実装・テスト → 波及立ち戻り → 収束（SSoT: [`docs/l2-workflow.md`](docs/l2-workflow.md) §変更収束ワークフロー）
 - **Systematic Debugging (`systematic-debugging`)**: バグ・テスト失敗時は Phase 1 根本原因調査を完了するまで修正案を書かない（3 回失敗で設計再考）

@@ -55,7 +55,6 @@ _SLASH_POSITIVE: list[tuple[str, str]] = [
     ("paren", "(/scope-guard を呼ぶ)"),
     ("gui-eval", "(/gui-eval を呼ぶ)"),
     ("impact-converge", "(/impact-converge を呼ぶ)"),
-    ("systematic-debugging", "(/systematic-debugging を呼ぶ)"),
 ]
 
 # (label, text) -- いずれも「slash command と誤検出してはならない」。
@@ -306,7 +305,7 @@ _LITERAL_NEGATIVE_BY_CLASS: dict[str, list[tuple[str, str]]] = {
         ("superpowers-attribution", "`obra/superpowers` の pattern に倣う"),
         ("superpowers-parenthetical", "session-start.sh は superpowers 方式"),
         ("model-agnostic", "Codex は独立 model の second opinion"),
-        # #1236 で .agents/skills/systematic-debugging/ として正式導入したため bare 名は維持対象
+        # #1236 でユーザー環境 `~/.config/opencode/skills/systematic-debugging/` として正式採用したため bare 名は維持対象
         (
             "adopted-superpowers-skill",
             "`systematic-debugging` スキルで根本原因を調査する",

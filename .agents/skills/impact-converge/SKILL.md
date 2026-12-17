@@ -7,7 +7,7 @@ description: 影響確認 → 文書化 → 実装・テスト → 波及立ち�
 
 Allagan Eye のコード変更・設定変更・バグ修正に共通する基本プロセス「**影響確認 → 文書化 → 実装・テスト → 波及立ち戻り → 収束**」を実行する。詳細な規約の正 (SSoT) は [`docs/l2-workflow.md`](../../../docs/l2-workflow.md) §変更収束ワークフロー。
 
-> **連携する基盤スキル**（`obra/superpowers` v7.1.0, MIT を本 repo 適合版として同梱）:
+> **連携する外部基盤スキル**（`obra/superpowers` v7.1.0, MIT — repo には登録せずユーザー環境の `~/.config/opencode/skills/` に配置）:
 >
 > - バグの根本原因調査: `systematic-debugging`
 > - 計画文書作成: `writing-plans`
