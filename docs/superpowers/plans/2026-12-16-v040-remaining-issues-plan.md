@@ -273,20 +273,20 @@ graph TD
 
 **仕様の確定点・抜け漏れ対策（D4）**
 
-- `gui/src-tauri/Cargo.toml` の `tokio = "=1.52.1"` を修正版（`>=1.53.3` の exact pin、最新の安定 1.5x を実測確認して pin）へ更新し、`Cargo.lock` を更新。
-- `gui/src-tauri/.cargo/audit.toml` から `RUSTSEC-2026-0386` を削除（ignore 11 件 → **10 件**）。あわせて `RUSTSEC-2024-0370` (`proc-macro-error`) の経路コメント誤記（`tauri-utils 系` → `tauri → gtk/glib → glib-macros / gtk3-macros`）を訂正。
+- `gui/src-tauri/Cargo.toml` の `tokio = "=1.52.1"` を修正版（`>=1.53.3` の exact pin、ユーザー承認済み最新安定 `=1.54.2`）へ更新し、`Cargo.lock` を更新。
+- `gui/src-tauri/.cargo/audit.toml` から `RUSTSEC-2026-0386` を削除（ignore 11 件 → **10 件**）。あわせて `cargo tree --target all` 実測に基づき、`RUSTSEC-2024-0370` (`proc-macro-error`: `tauri-utils 系` → `tauri -> gtk/glib -> glib-macros / gtk3-macros`)・`unic-*` 5 件（`selectors` → `tauri-utils -> urlpattern -> unic-ucd-ident`）・`rand`・`chrono` の経路コメントを訂正。
 - `cargo audit` 2 pass（vulnerability 0 + `--deny warnings` exit 0）を確認し、`#1170` の表を 10 件へ更新して `deferred` ラベルを付与（残り 10 件はすべて Tauri 2.11.1 の upstream 待ち）。
 
 **影響範囲（全箇所）**
 
 | 種別 | 対象ファイル | 変更内容 |
 | --- | --- | --- |
-| コード (Rust) | `gui/src-tauri/Cargo.toml`, `gui/src-tauri/Cargo.lock` | `tokio` を `>=1.53.3` の exact pin へ更新 |
-| 設定 | `gui/src-tauri/.cargo/audit.toml` | `RUSTSEC-2026-0386` 削除、`RUSTSEC-2024-0370` の経路コメント修正 |
+| コード (Rust) | `gui/src-tauri/Cargo.toml`, `gui/src-tauri/Cargo.lock`, `gui/src-tauri/src/process_util/mod.rs` | `tokio` を `=1.54.2` exact pin へ更新、doc URL (`1.52.1` → `1.54.2`) 同期 |
+| 設定 | `gui/src-tauri/.cargo/audit.toml` | `RUSTSEC-2026-0386` 削除、`proc-macro-error`・`unic-*` 5 件・`rand`・`chrono` の経路コメント修正 |
 | CI | `.github/workflows/security-audit.yml` | コメント `"既知の 11 件"` → `"既知の 10 件"` 同期 |
-| ドキュメント | `docs/ci-security-audit.md` | ignore 件数 11 → 10 と内訳表を同期 |
+| ドキュメント | `docs/ci-security-audit.md` | ignore 件数 11 → 10・`paths` 漏れ（`.cargo/audit.toml`）・`tokio` 対応節を同期 |
 | ドキュメント | `docs/declaration-catalog.md` | `rust-audit-ignores` 行の `"既知 advisory 11 件"` → `"既知 advisory 10 件"` 同期 |
-| Issue | `#1170` | 残 10 件へ更新 + `deferred` ラベル付与 |
+| Issue | `#1170` | 残 10 件へ更新 + `deferred` ラベル付与（PR マージ後） |
 
 ---
 
