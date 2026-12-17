@@ -47,6 +47,7 @@ from __future__ import annotations
 import json
 import math
 import os
+from collections import Counter
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
@@ -163,18 +164,26 @@ def _gt_entry(gt: dict, video_id: str) -> dict:
     return next(v for v in gt["videos"] if v["id"] == video_id)
 
 
+_NON_ASSERTING_MARKS = frozenset({"skip", "skipif", "xfail"})
+
+
 def _asserted_gt_cases(namespace: Mapping[str, object]) -> set[tuple[str, float]]:
     """GT cases asserted by per-case tests, read from their parametrize marks (#997).
 
     Only `test_*` callables parametrized over exactly ("video_id", "t") count.
     Reading the marks (instead of keeping a second hand-written list) means the
-    coverage guard sees what pytest will actually run.
+    coverage guard sees what pytest will actually run.  A param (or a whole
+    test) marked skip / skipif / xfail does not count: it never asserts, so the
+    case must be recorded in _EXCLUDED_GT_CASES instead (#997 review F1).
     """
     cases: set[tuple[str, float]] = set()
     for name, obj in namespace.items():
         if not name.startswith("test_") or not callable(obj):
             continue
-        for mark in getattr(obj, "pytestmark", []):
+        marks = getattr(obj, "pytestmark", [])
+        if any(m.name in _NON_ASSERTING_MARKS for m in marks):
+            continue
+        for mark in marks:
             if mark.name != "parametrize":
                 continue
             argnames = mark.args[0] if mark.args else mark.kwargs.get("argnames")
@@ -186,6 +195,10 @@ def _asserted_gt_cases(namespace: Mapping[str, object]) -> set[tuple[str, float]
             if tuple(argnames or ()) != ("video_id", "t"):
                 continue
             for value in argvalues:
+                if any(
+                    m.name in _NON_ASSERTING_MARKS for m in getattr(value, "marks", ())
+                ):
+                    continue
                 video_id, t = getattr(value, "values", value)
                 cases.add((str(video_id), float(t)))
     return cases
@@ -204,15 +217,20 @@ def _gt_coverage_problems(
     either asserted by a per-case test or excluded with a non-empty reason (not
     both).  Pure: no filesystem / video access, so it runs in the non-slow suite.
     """
-    manifest = {(v["id"], float(c["t"])) for v in gt["videos"] for c in v["cases"]}
-    pinned = {(vid, float(t)) for vid, ts in expected.items() for t in ts}
+    # Multisets, not sets: a timestamp duplicated within one video is shape
+    # drift too (#997 review F2).
+    manifest_count = Counter(
+        (v["id"], float(c["t"])) for v in gt["videos"] for c in v["cases"]
+    )
+    pinned_count = Counter((vid, float(t)) for vid, ts in expected.items() for t in ts)
+    pinned = set(pinned_count)
     excluded_keys = {(vid, float(t)) for vid, t in excluded}
     problems: list[str] = []
-    if manifest != pinned:
+    if manifest_count != pinned_count:
         problems.append(
             "GT manifest cases drifted from _EXPECTED_GT_CASES:"
-            f" in manifest but not pinned {sorted(manifest - pinned)},"
-            f" pinned but not in manifest {sorted(pinned - manifest)}."
+            f" in manifest but not pinned {sorted((manifest_count - pinned_count).elements())},"
+            f" pinned but not in manifest {sorted((pinned_count - manifest_count).elements())}."
         )
     uncovered = sorted(pinned - asserted - excluded_keys)
     if uncovered:

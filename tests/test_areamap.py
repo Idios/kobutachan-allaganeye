@@ -224,18 +224,36 @@ def test_areamap_gt_coverage_is_complete():
 
 
 def test_areamap_gt_asserted_cases_are_derived_from_parametrize():
-    """The asserted set is read from the per-case tests' parametrize marks, not a copy."""
+    """The asserted set is read from the per-case tests' parametrize marks, not a copy.
+
+    Compared against the role declarations (not a third literal list), so adding
+    a case only touches the declarations (#997 review F3).
+    """
     slow = _slow_module()
     asserted = slow._asserted_gt_cases(vars(slow))
-    assert asserted == {
-        ("obs-20260116-1", 300.0),
-        ("obs-20260116-1", 700.0),
-        ("obs-20260118-2", 600.0),
-        ("masked-a29-m001", 200.0),
-        ("masked-a29-m001", 400.0),
-        ("obs-20260209-mkv", 2354.0),
-    }
-    assert set(slow._EXCLUDED_GT_CASES) == {("obs-20260209-mkv", 1106.0)}
+    assert asserted == set(slow._POSITIVE_GT_CASES) | set(slow._NEGATIVE_GT_CASES)
+    assert ("obs-20260209-mkv", 1106.0) in slow._EXCLUDED_GT_CASES
+
+
+@pytest.mark.parametrize(
+    "mark",
+    [
+        pytest.mark.skip(reason="x"),
+        pytest.mark.skipif(True, reason="x"),
+        pytest.mark.xfail(reason="x"),
+    ],
+)
+def test_areamap_gt_asserted_cases_drop_skipped_or_xfail_params(mark):
+    """A case parametrized with skip / skipif / xfail is not counted as asserted (#997 review F1)."""
+    slow = _slow_module()
+
+    @pytest.mark.parametrize(
+        "video_id, t", [("vid-a", 1.0), pytest.param("vid-b", 2.0, marks=mark)]
+    )
+    def test_gt(video_id, t):  # pragma: no cover - never called
+        pass
+
+    assert slow._asserted_gt_cases({"test_gt": test_gt}) == {("vid-a", 1.0)}
 
 
 def test_areamap_gt_asserted_cases_ignore_non_gt_parametrize():
@@ -312,6 +330,20 @@ def test_gt_coverage_problems_red_when_manifest_drifts_from_pin():
         excluded={},
     )
     assert any("manifest" in p and "('a', 9.0)" in p for p in problems)
+
+
+def test_gt_coverage_problems_red_when_manifest_duplicates_a_case():
+    """A duplicated timestamp within one video is shape drift, not a no-op (#997 review F2)."""
+    slow = _slow_module()
+    gt = _toy_gt()
+    gt["videos"][1]["cases"].append({"t": 3.0})
+    problems = slow._gt_coverage_problems(
+        gt,
+        expected=_TOY_EXPECTED,
+        asserted={("a", 1.0), ("a", 2.0), ("b", 3.0)},
+        excluded={},
+    )
+    assert any("manifest" in p and "('b', 3.0)" in p for p in problems)
 
 
 def test_gt_coverage_problems_red_when_case_is_both_asserted_and_excluded():
