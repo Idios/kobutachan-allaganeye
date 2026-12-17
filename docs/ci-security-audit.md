@@ -11,7 +11,7 @@ PR を `develop-x.x.x` や `main` にマージする前に、cargo audit + npm a
 ## 発火条件
 
 - `pull_request` trigger
-- paths: `gui/src-tauri/Cargo.lock`, `gui/src-tauri/Cargo.toml`, `gui/package-lock.json`, `gui/package.json`, `pyproject.toml`, `constraints.txt`, `scripts/installer/requirements-pyinstaller.txt`, `.github/workflows/security-audit.yml`, `.github/dependabot.yml`
+- paths: `gui/src-tauri/Cargo.lock`, `gui/src-tauri/Cargo.toml`, `gui/src-tauri/.cargo/audit.toml`, `gui/package-lock.json`, `gui/package.json`, `pyproject.toml`, `constraints.txt`, `scripts/installer/requirements-pyinstaller.txt`, `.github/workflows/security-audit.yml`, `.github/dependabot.yml`
 - `schedule: cron` (daily `17 3 * * *` UTC、#950)
 - `workflow_dispatch` で手動実行も可能
 
@@ -23,7 +23,7 @@ Python manifest は #868 で追加した。それ以前は Python 依存だけ�
 
 | ジョブ | コマンド | fail 条件 |
 | --- | --- | --- |
-| cargo-audit | `cargo audit --file gui/src-tauri/Cargo.lock` → `cargo audit --deny warnings` (2 pass) | vulnerability を **ignore 台帳の外** で検査したうえで、`gui/src-tauri/.cargo/audit.toml` で理由 + 追跡 issue 付きで ignore した既知の 11 件を除く warning で fail (#1163) |
+| cargo-audit | `cargo audit --file gui/src-tauri/Cargo.lock` → `cargo audit --deny warnings` (2 pass) | vulnerability を **ignore 台帳の外** で検査したうえで、`gui/src-tauri/.cargo/audit.toml` で理由 + 追跡 issue 付きで ignore した既知の 10 件を除く warning で fail (#1163 / #1170) |
 | pip-audit | `pip-audit` (install 済み環境を監査) | **severity を問わず advisory に 1 件でも当たれば fail** (#868) |
 | npm-audit | `npm audit --audit-level=high` | high 以上の advisory 検出。dev-only の moderate/low は warning として通過 |
 | dependency-review | `actions/dependency-review-action@v5.0.0` (`fail-on-severity: moderate`) | **base→head で追加された**依存が moderate 以上の GitHub Advisory に該当したら fail (Refs #862) |
@@ -131,7 +131,7 @@ gh api "repos/Idios/kobutachan-allaganeye/dependency-graph/compare/<base>...<hea
 
 CI が常時 fail する状態を避けるため、v0.2.1 では default 設定 (vulnerability のみ fail) で運用していた。
 
-**#1163 で `--deny warnings` に戻した。** 理由は (a) 脆弱性 2 件 (cookie / url) が解消して exit 0 になったこと、(b) `gui/src-tauri/.cargo/audit.toml` に既知の 11 件を理由 + 追跡 issue (#1170) 付きで記録したこと、(c) **ignore に載っていない advisory が出たら fail する**ほうが「解消済み or 理由付き許容」を機械強制でき、新規 advisory を見落とさない。deferred 判断自体は変わっていない (判断を ignore 台帳として可視化・強制可能にした)。
+**#1163 で `--deny warnings` に戻した。** 理由は (a) 脆弱性 2 件 (cookie / url) が解消して exit 0 になったこと、(b) `gui/src-tauri/.cargo/audit.toml` に既知の 11 件（#1170 の `tokio` 更新で 10 件へ削減）を理由 + 追跡 issue (#1170) 付きで記録したこと、(c) **ignore に載っていない advisory が出たら fail する**ほうが「解消済み or 理由付き許容」を機械強制でき、新規 advisory を見落とさない。deferred 判断自体は変わっていない (判断を ignore 台帳として可視化・強制可能にした)。
 
 ### cargo audit の ignore 台帳 `gui/src-tauri/.cargo/audit.toml` (#1163)
 
@@ -224,6 +224,18 @@ cd gui && npm audit --json
 `=1.0.157` へ更新し、`Cargo.lock` を再生成した。serde_json は runtime 依存 (出荷物に含まれる)
 のため、ignore せず patched 版へ上げる。あわせて yanked になった `pin-project-lite 0.2.17` を
 非 yanked の 0.2.19 へ更新した。
+
+### tokio の RUSTSEC-2026-0386 対応 (2026-12-17, #1170)
+
+直接依存 `tokio = "=1.52.1"` に対する unsound advisory `RUSTSEC-2026-0386`
+(`tokio::io::unix::AsyncFd` の I/O safety、patched `>= 1.53.3`) を解消するため、
+`AsyncFd` 非使用（`gui/src-tauri/src/` で 0 件）を再確認したうえで
+`gui/src-tauri/Cargo.toml` の exact pin を `=1.54.2`（1.5x 最新安定版、推移依存の増減なし）へ更新し、
+`Cargo.lock` を再生成した。あわせて `gui/src-tauri/.cargo/audit.toml` から `RUSTSEC-2026-0386` を削除し
+（ignore 11 件 → 10 件）、`cargo tree --target all` の実測に基づき `proc-macro-error`
+（`tauri -> gtk/glib -> glib-macros / gtk3-macros`）および `unic-*` 5 件
+（`tauri-utils -> urlpattern -> unic-ucd-ident`）の経路コメントを訂正した。
+残り 10 件（unmaintained 8 / unsound 2）はすべて `tauri` 2.11.1 の推移依存であり、#1170（`deferred`）で継続追跡する。
 
 ### tauri 2.11 transitive 制約 (PR #760 v0.2.1 Track A)
 

@@ -34,7 +34,7 @@
 | sweep-classes | 用語 sweep checker の検出 class 5 種 | scripts/check_agent_migration_sweep.py | AGENTS.md, .github/workflows/ci.yml, tests/scripts/test_check_agent_migration_sweep.py | prose-only | none | active |
 | sweep-exclusions | 用語 sweep checker の除外 class と各 class の追跡状況 | scripts/check_agent_migration_sweep.py | AGENTS.md, tests/scripts/test_check_agent_migration_sweep.py | prose-only | none | active |
 | zed-hook-fallbacks | Zed 期の強制・継続機構の対応表 (hook 別の代替と強制力) | docs/l2-workflow.md | AGENTS.md | prose-only | none | active |
-| rust-audit-ignores | cargo audit の ignore 台帳 (既知 advisory 11 件) と CI gate の関係 | gui/src-tauri/.cargo/audit.toml | .github/workflows/security-audit.yml, docs/ci-security-audit.md | prose-only | none | active |
+| rust-audit-ignores | cargo audit の ignore 台帳 (既知 advisory 10 件) と CI gate の関係 | gui/src-tauri/.cargo/audit.toml | .github/workflows/security-audit.yml, docs/ci-security-audit.md | prose-only | none | active |
 | prose-not-restatement | 規約 doc / 台帳の備考で実装の内訳を prose 複製しない | docs/declaration-catalog.md | docs/l2-workflow.md | prose-only | none | active |
 | layer-model | レイヤー構成（L1〜L8 の名称・目的） | AGENTS.md | docs/release-process.md, docs/design-overview.md, docs/issue-policy.md, docs/superpowers/plans/2026-09-04-v040-roadmap.md | prose-only | none | active |
 | mutation-gate-scope | mutation wrapper で差分 / full モードの判定と、変更ソースのゲートが掛かる run / 掛からない run の条件（squash 後の内容一致祖先・rebase 分岐点フォールバック・既測定時 fail-closed を含む） | gui/scripts/mutation.mjs | AGENTS.md, docs/testing-guide.md | prose-only | none | active |
