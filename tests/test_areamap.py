@@ -191,3 +191,190 @@ def test_detect_areamap_seed_too_few_frames():
     frames = _make_frames_with_overlay(n=2)
     result = detect_areamap_seed(frames)
     assert result is None
+
+
+# ---------------------------------------------------------------------------
+# GT coverage guard (#997): runs in the default (non-slow) CI suite.
+#
+# tests/test_areamap_slow.py is entirely `slow`, so a guard placed there never
+# runs in CI.  These tests import its declarations (module object only -- no
+# test function is re-exported here, so nothing slow is collected twice) and
+# check that every pinned GT case is either asserted by a per-case slow test
+# or excluded with a recorded reason.
+# ---------------------------------------------------------------------------
+
+
+def _slow_module():
+    import tests.test_areamap_slow as slow
+
+    return slow
+
+
+def test_areamap_gt_coverage_is_complete():
+    """Every pinned GT case is asserted by a slow per-case test or excluded with a reason."""
+    slow = _slow_module()
+    asserted = slow._asserted_gt_cases(vars(slow))
+    problems = slow._gt_coverage_problems(
+        slow._load_gt(),
+        expected=slow._EXPECTED_GT_CASES,
+        asserted=asserted,
+        excluded=slow._EXCLUDED_GT_CASES,
+    )
+    assert problems == []
+
+
+def test_areamap_gt_asserted_cases_are_derived_from_parametrize():
+    """The asserted set is read from the per-case tests' parametrize marks, not a copy."""
+    slow = _slow_module()
+    asserted = slow._asserted_gt_cases(vars(slow))
+    assert asserted == {
+        ("obs-20260116-1", 300.0),
+        ("obs-20260116-1", 700.0),
+        ("obs-20260118-2", 600.0),
+        ("masked-a29-m001", 200.0),
+        ("masked-a29-m001", 400.0),
+        ("obs-20260209-mkv", 2354.0),
+    }
+    assert set(slow._EXCLUDED_GT_CASES) == {("obs-20260209-mkv", 1106.0)}
+
+
+def test_areamap_gt_asserted_cases_ignore_non_gt_parametrize():
+    """Only parametrize marks over exactly (video_id, t) count as GT assertions."""
+    slow = _slow_module()
+
+    @pytest.mark.parametrize("video_id, t", [("vid-a", 1.0), pytest.param("vid-b", 2)])
+    def test_gt(video_id, t):  # pragma: no cover - never called
+        pass
+
+    @pytest.mark.parametrize("t", [5.0])
+    def test_other(t):  # pragma: no cover - never called
+        pass
+
+    @pytest.mark.parametrize(("video_id", "t"), [("vid-c", 3.0)])
+    def helper_not_a_test(video_id, t):  # pragma: no cover - never called
+        pass
+
+    namespace = {
+        "test_gt": test_gt,
+        "test_other": test_other,
+        "helper_not_a_test": helper_not_a_test,
+    }
+    assert slow._asserted_gt_cases(namespace) == {("vid-a", 1.0), ("vid-b", 2.0)}
+
+
+def _toy_gt() -> dict:
+    return {
+        "videos": [
+            {"id": "a", "cases": [{"t": 1.0}, {"t": 2.0}]},
+            {"id": "b", "cases": [{"t": 3.0}]},
+        ]
+    }
+
+
+_TOY_EXPECTED = {"a": (1.0, 2.0), "b": (3.0,)}
+
+
+def test_gt_coverage_problems_accepts_complete_coverage():
+    slow = _slow_module()
+    problems = slow._gt_coverage_problems(
+        _toy_gt(),
+        expected=_TOY_EXPECTED,
+        asserted={("a", 1.0), ("a", 2.0)},
+        excluded={("b", 3.0): "no bbox to assert on"},
+    )
+    assert problems == []
+
+
+def test_gt_coverage_problems_red_when_pinned_case_is_not_asserted():
+    """Red proof (#997): pin a case, add no test and no exclusion -> the guard fails."""
+    slow = _slow_module()
+    gt = _toy_gt()
+    gt["videos"][1]["cases"].append({"t": 4.0})
+    problems = slow._gt_coverage_problems(
+        gt,
+        expected={"a": (1.0, 2.0), "b": (3.0, 4.0)},
+        asserted={("a", 1.0), ("a", 2.0), ("b", 3.0)},
+        excluded={},
+    )
+    assert len(problems) == 1
+    assert "neither asserted nor excluded" in problems[0]
+    assert "('b', 4.0)" in problems[0]
+
+
+def test_gt_coverage_problems_red_when_manifest_drifts_from_pin():
+    slow = _slow_module()
+    gt = _toy_gt()
+    gt["videos"][0]["cases"].append({"t": 9.0})
+    problems = slow._gt_coverage_problems(
+        gt,
+        expected=_TOY_EXPECTED,
+        asserted={("a", 1.0), ("a", 2.0), ("b", 3.0)},
+        excluded={},
+    )
+    assert any("manifest" in p and "('a', 9.0)" in p for p in problems)
+
+
+def test_gt_coverage_problems_red_when_case_is_both_asserted_and_excluded():
+    slow = _slow_module()
+    problems = slow._gt_coverage_problems(
+        _toy_gt(),
+        expected=_TOY_EXPECTED,
+        asserted={("a", 1.0), ("a", 2.0), ("b", 3.0)},
+        excluded={("b", 3.0): "stale exclusion"},
+    )
+    assert any("both asserted and excluded" in p for p in problems)
+
+
+def test_gt_coverage_problems_red_when_asserting_or_excluding_unpinned_case():
+    slow = _slow_module()
+    problems = slow._gt_coverage_problems(
+        _toy_gt(),
+        expected=_TOY_EXPECTED,
+        asserted={("a", 1.0), ("a", 2.0), ("b", 3.0), ("c", 7.0)},
+        excluded={("a", 5.0): "typo'd timestamp"},
+    )
+    assert any(
+        "not pinned" in p and "('a', 5.0)" in p and "('c', 7.0)" in p for p in problems
+    )
+
+
+@pytest.mark.parametrize("reason", ["", "   "])
+def test_gt_coverage_problems_red_when_exclusion_reason_is_empty(reason):
+    slow = _slow_module()
+    problems = slow._gt_coverage_problems(
+        _toy_gt(),
+        expected=_TOY_EXPECTED,
+        asserted={("a", 1.0), ("a", 2.0)},
+        excluded={("b", 3.0): reason},
+    )
+    assert any("empty reason" in p and "('b', 3.0)" in p for p in problems)
+
+
+def test_areamap_gt_case_roles_match_manifest():
+    """Positive cases carry visible=true + bbox; negative cases carry visible=false."""
+    slow = _slow_module()
+    assert slow._gt_role_problems(slow._load_gt()) == []
+
+
+def test_gt_role_problems_red_when_positive_case_has_no_bbox():
+    slow = _slow_module()
+    gt = {
+        "videos": [
+            {
+                "id": vid,
+                "cases": [
+                    {"t": t, "visible": True, "bbox": None}
+                    for (v, t) in slow._POSITIVE_GT_CASES
+                    if v == vid
+                ]
+                + [
+                    {"t": t, "visible": False, "bbox": None}
+                    for (v, t) in slow._NEGATIVE_GT_CASES
+                    if v == vid
+                ],
+            }
+            for vid in slow._EXPECTED_GT_CASES
+        ]
+    }
+    problems = slow._gt_role_problems(gt)
+    assert len(problems) == len(slow._POSITIVE_GT_CASES)

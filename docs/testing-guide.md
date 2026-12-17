@@ -80,6 +80,16 @@ pytest -m slow tests/test_indicators_gt.py -s
   ローカルでこのハーネスを回し、数値を PR 本文に載せる**
 - 実測値の正は [`docs/superpowers/specs/2026-11-12-l4-ko-assist-indicator-appearance.md`](superpowers/specs/2026-11-12-l4-ko-assist-indicator-appearance.md) §7.9
 
+### エリアマップ GT の被覆ガード (`tests/test_areamap_slow.py`、#997)
+
+エリアマップ提案の slow テストは GT manifest `tests/baselines/v0.3.0/areamap-gt.json` の case を検証する。`tests/test_areamap_slow.py` は全体が `slow` のため CI では走らない。そこで、CI で常時走る `tests/test_areamap.py` が次を検査する。
+
+- manifest の全 `(video_id, t)` が `_EXPECTED_GT_CASES` と一致する
+- pin 済みの全 case が、per-case テストで assert されるか、`_EXCLUDED_GT_CASES` に理由付きで記録されるかのどちらか一方に入る。assert 済みの集合は per-case テストの `("video_id", "t")` parametrize から読み出す
+- positive case は `visible=true` かつ bbox あり、negative case は `visible=false` である
+
+GT に case を足すときは、同じ変更で `_OBS_POSITIVE_GT_CASES` / `_MASKED_POSITIVE_GT_CASES` / `_NEGATIVE_GT_CASES` / `_EXCLUDED_GT_CASES`（理由必須）のどれかに入れる。入れ忘れると `test_areamap_gt_coverage_is_complete` が失敗する。
+
 ### 開発時の推奨テスト実行パターン
 
 1. **コード変更後**: `pytest`（ユニットテストのみ、数秒）
