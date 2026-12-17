@@ -72,7 +72,7 @@ Step 0a の全件達成 (Track 構造の patch release では Step 0a 項目 4 �
 以下のいずれか 1 行を、**本 step の直後にユーザーへ提示し、かつ Track D PR 本文の
 `### 俯瞰レビュー (Step 0a-2)` スロットへ転記する** (転記先は Step 3-6 の PR body テンプレートに定義済み)。
 
-> `俯瞰レビュー: 実施 (finding N 件 / 消化 M 件 / 残 K 件 → Track D PR 本文へ転記)`
+> `俯瞰レビュー: 実施 (手段/モデル: <使用した手段・モデル> / finding N 件 / 消化 M 件 / 残 K 件 → Track D PR 本文へ転記)`
 >
 > `俯瞰レビュー: 非実施 (理由: <1 行>)`
 
@@ -394,11 +394,19 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
      各行に (A) 本 PR 内対応 / (B) 新規 issue / (C) 既存 issue 追記 の処置を付ける。
      残ゼロなら「残 0 件」と明記する>
 
-    ### チェックリスト
-    - [ ] バージョン保持フィールドが全て一致 (\`python scripts/check_version_consistency.py --tag v<新バージョン>\` が exit 0)
-    - [ ] 全テスト通過 (\`pytest\`, \`ruff check .\`, \`ruff format --check .\`, \`pyright --pythonpath <repo root の .venv の python>\`)
-    - [ ] deferred issue を全件レビュー済み
-    - [ ] AGENTS.md の更新が必要な変更はない
+    #### ベース同期確認 (Pre-flight)
+    - Pre-flight 時点の同 issue open PR: <なし または #N, ...>
+    - Pre-flight 時点の同 base open PR: <なし または #N, ...>
+
+    #### Self-Test Report (machine-verified — 全件 \`[x]\` で validate-checklist 通過)
+    - [x] バージョン保持フィールドが全て一致 (\`python3 scripts/check_version_consistency.py --tag v<新バージョン>\` が exit 0)
+    - [x] 全テスト通過 (\`pytest\`, \`ruff check .\`, \`ruff format --check .\`, \`pyright --pythonpath <repo root の .venv の python>\`)
+    - [x] deferred issue を全件レビュー済み
+    - [x] AGENTS.md の更新が必要な変更はない（または更新済み）
+    - [x] 俯瞰レビュー (#945): 実施 (手段/モデル: <使用した手段・モデル> / finding <実数> 件 / 消化 <実数> 件 / 残 <実数> 件)
+
+    #### 実機検証 (machine-unverifiable)
+    - 計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 0 件)
 
     作成: <session-id>" | gh pr create \
       --title "Release v<新バージョン>" \

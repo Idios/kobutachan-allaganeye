@@ -584,7 +584,7 @@ PR は <R> ラウンドの review-fix で収束。全 findings 解消完了。
 
 (Round 内で Codex review (`codex CLI review`) が fail し fallback で代替実行した場合は以下を必須記載。fallback ゼロなら "(なし)" を残す)
 
-> **Codex fallback notice**: Round <N> で Codex CLI が <検出条件: rate.?limit / 429 / quota / auth / timeout 等> で fail したため、DeepSeek の直接レビューで代替実行しました。
+> **Codex fallback notice**: Round <N> で Codex CLI が <検出条件: rate.?limit / 429 / quota / auth / timeout 等> で fail したため、主エージェントの直接レビューで代替実行しました。
 > Codex 側の review は次セッションで再試行を推奨します。
 > stderr 要約: <stderr の先頭 200 字>
 

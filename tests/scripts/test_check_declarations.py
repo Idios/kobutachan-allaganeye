@@ -65,6 +65,7 @@ EXPECTED_IDS = {
     "convergence-gate",
     "dual-env-workflow",
     "change-convergence-workflow",
+    "overview-review-launch-condition",
 }
 
 

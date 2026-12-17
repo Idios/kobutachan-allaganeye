@@ -88,6 +88,10 @@ _CLAUDE_AGENT_POSITIVE: list[tuple[str, str]] = [
         "メンテナ (= Claude Code セッションで動くアシスタント) が受領する",
     ),
     ("code-no-plan", "Claude Code の plan モード (ExitPlanMode ツール) を活用し"),
+    # 廃止済みモデル名 (Fable / Sonnet / Opus) は ownership whitelist から除外済み (#1234)
+    ("claude-no-fable", "Claude の Fable 最新版に依頼する"),
+    ("claude-no-sonnet", "Claude の Sonnet 環境で実行する"),
+    ("claude-no-opus", "Claude の Opus モデルを選ぶ"),
     # tradeoff pin: 主語形は助詞のみで判定するため、維持対象の文脈でも検出される
     # (FP 側に倒す設計)。narrow 化が silent に入らないよう現挙動を pin する。
     (
@@ -96,36 +100,15 @@ _CLAUDE_AGENT_POSITIVE: list[tuple[str, str]] = [
     ),
 ]
 
-# (label, text) -- いずれも「誤検出してはならない」維持対象 (レビュー専用ツール / 製品名)。
+# (label, text) -- いずれも「誤検出してはならない」維持対象 (製品名・歴史説明・制約表現)。
 _CLAUDE_AGENT_NEGATIVE: list[tuple[str, str]] = [
-    (
-        "claude-code",
-        "Claude Code / Fable / Kimi Code は別途セッションを起動して利用する",
-    ),
-    ("claude-fable", "全体レビュー・相談は Claude Fable 最新に依頼する"),
-    ("claude-sonnet", "中難度定型は Claude Sonnet 最新 / DeepSeek V4 Flash"),
     (
         "claude-design",
         "Claude Design (claude.ai/design) からエクスポートされた handoff bundle",
     ),
-    (
-        "fallback-notice",
-        "> **Claude fallback notice**: 本成果物のレビューは Claude 不可のため DeepSeek が代行した",
-    ),
-    ("section-heading", "## Claude fallback（Claude レビュー不可時）"),
-    (
-        "claude-opus-fable",
-        "Claude（Opus / Fable）復旧後に再レビューしてから merge する",
-    ),
     ("codex-independent", "Codex 本体は Claude と独立である"),
     ("claude-kaifuku", "Claude 復旧後の再レビューを推奨する"),
-    (
-        "claude-review-noun",
-        "Claude レビューが使えない状況で DeepSeek がレビューを代行した",
-    ),
     ("claude-code-slash", "Claude Code のスラッシュコマンドは invoke 不可"),
-    ("claude-code-subagent", "DeepSeek は Claude Code の subagent になれない"),
-    ("claude-code-session-review", "別途 Claude Code セッションで review 依頼"),
     ("claude-ni-review", "Claude に再レビューを依頼する"),
     ("claude-no-review", "Claude のレビュー結果を突合する"),
     ("claude-no-rereview", "Claude の再レビューを推奨する"),
@@ -134,14 +117,11 @@ _CLAUDE_AGENT_NEGATIVE: list[tuple[str, str]] = [
     ("claude-no-session", "Claude のセッション起動"),
     ("claude-no-memory", "Claude の auto-memory"),
     ("claude-no-slash", "Claude のスラッシュコマンド"),
-    # whitelist の残り 7 語 (#1066 Round 2)。whitelist は FP 抑制の唯一の契約なので、
-    # 各語が実際に branch を抑止することを pin する。
+    # whitelist の残り 4 語 (#1066 Round 2 / #1234 で Fable・Sonnet・Opus を除外)。
+    # whitelist は FP 抑制の唯一の契約なので、各語が実際に branch を抑止することを pin する。
     ("claude-no-kaifuku", "Claude の復旧を待つ"),
-    ("claude-no-fuka", "Claude の不可時は DeepSeek が代行する"),
+    ("claude-no-fuka", "Claude の不可時は主エージェントが代行する"),
     ("claude-no-code-interpreter", "Claude の Code Interpreter を使う"),
-    ("claude-no-fable", "Claude の Fable 最新版に依頼する"),
-    ("claude-no-sonnet", "Claude の Sonnet 環境で実行する"),
-    ("claude-no-opus", "Claude の Opus モデルを選ぶ"),
     ("claude-no-design", "Claude の Design 資料を参照する"),
 ]
 
@@ -272,6 +252,8 @@ _LITERAL_POSITIVE: dict[str, str] = {
     ".claude/worktrees": "旧 `.claude/worktrees` 配下を参照する",
     ".claude/state": "旧 `.claude/state` 配下を参照する",
     "CLAUDE.md": "`CLAUDE.md` に書かれている",
+    "Fable 俯瞰レビュー": "- [x] Fable 俯瞰レビュー (#945): 実施",
+    "allaganeye-fable-consult": "`allaganeye-fable-consult` ロールに依頼する",
 }
 _CODEX_OLD_POSITIVE: dict[str, str] = {
     "codex-companion.mjs": "`codex-companion.mjs review` を実行する",
@@ -523,11 +505,12 @@ def test_runtime_messages_are_pinned(tmp_path: Path) -> None:
     result = _run_repo_result(tmp_path)
     assert result.returncode == 1
     assert "旧用語残存 または 検査不能" in result.stderr
-    assert "Zed + DeepSeek" in result.stderr
+    assert "`主エージェント` へ置換すること (#1066 / #1234)" in result.stderr
     # per-violation label と廃止済み `.claude/` 移設先案内 (#1236) を pin する
     assert "主エージェント=Claude の旧表記残存" in result.stderr
     assert "scripts/check_scope.py" in result.stderr
     assert "docs/overview-review-guide.md" in result.stderr
+    assert "`Fable 俯瞰レビュー`" in result.stderr
     # hint の除外列挙も pin する (宣言側 drift を止める)
     assert "archive / audits" in result.stderr
     # 本 PR で hint に追加した除外列挙も pin する (宣言 spot の 1 つである以上、
@@ -791,12 +774,12 @@ def test_living_doc_old_term_after_markdown_link_is_exit_1(tmp_path: Path) -> No
 
 
 def test_living_doc_kept_claude_terms_pass(tmp_path: Path) -> None:
-    """維持対象 (Claude Code / Fable / Design / fallback notice) は exit 0 (#1066)。"""
+    """維持対象 (Claude Code / Claude Design 等の製品名・制約説明) は exit 0 (#1066 / #1234)。"""
     _make_repo(tmp_path)
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "guide.md").write_text(
-        "# Guide\n\nClaude Code / Claude Fable / Claude Design をレビュー専用とする。\n"
-        "> **Claude fallback notice**: 本成果物のレビューは Claude 不可のため代行した。\n",
+        "# Guide\n\nClaude Design (claude.ai/design) からエクスポートされた handoff bundle。\n"
+        "Claude Code 専用の hook 機構は廃止済み。\n",
         encoding="utf-8",
     )
     assert _run_repo(tmp_path) == 0

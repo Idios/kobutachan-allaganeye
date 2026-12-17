@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the Claude Code → Zed+DeepSeek agent migration sweep is complete (#1041/#1042).
+"""Check the Claude Code → model-agnostic agent migration sweep is complete (#1041/#1042/#1234/#1236).
 
 Detects "old terminology" — **5 class**: slash command / 旧 path・旧 filename /
 主エージェント=Claude 表記 / Codex 旧 invocation 契約 (#1043) /
@@ -45,7 +45,7 @@ EXIT_STRUCTURAL = 2
 # 旧用語 (migration target の old 側)
 # --------------------------------------------------------------------------
 
-# slash command (Claude Code) → Zed skill name / CLI。
+# slash command (Claude Code) → skill name / CLI。
 # `(?<![a-z0-9._-])` + `(?![a-z0-9._-])` で「前後が path/単語文字でない」ことを要求し、
 # `.agents/skills/review-pr/SKILL.md` (path 中の /review-pr) や
 # `refs/heads/release/vX` (branch 名) を誤検出しない。
@@ -69,7 +69,7 @@ _SLASH_RE = re.compile(
     r"(?<![a-z0-9._-])/(" + "|".join(_SLASH_SKILLS) + r")(?![a-z0-9._-])"
 )
 
-# 旧 path / 旧 filename (literal 一致。`.claude/plugins` は `_CODEX_OLD_TERMS` で検出)
+# 旧 path / 旧 filename / 廃止ロール名 (literal 一致。`.claude/plugins` は `_CODEX_OLD_TERMS` で検出)
 _LITERAL_TERMS = [
     ".claude/skills",
     ".claude/hooks",
@@ -78,6 +78,9 @@ _LITERAL_TERMS = [
     ".claude/worktrees",
     ".claude/state",
     "CLAUDE.md",
+    # #1234 / #1236: Fable 固定の俯瞰レビュー運用は廃止し、モデル非依存の「俯瞰レビュー」へ移行
+    "Fable 俯瞰レビュー",
+    "allaganeye-fable-consult",
 ]
 
 # Codex 呼び出し契約の旧表記 (#1043 で追加)。Claude Code の companion script
@@ -147,11 +150,11 @@ _LITERAL_TERM_GROUPS: dict[str, tuple[list[str], str, bool]] = {
     "plugin-old": (_PLUGIN_OLD_TERMS, "Claude Code plugin 旧表記残存", True),
 }
 
-# 主エージェント=Claude の旧表記 (#1066)。運用は Zed + DeepSeek が主エージェントへ
-# 反転済 (#1043) なので、living doc に「Claude を主エージェントとして扱う」表記が
-# 残っていれば fail させる。維持対象 ("Claude Code" / "Claude Fable/Sonnet/Opus" /
-# "Claude Design" / "Claude fallback notice" / 節見出し "Claude fallback（...）") を
-# 誤検出しないよう、`の` + 名詞は whitelist で除外する。
+# 主エージェント=Claude の旧表記 (#1066 / #1234)。運用はモデル非固定の主エージェントへ
+# 移行済み (#1043 / #1236) なので、living doc に「Claude を主エージェントとして扱う」表記が
+# 残っていれば fail させる。維持対象 ("Claude Code" / "Claude Design" / 過去仕様・制約の
+# 説明表現) を誤検出しないよう、`の` + 名詞は whitelist で除外する。
+# なお廃止済みの Fable / Sonnet / Opus は whitelist から外した (#1234)。
 #
 # **tradeoff (意図的)**: 主語形 (`Claude は/が/内/main/思考体`) は助詞だけで判定する
 # ため、維持対象の文脈でも成立しうる (例: "Claude が復旧したら再レビューを依頼する")。
@@ -166,7 +169,7 @@ _CLAUDE_AGENT_BRANCHES: list[tuple[str, str]] = [
     # (未追加だと FP で CI red になる)。
     (
         "ownership",
-        r"Claude\s*の(?!\s*(?:レビュー|再レビュー|usage|復旧|不可|Code|Fable|Sonnet|Opus|Design|permission|セッション|auto-memory|スラッシュコマンド))",
+        r"Claude\s*の(?!\s*(?:レビュー|再レビュー|usage|復旧|不可|Code|Design|permission|セッション|auto-memory|スラッシュコマンド))",
     ),
     (
         "code-fallback",
@@ -341,11 +344,12 @@ def main(argv: list[str] | None = None) -> int:
             "\nslash command は skill 名へ、`.claude/skills` は `.agents/skills` へ、"
             "廃止済みの `.claude/{hooks,agents,settings,worktrees,state}` は移設先 "
             "(`scripts/check_scope.py` / `docs/overview-review-guide.md` 等) へ、"
-            "`CLAUDE.md` は `AGENTS.md` へ置換すること (#1236)。\n"
+            "`Fable 俯瞰レビュー` / `allaganeye-fable-consult` は `俯瞰レビュー` / "
+            "`docs/overview-review-guide.md` へ、`CLAUDE.md` は `AGENTS.md` へ置換すること (#1234 / #1236)。\n"
             "`codex-companion.mjs` / `CLAUDE_PLUGIN_ROOT` / `.claude/plugins` は "
             "`codex` CLI 直呼び (§Codex 運用) へ置換すること (#1043)。\n"
-            "主エージェント=Claude の旧表記は `Zed + DeepSeek` (または `主エージェント`) "
-            "へ置換すること (#1066)。\n"
+            "主エージェント=Claude の旧表記は `主エージェント` へ置換すること "
+            "(#1066 / #1234)。\n"
             "Claude Code plugin 旧表記 (plugin 固有名 / 旧モデル名) は `spawn_agent` / "
             "主エージェント直接レビュー / 「独立 model」へ置換すること (#1064)。\n"
             "コードファイルは検査対象外 (`_SCAN_EXTS` の allowlist が living doc のみを"

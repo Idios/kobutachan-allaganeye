@@ -43,6 +43,7 @@
 | convergence-gate | レビュー収束の定義と変更時検証（再現・差分・層間一致・OS境界・Codex最終レビュー・ID トリアージ） | AGENTS.md | .agents/skills/review-pr/SKILL.md, .agents/skills/iterate-review/SKILL.md | prose-only | none | active |
 | dual-env-workflow | WSL2 + Windows 二拠点並列開発の責務分担と開発環境前提 | docs/l2-workflow.md | AGENTS.md, docs/developer-setup.md, docs/gui-development.md, docs/wsl-gui-test.md, docs/testing-guide.md, docs/release-process.md | prose-only | none | active |
 | change-convergence-workflow | 変更収束ワークフロー（影響確認 → 文書化 → 実装・テスト → 波及立ち戻り → 収束、S2 適用境界、Iron Law 3 波及拡大境界） | docs/l2-workflow.md | AGENTS.md, .agents/skills/impact-converge/SKILL.md, .agents/skills/scope-guard/SKILL.md, .agents/skills/review-pr/SKILL.md, .agents/skills/iterate-review/SKILL.md, docs/issue-policy.md, .github/pull_request_template.md | prose-only | none | active |
+| overview-review-launch-condition | 俯瞰レビューの起動条件（4 条件と `CHANGELOG.md` 除外）と記録書式 | .github/scripts/check-pr-checklist.js | .github/pull_request_template.md, docs/overview-review-guide.md, AGENTS.md, .agents/skills/review-pr/SKILL.md | prose-only | none | active |
 
 ## 備考
 
@@ -58,7 +59,7 @@
 - `mutation-gate-scope`: ゲートが掛かるかは wrapper (`gui/scripts/mutation.mjs`) の実行時の分岐で決まり、`--plan` / stderr に出る。gate pass の argv 生成 と CI job `mutation-baseline` が発火点。**再確認トリガー**: `runs` の組み立て / モード判定（差分 vs full）/ 基準解決（履歴の head・内容一致祖先）を変えたとき。`tests/scripts/test_mutation_wrapper_base_fallback.py` の `--plan` ベースの pin test が挙動を固定する
 - `gui-eval`: SSoT は `AGENTS.md` §Iron Law 6。**gate を持たない理由**: GUI 評価を実施したか / 未実施理由を記録したかは自然言語の判断で機械化できない。**再確認トリガー**: `scripts/wsl-gui-e2e.sh` のオプション・workflow の操作対象を変えたとき / GUI 評価ルールの条文を変えたとき
 
-- `model-routing`: モデル名は外部サービス側の名称で、repo 内に機械可読な正が無い。**再確認トリガー**: モデルの追加・廃止 / ルーティング表の行追加・削除 / Zed の `spawn_agent` 仕様変更。変更時は `AGENTS.md` §モデルルーティング を起点に手動照合する
+- `model-routing`: モデル名は外部サービス側の名称で、repo 内に機械可読な正が無い。**再確認トリガー**: モデルの追加・廃止 / ルーティング表の行追加・削除 / OpenCode・Zed の `subagent`・`spawn_agent` 仕様変更。変更時は `AGENTS.md` §モデルルーティング を起点に手動照合する
 - `rust-audit-ignores`: ignore の正は `gui/src-tauri/.cargo/audit.toml` の `[advisories] ignore` (ID 列はここにしかない)。「ignore に無い advisory が存在しないこと」は CI の `cargo audit --deny warnings` が検査するが、doc 散文・追跡 issue との整合は機械化しない。**再確認トリガー**: ignore の ID を追加・削除したとき / `security-audit.yml` の `working-directory` を変えたとき (cargo-audit は `<cwd>/.cargo/audit.toml` しか読まないため、位置が変わると ignore が効かない)
 - `gui-screens`: 画面数の正は `gui/src/state/appStateStore.ts` の `AppScreen`（現在 8）。`gui/src/screens/` には画面でないコンポーネント (`DetectionParamsPanel.tsx` / `ClipRangeView.tsx`) も同居するため、**ディレクトリの `.tsx` 数とは一致しない**（実測 10）。doc 側の画面数の主張は文脈付きで機械抽出すると誤検出が多いため prose-only。**再確認トリガー**: `AppScreen` への追加・削除。変更時に台帳の数と doc の「N 画面」を照合する
 - `detection-modules`: `AGENTS.md` §モジュール構成 は索引であり、`detection/*` は行内で列挙される。完全一致を強制すると索引の自由度を失う。**再確認トリガー**: `allaganeye/` への module 追加・削除・rename。`scripts/check_doc_code_refs.py` の symbol 検査が rename を拾う
@@ -72,3 +73,4 @@
 - `convergence-gate`: SSoT は `AGENTS.md` §レビュー収束の定義。複製は `review-pr` Step 5.2 (R-P1) と `iterate-review` Step 2.4 / 3.1 (R-I11) の手順内にある。**gate を持たない理由**: 「元の再現条件で fail→pass を実測したか」「旧 vs 新の差分が意図したものだけか」「OS 実挙動を確認したか」は実行結果の評価で、CI で機械検証できない（弱い gate を checked として提示しない）。**再確認トリガー**: 収束ゲートの条件や review / iterate skill の手順を変えたとき / PR が 2 巡以上収束しなかったとき (2026-12-14 に PR #1229 の ae-eval3 で発火、ae-eval4 N11 で requirement pin を review-pr にも拡張)
 - `dual-env-workflow`: SSoT は `docs/l2-workflow.md` §二拠点並列開発 (WSL2 + Windows)。他 doc は対象領域のポインタ・拠点別手順のみを持つ。**gate を持たない理由**: 拠点間の開発責務分担は自然言語の運用方針であり、機械検証できない（弱い gate を checked として提示しない）。**再確認トリガー**: L5 OBS プラグイン等の新規開発領域を追加するとき / ユーザー配布ターゲットを変更するとき / WSL2・Windows CI ジョブ境界を変更するとき (#1236)
 - `change-convergence-workflow`: SSoT は `docs/l2-workflow.md` §変更収束ワークフロー。複製 spot は入口ルール・手順実装・収束ゲート接続を持つ。**gate を持たない理由**: 「影響確認を実施したか」「波及判明時に計画文書へ立ち戻ってから修正したか」は実行過程の判断であり CI で機械検証できない（発火行と必須条項の pin は `tests/scripts/test_skill_record_verification.py` が担うが、弱い gate を checked として提示しない）。**再確認トリガー**: 変更収束ループの段階・S2 適用境界・Iron Law 3 の波及拡大基準・導入スキル構成を変更するとき (#1236)
+- `overview-review-launch-condition`: SSoT は `.github/scripts/check-pr-checklist.js` の `evaluateLaunchCondition` / `validateOverviewReviewRow`。複製 spot は PR テンプレート・ガイド・スキル・AGENTS.md の案内文。**gate を持たない理由**: 実行時の判定自体は CI `validate-checklist` と `.github/scripts/check-pr-checklist.test.js` が検査するが、各 doc 間の散文説明の一致は機械検証しない（弱い gate を checked として提示しない）。**再確認トリガー**: 起動条件の閾値・除外対象・記録書式を変更するとき (#1234)

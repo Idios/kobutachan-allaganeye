@@ -323,12 +323,14 @@ Step 3 (受け入れ条件) / Step 5 (ロジック・ドキュメント) が拾�
 - [`docs/refactor-pattern.md`](../../../docs/refactor-pattern.md) §4 判定基準 (green / regression なし / consumer が選択的に乗り換え可能) を引き、Step 5b トリアージ表で (A) PR 内 Phase 分割提案 or (B) 別 issue で Phase 設計 spec を起票する
 - AppError migration (#663→#689→#714/716/725/730/733→#745→#746) を reference 実例として参照
 
-**optional 俯瞰レビュー ([`docs/overview-review-guide.md`](../../../docs/overview-review-guide.md)、#945)**
+**optional 俯瞰レビュー ([`docs/overview-review-guide.md`](../../../docs/overview-review-guide.md)、#945 / #1234)**
 
 以下のいずれかを満たす PR で、独立セッション / 別モデル（[`docs/overview-review-guide.md`](../../../docs/overview-review-guide.md) の観点）に俯瞰レビューを依頼する。**Codex とは対象が違う** — Codex は「コード / テスト diff の技術的欠陥」、俯瞰レビューは「文書・方針・プロセスの整合と網羅性」(`AGENTS.md` §「俯瞰レビューと Codex の棲み分け」):
 
-- **doc-only PR** (`docs/**` / `*.md` のみで code file の変更がゼロ)、または
-- **spec doc / plan doc の新規追加を含む PR** (`docs/superpowers/specs/**` / `docs/superpowers/plans/**` に新規ファイル)
+- **(a) doc-only PR** (`CHANGELOG.md` を除く全変更ファイルが `docs/**` / `*.md`)、
+- **(b) spec doc / plan doc の新規追加を含む PR** (`docs/superpowers/specs/**` / `docs/superpowers/plans/**` に新規ファイル)、
+- **(c) doc ファイル数が過半の PR** (`CHANGELOG.md` を除く変更ファイルで doc ファイル数が過半。例: docs 8 + test 1 行)、または
+- **(d) doc 変更行数が 50 行以上かつ全変更行数の 50% 以上の PR** (`CHANGELOG.md` を除く)
 
 渡す観点は「受け入れ条件の網羅性・妥当性 / 既存 doc との矛盾 / スコープ過大」。**finding は Step 5b トリアージ表に「出所 = overview:consult」と記載して統合する。**
 
@@ -336,9 +338,9 @@ Step 3 (受け入れ条件) / Step 5 (ロジック・ドキュメント) が拾�
 
 起動した / しなかったの**どちらの場合も**、Step 6 レビュー報告の「1 行記録」節に以下のいずれか 1 行を明記する:
 
-> `俯瞰レビュー: 実施 (finding N 件 / 消化 M 件 / 残 K 件)`
+> `俯瞰レビュー: 実施 (手段/モデル: <使用した手段・モデル> / finding N 件 / 消化 M 件 / 残 K 件)`
 >
-> `俯瞰レビュー: 非実施 (理由: <doc-only でない / spec 新規追加なし 等 1 行>)`
+> `俯瞰レビュー: 非実施 (理由: <4 条件のどれにも非該当な根拠を 1 行>)`
 
 **`実施` は N / M / K の数値記入が必須。**「実施した」とだけ書けるようにすると、起動して finding をゼロ件のまま放置しても緑になり、記録が no-op になる (#945 が明示した false-green の制約)。残 K 件がある場合は Step 5b トリアージ表に (A) / (B) / (C) のいずれかで載せる。
 
@@ -550,7 +552,7 @@ Codex review が exit 0 で完了したら、**finding を stdout から拾う**
 
    > **`iterate-review` の subagent mode で実行している場合**、この 1 行は Step 6 レビュー報告ではなく final message の `## meta` に同名で書く (controller が Step 4 Final summary へ転記する)。`非起動` を選んだときは、上記「起動記録」の**非対象行または判定不能行**をこの行の理由として畳んでよい (#1063。どちらを畳んだかは理由の形で区別する) (固定 5 セクションに専用スロットを増やさない)
 
-長時間 review を非同期化したい場合は、tool が背景実行 (Bash の `run_in_background: true` / Zed の terminal 等) を提供していればそれを使う。
+長時間 review を非同期化したい場合は、tool が背景実行 (shell の `background: true` / 端末の非同期実行等) を提供していればそれを使う。
 
 Codex の finding は Step 5b トリアージ表に「出所 = codex review」と記載して統合する。Codex に直接 commit させない (M3 整合)。
 
@@ -568,10 +570,10 @@ Codex CLI が exit code 非ゼロを返した場合、[`docs/l2-workflow.md` §C
 
    AskUserQuestion 3 択 (Recommended 順):
    - (A) Codex 復旧待ち (本 PR 一時 abort、Codex 復旧後に再 invoke) [Recommended]
-   - (B) DeepSeek 直接レビューで push (レビューを実行している agent 自身が直接レビューする。別 subagent は spawn しない)
+   - (B) 主エージェント直接レビューで push (レビューを実行している agent 自身が直接レビューする。別 subagent は spawn しない)
    - (C) abort (本 PR 全体停止、user 手動判断)
 3. **明確な failure (重要 PR でない)** → 自動 fallback: **レビューを実行している agent 自身** (主エージェント。`iterate-review` から dispatch されている場合はその subagent) が直接レビューする。**別 subagent は spawn しない** (同一 model で bias が変わらず、入れ子 dispatch は実行環境依存)。**focus の使い方 (#856 item4 / #1068)**: tier 1 に渡した focus (PROMPT 形式) と同じ導出結果を、fallback の直接レビューでも用いる。focus を渡さない `--base` 単独で実行した場合は focus が存在しないため、[`docs/l2-workflow.md` §「Step 5 の focus 導出手順」](../../../docs/l2-workflow.md) で導出する
-4. **曖昧 (重要 PR でない)** → user に AskUserQuestion (再試行 / DeepSeek 直接レビュー / abort) 3 択
+4. **曖昧 (重要 PR でない)** → user に AskUserQuestion (再試行 / 主エージェント直接レビュー / abort) 3 択
 5. fallback 実行時は **Step 6 レビュー報告に「Codex fallback notice」を必須記載** (Iron Law 5 整合、template は docs/l2-workflow.md §Codex fallback 参照)
 
 詳細運用は `AGENTS.md` §Codex 運用 を参照。
@@ -756,7 +758,7 @@ Step 5b のトリアージ表を前提に、以下のテンプレート構造で
 
 - 並行 PR 確認: <検出ゼロ / [#M ...]>
 - code quality subagent 起動: <実施 (finding N 件 → Step 5b 表へ統合) / 非実施 (理由: 変更ファイルが全て docs/** または *.md)>
-- 俯瞰レビュー: <実施 (finding N 件 / 消化 M 件 / 残 K 件) / 非実施 (理由: ...)>
+- 俯瞰レビュー: <実施 (手段/モデル: <使用した手段・モデル> / finding N 件 / 消化 M 件 / 残 K 件) / 非実施 (理由: ...)>
 - 外部依存規約: <該当 (...) / 非該当 (理由: 本 PR に外部依存の DL / 取得なし)>
 - パス契約: <該当 (...) / 非該当 (理由: パスの生成点・表示点に変更なし)>
 - Codex review 起動: <対象 (理由: ...) / 非対象 (理由: ...) / 判定不能 (理由: 打ち切り、fail-closed)>
