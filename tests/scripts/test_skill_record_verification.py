@@ -36,6 +36,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 CLOSE_ISSUE = REPO_ROOT / ".agents" / "skills" / "close-issue" / "SKILL.md"
 ITERATE_REVIEW = REPO_ROOT / ".agents" / "skills" / "iterate-review" / "SKILL.md"
 REVIEW_PR = REPO_ROOT / ".agents" / "skills" / "review-pr" / "SKILL.md"
+ENFORCE_AC = (
+    REPO_ROOT / ".agents" / "skills" / "enforce-acceptance-criteria" / "SKILL.md"
+)
 IMPACT_CONVERGE = REPO_ROOT / ".agents" / "skills" / "impact-converge" / "SKILL.md"
 SCOPE_GUARD = REPO_ROOT / ".agents" / "skills" / "scope-guard" / "SKILL.md"
 L2_WORKFLOW = REPO_ROOT / "docs" / "l2-workflow.md"
@@ -672,4 +675,187 @@ def test_external_superpowers_skills_are_not_vendored_in_repo(
     assert not skill_dir.exists(), (
         f"{skill_name} が .agents/skills/ に混入している。"
         " 外部スキルは ~/.config/opencode/skills/ へ配置する方針 (#1236)"
+    )
+
+
+# --- 元 issue 抽出定義の SSoT 統一・孤立 PR・FN 記法 pin (#1235) --------------
+
+
+def _extract_source_issue_python_snippet(skill_text: str) -> str:
+    """enforce-acceptance-criteria「元 issue の抽出定義」節内の python3 -c スニペットを取り出す。"""
+    section = _section(skill_text, "## 元 issue の抽出定義", "## 判定記号")
+    match = re.search(r"python3 -c '([^']+)'", section)
+    assert match is not None, (
+        "enforce-acceptance-criteria「元 issue の抽出定義」節に python3 -c '...' 抽出コマンドが無い (#1235)"
+    )
+    return match.group(1)
+
+
+def test_source_issue_extraction_ssot_is_unified() -> None:
+    """元 issue の定義は enforce-acceptance-criteria 1 箇所に集約し、他 skill / doc はそこを参照する (#1235)。"""
+    enforce_text = ENFORCE_AC.read_text(encoding="utf-8")
+    assert "## 元 issue の抽出定義" in enforce_text
+    assert "元 issue なし（孤立 PR）" in enforce_text
+    assert "FN" in enforce_text and "ACN" in enforce_text
+    assert "Fixes? #(\\d+)" not in enforce_text, (
+        "enforce-acceptance-criteria に Iron Law 4 違反の Fixes 抽出が残っている (#1235)"
+    )
+
+    # 他 skill / doc が SSoT を参照し、旧来の bare #N 抽出コマンドを残していないこと
+    for name, path in (
+        ("review-pr", REVIEW_PR),
+        ("iterate-review", ITERATE_REVIEW),
+        ("close-issue", CLOSE_ISSUE),
+        ("l2-workflow", L2_WORKFLOW),
+    ):
+        text = path.read_text(encoding="utf-8")
+        assert "元 issue の抽出定義" in text, (
+            f"{name} が enforce-acceptance-criteria「元 issue の抽出定義」節を参照していない (#1235)"
+        )
+        assert 'grep -oE "#[0-9]+' not in text, (
+            f"{name} に bare #N を拾う旧抽出コマンドが残っている (#1235)"
+        )
+        if name != "close-issue":
+            assert "grep -oE '#[0-9]+'" not in text, (
+                f"{name} に bare #N を拾う旧抽出コマンドが残っている (#1235)"
+            )
+
+    # close-issue 内の実行コードブロックにも bare #N 抽出コマンドが無いこと (禁止注意書きは散文のみ許容)
+    close_code_blocks = re.findall(
+        r"```[^\n]*\n(.*?)```", CLOSE_ISSUE.read_text(encoding="utf-8"), flags=re.S
+    )
+    for block in close_code_blocks:
+        assert "grep -oE '#[0-9]+'" not in block, (
+            "close-issue のコードブロックに bare #N を拾う旧抽出コマンドが残っている (#1235)"
+        )
+
+
+def test_source_issue_extraction_command_handles_pr1108_and_edge_cases() -> None:
+    """enforce-acceptance-criteria の抽出コマンドを実測実行し PR #1108 相当と境界ケースを検証する (#1235)。"""
+    import json
+    import subprocess
+    import sys
+
+    snippet = _extract_source_issue_python_snippet(
+        ENFORCE_AC.read_text(encoding="utf-8")
+    )
+
+    def run_extract(payload: dict) -> list[int]:
+        proc = subprocess.run(
+            [sys.executable, "-c", snippet],
+            input=json.dumps(payload),
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+        return [int(line) for line in proc.stdout.splitlines() if line.strip()]
+
+    # PR #1108 相当 (実 GitHub PR 本文と同じ CRLF 改行を含む):
+    # 対応表に #1 / #2 / #1044、散文に Refs #935、CRLF fence 内に Refs #999、複数行 HTML コメント内に Refs #888
+    pr_1108_body = (
+        "## 修正内容\r\n\r\n"
+        "| ID | 対象 | 備考 |\r\n"
+        "| --- | --- | --- |\r\n"
+        "| #1 | docs/a.md | 経緯 #1044 の整理 |\r\n"
+        "| #2 | docs/b.md | 散文中の Refs #935 は元 issue でない |\r\n\r\n"
+        "```markdown\r\n"
+        "Refs #999\r\n"
+        "```\r\n"
+        "~~~text\r\n"
+        "Refs #998\r\n"
+        "~~~\r\n"
+        "<!--\r\nRefs #888\r\n-->\r\n"
+    )
+    assert run_extract({"closingIssuesReferences": [], "body": pr_1108_body}) == [], (
+        "PR #1108 相当 (CRLF 含む) の孤立 PR が「元 issue なし」にならなかった (#1235)"
+    )
+
+    # 行頭・箇条書きの単数 / 複数 / 小文字 / コロン付き Refs 宣言は全件抽出
+    assert run_extract({"closingIssuesReferences": [], "body": "Refs #123\r\n"}) == [
+        123
+    ]
+    assert run_extract(
+        {"closingIssuesReferences": [], "body": "refs: #123\nRefs: なし (issue なし)\n"}
+    ) == [123]
+    assert run_extract(
+        {"closingIssuesReferences": [], "body": "- Refs #123 #456\n* Ref #10, #20\n"}
+    ) == [10, 20, 123, 456]
+
+    # 行末補足や URL 内の #N は拾わない
+    assert run_extract(
+        {
+            "closingIssuesReferences": [],
+            "body": "Refs #123 (旧 #1110, https://example.com#42)\n",
+        }
+    ) == [123]
+
+    # 4 空白・先頭タブのインデントコードブロック・長閉じフェンス・未閉鎖フェンスは除外
+    assert (
+        run_extract(
+            {
+                "closingIssuesReferences": [],
+                "body": "    Refs #901\n\tRefs #904\n```text\nRefs #902\n````\n```text\nRefs #903\n",
+            }
+        )
+        == []
+    )
+
+    # フェンス内の `<!--` がフェンス外の正当な Refs 行を飲み込まないこと
+    assert run_extract(
+        {
+            "closingIssuesReferences": [],
+            "body": "```html\n<!--\n```\nRefs #321\n<!-- comment -->\n",
+        }
+    ) == [321]
+
+    # Closes / Fixes / Resolves は元 issue 抽出対象にしない (Iron Law 4 違反検査専用)
+    assert (
+        run_extract(
+            {"closingIssuesReferences": [], "body": "Fixes #777\nCloses #888\n"}
+        )
+        == []
+    )
+
+    # closingIssuesReferences との和集合
+    assert run_extract(
+        {
+            "closingIssuesReferences": [{"number": 500}],
+            "body": "説明\n\n- Refs #501\n",
+        }
+    ) == [500, 501]
+
+
+def test_review_skills_unify_status_symbols_and_finding_id_format() -> None:
+    """孤立 PR 文言・判定記号 (4 値)・ACN/FN 記法がレビュー系 skill で統一されている (#1235)。"""
+    unified_symbols = f"{chr(0x25CB)} / {chr(0x00D7)} / partial / n-a"
+    for name, path in (
+        ("enforce-acceptance-criteria", ENFORCE_AC),
+        ("review-pr", REVIEW_PR),
+        ("iterate-review", ITERATE_REVIEW),
+    ):
+        text = path.read_text(encoding="utf-8")
+        assert "元 issue なし（孤立 PR）" in text, (
+            f"{name} に統一孤立 PR 文言 `元 issue なし（孤立 PR）` が無い (#1235)"
+        )
+        assert unified_symbols in text, (
+            f"{name} の判定記号が 4 値 (U+25CB / U+00D7 / partial / n-a) に統一されていない (#1235)"
+        )
+        assert "FN" in text and "F1" in text, (
+            f"{name} に無関係 issue 参照回避の FN 記法が無い (#1235)"
+        )
+        assert "AC1" in text, f"{name} に受け入れ条件行 ID (ACN) が無い (#1235)"
+
+    # 旧記号の残存ゼロ確認 (部分的 / enforce-acceptance-criteria の U+2713)
+    for name, path in (
+        ("enforce-acceptance-criteria", ENFORCE_AC),
+        ("review-pr", REVIEW_PR),
+        ("iterate-review", ITERATE_REVIEW),
+        ("close-issue", CLOSE_ISSUE),
+    ):
+        text = path.read_text(encoding="utf-8")
+        assert "部分的" not in text, (
+            f"{name} に廃止済みの判定語 `部分的` が残っている (#1235)"
+        )
+    assert chr(0x2713) not in ENFORCE_AC.read_text(encoding="utf-8"), (
+        "enforce-acceptance-criteria に旧記号 U+2713 が残っている (#1235)"
     )

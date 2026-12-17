@@ -720,7 +720,7 @@ PR #343 のような「複数 Issue が不完全修正のままクローズさ�
 ### Issue クローズルール
 
 - PR マージ = 自動クローズではない (`Closes`, `Fixes` キーワード**禁止**)
-- `Refs #N` 形式が正規記法 (PR タイトル + 本文)。`close-issue` Step 1 は `closedByPullRequestsReferences` 空時に `gh api repos/.../issues/<N>/timeline` (cross-referenced-event) + `gh search prs '"Refs #N"'` の Hybrid fallback で紐づく PR を列挙し、Step 2 ケース B fallback は `gh pr view <PR#> --json body --jq '.body' | grep -oE '#[0-9]+'` で N 件 issue を抽出する (#607)
+- `Refs #N` 形式が正規記法 (PR タイトル + 本文)。`close-issue` Step 1 は `closedByPullRequestsReferences` 空時に `gh api repos/.../issues/<N>/timeline` (cross-referenced-event) + `gh search prs '"Refs #N"'` の Hybrid fallback で紐づく PR を列挙し、Step 2 ケース B の元 issue 抽出は [`.agents/skills/enforce-acceptance-criteria/SKILL.md`](../.agents/skills/enforce-acceptance-criteria/SKILL.md) §「元 issue の抽出定義」の標準コマンドを使う (#607 / #1235)
 - `review-pr` (レビューセッション) では `gh issue close` を実行しない (#594 で責務分離。レビュー専用セッションは「観察・指摘・依頼」に徹する原則と整合)
 - マージ後の issue クローズは専用 skill **`close-issue <issue番号>`** で実施する。本 skill は Iron Law 4 (マージ後実測再検証) を担保する唯一のルート
 - `close-issue` の責務:
@@ -924,7 +924,7 @@ grep -rnE '(別 ?issue|別途 ?issue|後続 ?issue|follow-?up issue)[^#]*(で|�
 > **なぜ 1 本の条文にするか**: #918 item3 / #912 / #910 / #658 / #876 / #934 の **6 件が同じ要求を別々に書いていた**。「新ガードは発火実証まで」という同一の規律が issue ごとに書き直されていたため本節へ集約する。以降の PR / issue は個別に書き直さず**本節を参照する**。
 
 1. **発火点をファイルと行で指定する** — skill step / CI job / hook のいずれかを、**ファイル名と行番号**で書く。**「doc に書いた」だけでは発火点にならない。** doc は読まれるかもしれない散文であって、実行される機構ではない
-2. **非実施時の 1 行記録義務** — 実施しなかった場合に理由を 1 行残す義務を課す。これがないと「意図的に skip したのか / 忘れたのか」が事後追跡できない (Iron Law 5 整合)。既存 reference は [`.agents/skills/review-pr/SKILL.md`](../.agents/skills/review-pr/SKILL.md) §「起動記録 (該当時 / 不該当時とも必須)」 の `Codex review 起動: 非対象 (理由: ...)` 形式
+2. **非実施時の 1 行記録義務** — 実施しなかった場合に理由を 1 行残す義務を課す。これがないと「意図的に skip したのか / 忘れたのか」が事後追跡できない (Iron Law 5 整合)。既存 reference は [`.agents/skills/review-pr/SKILL.md`](../.agents/skills/review-pr/SKILL.md) §Step 5a の `Codex review 起動: 非対象 (理由: ...)` 形式
 3. **発火側の red 実証** — 違反を**一時注入**して **exit code の生値**で発火を観測し、その観測を pin test として同梱する。「テストが green」は機構が動いた証拠にならない (no-op でも green になる)
 
 ### なぜ ③ が最も落ちやすいか
@@ -1044,7 +1044,7 @@ orphan 検出の `--no-reflogs` は省略しない: reflog に残る detached co
 修正が必要な場合の扱いは起動コンテキストで分ける:
 
 - **PR 作成と同一セッションで `review-pr` を呼んだ場合**: 同セッション内で PR ブランチに追加コミットを積み、再度 `review-pr` を呼び出す。
-- **レビュー専用セッション (セッション先頭で `review-pr` のみ実行) の場合**: PR ブランチへの **書き込み系操作 (`Edit` / `commit` / `push`) は一切行わず**、PR コメントで PR 作成セッションに具体的な修正指示を依頼する (`git checkout` 自体は read 目的なら可。詳細は `.agents/skills/review-pr/SKILL.md` 冒頭「重要」節参照)。PR 作成セッションが修正 commit & push した後、別セッション or 同レビューセッションで `review-pr` を再実行して受け入れ条件を再確認する。詳細は `.agents/skills/review-pr/SKILL.md` §「修正依頼コメント投稿」を参照。
+- **レビュー専用セッション (セッション先頭で `review-pr` のみ実行) の場合**: PR ブランチへの **書き込み系操作 (`Edit` / `commit` / `push` / `gh pr comment`) は一切行わず**、Step 6 のレビュー報告と Step 7 の次アクション提案（`iterate-review <PR番号>` 起動または PR 作成セッションでの修正）をユーザーへ提示する (`git checkout` 自体は read 目的なら可。詳細は `.agents/skills/review-pr/SKILL.md` 冒頭「重要」節および Step 7 参照)。PR 作成セッションが修正 commit & push した後、別セッションまたは `iterate-review` で受け入れ条件を再確認する。
 
 ## worktree メンテナンス (#477)
 
@@ -1148,7 +1148,7 @@ PR #741 (2026-05-13 Lane II-b' Group D 残) で Task 5 docs commit (`cda0f8e`) �
 
 controller (主セッション) が subagent reviewer の判定を受けて AskUserQuestion を組み立てる時、**subagent reviewer が scope 外 ((B) or (A) re-run 推奨) と判定した finding に対して「本 PR 内修正 (scope 拡大)」を選択肢に追加しない**。subagent recommendation を第一の選択肢 (Recommended) に置き、他は subagent が挙げた選択肢のみ提示する。user が `Other` で明示提案するまで scope 拡大は出さない。
 
-詳細は `.agents/skills/iterate-review/SKILL.md` §AskUserQuestion 設計規約を参照。
+詳細は `.agents/skills/iterate-review/SKILL.md` §Step 2.3（scope 拡大誘導の禁止）を参照。
 
 ## skill 改修ワークフロー (empirical-prompt-tuning)
 
