@@ -27,6 +27,7 @@ LLM の性能向上を踏まえ、旧モデル向けの重複説明・過密な�
 | Iteration 0 | 独立俯瞰レビュー (`docs/overview-review-guide.md`) | 指摘 7 件 | 7 件 | 上記に加えフェンス内 `<!--`・小文字 `refs`・4 空白インデント・行末補足 `#N`・外部 5 ファイルの壊れた節参照・pin test 補強 |
 | Iteration 1 | Scenario 1 (PR `#1108` CRLF 孤立 PR) | **PASS** | 0 件 | CRLF 含む全境界で `[]` / `元 issue なし（孤立 PR）` / `ID = —` / `n-a` / `F1` を確認 |
 | Iteration 1 | Scenario 2 (束ね PR + `iterate-review` + `close-issue`) | 残参照 3 件 + 軽微 3 件を検出 → 即時修正 | 0 件（構造参照 3 + 軽微 3） | `docs/l2-workflow.md` 旧 `修正依頼コメント投稿` 参照、`iterate-review` `§typical fixes`、`close-issue` `Step 1.1`/Step 4 `ACN`、`review-pr` Step 6 テンプレート、`enforce-acceptance-criteria` 先頭タブ除外 (`^ {0,3}`) を全件修正 |
+| Iteration 2 (`deepseek/deepseek-v4-pro`) | Scenario 1 & Scenario 2（独立クロスモデル再検証） | **両方 PASS** | 0 件 | Scenario 1（PR #1108 CRLF・先頭タブ含む `[]` / `元 issue なし（孤立 PR）` / `n-a` / `F1`）と Scenario 2（`[1137, 1145]` / `1137-AC1` vs `F1` / `## meta` / `close-issue` 14 要求 / 外部参照全件）ともに矛盾・曖昧さ・参照切れ 0 件で通過 |
 
 ## 3. Reflection
 

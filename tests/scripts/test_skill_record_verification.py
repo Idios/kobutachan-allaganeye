@@ -682,11 +682,11 @@ def test_external_superpowers_skills_are_not_vendored_in_repo(
 
 
 def _extract_source_issue_python_snippet(skill_text: str) -> str:
-    """enforce-acceptance-criteria §元 issue の抽出定義 内の python3 -c スニペットを取り出す。"""
+    """enforce-acceptance-criteria「元 issue の抽出定義」節内の python3 -c スニペットを取り出す。"""
     section = _section(skill_text, "## 元 issue の抽出定義", "## 判定記号")
     match = re.search(r"python3 -c '([^']+)'", section)
     assert match is not None, (
-        "enforce-acceptance-criteria §元 issue の抽出定義 に python3 -c '...' 抽出コマンドが無い (#1235)"
+        "enforce-acceptance-criteria「元 issue の抽出定義」節に python3 -c '...' 抽出コマンドが無い (#1235)"
     )
     return match.group(1)
 
@@ -710,7 +710,7 @@ def test_source_issue_extraction_ssot_is_unified() -> None:
     ):
         text = path.read_text(encoding="utf-8")
         assert "元 issue の抽出定義" in text, (
-            f"{name} が enforce-acceptance-criteria §元 issue の抽出定義 を参照していない (#1235)"
+            f"{name} が enforce-acceptance-criteria「元 issue の抽出定義」節を参照していない (#1235)"
         )
         assert 'grep -oE "#[0-9]+' not in text, (
             f"{name} に bare #N を拾う旧抽出コマンドが残っている (#1235)"
@@ -826,7 +826,8 @@ def test_source_issue_extraction_command_handles_pr1108_and_edge_cases() -> None
 
 
 def test_review_skills_unify_status_symbols_and_finding_id_format() -> None:
-    """孤立 PR 文言・判定記号 (○/×/partial/n-a)・ACN/FN 記法がレビュー系 skill で統一されている (#1235)。"""
+    """孤立 PR 文言・判定記号 (4 値)・ACN/FN 記法がレビュー系 skill で統一されている (#1235)。"""
+    unified_symbols = f"{chr(0x25CB)} / {chr(0x00D7)} / partial / n-a"
     for name, path in (
         ("enforce-acceptance-criteria", ENFORCE_AC),
         ("review-pr", REVIEW_PR),
@@ -836,15 +837,15 @@ def test_review_skills_unify_status_symbols_and_finding_id_format() -> None:
         assert "元 issue なし（孤立 PR）" in text, (
             f"{name} に統一孤立 PR 文言 `元 issue なし（孤立 PR）` が無い (#1235)"
         )
-        assert "○ / × / partial / n-a" in text, (
-            f"{name} の判定記号が `○ / × / partial / n-a` に統一されていない (#1235)"
+        assert unified_symbols in text, (
+            f"{name} の判定記号が 4 値 (U+25CB / U+00D7 / partial / n-a) に統一されていない (#1235)"
         )
         assert "FN" in text and "F1" in text, (
             f"{name} に無関係 issue 参照回避の FN 記法が無い (#1235)"
         )
         assert "AC1" in text, f"{name} に受け入れ条件行 ID (ACN) が無い (#1235)"
 
-    # 旧記号の残存ゼロ確認 (部分的 / enforce-acceptance-criteria の ✓)
+    # 旧記号の残存ゼロ確認 (部分的 / enforce-acceptance-criteria の U+2713)
     for name, path in (
         ("enforce-acceptance-criteria", ENFORCE_AC),
         ("review-pr", REVIEW_PR),
@@ -855,6 +856,6 @@ def test_review_skills_unify_status_symbols_and_finding_id_format() -> None:
         assert "部分的" not in text, (
             f"{name} に廃止済みの判定語 `部分的` が残っている (#1235)"
         )
-    assert "✓" not in ENFORCE_AC.read_text(encoding="utf-8"), (
-        "enforce-acceptance-criteria に旧記号 `✓` が残っている (#1235)"
+    assert chr(0x2713) not in ENFORCE_AC.read_text(encoding="utf-8"), (
+        "enforce-acceptance-criteria に旧記号 U+2713 が残っている (#1235)"
     )
