@@ -37,7 +37,7 @@
 | rust-audit-ignores | cargo audit の ignore 台帳 (既知 advisory 11 件) と CI gate の関係 | gui/src-tauri/.cargo/audit.toml | .github/workflows/security-audit.yml, docs/ci-security-audit.md | prose-only | none | active |
 | prose-not-restatement | 規約 doc / 台帳の備考で実装の内訳を prose 複製しない | docs/declaration-catalog.md | docs/l2-workflow.md | prose-only | none | active |
 | layer-model | レイヤー構成（L1〜L8 の名称・目的） | AGENTS.md | docs/release-process.md, docs/design-overview.md, docs/issue-policy.md, docs/superpowers/plans/2026-09-04-v040-roadmap.md | prose-only | none | active |
-| mutation-gate-scope | mutation wrapper で差分 / full モードの判定と、変更ソースのゲートが掛かる run / 掛からない run の条件（squash 後の内容一致祖先を含む） | gui/scripts/mutation.mjs | AGENTS.md, docs/testing-guide.md | prose-only | none | active |
+| mutation-gate-scope | mutation wrapper で差分 / full モードの判定と、変更ソースのゲートが掛かる run / 掛からない run の条件（squash 後の内容一致祖先・rebase 分岐点フォールバック・既測定時 fail-closed を含む） | gui/scripts/mutation.mjs | AGENTS.md, docs/testing-guide.md | prose-only | none | active |
 | gui-eval | GUI 評価の標準機構 (WSL headless GUI E2E) と非実施時の記録義務 | AGENTS.md | docs/l2-workflow.md, .agents/skills/gui-eval/SKILL.md, docs/wsl-gui-test.md, docs/testing-guide.md, docs/l2-e2e-checklist.md | prose-only | none | active |
 | pages-site | GitHub Pages の公開 URL / デプロイ元 branch / 公開対象 | docs/github-pages.md | .github/workflows/pages.yml, _config.yml, README.md, assets/js/site.js | prose-only | none | active |
 | convergence-gate | レビュー収束の定義と変更時検証（再現・差分・層間一致・OS境界・Codex最終レビュー・ID トリアージ） | AGENTS.md | .agents/skills/review-pr/SKILL.md, .agents/skills/iterate-review/SKILL.md | prose-only | none | active |

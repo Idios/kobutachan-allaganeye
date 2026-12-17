@@ -409,25 +409,43 @@ function commitContentMatches(commit, previous) {
   return true;
 }
 
+/** `ref` が git オブジェクト / ref として解決できるか。 */
+function refExists(ref) {
+  const res = spawnSync('git', ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], {
+    cwd: root,
+    encoding: 'utf-8',
+  });
+  return !res.error && res.status === 0;
+}
+
 /**
  * `--since` の代わりに使える「内容が一致する祖先 commit」を 1 点だけ探す (#1179 案 A / #1203 項目 2)。
  *
  * 探索は `merge-base(HEAD, DEFAULT_SINCE)` の 1 点。squash merge 後の日常の流れ
  * (develop から branch を切り、変更を commit 済み) ではこれが squash commit になる。
- * 失敗時は原因コード (`ref_missing` / `base_equals_head` / `content_mismatch`) と
+ * 失敗時は原因コード (`ref_missing` / `no_common_ancestor` / `base_equals_head` / `content_mismatch`) と
  * 理由文を構造化して返す (`--plan` と stderr に理由を明示するため)。
  */
 function inspectContentMatchingAncestor(previous) {
-  const mergeBase = mergeBaseWithHead(DEFAULT_SINCE);
   const headRes = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf-8' });
   const headSha = headRes.status === 0 ? (headRes.stdout ?? '').trim() : null;
-  if (mergeBase === null) {
+  if (!refExists(DEFAULT_SINCE)) {
     return {
       ancestor: null,
       mergeBase: null,
       headSha,
       reasonCode: 'ref_missing',
-      reason: `基準 ref \`${DEFAULT_SINCE}\` を解決できない (git fetch origin 済みか確認してください)`,
+      reason: `基準 ref \`${DEFAULT_SINCE}\` が存在しない (git fetch origin 済みか、または MUTATION_BASE_REF を確認してください)`,
+    };
+  }
+  const mergeBase = mergeBaseWithHead(DEFAULT_SINCE);
+  if (mergeBase === null) {
+    return {
+      ancestor: null,
+      mergeBase: null,
+      headSha,
+      reasonCode: 'no_common_ancestor',
+      reason: `基準 ref \`${DEFAULT_SINCE}\` と HEAD に共通祖先がない (別履歴のブランチ指定。MUTATION_BASE_REF を確認してください)`,
     };
   }
   // HEAD 自身は基準にしない (HEAD の内容が一致するなら unchanged 経路で扱う)。
@@ -1220,11 +1238,12 @@ if (certifying && completed) {
             fullRun,
             // 差分 run のときは「どこから引き継いだか」を残す (監査用)。
             carriedFrom: runMode === 'incremental' ? (previous?.completedAt ?? null) : null,
-            // 変更ソースのゲート適用記録 (#1204)。ゲートなし certify を台帳側でも識別する。
+            // 変更ソースのゲート適用記録 (#1204)。ゲートなし certify やフォールバック理由を台帳側でも識別する。
             gate: {
               applied: diffMode || gateBase !== null,
               base: diffMode ? since : gateBase,
               source: diffMode ? 'diff' : gateSource,
+              notice: diffMode ? null : gateFallbackNotice,
               skippedReason: diffMode || gateBase !== null ? null : gateSkippedReason,
             },
           },

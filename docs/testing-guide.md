@@ -491,7 +491,7 @@ $ npm run test:mutation:status
 | `entries` | 追跡対象 1 file ごとの path + sha256。**src 配下の全 file**（`.ts` / `.tsx` に加えてテストが読む CSS / JSON 等）と config / 入力 file を含む |
 | `fullRun` | 直近の**全ソース**計測の集計（差分 run でもこの値は引き継ぐ） |
 | `carriedFrom` | 差分 run のとき、どの計測から引き継いだか |
-| `gate` | 変更ソースのゲート適用記録（`applied` / `base` / `source` / `skippedReason`）。ゲートなし certify を台帳側でも識別する (#1204) |
+| `gate` | 変更ソースのゲート適用記録（`applied` / `base` / `source` / `notice` / `skippedReason`）。ゲートなし certify やフォールバック理由を台帳側でも識別する (#1204) |
 
 - **テストファイルもハッシュ対象**。テストを変えると killer が変わるので、
   「ソース不変なら再計測不要」の判定にテスト変更を含めないと嘘になる
@@ -561,10 +561,10 @@ full pass を回す前に止まる）。基準の解決順は次の 3 段:
 
 1. **履歴にある前回計測 commit** (`source=history`)
 2. **`merge-base(HEAD, DEFAULT_SINCE)` の内容一致祖先** (`source=squash-ancestor`、squash 後)
-3. **分岐点フォールバック** (`source=merge-base-fallback`、#1204): 前進した `origin/develop-*` への rebase 等で (1)(2) が不成立でも、`merge-base(HEAD, DEFAULT_SINCE)` が解決でき `HEAD` と異なるなら、その分岐点から `HEAD` までの自ブランチ変更分をゲートした後に full pass を回す
+3. **分岐点フォールバック** (`source=merge-base-fallback`、#1204): 前進した `origin/develop-*` への rebase 等で (1)(2) が不成立でも、`merge-base(HEAD, DEFAULT_SINCE)` が解決でき `HEAD` と異なるなら、その分岐点から `HEAD` までの自ブランチ変更分をゲートした後に full pass を回す（分岐点フォールバックがゲートするのは自ブランチ変更分のみであり、前進した develop 側の変更は develop 側 PR で検証済みの前提で後続 full pass にて再計測する）
 
-`DEFAULT_SINCE` は `refs/remotes/origin/develop-*` のうち semver 最新を自動解決する（未検出時は `origin/develop-0.4.0` へフォールバック、`MUTATION_BASE_REF` で明示上書き可）。
-既測定状態（台帳または marker が存在）なのに `DEFAULT_SINCE` 未 fetch (`ref_missing`)・最初の変更 commit 前 (`base_equals_head`)・台帳破損 (`corrupt_ledger`) 等で上記 1–3 のいずれも解決できない場合は **fail-closed（exit 2）** で停止し、原因コードと対処を `--plan` / stderr に出す。
+`DEFAULT_SINCE` は `refs/remotes/origin/develop-*` のうち semver 最新を自動解決する（未検出時は `origin/develop-0.4.0` へフォールバック、`MUTATION_BASE_REF` で明示上書き可。上位バージョンの `origin/develop-*` が存在する状態で旧バージョンのメンテナンスブランチを作業するときは `MUTATION_BASE_REF` に当該メンテナンスブランチの base ref を明示する）。
+既測定状態（台帳または marker が存在）なのに `DEFAULT_SINCE` 未 fetch (`ref_missing`)・共通祖先なし (`no_common_ancestor`)・最初の変更 commit 前 (`base_equals_head`)・台帳破損 (`corrupt_ledger`) 等で上記 1–3 のいずれも解決できない場合は **fail-closed（exit 2）** で停止し、原因コードと対処を `--plan` / stderr に出す。
 **ゲートなしで certify できるのは「台帳も marker も無い本当の初回 (`initial_run`)」または `MUTATION_ALLOW_UNGATED=1` を明示指定した場合のみ**であり、理由を `--plan`・stderr・台帳の `gate` メタフィールドへ記録する。
 ゲートが数えるのは `Survived` だけで、`NoCoverage`（`not reached`）は対象外 — 変更ソースの NoCoverage は pass 1 のログの `not reached` 節と 1 file 計測の gap で拾う。
 

@@ -705,6 +705,7 @@ def test_rebase_onto_advanced_develop_gates_branch_changes_before_full(
     assert baseline["gate"]["applied"] is True
     assert baseline["gate"]["base"] == develop_tip
     assert baseline["gate"]["source"] == "merge-base-fallback"
+    assert isinstance(baseline["gate"]["notice"], str) and baseline["gate"]["notice"]
     assert baseline["gate"]["skippedReason"] is None
 
 
@@ -912,8 +913,9 @@ def test_dynamic_default_since_picks_latest_develop_and_supports_override(
     assert "mode=incremental" in plan_auto
     assert f"since={new_dev}" in plan_auto
 
-    # MUTATION_BASE_REF=origin/develop-0.4.0 で上書きすると old-dev との merge-base 不在 -> full + blocked
+    # MUTATION_BASE_REF=origin/develop-0.4.0 で上書きすると old-dev は存在するが共通祖先不在 -> no_common_ancestor
     plan_override = _plan(gui, repo, env={"MUTATION_BASE_REF": "origin/develop-0.4.0"})
     assert "mode=full" in plan_override
     assert "gate=blocked" in plan_override
+    assert "reason=no_common_ancestor" in plan_override
     assert "origin/develop-0.4.0" in plan_override
