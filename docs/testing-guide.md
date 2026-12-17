@@ -428,11 +428,15 @@ npm run test:mutation                            # 初回 full / 2 回目以降�
 npm run test:mutation:status                     # 前回の full run が今のソースに有効か (FRESH / STALE)
 npm run test:mutation -- --plan                  # 実行せず「どのモードで何を測るか」だけ見る
 npm run test:mutation -- --reporter simplify    # デッドコード候補を出す（台帳は更新しない）
-npm run -s test:mutation -- --reporter agent > .mutator/agent.json  # agent 用 JSON（-s で npm の banner（stdout）を抑止。wrapper のログは stderr なので stdout は JSON だけ）
+npm run -s test:mutation -- --reporter agent > .mutator/agent.json  # agent 用 JSON（-s で npm の banner（stdout）を抑止。wrapper のログは stderr なので stdout は JSON だけ。WSL2 / bash 前提）
+# Windows PowerShell 5.1 では `>` が UTF-16/BOM を付与して JSON が壊れるため、pwsh (7+) または次で UTF-8 (BOM なし) 書き出しする:
+# $json = (npm run -s test:mutation -- --reporter agent) -join "`n"; [System.IO.File]::WriteAllText("$PWD/.mutator/agent.json", $json, [System.Text.UTF8Encoding]::new($false))
 npm run test:mutation -- --kill-matrix          # 検出力ゼロ / 包含されるテストを出す
 npm run test:mutation -- --include 'src/utils/*.ts'   # 部分実行 (全ソース扱いにしない)
 MUTATION_FULL=1 npm run test:mutation            # 差分モードでも全ソースを再実行
 MUTATION_SINCE=origin/main npm run test:mutation # 差分の基準を変える（狭すぎる基準は自動で退けられる）
+MUTATION_BASE_REF=origin/develop-0.5.0 npm run test:mutation -- --plan  # release base の既定 ref を上書き
+MUTATION_ALLOW_UNGATED=1 npm run test:mutation   # 既測定状態で基準が解決不能なときに限り、ゲートなし certify を明示許可
 npx mutator accept <key> --reason "<理由>"       # equivalent mutant を理由付きで除外
 ```
 
@@ -452,11 +456,11 @@ npx mutator accept <key> --reason "<理由>"       # equivalent mutant を理由
 3. `npm run test:mutation:status` で `FRESH` を確認する
 4. CI の `mutation-baseline` job が同じ判定を行う（**STALE なら red**）
 
-**squash merge 後の新しいブランチでも、最初の変更より前に計測する必要はない** (#1179): 前回計測の
+**squash merge 後の新しいブランチでも、最初の変更より前に計測する必要はない** (#1179 / #1204): 前回計測の
 tree と、`merge-base(HEAD, DEFAULT_SINCE)` の内容が一致する祖先（調べるのはこの 1 点だけ）があれば、
 変更を commit してからで差分モードになる。条件は、この worktree の marker（`.mutator/full-run.json`）
-が有効・設定が一致・`DEFAULT_SINCE`（既定 `origin/develop-0.4.0`）の ref を fetch 済みであること。
-いずれかを欠くと初回 full（基準が決まればゲート付き、決まらなければゲートなしで certify する）。
+が有効・設定が一致・`DEFAULT_SINCE`（最新の `origin/develop-*` を自動解決、`MUTATION_BASE_REF` で上書き可）の ref を fetch 済みであること。
+いずれかを欠くと full になる（基準または `merge-base(HEAD, DEFAULT_SINCE)..HEAD` が取れればゲート付き、既測定状態なのに基準が全く決まらなければ fail-closed で exit 2 停止。本当の初回または `MUTATION_ALLOW_UNGATED=1` 明示時のみゲートなしで certify する）。
 `--reporter` で gaps を見るのも最初の commit の後に行う（未コミットのままだと `--plan` / `--reporter`
 は full になる）。詳細は §「実行モードの切り替え（marker と argv）」の「squash merge で計測 commit
 が履歴から消えた場合」を参照。
@@ -487,6 +491,7 @@ $ npm run test:mutation:status
 | `entries` | 追跡対象 1 file ごとの path + sha256。**src 配下の全 file**（`.ts` / `.tsx` に加えてテストが読む CSS / JSON 等）と config / 入力 file を含む |
 | `fullRun` | 直近の**全ソース**計測の集計（差分 run でもこの値は引き継ぐ） |
 | `carriedFrom` | 差分 run のとき、どの計測から引き継いだか |
+| `gate` | 変更ソースのゲート適用記録（`applied` / `base` / `source` / `skippedReason`）。ゲートなし certify を台帳側でも識別する (#1204) |
 
 - **テストファイルもハッシュ対象**。テストを変えると killer が変わるので、
   「ソース不変なら再計測不要」の判定にテスト変更を含めないと嘘になる
@@ -550,14 +555,18 @@ codex adversarial-review 2026-11-19 P1）。**未完走のまま kill すると 
 （Ctrl+C / タイムアウト kill で 48 分を 2 回捨てた実例あり）。区切るなら `--time-budget`
 を使い、最後に 1 回完走させて台帳を書かせる。
 
-**full モードのゲート (#1179)**: 上の表で「全ソース」になる run も、**基準が決まれば**先頭に
+**full モードのゲート (#1179 / #1204)**: 上の表で「全ソース」になる run も、先頭に
 `--since <基準> --fail-on-survived` のゲート pass を回す（survivor が残れば exit 2 で台帳を書かず、
-full pass を回す前に止まる）。基準は「履歴にある前回計測 commit」または「内容が一致する祖先 commit」で、
-どちらも決まらない run（台帳も marker も無い初回等）だけが **ゲートなしで certify** し、理由を
-`--plan` と stderr に 1 行出す。squash 後は `merge-base(HEAD, origin/develop-0.4.0)` の内容一致祖先を
-基準にする（#1179 案 A）ので、変更を commit してから計測しても差分モードで回る。ゲートが数えるのは
-`Survived` だけで、`NoCoverage`（`not reached`）は対象外 — 変更ソースの NoCoverage は pass 1 のログの
-`not reached` 節と 1 file 計測の gap で拾う。
+full pass を回す前に止まる）。基準の解決順は次の 3 段:
+
+1. **履歴にある前回計測 commit** (`source=history`)
+2. **`merge-base(HEAD, DEFAULT_SINCE)` の内容一致祖先** (`source=squash-ancestor`、squash 後)
+3. **分岐点フォールバック** (`source=merge-base-fallback`、#1204): 前進した `origin/develop-*` への rebase 等で (1)(2) が不成立でも、`merge-base(HEAD, DEFAULT_SINCE)` が解決でき `HEAD` と異なるなら、その分岐点から `HEAD` までの自ブランチ変更分をゲートした後に full pass を回す
+
+`DEFAULT_SINCE` は `refs/remotes/origin/develop-*` のうち semver 最新を自動解決する（未検出時は `origin/develop-0.4.0` へフォールバック、`MUTATION_BASE_REF` で明示上書き可）。
+既測定状態（台帳または marker が存在）なのに `DEFAULT_SINCE` 未 fetch (`ref_missing`)・最初の変更 commit 前 (`base_equals_head`)・台帳破損 (`corrupt_ledger`) 等で上記 1–3 のいずれも解決できない場合は **fail-closed（exit 2）** で停止し、原因コードと対処を `--plan` / stderr に出す。
+**ゲートなしで certify できるのは「台帳も marker も無い本当の初回 (`initial_run`)」または `MUTATION_ALLOW_UNGATED=1` を明示指定した場合のみ**であり、理由を `--plan`・stderr・台帳の `gate` メタフィールドへ記録する。
+ゲートが数えるのは `Survived` だけで、`NoCoverage`（`not reached`）は対象外 — 変更ソースの NoCoverage は pass 1 のログの `not reached` 節と 1 file 計測の gap で拾う。
 
 **差分の基準は「前回の計測時点の commit」**（台帳 / marker の `head`）を使う。release base（`origin/develop-x.y.z`）
 を基準にすると、base が前進（develop の取り込み）したときに「base 側の変更が差分に入らない」ため
@@ -579,9 +588,9 @@ mutator は `git diff <since>` ではなく **`git diff <merge-base(since, HEAD)
 `MUTATION_SINCE` で明示指定した値が検証を通らない場合は、前回計測時点の commit に戻して再判定する
 （いきなり 40 分超の full run に落ちないように）。
 
-**squash merge で計測 commit が履歴から消えた場合 (#1168 / #1179)**: 上の検証 1（履歴）が通らないとき、
-基準を次の順で探す。基準 ref は `gui/scripts/mutation.mjs` の `DEFAULT_SINCE`（既定
-`origin/develop-0.4.0`）で、調べるのは `merge-base(HEAD, DEFAULT_SINCE)` の**1 点だけ**（遡って探さない）。
+**squash merge で計測 commit が履歴から消えた場合 (#1168 / #1179 / #1204)**: 上の検証 1（履歴）が通らないとき、
+基準を次の順で探す。基準 ref は `gui/scripts/mutation.mjs` の `DEFAULT_SINCE`（最新の `origin/develop-*` を自動解決、
+`MUTATION_BASE_REF` で上書き可）で、調べるのは `merge-base(HEAD, DEFAULT_SINCE)` の**1 点だけ**（遡って探さない）。
 
 1. **計測後に何も変わっていない**（台帳の `entries` = 現在の tree）なら、基準を `HEAD` に置き換える
    （差分は空になり、未計測は生じない）。一致判定は「現在ある計測対象がすべて台帳と同じ sha256」で、
@@ -591,11 +600,13 @@ mutator は `git diff <since>` ではなく **`git diff <merge-base(since, HEAD)
 2. 内容が変わっているなら、`merge-base(HEAD, DEFAULT_SINCE)` の**内容が台帳と一致する祖先**（squash
    commit 等）を基準にする。#1179 案 A。これがあるため、squash 後の新しいブランチでも
    「最初の変更より前に 1 回計測しておく」手順は要らない（変更を commit してから計測してよい）。
-   ただし未コミットのまま（最初の commit 前）だと基準が決まらず full になる（`--reporter` も同じ）。
+   ただし未コミットのまま（最初の commit 前）だと `base_equals_head` になり full へ落ちる（`--reporter` も同じ）。
 
-どちらも見つからないとき（別ブランチ / 別 worktree の台帳を持ち込んだ、`DEFAULT_SINCE` の ref が無い、
-計測後に rebase した等）は full run に落ちる。この full は**変更ソースのゲートなしで certify** する
-（`--plan` は `gate=none`。上の「full モードのゲート (#1179)」を参照）。
+どちらも見つからないとき（前進した `origin/develop-*` へ rebase した、`DEFAULT_SINCE` の ref が無い、
+別ブランチ / 別 worktree の台帳を持ち込んだ等）は full run に落ちる。この full でも `merge-base(HEAD, DEFAULT_SINCE)` が
+`HEAD` と異なる位置で解決できれば、`merge-base..HEAD`（自ブランチ変更分）を `--fail-on-survived` で自動ゲートしてから
+full pass を回す（`gateSource=merge-base-fallback`）。それすら解決できない既測定状態は fail-closed（exit 2）で停止する
+（上の「full モードのゲート (#1179 / #1204)」を参照）。
 前提は通常の差分モードと同じで、この worktree の `.mutator/full-run.json`（marker）が有効で、設定が
 一致すること（fresh clone / 設定変更 / 他 PR の設定変更で初回 full。基準が決まればゲート付き）。
 
@@ -630,11 +641,11 @@ mutator の既定 concurrency は `max(1, floor(availableParallelism() / 2))` �
 下の表は **`--concurrency 32` を明示**した計測で、`npm run test:mutation`（既定）の所要ではない。
 既定コマンドの全ソース完走は 2026-11-27 の実測で **43 分 58 秒**（typecheck 約 10 分を含む。PR #1155 本文）。
 
-**全ソース完走（marker 記録済み）**:
+**全ソース完走（2026-11-26 導入時参考実測・marker 記録済み）**:
 
 | 項目 | 値 |
 | --- | --- |
-| 対象 | 134 files（`src/**/*.{ts,tsx}` のうち mutation 対象） |
+| 対象 | 当時 134 files（`src/**/*.{ts,tsx}` のうち mutation 対象。台帳の `sources.count` はテストファイルも含むため数値の定義が異なる。最新の総数は `gui/mutation-baseline.json` の `sources.count` / `fullRun` を参照） |
 | mutant 総数 | **8,601** |
 | 内訳 | Killed 2,954 / Survived 1,813 / NoCoverage 462 / CompileError 3,170 / Timeout 189 / RuntimeError 5 / Ignored 8 |
 | mutation score | **58.0%** |
@@ -794,15 +805,15 @@ batch 化で漏れの範囲は狭まるが無くならず、mutator の挙動変
 - [ ] 更新された `gui/mutation-baseline.json` を commit した
 - [ ] `npm run test:mutation:status` が `FRESH`（CI の `mutation-baseline` job と同じ判定）
 
-**squash merge 後の新しいブランチも同じ** (#1179): 最初の変更より前に計測する必要はない。条件は、
-この worktree の marker（`.mutator/full-run.json`）が有効・設定が一致・`DEFAULT_SINCE`（既定
-`origin/develop-0.4.0`）の ref を fetch 済みで、`merge-base(HEAD, DEFAULT_SINCE)` の内容が台帳と
+**squash merge 後の新しいブランチも同じ** (#1179 / #1204): 最初の変更より前に計測する必要はない。条件は、
+この worktree の marker（`.mutator/full-run.json`）が有効・設定が一致・`DEFAULT_SINCE`（最新の `origin/develop-*` を自動解決、
+`MUTATION_BASE_REF` で上書き可）の ref を fetch 済みで、`merge-base(HEAD, DEFAULT_SINCE)` の内容が台帳と
 一致する祖先（この 1 点だけ）があること。未コミットのままだと full になるので、`--reporter` で gaps を
 見るのも最初の commit の後に行う（詳細は §「実行モードの切り替え（marker と argv）」の「squash merge
 で計測 commit が履歴から消えた場合」）。
 
 **ゲートの範囲**: `--fail-on-survived` は **変更したソース**（`--since <base>`）にだけ掛ける。
-`--include-test-changes` の範囲（変更テストがカバーする関数 = 本 repo では 125 件の既存 survivor）
+`--include-test-changes` の範囲（変更テストがカバーする関数の既存 survivor 多数）
 までゲートすると、無関係なテスト編集でも大量の triage を強いるため。テスト変更分は
 2 pass 目で計測して台帳に反映する（ゲートはしない）。
 
@@ -840,7 +851,7 @@ skill 本文は upstream のまま（`--dir` の 1 文だけ修正）なので�
 | skill の記述 | この repo では |
 | --- | --- |
 | 「project root で `npx mutator ...`」 | **`cd gui` で実行する**（mutation の対象は `gui/`。`mutator.config.ts` と `mutator.accepted.json` も `gui/` 直下） |
-| `--since <base>` の base は「usually `main`」 | wrapper は**前回計測時点の commit** を自動で入れる（`MUTATION_SINCE` で上書き可、検証あり）。手で回すときは `--since origin/develop-x.y.z` でもよいが、直前の計測を無駄にしないなら wrapper 経由が良い |
+| `--since <base>` の base は「usually `main`」 | wrapper は**前回計測時点の commit** を自動で入れる（`MUTATION_SINCE` で上書き可、検証あり。squash merge 後の内容一致祖先と rebase 時の分岐点フォールバックは §「実行モードの切り替え（marker と argv）」を参照）。手で回すときは `--since origin/develop-x.y.z` でもよいが、直前の計測を無駄にしないなら wrapper 経由が良い |
 | `--since <base>`（step 1） | **テストを変えたときは `--include-test-changes` を付ける**（wrapper は 2 pass 目で自動的に付ける）。付けないとテスト変更だけの差分が 0 件になり、追加したテストが検証されない（2026-11-26 実測: 0 件 vs 1,028 件） |
 | `--fail-on-survived` | wrapper の 1 pass 目（変更ソース）で付与する。skill の step 1 には無いので、skill だけで回すときは `--fail-on-survived` を足す |
 | `references/ci.md` の GitHub Action | **不採用**。計測は 1 時間規模なので CI では回さず、**台帳のハッシュ比較だけ**をゲートにする |

@@ -20,9 +20,10 @@
 // ことが確かな run」だけ。次のどれかに当たるときは台帳を書かない
 // (codex review 2026-11-19 の P1 群はすべてこの 1 本の規則の穴だった):
 //   - 部分実行 / 明示指定 (`--include` / `--since` / `--runner` など)
-//   - `--reporter` 付きの差分 run (ゲートを挟まずに測るため)
+//   - `--reporter` 付きの run (差分 / full を問わず、ゲートを挟まずに測るため)
 //   - 変更ソースに survivor が残って `--fail-on-survived` で止まった run
 //   - 差分の基準 (`--since`) が「前回の計測以降の変更」を網羅していない run
+//   - 既測定状態 (台帳 / marker あり) なのにゲート基準を解決できず fail-closed で止まった run (#1204)
 //
 // Windows でも `npx` のシェル差異を踏まないよう、CLI の JS を node で直接起動する。
 //
@@ -50,11 +51,49 @@ const markerPath = join(stateDir, 'full-run.json');
 // (`.mutator/` は gitignore された実行キャッシュなので CI には存在しない)。
 const baselinePath = join(root, 'mutation-baseline.json');
 
+/**
+ * release base の既定 ref を解決する (#1203 項目 3)。
+ * 1) `MUTATION_BASE_REF` が明示されていればそれを使う
+ * 2) そうでなければ `refs/remotes/origin/develop-*` のうち semver 最新の ref を選ぶ
+ * 3) 見つからなければ `origin/develop-0.4.0` へフォールバックする
+ */
+function resolveDefaultSince() {
+  const explicit = (process.env.MUTATION_BASE_REF ?? '').trim();
+  if (explicit) return explicit;
+  const res = spawnSync(
+    'git',
+    ['for-each-ref', '--format=%(refname:short)', 'refs/remotes/origin/develop-*'],
+    { cwd: root, encoding: 'utf-8' },
+  );
+  if (!res.error && res.status === 0 && res.stdout) {
+    const candidates = res.stdout
+      .split('\n')
+      .map((line) => line.trim())
+      .map((ref) => {
+        const match = /^origin\/develop-(\d+)\.(\d+)\.(\d+)$/.exec(ref);
+        if (!match) return null;
+        return {
+          ref,
+          version: [Number(match[1]), Number(match[2]), Number(match[3])],
+        };
+      })
+      .filter((item) => item !== null)
+      .sort((a, b) => {
+        for (let i = 0; i < 3; i += 1) {
+          if (a.version[i] !== b.version[i]) return b.version[i] - a.version[i];
+        }
+        return 0;
+      });
+    if (candidates.length > 0) return candidates[0].ref;
+  }
+  return 'origin/develop-0.4.0';
+}
+
 // 差分の基準。既定は **前回の計測時点の commit** (台帳 / marker の `head`)。
 // そこからの差分だけを測れば「前回の計測 + 今回の差分 = 全ソース計測済み」が
 // 保たれるので、base が前進 (develop 取り込み) しても full を強いない。
 // 上書きは MUTATION_SINCE で行う (値は `coverageOf()` が git で検証する)。
-const DEFAULT_SINCE = 'origin/develop-0.4.0';
+const DEFAULT_SINCE = resolveDefaultSince();
 const requestedSince = process.env.MUTATION_SINCE ?? null;
 let since = requestedSince ?? DEFAULT_SINCE;
 
@@ -371,21 +410,52 @@ function commitContentMatches(commit, previous) {
 }
 
 /**
- * `--since` の代わりに使える「内容が一致する祖先 commit」を 1 点だけ探す (#1179 案 A)。
+ * `--since` の代わりに使える「内容が一致する祖先 commit」を 1 点だけ探す (#1179 案 A / #1203 項目 2)。
  *
  * 探索は `merge-base(HEAD, DEFAULT_SINCE)` の 1 点。squash merge 後の日常の流れ
  * (develop から branch を切り、変更を commit 済み) ではこれが squash commit になる。
- * 見つからなければ null (呼び側が full に落とす)。fixture のように DEFAULT_SINCE の
- * ref が無い repo では merge-base が求まらず null になる。
+ * 失敗時は原因コード (`ref_missing` / `base_equals_head` / `content_mismatch`) と
+ * 理由文を構造化して返す (`--plan` と stderr に理由を明示するため)。
  */
-function findContentMatchingAncestor(previous) {
-  const base = mergeBaseWithHead(DEFAULT_SINCE);
-  if (base === null) return null;
+function inspectContentMatchingAncestor(previous) {
+  const mergeBase = mergeBaseWithHead(DEFAULT_SINCE);
   const headRes = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf-8' });
   const headSha = headRes.status === 0 ? (headRes.stdout ?? '').trim() : null;
+  if (mergeBase === null) {
+    return {
+      ancestor: null,
+      mergeBase: null,
+      headSha,
+      reasonCode: 'ref_missing',
+      reason: `基準 ref \`${DEFAULT_SINCE}\` を解決できない (git fetch origin 済みか確認してください)`,
+    };
+  }
   // HEAD 自身は基準にしない (HEAD の内容が一致するなら unchanged 経路で扱う)。
-  if (headSha !== null && base === headSha) return null;
-  return commitContentMatches(base, previous) ? base : null;
+  if (headSha !== null && mergeBase === headSha) {
+    return {
+      ancestor: null,
+      mergeBase,
+      headSha,
+      reasonCode: 'base_equals_head',
+      reason: `merge-base(HEAD, ${DEFAULT_SINCE}) が HEAD 自身 (${headSha.slice(0, 7)}) と一致する (最初の変更 commit 前、または未分岐)`,
+    };
+  }
+  if (commitContentMatches(mergeBase, previous)) {
+    return {
+      ancestor: mergeBase,
+      mergeBase,
+      headSha,
+      reasonCode: 'matched',
+      reason: '',
+    };
+  }
+  return {
+    ancestor: null,
+    mergeBase,
+    headSha,
+    reasonCode: 'content_mismatch',
+    reason: `merge-base(HEAD, ${DEFAULT_SINCE}) (${mergeBase.slice(0, 7)}) の内容が前回台帳と一致しない (rebase 等)`,
+  };
 }
 
 /**
@@ -471,31 +541,32 @@ function coverageOf(base, previous, current) {
     }
     // #1179 案 A: 内容が一致する祖先 commit (squash commit 等) を基準にする。
     // 探索は `merge-base(HEAD, DEFAULT_SINCE)` の 1 点だけ (決定的)。fixture のように
-    // DEFAULT_SINCE の ref が無い repo では null になり、従来どおり full に落ちる。
-    const ancestor = findContentMatchingAncestor(previous);
-    if (ancestor !== null) {
+    // DEFAULT_SINCE の ref が無い repo では reasonCode=ref_missing になり、full に落ちる。
+    const probe = inspectContentMatchingAncestor(previous);
+    if (probe.ancestor !== null) {
       // 祖先の内容が台帳と一致しても、台帳に無い source がその祖先に追加されていたり、
       // 差分が変更を網羅しない場合がある (codex review 2026-12-09 P1)。
       // 差分が「台帳から変わった計測対象」を全部含むときだけ基準に採用する。
-      const covered = diffCoversChangedSources(ancestor, previous, current);
+      const covered = diffCoversChangedSources(probe.ancestor, previous, current);
       if (covered.ok) {
         return {
           ok: true,
-          base: ancestor,
-          reason: `前回計測 (${measuredAt.slice(0, 7)}) は履歴にないが、内容が一致する祖先 (${ancestor.slice(0, 7)}) を基準にします (squash merge 等)`,
+          base: probe.ancestor,
+          reason: `前回計測 (${measuredAt.slice(0, 7)}) は履歴にないが、内容が一致する祖先 (${probe.ancestor.slice(0, 7)}) を基準にします (squash merge 等)`,
         };
       }
       return {
         ok: false,
-        reason: `内容が一致する祖先 (${ancestor.slice(0, 7)}) はあるが ${covered.reason}`,
+        reason: `内容が一致する祖先 (${probe.ancestor.slice(0, 7)}) はあるが ${covered.reason}`,
       };
     }
+    const baseCause =
+      inHistory === null
+        ? `前回計測 (${measuredAt.slice(0, 7)}) を解決できず、計測内容も現在の tree と一致しない`
+        : `前回計測 (${measuredAt.slice(0, 7)}) が HEAD の履歴にない (別ブランチ / 別 worktree の台帳?)`;
     return {
       ok: false,
-      reason:
-        inHistory === null
-          ? `前回計測 (${measuredAt.slice(0, 7)}) を解決できず、計測内容も現在の tree と一致しない`
-          : `前回計測 (${measuredAt.slice(0, 7)}) が HEAD の履歴にない (別ブランチ / 別 worktree の台帳?)`,
+      reason: `${baseCause} [${probe.reasonCode}: ${probe.reason}]`,
     };
   }
   const mergeBase = mergeBaseWithHead(base);
@@ -595,6 +666,11 @@ function printStatus() {
     console.error(
       `[mutation] 計測済みの範囲: ${baseline.completedAt} (${String(baseline.head ?? '?').slice(0, 7)}) mode=${baseline.mode ?? 'full'} (status ${baseline.status}${totals})`,
     );
+    if (baseline.gate && baseline.gate.applied === false) {
+      console.error(
+        `[mutation] 注意: この台帳はゲートなしで作成されました (${baseline.gate.skippedReason ?? '理由記録なし'})`,
+      );
+    }
   }
   console.error(`[mutation] 判定: ${state.fresh ? 'FRESH' : 'STALE'} — ${state.reason}`);
   if (state.fresh) return 0;
@@ -674,6 +750,10 @@ const current = currentSources();
 // 計測対象に未コミットの変更がないかは run の前に見る (30 分の full run を
 // 回してから「証明できない」と分かるのを避ける)。
 const measuredHead = measurementHead(current);
+const baselineExists = existsSync(baselinePath);
+const markerExists = existsSync(markerPath);
+const hasMeasuredState = baselineExists || markerExists;
+const allowUngated = process.env.MUTATION_ALLOW_UNGATED === '1';
 const ledger = readBaseline();
 const markerState = readMarker();
 const markerValid = isValidMarker(markerState);
@@ -712,7 +792,7 @@ function applyBaseOverride(coverage) {
 }
 if (!scoped && !forceFull) {
   if (!markerValid) {
-    fullReason = markerState === null ? null : 'marker が壊れている / 旧形式';
+    fullReason = !markerExists ? null : 'marker が壊れている / 旧形式';
   } else if (configChanged) {
     fullReason = '設定 / 依存 / テスト入力が変わった (未計測の mutant が増えうる)';
   } else {
@@ -748,8 +828,8 @@ if (!scoped && !forceFull) {
 //      `--since <base> --include-test-changes`
 //      （1 pass だけで済ませるとテスト変更が 0 件になる。逆に pass 1 に
 //        `--include-test-changes` を入れると、変えたテストが触る関数の
-//        **既存** survivor までゲート対象になる。この repo では 125 件あり、
-//        無関係なテスト編集を止めてしまう。ゲートは「今回変えたソース」に限定する）
+//        **既存** survivor までゲート対象になり無関係なテスト編集を止めてしまう。
+//        ゲートは「今回変えたソース」に限定する）
 //
 // `--reporter` を明示されたら 1 pass で回す。`--reporter agent` は stdout に
 // JSON を 1 つだけ吐く前提なので、2 pass にすると JSON が 2 つ並んで壊れる。
@@ -762,41 +842,131 @@ const reporterExplicit = hasFlag('--reporter');
 const certifying = !informational && !scoped && !reporterExplicit;
 
 /**
- * full モードで certify する run に掛ける「変更ソースのゲート」の基準 (#1179 案 B)。
- * 台帳の head が HEAD の履歴にあればそれを、無ければ内容が一致する祖先 commit を
- * 使う。**どちらも「台帳から変わった計測対象」を差分に含むときだけ**基準に採る
- * (覆わない祖先 = 台帳外 source を隠す場合は採らない。#1179 review round 1 P1)。
- * 採れなければ null (ゲートを掛けず、理由を 1 行出す)。
+ * full モードで certify する run に掛ける「変更ソースのゲート」の基準 (#1179 案 B / #1204)。
+ * 1) 前回計測 commit (`previous.head`) が HEAD の履歴にあり変更を覆う -> `history`
+ * 2) `merge-base(HEAD, DEFAULT_SINCE)` の内容が台帳一致かつ変更を覆う -> `squash-ancestor`
+ * 3) (1)(2) が不成立でも `merge-base(HEAD, DEFAULT_SINCE)` が解決でき HEAD と異なる
+ *    (前進した develop への rebase 等) -> `merge-base-fallback` (分岐点..HEAD の自ブランチ
+ *    変更分をゲートした後に full pass で全ソースを計測する)
+ * 4) 基準を全く解決できない -> `base: null` (既測定状態なら呼び側で fail-closed exit 2、
+ *    本当の初回または `MUTATION_ALLOW_UNGATED=1` 明示時のみゲートなし certify)
  */
 function resolveGateBase(previous) {
+  if (!hasMeasuredState) {
+    return {
+      base: null,
+      source: null,
+      reasonCode: 'initial_run',
+      reason: '台帳・marker ともに存在しない初回実行',
+      notice: null,
+    };
+  }
   if (!previous || typeof previous.head !== 'string' || previous.head === '') {
-    return { base: null };
+    return {
+      base: null,
+      source: null,
+      reasonCode: 'corrupt_ledger',
+      reason: '台帳または marker が壊れている (head が欠損)',
+      notice: null,
+    };
   }
   if (!Array.isArray(previous.entries)) {
-    return { base: null, reason: '台帳の entries が不正 (配列でない)' };
+    return {
+      base: null,
+      source: null,
+      reasonCode: 'corrupt_ledger',
+      reason: '台帳の entries が不正 (配列でない)',
+      notice: null,
+    };
   }
-  const candidate =
-    isAncestor(previous.head, 'HEAD') === true
-      ? previous.head
-      : findContentMatchingAncestor(previous);
-  if (candidate === null) return { base: null };
-  const covered = diffCoversChangedSources(candidate, previous, current);
-  return covered.ok ? { base: candidate } : { base: null, reason: covered.reason };
+  if (isAncestor(previous.head, 'HEAD') === true) {
+    const covered = diffCoversChangedSources(previous.head, previous, current);
+    if (covered.ok) {
+      return {
+        base: previous.head,
+        source: 'history',
+        reasonCode: 'ok',
+        reason: null,
+        notice: null,
+      };
+    }
+    return {
+      base: null,
+      source: null,
+      reasonCode: 'diff_incomplete',
+      reason: covered.reason,
+      notice: null,
+    };
+  }
+  const probe = inspectContentMatchingAncestor(previous);
+  if (probe.ancestor !== null) {
+    const covered = diffCoversChangedSources(probe.ancestor, previous, current);
+    if (covered.ok) {
+      return {
+        base: probe.ancestor,
+        source: 'squash-ancestor',
+        reasonCode: 'ok',
+        reason: null,
+        notice: null,
+      };
+    }
+    return {
+      base: probe.mergeBase,
+      source: 'merge-base-fallback',
+      reasonCode: 'ok',
+      reason: null,
+      notice: `分岐点 (${probe.mergeBase.slice(0, 7)}) に前回台帳外の差分があるため (${covered.reason})、分岐点..HEAD の変更分をゲートしてから全ソースを計測します`,
+    };
+  }
+  if (probe.mergeBase !== null && probe.mergeBase !== probe.headSha) {
+    return {
+      base: probe.mergeBase,
+      source: 'merge-base-fallback',
+      reasonCode: 'ok',
+      reason: null,
+      notice: `${probe.reason} ため、分岐点 (${probe.mergeBase.slice(0, 7)})..HEAD の変更分をゲートしてから全ソースを計測します`,
+    };
+  }
+  return {
+    base: null,
+    source: null,
+    reasonCode: probe.reasonCode,
+    reason: probe.reason,
+    notice: null,
+  };
 }
 
-// #1179 案 B: full モードで certify する run にも「変更ソースのゲート」を掛ける。
+// #1179 案 B / #1204: full モードで certify する run にも「変更ソースのゲート」を掛ける。
 // 基準が決まれば `--since <base> --fail-on-survived` の pass を **先に** 回す
-// (落ちたら full を回さずに止め、40 分超の無駄を避ける)。基準が決まらないときは
-// ゲートを掛けずに理由を 1 行出す (台帳には書かない)。
+// (落ちたら full を回さずに止め、40 分超の無駄を避ける)。
+// 既測定状態なのに基準が全く決まらない場合は fail-closed (exit 2 で停止)。
+// 本当の初回、または `MUTATION_ALLOW_UNGATED=1` 明示時のみゲートなし certify を許可し、
+// 理由を `--plan` / stderr / 台帳の `gate` メタフィールドに残す。
 let gateBase = null;
+let gateSource = null;
+let gateReasonCode = null;
+let gateFallbackNotice = null;
 let gateSkippedReason = null;
+let gateBlocked = false;
 if (!diffMode && certifying) {
   const resolved = resolveGateBase(previousState);
   gateBase = resolved.base;
+  gateSource = resolved.source;
+  gateReasonCode = resolved.reasonCode;
+  gateFallbackNotice = resolved.notice;
   if (gateBase === null) {
-    gateSkippedReason =
-      '変更ソースのゲートは掛けません — 基準 (履歴にある前回計測 commit / 内容が一致する祖先 commit) が決まらない' +
-      (resolved.reason ? ` (${resolved.reason})` : '');
+    const detail = resolved.reason ? ` (${resolved.reason})` : '';
+    if (hasMeasuredState && !allowUngated) {
+      gateBlocked = true;
+      gateSkippedReason =
+        `変更ソースのゲート基準 (前回計測 commit / merge-base(HEAD, ${DEFAULT_SINCE})) を解決できないため fail-closed で停止します` +
+        detail;
+    } else if (hasMeasuredState && allowUngated) {
+      gateSkippedReason = `MUTATION_ALLOW_UNGATED=1 によりゲートなしで certify します${detail}`;
+    } else {
+      gateSkippedReason =
+        '変更ソースのゲートは掛けません — 初回実行のため基準が存在しない (台帳・marker なし)';
+    }
   }
 }
 const runs = informational
@@ -840,7 +1010,7 @@ if (informational) {
   console.error('[mutation] 全ソースを対象にします (MUTATION_FULL / --full)');
 } else if (!markerValid) {
   console.error(
-    markerState === null
+    !markerExists
       ? '[mutation] 初回実行: 全ソースを対象にします'
       : '[mutation] 全ソース run の記録 (.mutator/full-run.json) が壊れている / 旧形式なので、全ソースを対象にします',
   );
@@ -862,15 +1032,21 @@ if (!informational && !scoped && requestedNoGate && (diffMode || gateBase !== nu
     '[mutation] 変更ソースのゲート (--fail-on-survived) は無効化できません (--no-fail-on-survived は無視します)',
   );
 }
-// #1179 案 B: full モードで certify する run のゲート状態を 1 行で示す。
-// 基準が決まらなかった run は「ゲートを掛けない理由」を出す (docs にも記載)。
+// #1179 案 B / #1204: full モードで certify する run のゲート状態を 1 行で示す。
+// 既測定状態で基準が解決不能なら fail-closed の理由と解除方法も出す。
 if (!informational && !scoped && !diffMode) {
   if (gateBase !== null) {
+    if (gateFallbackNotice !== null) console.error(`[mutation] ${gateFallbackNotice}`);
     console.error(
       `[mutation] 全ソース run の前に変更ソースのゲートを回します: --since ${gateBase} --fail-on-survived`,
     );
   } else if (gateSkippedReason !== null) {
     console.error(`[mutation] ${gateSkippedReason}`);
+    if (gateBlocked) {
+      console.error(
+        `  対処: 1) git fetch origin で ${DEFAULT_SINCE} を取得  2) 変更を commit してから再実行  3) 意図的にゲートなしで再構築する場合のみ MUTATION_ALLOW_UNGATED=1 npm run test:mutation`,
+      );
+    }
   }
 }
 
@@ -878,11 +1054,22 @@ if (!informational && !scoped && !diffMode) {
 // モード判定 (marker 検証 / config 変更 / 差分基準の網羅性) のデバッグと、
 // docs に載せる検証用 (gate の判定を実行せずに確かめられる)。
 if (argv.includes('--plan')) {
-  const planBase = diffMode ? `since=${since}` : `since=${since} gate=${gateBase ?? 'none'}`;
+  const gateLabel = gateBlocked ? 'blocked' : (gateBase ?? 'none');
+  const gateSourcePart = gateSource ? ` gateSource=${gateSource}` : '';
+  const reasonPart = gateReasonCode && gateReasonCode !== 'ok' ? ` reason=${gateReasonCode}` : '';
+  const planBase = diffMode
+    ? `since=${since}`
+    : `since=${since} gate=${gateLabel}${gateSourcePart}${reasonPart}`;
   console.error(
     `[mutation] plan: mode=${diffMode ? 'incremental' : 'full'} certify=${certifying} ${planBase} runs=${JSON.stringify(runs)}`,
   );
   process.exit(0);
+}
+
+// #1204 fail-closed: 既測定状態 (台帳 / marker あり) なのにゲート基準を解決できない
+// 場合は full pass も回さず台帳も書かずに exit 2 で止める。
+if (gateBlocked) {
+  process.exit(2);
 }
 
 // 台帳は「ある commit の内容を測った」証明なので、証明できない状態のままでは
@@ -977,7 +1164,7 @@ function readTotals() {
 // local の marker (`.mutator/full-run.json`) は **全ソース run のときだけ** 書く。
 // これは「この端末の cache が全ソース分揃っている」の印で、差分の基準に使う。
 //
-// `certifying` が false の run (`--reporter` 付きの差分 / 部分実行 / 表示のみ)
+// `certifying` が false の run (`--reporter` 付き / 部分実行 / 表示のみ)
 // は台帳を書かない。ここを緩めると「ゲートを通らずに certified にする」
 // 迂回路ができてしまう。
 if (certifying && completed) {
@@ -1033,6 +1220,13 @@ if (certifying && completed) {
             fullRun,
             // 差分 run のときは「どこから引き継いだか」を残す (監査用)。
             carriedFrom: runMode === 'incremental' ? (previous?.completedAt ?? null) : null,
+            // 変更ソースのゲート適用記録 (#1204)。ゲートなし certify を台帳側でも識別する。
+            gate: {
+              applied: diffMode || gateBase !== null,
+              base: diffMode ? since : gateBase,
+              source: diffMode ? 'diff' : gateSource,
+              skippedReason: diffMode || gateBase !== null ? null : gateSkippedReason,
+            },
           },
           null,
           2,
@@ -1083,7 +1277,11 @@ if (certifying && completed) {
       '[mutation] 変更したソースに検出されていない mutant が残っています (--fail-on-survived)。',
     );
     console.error(
-      '  1) 詳細を見る: npx mutator --since ' + `${gateBaseForHint} --reporter agent > .mutator/agent.json`,
+      '  1) 詳細を見る (bash / WSL2): npx mutator --since ' +
+        `${gateBaseForHint} --reporter agent > .mutator/agent.json`,
+    );
+    console.error(
+      '     (PowerShell 5.1 の `>` は UTF-16/BOM で JSON が壊れるため、pwsh または [System.IO.File]::WriteAllText を使う)',
     );
     console.error(
       '  2) トリアージ: テストを追加して殺す / デッドコードなら消す / equivalent なら accept',

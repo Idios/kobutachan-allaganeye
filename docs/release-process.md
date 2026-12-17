@@ -344,7 +344,7 @@ gh api 'repos/Idios/kobutachan-allaganeye/rulesets?includes_parents=true'
 2. `develop-x.x.0` から `release/vX.Y.Z` を切り、`release/vX.Y.Z → main` のリリース PR を作成・マージ
 3. `main` にタグを打つ (`v0.x.0`)
 4. GitHub Release を作成（変更内容サマリ付き、`release-publish.yml` 自動 or `docs/release-process.md` §手動リリース手順）
-5. `main` から次バージョンの `develop-x.x.0` ブランチを作成し、その時点で[バージョン保持箇所](versioning.md#バージョン管理場所)を**全箇所**まとめて `x.y.0` に更新（`.dev` 等の pre-release 識別子は付けない。PyPI 未公開のため不要）。更新後に `python scripts/check_version_consistency.py` で全箇所一致を確認する
+5. `main` から次バージョンの `develop-x.x.0` ブランチを作成して `origin` へ push し、その時点で[バージョン保持箇所](versioning.md#バージョン管理場所)を**全箇所**まとめて `x.y.0` に更新（`.dev` 等の pre-release 識別子は付けない。PyPI 未公開のため不要）。更新後に `python scripts/check_version_consistency.py` で全箇所一致を確認する。あわせて `git fetch origin` 後に `cd gui && npm run test:mutation -- --plan` を実行し、`gui/scripts/mutation.mjs` の `DEFAULT_SINCE` 自動解決が新しい `origin/develop-x.y.0` を指すこと（または既定フォールバック値の更新要否）を確認する（#1203）
 6. 次バージョンで対象となるレイヤー / 機能の Issue を作成し、作業開始（0.4.0 は L4 + L6 + L7 の 3 層が対象）
 
 ## 手動リリース手順 (CI 迂回)

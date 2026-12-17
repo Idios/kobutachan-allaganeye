@@ -58,7 +58,7 @@
 ### prose-only の理由
 
 - `pages-site`: SSoT は `docs/github-pages.md`。公開 URL / デプロイ元 branch / 公開対象の一覧と初回セットアップ手順を同 doc に集約し、workflow / `_config.yml` / README は設定値またはポインタのみを持つ。`assets/js/site.js` の除外 path リダイレクト対象は `_config.yml` の `exclude` と同期する。**gate を持たない理由**: GitHub Pages 側の設定と自然言語の説明が対象で、repo 内に機械可読な正が無い。**再確認トリガー**: repository rename / custom domain 設定 / deploy branch の変更 / 公開対象の追加・除外。
-- `mutation-gate-scope`: ゲートが掛かるかは wrapper (`gui/scripts/mutation.mjs`) の実行時の分岐で決まり、`--plan` / stderr に出る。gate pass の argv 生成 と CI job `mutation-baseline` が発火点。**再確認トリガー**: `runs` の組み立て / モード判定（差分 vs full）/ 基準解決（履歴の head・内容一致祖先）を変えたとき。`tests/scripts/test_mutation_wrapper_base_fallback.py` の `--plan` ベースの pin test が挙動を固定する
+- `mutation-gate-scope`: SSoT は `gui/scripts/mutation.mjs`（モード判定・基準解決・fail-closed と `gate` 記録）。**gate を持たない理由**: 実行時の分岐自体は `tests/scripts/test_mutation_wrapper_base_fallback.py` と CI `mutation-baseline` が検査するが、doc 側の散文説明との一致は自然言語の判定であり機械化しない。**再確認トリガー**: `runs` の組み立て / モード判定（差分 vs full）/ 基準解決（履歴・squash 祖先・rebase フォールバック・fail-closed）を変えたとき (#1179 / #1203 / #1204)
 - `gui-eval`: SSoT は `AGENTS.md` §Iron Law 6。**gate を持たない理由**: GUI 評価を実施したか / 未実施理由を記録したかは自然言語の判断で機械化できない。**再確認トリガー**: `scripts/wsl-gui-e2e.sh` のオプション・workflow の操作対象を変えたとき / GUI 評価ルールの条文を変えたとき
 
 - `model-routing`: モデル名は外部サービス側の名称で、repo 内に機械可読な正が無い。**再確認トリガー**: モデルの追加・廃止 / ルーティング表の行追加・削除 / OpenCode・Zed の `subagent`・`spawn_agent` 仕様変更。変更時は `AGENTS.md` §モデルルーティング を起点に手動照合する
