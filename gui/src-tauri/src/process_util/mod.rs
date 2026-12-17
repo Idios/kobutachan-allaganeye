@@ -29,7 +29,7 @@ pub mod job_object;
 /// を割り当てる挙動を抑止する。`CREATE_NO_WINDOW` は winbase.h 由来の定数
 /// (0x0800_0000)。`tokio::process::Command::creation_flags(u32)` は tokio
 /// 1.x で `std::os::windows::process::CommandExt::creation_flags` 相当の
-/// 専用 method を提供している ([tokio 1.52 docs](https://docs.rs/tokio/1.52.1/tokio/process/struct.Command.html#method.creation_flags))。
+/// 専用 method を提供している ([tokio 1.54 docs](https://docs.rs/tokio/1.54.2/tokio/process/struct.Command.html#method.creation_flags))。
 #[cfg(target_os = "windows")]
 pub(crate) fn apply_no_window(cmd: &mut tokio::process::Command) -> &mut tokio::process::Command {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;

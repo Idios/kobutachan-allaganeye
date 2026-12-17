@@ -23,7 +23,7 @@ serde_json = "=1.0.157"
 #   - net: tokio::net::TcpListener (axum server bind)
 #   - time: tokio::time::{sleep, timeout}
 # bytes / fs / io-std / mio / parking_lot / signal / socket2 / tracing は未使用。
-tokio = { version = "=1.52.1", features = ["rt-multi-thread", "macros", "process", "sync", "io-util", "net", "time"] }
+tokio = { version = "=1.54.2", features = ["rt-multi-thread", "macros", "process", "sync", "io-util", "net", "time"] }
 axum = { version = "=0.8.9", features = ["macros"] }
 tower-http = { version = "=0.6.8", features = ["fs"] }
 futures = "=0.3.32"

@@ -75,7 +75,7 @@ jobs:
       - name: Run cargo audit (warnings, with the ignore ledger)
         working-directory: gui/src-tauri
         # `--deny warnings`: unmaintained / unsound / yanked でも fail させる。
-        # 既知の 11 件は `.cargo/audit.toml` で理由 + 追跡 issue (#1170) 付きで
+        # 既知の 10 件は `.cargo/audit.toml` で理由 + 追跡 issue (#1170) 付きで
         # ignore 済みなので、**ignore に無い advisory が出たときだけ** red になる
         # (「解消済み or 理由付き許容」の機械強制)。
         #
