@@ -45,6 +45,7 @@
 | change-convergence-workflow | 変更収束ワークフロー（影響確認 → 文書化 → 実装・テスト → 波及立ち戻り → 収束、S2 適用境界、Iron Law 3 波及拡大境界） | docs/l2-workflow.md | AGENTS.md, .agents/skills/impact-converge/SKILL.md, .agents/skills/scope-guard/SKILL.md, .agents/skills/review-pr/SKILL.md, .agents/skills/iterate-review/SKILL.md, docs/issue-policy.md, .github/pull_request_template.md | prose-only | none | active |
 | overview-review-launch-condition | 俯瞰レビューの起動条件（4 条件と `CHANGELOG.md` 除外）と記録書式 | .github/scripts/check-pr-checklist.js | .github/pull_request_template.md, docs/overview-review-guide.md, AGENTS.md, .agents/skills/review-pr/SKILL.md | prose-only | none | active |
 | source-issue-extraction | PR からの「元 issue」抽出定義（`closingIssuesReferences` ∪ 行頭 `Refs` 宣言行）・孤立 PR 文言・判定記号 4 値・`FN` 記法 | .agents/skills/enforce-acceptance-criteria/SKILL.md | .agents/skills/review-pr/SKILL.md, .agents/skills/iterate-review/SKILL.md, .agents/skills/close-issue/SKILL.md, docs/l2-workflow.md | prose-only | none | active |
+| root-dotfiles-guard | repo root 直下の追跡許可ドットファイル allowlist とスクリプト拡張子禁止ガード | scripts/check_root_dotfiles.py | .github/workflows/ci.yml, docs/l2-workflow.md, .gitignore | checked | ci:python:Check root dotfiles and scripts | active |
 
 ## 備考
 

@@ -72,3 +72,7 @@ _data/site.json
 .superpowers/
 .tmp-minimap/
 .tmp-822-analysis/
+
+# Temporary scratch scripts / probe files at repo root (#1111)
+/.fix*.py
+/.tmp*
