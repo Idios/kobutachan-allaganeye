@@ -257,21 +257,99 @@ mod tests {
         out
     }
 
-    /// Return the production slice of a Rust source file (everything before
-    /// `#[cfg(test)]\nmod tests {`).
-    fn production_source(src: &str) -> &str {
-        src.find("\n#[cfg(test)]\nmod tests {")
-            .map(|idx| &src[..idx])
-            .unwrap_or(src)
+    /// Remove every `#[cfg(test)]`-annotated item (modules, helper functions,
+    /// impl blocks, etc.) from comment/string-stripped Rust source while
+    /// preserving newlines.
+    fn strip_cfg_test_items(cleaned: &str) -> String {
+        let bytes = cleaned.as_bytes();
+        let len = bytes.len();
+        let mut out = String::with_capacity(len);
+        let mut pos = 0usize;
+
+        while pos < len {
+            let line_end = cleaned[pos..]
+                .find('\n')
+                .map(|off| pos + off)
+                .unwrap_or(len);
+            let line = &cleaned[pos..line_end];
+            let trimmed = line.trim();
+
+            if trimmed.starts_with("#[") && trimmed.contains("cfg(test)") {
+                // Blank out the attribute line itself.
+                for _ in pos..line_end {
+                    out.push(' ');
+                }
+                if line_end < len {
+                    out.push('\n');
+                }
+                pos = (line_end + 1).min(len);
+
+                // Skip any following attributes / blank lines until the annotated item body.
+                let mut i = pos;
+                while i < len {
+                    let le = cleaned[i..].find('\n').map(|off| i + off).unwrap_or(len);
+                    let tr = cleaned[i..le].trim();
+                    if tr.is_empty() || tr.starts_with("#[") {
+                        for _ in i..le {
+                            out.push(' ');
+                        }
+                        if le < len {
+                            out.push('\n');
+                        }
+                        i = (le + 1).min(len);
+                    } else {
+                        break;
+                    }
+                }
+
+                // Consume the item up to its matching closing `}` or terminating `;`.
+                let mut depth = 0usize;
+                let mut seen_brace = false;
+                while i < len {
+                    let b = bytes[i];
+                    if b == b'\n' {
+                        out.push('\n');
+                    } else {
+                        out.push(' ');
+                    }
+                    i += 1;
+                    if b == b'{' {
+                        seen_brace = true;
+                        depth += 1;
+                    } else if b == b'}' && seen_brace {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    } else if b == b';' && !seen_brace {
+                        break;
+                    }
+                }
+                pos = i;
+                continue;
+            }
+
+            out.push_str(line);
+            if line_end < len {
+                out.push('\n');
+            }
+            pos = (line_end + 1).min(len);
+        }
+
+        out
     }
 
-    /// Parse a top-level function signature line (column 0) and return the
-    /// function name if the line starts a `fn` item.
-    fn parse_top_level_fn_name(line: &str) -> Option<String> {
-        if line.starts_with(' ') || line.starts_with('\t') {
-            return None;
-        }
-        let mut rest = line;
+    /// Return comment/string-stripped production source with all `#[cfg(test)]`
+    /// items removed.
+    fn cleaned_production_source(src: &str) -> String {
+        strip_cfg_test_items(&strip_comments_and_strings(src))
+    }
+
+    /// Parse a function signature line at any indentation (top-level, inside
+    /// `impl` blocks, or inside nested `mod` blocks) and return the function
+    /// name if the line starts a `fn` item.
+    fn parse_fn_name(line: &str) -> Option<String> {
+        let mut rest = line.trim_start();
         if let Some(after_pub) = rest.strip_prefix("pub") {
             if let Some(after_ws) = after_pub.strip_prefix(' ') {
                 rest = after_ws.trim_start();
@@ -281,6 +359,9 @@ mod tests {
             } else {
                 return None;
             }
+        }
+        if let Some(after_const) = rest.strip_prefix("const ") {
+            rest = after_const.trim_start();
         }
         if let Some(after_async) = rest.strip_prefix("async ") {
             rest = after_async.trim_start();
@@ -300,66 +381,50 @@ mod tests {
         }
     }
 
-    /// Extract all non-`#[cfg(test)]` top-level function `(name, body)` pairs
-    /// from production source using brace depth on comment/string-stripped text.
-    fn production_top_level_functions(src: &str) -> Vec<(String, String)> {
-        let cleaned = strip_comments_and_strings(production_source(src));
+    /// Extract all production function/method `(name, body)` pairs from
+    /// `prod_cleaned` (including methods inside `impl` blocks and functions
+    /// inside nested `mod` blocks). Function bodies are consumed as a whole so
+    /// nested local helpers do not double-count occurrences inside their parent.
+    fn production_functions(prod_cleaned: &str) -> Vec<(String, String)> {
         let mut results = Vec::new();
-        let bytes = cleaned.as_bytes();
+        let bytes = prod_cleaned.as_bytes();
         let len = bytes.len();
-
         let mut line_start = 0usize;
-        let mut pending_cfg_test = false;
 
         while line_start < len {
-            let line_end = cleaned[line_start..]
+            let line_end = prod_cleaned[line_start..]
                 .find('\n')
                 .map(|off| line_start + off)
                 .unwrap_or(len);
-            let line = &cleaned[line_start..line_end];
-            let trimmed = line.trim();
+            let line = &prod_cleaned[line_start..line_end];
 
-            if trimmed.starts_with("#[") {
-                if trimmed.contains("cfg(test)") {
-                    pending_cfg_test = true;
-                }
-                line_start = (line_end + 1).min(len);
-                continue;
-            }
-
-            if trimmed.is_empty() {
-                line_start = (line_end + 1).min(len);
-                continue;
-            }
-
-            if let Some(name) = parse_top_level_fn_name(line) {
-                let is_test_only = pending_cfg_test;
-                pending_cfg_test = false;
-
-                // Find opening `{` of the function body and match its closing `}`.
-                if let Some(open_rel) = cleaned[line_start..].find('{') {
-                    let open_idx = line_start + open_rel;
-                    let mut depth = 0usize;
-                    let mut close_idx = len;
-                    for (off, &b) in bytes[open_idx..].iter().enumerate() {
-                        if b == b'{' {
-                            depth += 1;
-                        } else if b == b'}' {
-                            depth -= 1;
-                            if depth == 0 {
-                                close_idx = open_idx + off + 1;
-                                break;
+            if let Some(name) = parse_fn_name(line) {
+                // Find the opening `{` of the function body (skipping trait
+                // method declarations ending in `;` before any `{`).
+                let rest = &prod_cleaned[line_start..];
+                let open_rel = rest.find('{');
+                let semi_rel = rest.find(';');
+                if let Some(open_off) = open_rel {
+                    if semi_rel.is_none_or(|s| open_off < s) {
+                        let open_idx = line_start + open_off;
+                        let mut depth = 0usize;
+                        let mut close_idx = len;
+                        for (off, &b) in bytes[open_idx..].iter().enumerate() {
+                            if b == b'{' {
+                                depth += 1;
+                            } else if b == b'}' {
+                                depth -= 1;
+                                if depth == 0 {
+                                    close_idx = open_idx + off + 1;
+                                    break;
+                                }
                             }
                         }
+                        results.push((name, prod_cleaned[open_idx..close_idx].to_string()));
+                        line_start = close_idx;
+                        continue;
                     }
-                    if !is_test_only {
-                        results.push((name, cleaned[open_idx..close_idx].to_string()));
-                    }
-                    line_start = close_idx;
-                    continue;
                 }
-            } else {
-                pending_cfg_test = false;
             }
 
             line_start = (line_end + 1).min(len);
@@ -398,12 +463,16 @@ mod tests {
     fn verify_apply_no_window_coverage(src: &str) -> Result<(), String> {
         use std::collections::{BTreeMap, BTreeSet};
 
-        let funcs: BTreeMap<String, String> =
-            production_top_level_functions(src).into_iter().collect();
+        let prod_cleaned = cleaned_production_source(src);
+        let funcs_vec = production_functions(&prod_cleaned);
+        let mut funcs: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (name, body) in funcs_vec {
+            funcs.entry(name).or_default().push(body);
+        }
 
         let actual_spawn_sites: BTreeSet<String> = funcs
             .iter()
-            .filter(|(_, body)| body.contains("Command::new("))
+            .filter(|(_, bodies)| bodies.iter().any(|b| b.contains("Command::new(")))
             .map(|(name, _)| name.clone())
             .collect();
 
@@ -437,11 +506,34 @@ mod tests {
             ));
         }
 
+        // Cross-check total `Command::new(` occurrences across the entire
+        // production source so a spawn hidden outside parsed functions (e.g.
+        // inside a macro or static initializer) can never slip past unnoticed.
+        let total_occurrences = prod_cleaned.matches("Command::new(").count();
+        let accounted_occurrences: usize = expected_all
+            .iter()
+            .filter_map(|name| funcs.get(name))
+            .flat_map(|bodies| bodies.iter())
+            .map(|body| body.matches("Command::new(").count())
+            .sum();
+        if total_occurrences != accounted_occurrences {
+            return Err(format!(
+                "unaccounted Command::new( occurrence(s) in production code: \
+                 total={total_occurrences}, accounted_in_expected_fns={accounted_occurrences}."
+            ));
+        }
+
         for name in &expected_apply {
-            let body = funcs
+            let bodies = funcs
                 .get(name)
                 .ok_or_else(|| format!("expected spawn site `{name}` not found"))?;
-            if !body.contains("apply_no_window") {
+            if bodies.len() != 1 {
+                return Err(format!(
+                    "expected unique function `{name}`, found {} definitions",
+                    bodies.len()
+                ));
+            }
+            if !bodies[0].contains("apply_no_window") {
                 return Err(format!(
                     "function `{name}` calls Command::new but does not call `apply_no_window`. \
                      #679 fix has regressed -- re-apply the helper at the spawn site."
@@ -450,10 +542,10 @@ mod tests {
         }
 
         for name in &expected_exempt {
-            let body = funcs
+            let bodies = funcs
                 .get(name)
                 .ok_or_else(|| format!("exempt spawn site `{name}` not found"))?;
-            if body.contains("apply_no_window") {
+            if bodies.iter().any(|b| b.contains("apply_no_window")) {
                 return Err(format!(
                     "exempt function `{name}` unexpectedly calls `apply_no_window`."
                 ));
@@ -463,15 +555,42 @@ mod tests {
         Ok(())
     }
 
+    /// Count occurrences of `<ident>(` where the character immediately
+    /// preceding `<ident>` is not an ASCII identifier character (`[A-Za-z0-9_]`),
+    /// so `untrack_child(` is never confused with `track_child(`.
+    fn count_ident_calls(haystack: &str, ident: &str) -> usize {
+        let needle = format!("{ident}(");
+        let bytes = haystack.as_bytes();
+        let mut count = 0usize;
+        let mut start = 0usize;
+        while let Some(rel) = haystack[start..].find(&needle) {
+            let pos = start + rel;
+            let prev_is_ident =
+                pos > 0 && (bytes[pos - 1].is_ascii_alphanumeric() || bytes[pos - 1] == b'_');
+            if !prev_is_ident {
+                count += 1;
+            }
+            start = pos + needle.len();
+        }
+        count
+    }
+
     fn verify_tracked_spawn_site_coverage(src: &str) -> Result<(), String> {
         use std::collections::{BTreeMap, BTreeSet};
 
-        let funcs: BTreeMap<String, String> =
-            production_top_level_functions(src).into_iter().collect();
+        let prod_cleaned = cleaned_production_source(src);
+        let funcs_vec = production_functions(&prod_cleaned);
+        let mut funcs: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (name, body) in funcs_vec {
+            funcs.entry(name).or_default().push(body);
+        }
 
         let actual_tracked: BTreeSet<String> = funcs
             .iter()
-            .filter(|(name, body)| name.as_str() != "track_child" && body.contains("track_child("))
+            .filter(|(name, bodies)| {
+                name.as_str() != "track_child"
+                    && bodies.iter().any(|b| count_ident_calls(b, "track_child") > 0)
+            })
             .map(|(name, _)| name.clone())
             .collect();
 
@@ -490,19 +609,47 @@ mod tests {
             ));
         }
 
+        // Cross-check total `track_child(` call sites across production code
+        // (subtracting `fn track_child(` declaration(s), ignoring `untrack_child(`).
+        let total_track_tokens = count_ident_calls(&prod_cleaned, "track_child");
+        let decl_tokens = prod_cleaned.matches("fn track_child(").count();
+        let total_track_calls = total_track_tokens.saturating_sub(decl_tokens);
+        let accounted_calls: usize = expected_tracked
+            .iter()
+            .filter_map(|name| funcs.get(name))
+            .flat_map(|bodies| bodies.iter())
+            .map(|body| count_ident_calls(body, "track_child"))
+            .sum();
+        if total_track_calls != accounted_calls {
+            return Err(format!(
+                "unaccounted track_child( call(s) in production code: \
+                 total={total_track_calls}, accounted_in_expected_fns={accounted_calls}."
+            ));
+        }
+
         for name in &expected_tracked {
-            let body = funcs
+            let bodies = funcs
                 .get(name)
                 .ok_or_else(|| format!("tracked spawn site `{name}` not found"))?;
+            if bodies.len() != 1 {
+                return Err(format!(
+                    "expected unique tracked function `{name}`, found {} definitions",
+                    bodies.len()
+                ));
+            }
+            let body = &bodies[0];
             if !body.contains("apply_process_group") {
                 return Err(format!(
                     "function `{name}` no longer calls apply_process_group. \
                      Unix process-tree kill has regressed."
                 ));
             }
-            if !body.contains("process_group,") {
+            // Allow both shorthand (`process_group,`) and explicit (`process_group: ...`) field init.
+            let sets_process_group_field =
+                body.contains("process_group,") || body.contains("process_group:");
+            if !sets_process_group_field || !body.contains("unix_process_group_of_child") {
                 return Err(format!(
-                    "function `{name}` no longer stores process_group on TrackedChild. \
+                    "function `{name}` no longer records unix_process_group_of_child on TrackedChild. \
                      Unix process-tree kill has regressed."
                 ));
             }
@@ -515,6 +662,21 @@ mod tests {
         }
 
         Ok(())
+    }
+
+    fn collect_rs_files_recursively(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        let mut entries: Vec<std::path::PathBuf> = std::fs::read_dir(dir)
+            .unwrap_or_else(|e| panic!("failed to read {}: {e}", dir.display()))
+            .map(|e| e.expect("dir entry").path())
+            .collect();
+        entries.sort();
+        for path in entries {
+            if path.is_dir() {
+                collect_rs_files_recursively(&path, out);
+            } else if path.extension().and_then(|s| s.to_str()) == Some("rs") {
+                out.push(path);
+            }
+        }
     }
 
     #[test]
@@ -561,28 +723,38 @@ mod tests {
 
     #[test]
     fn other_tauri_modules_have_no_production_command_spawns() {
-        // Ensure spawn sites cannot silently bypass `lib.rs` coverage checks
-        // by being added to sibling modules.
-        let siblings: &[(&str, &str)] = &[
-            ("error.rs", include_str!("../error.rs")),
-            ("integrity.rs", include_str!("../integrity.rs")),
-            ("logging.rs", include_str!("../logging.rs")),
-            ("main.rs", include_str!("../main.rs")),
-            ("process_util/job_object.rs", include_str!("job_object.rs")),
-        ];
-        for (file, src) in siblings {
-            let spawns: Vec<String> = production_top_level_functions(src)
-                .into_iter()
-                .filter(|(_, body)| body.contains("Command::new("))
-                .map(|(name, _)| name)
-                .collect();
-            assert!(
-                spawns.is_empty(),
-                "unexpected production Command::new spawn in {file}: {spawns:?}. \
+        // Recursively scan every .rs file under `gui/src-tauri/src/` except
+        // `lib.rs` (including `process_util/mod.rs` itself and any future
+        // modules) so spawn sites cannot silently bypass `lib.rs` checks.
+        let src_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let lib_rs = src_dir.join("lib.rs");
+        let mut rs_files = Vec::new();
+        collect_rs_files_recursively(&src_dir, &mut rs_files);
+
+        let mut checked = 0usize;
+        for path in rs_files {
+            if path == lib_rs {
+                continue;
+            }
+            checked += 1;
+            let content = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
+            let prod = cleaned_production_source(&content);
+            let count = prod.matches("Command::new(").count();
+            assert_eq!(
+                count,
+                0,
+                "unexpected production Command::new( spawn ({count} occurrence(s)) in {}. \
                  Keep spawn sites audited under process_util tests and \
-                 docs/process-tree-orphan-audit.md."
+                 docs/process-tree-orphan-audit.md.",
+                path.display()
             );
         }
+        assert!(
+            checked >= 6,
+            "expected at least 6 non-lib .rs files under {}, scanned {checked}",
+            src_dir.display()
+        );
     }
 
     #[test]
@@ -600,6 +772,38 @@ mod tests {
         assert!(
             err.contains("rogue_unregistered_spawn"),
             "error should name the unregistered function, got: {err}"
+        );
+    }
+
+    #[test]
+    fn verify_apply_no_window_coverage_rejects_spawn_inside_impl_and_nested_mod() {
+        let src = include_str!("../lib.rs");
+        let insert_at = src
+            .find("\n#[cfg(test)]\nmod tests {")
+            .expect("lib.rs test module marker");
+
+        let mut with_impl = src.to_string();
+        with_impl.insert_str(
+            insert_at,
+            "\nimpl VideoServer {\n    fn rogue_impl_spawn() {\n        let _ = tokio::process::Command::new(\"ffmpeg\");\n    }\n}\n",
+        );
+        let err_impl = verify_apply_no_window_coverage(&with_impl)
+            .expect_err("Command::new inside impl method must fail verification");
+        assert!(
+            err_impl.contains("rogue_impl_spawn"),
+            "error should name rogue_impl_spawn, got: {err_impl}"
+        );
+
+        let mut with_mod = src.to_string();
+        with_mod.insert_str(
+            insert_at,
+            "\nmod rogue_submod {\n    pub fn nested_spawn() {\n        let _ = tokio::process::Command::new(\"ffprobe\");\n    }\n}\n",
+        );
+        let err_mod = verify_apply_no_window_coverage(&with_mod)
+            .expect_err("Command::new inside nested mod must fail verification");
+        assert!(
+            err_mod.contains("nested_spawn"),
+            "error should name nested_spawn, got: {err_mod}"
         );
     }
 
@@ -648,10 +852,10 @@ mod tests {
         let mut with_unregistered = src.to_string();
         with_unregistered.insert_str(
             insert_at,
-            "\nasync fn rogue_tracked_site() {\n    let _ = track_child(TrackedChild::no_job(todo!())).await;\n}\n",
+            "\nimpl VideoServer {\n    async fn rogue_tracked_site() {\n        let _ = track_child(TrackedChild::no_job(todo!())).await;\n    }\n}\n",
         );
         let err = verify_tracked_spawn_site_coverage(&with_unregistered)
-            .expect_err("unregistered track_child site must fail");
+            .expect_err("unregistered track_child site inside impl must fail");
         assert!(
             err.contains("rogue_tracked_site"),
             "error should name rogue_tracked_site, got: {err}"

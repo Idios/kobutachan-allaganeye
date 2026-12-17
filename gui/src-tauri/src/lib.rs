@@ -2027,7 +2027,7 @@ fn validate_open_folder_request(path: &str) -> Result<(), AppError> {
 /// 移行を中止し、未使用の同プラグイン依存および `shell:*` 権限も撤去済み。
 ///
 /// **#727 (2026-05-13) / #742**: 元 `std::process::Command` から
-/// `tokio::process::Command` に切り替え、lib.rs 内全 11 spawn site を
+/// `tokio::process::Command` に切り替え、lib.rs 内全 spawn site を
 /// `tokio::process::Command` で統一維持する (一覧は
 /// `docs/process-tree-orphan-audit.md` を参照)。
 ///
