@@ -655,6 +655,19 @@ PR 本文・コミットメッセージに `Closes` / `Fixes` / `Resolves` キ�
 - **Why**: `docs/release-process.md` のコミットルールに明記
 - **How**: 全コミットに `[<session-id>]` を付与 (例: `[admiring-gates-fcda42]`)
 
+### path 明示で git add する（一時スクリプト混入防止、#1111）
+
+commit 時は **path を明示**して `git add <path>` を実行する。`git add -A` / `git add .` / `git commit -a` は使わない。
+
+- **Why**: 過去に PR 作業用の一時スクリプト（`.fix2_issues.py` / `.fix5_prbody.py`）が `git add -A` によって 2 回連続で commit に混入した。public repo では削除コミット後も履歴から内容が閲覧でき、秘密情報露出の経路になる
+- **How**:
+  - 作業用の一時スクリプト・一時データは repo 内ではなく OS の一時ディレクトリ（WSL2/Linux は `/tmp/opencode`、Windows は `%TEMP%` 等）に作成する
+  - ステージングは対象ファイルを列挙して `git add <path1> <path2> ...` で行う
+- **規約・ガード導入の 3 点セット**（§規約・ガード導入の 3 点セット 準拠）:
+  - **①発火点**: `.github/workflows/ci.yml` の `python` job（`Check root dotfiles and scripts (#1111)` step）が [`scripts/check_root_dotfiles.py`](../scripts/check_root_dotfiles.py) を実行し、repo root 直下の allowlist 外ドットファイルおよびスクリプト拡張子を追跡時に exit 1 で止める（allowlist と禁止拡張子の正は同スクリプトの `ALLOWED_ROOT_DOTFILES` / `BANNED_ROOT_SCRIPT_EXTS`）
+  - **②非実施時の記録**: CI gate のため非実施経路は無い。allowlist へ新しいドットファイルを追加するときは `ALLOWED_ROOT_DOTFILES` に用途・必要性の理由を必ず書く（空理由は exit 2 の構造エラー）
+  - **③red 実証**: `tests/scripts/test_check_root_dotfiles.py` が一時 git repo への違反ファイル注入（exit 1）と除去後の復帰（exit 0）を pin している
+
 ## doc 節参照健全性確認 (§「セクション名」grep)
 
 > originally from `feedback_doc_section_ref_check.md`, absorbed 2026-05-01

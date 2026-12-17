@@ -109,6 +109,9 @@ jobs:
             exit 1
           fi
 
+      - name: Check root dotfiles and scripts (#1111)
+        run: python scripts/check_root_dotfiles.py
+
       - name: Lint
         run: ruff check .
 

@@ -67,6 +67,7 @@ EXPECTED_IDS = {
     "change-convergence-workflow",
     "overview-review-launch-condition",
     "source-issue-extraction",
+    "root-dotfiles-guard",
 }
 
 
