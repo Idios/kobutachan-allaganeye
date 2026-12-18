@@ -150,6 +150,48 @@ const INPUT_FILES = ['mutator.accepted.json', join('scripts', 'mutation.mjs')];
 
 // CRLF を LF に正規化してハッシュする file (それ以外は byte のまま)。
 const TEXT_FILE = /\.(ts|tsx|js|jsx|mjs|cjs|json|css|html|md|txt|yml|yaml|svg)$/;
+const SEMVER_LIKE = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
+
+/**
+ * 計測対象ハッシュ用の内容正規化。
+ *
+ * - TEXT_FILE は CRLF -> LF に正規化し、Windows / Linux 間の改行差で STALE にしない。
+ * - `package.json` / `package-lock.json` は、`gui/vite.config.ts` が `__APP_VERSION__` に
+ *   埋め込む SemVer の `version` 変更だけで `config.hash` が変わって 40 分超の full run を
+ *   強いられないよう、有効な SemVer 文字列のみ `<semver>` へ正規化する。
+ *   非 SemVer（空文字・欠損）や不正 JSON は正規化せず生テキストのままハッシュする。
+ */
+function normalizeTrackedContent(relPath, bytes) {
+  if (!TEXT_FILE.test(relPath)) return bytes;
+  const text = bytes.toString('utf-8').replace(/\r\n/g, '\n');
+  if (relPath === 'package.json' || relPath === 'package-lock.json') {
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        if (typeof parsed.version === 'string' && SEMVER_LIKE.test(parsed.version)) {
+          parsed.version = '<semver>';
+        }
+        if (
+          relPath === 'package-lock.json' &&
+          parsed.packages !== null &&
+          typeof parsed.packages === 'object' &&
+          !Array.isArray(parsed.packages) &&
+          parsed.packages[''] !== null &&
+          typeof parsed.packages[''] === 'object' &&
+          !Array.isArray(parsed.packages['']) &&
+          typeof parsed.packages[''].version === 'string' &&
+          SEMVER_LIKE.test(parsed.packages[''].version)
+        ) {
+          parsed.packages[''].version = '<semver>';
+        }
+        return Buffer.from(JSON.stringify(parsed), 'utf-8');
+      }
+    } catch {
+      // 壊れた JSON はそのままハッシュし、異常な変更を見逃さない
+    }
+  }
+  return Buffer.from(text, 'utf-8');
+}
 
 function walkSources(dir, out) {
   if (!existsSync(dir)) return out;
@@ -180,10 +222,7 @@ function hashFiles(paths) {
     // リンク文字列の前に種別を付け、同じ内容の通常 file とも区別する。
     const isLink = lstatSync(path).isSymbolicLink();
     const bytes = isLink ? Buffer.from(`link\0${readlinkSync(path)}`, 'utf-8') : readFileSync(path);
-    const content =
-      !isLink && TEXT_FILE.test(path)
-        ? Buffer.from(bytes.toString('utf-8').replace(/\r\n/g, '\n'), 'utf-8')
-        : bytes;
+    const content = isLink ? bytes : normalizeTrackedContent(rel, bytes);
     const digest = createHash('sha256').update(content).digest('hex');
     entries.push({ path: rel, sha256: digest });
     hash.update(rel).update('\0').update(digest).update('\n');
@@ -401,9 +440,7 @@ function commitContentMatches(commit, previous) {
       encoding: 'buffer',
     });
     if (res.error || res.status !== 0 || res.stdout == null) return false;
-    const content = TEXT_FILE.test(entry.path)
-      ? Buffer.from(res.stdout.toString('utf-8').replace(/\r\n/g, '\n'), 'utf-8')
-      : res.stdout;
+    const content = normalizeTrackedContent(entry.path, res.stdout);
     if (createHash('sha256').update(content).digest('hex') !== entry.sha256) return false;
   }
   return true;

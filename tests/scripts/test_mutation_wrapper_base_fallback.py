@@ -919,3 +919,252 @@ def test_dynamic_default_since_picks_latest_develop_and_supports_override(
     assert "gate=blocked" in plan_override
     assert "reason=no_common_ancestor" in plan_override
     assert "origin/develop-0.4.0" in plan_override
+
+
+def _init_package_manifests(gui: Path, *, version: str = "0.3.2") -> str:
+    """package.json / package-lock.json を配置して wrapper で初期認証し、計測 commit を返す。"""
+    repo = gui.parent
+    (gui / "package.json").write_text(
+        json.dumps(
+            {
+                "name": "allaganeye-gui",
+                "version": version,
+                "dependencies": {"react": "19.0.0"},
+                "devDependencies": {"vitest": "5.1.1"},
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    (gui / "package-lock.json").write_text(
+        json.dumps(
+            {
+                "name": "allaganeye-gui",
+                "version": version,
+                "lockfileVersion": 3,
+                "packages": {
+                    "": {
+                        "name": "allaganeye-gui",
+                        "version": version,
+                        "dependencies": {"react": "19.0.0"},
+                        "devDependencies": {"vitest": "5.1.1"},
+                    }
+                },
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", "add package manifests")
+    _fake_mutator(gui, fail_on_gate=False)
+    init_res = _run_wrapper(gui, repo)
+    assert init_res.returncode == 0, init_res.stderr
+    return _git(repo, "rev-parse", "HEAD")
+
+
+def test_package_version_semver_bump_preserves_fresh_and_incremental(gui: Path) -> None:
+    """package.json / package-lock.json の SemVer version 更新だけでは FRESH と incremental を維持する。"""
+    repo = gui.parent
+    _init_package_manifests(gui, version="0.3.2")
+
+    (gui / "package.json").write_text(
+        json.dumps(
+            {
+                "name": "allaganeye-gui",
+                "version": "0.4.0",
+                "dependencies": {"react": "19.0.0"},
+                "devDependencies": {"vitest": "5.1.1"},
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    (gui / "package-lock.json").write_text(
+        json.dumps(
+            {
+                "name": "allaganeye-gui",
+                "version": "0.4.0",
+                "lockfileVersion": 3,
+                "packages": {
+                    "": {
+                        "name": "allaganeye-gui",
+                        "version": "0.4.0",
+                        "dependencies": {"react": "19.0.0"},
+                        "devDependencies": {"vitest": "5.1.1"},
+                    }
+                },
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    _git(repo, "add", "gui/package.json", "gui/package-lock.json")
+    _git(repo, "commit", "-m", "bump version to 0.4.0")
+
+    status = _run_wrapper(gui, repo, args=["--status"])
+    assert status.returncode == 0, status.stderr
+    assert "FRESH" in status.stderr
+
+    plan = _plan(gui, repo)
+    assert "mode=incremental" in plan
+
+
+def test_package_dependencies_change_forces_full_mode(gui: Path) -> None:
+    """package.json の dependencies / overrides 等が変わったら STALE かつ mode=full になる。"""
+    repo = gui.parent
+    measured = _init_package_manifests(gui, version="0.3.2")
+
+    (gui / "package.json").write_text(
+        json.dumps(
+            {
+                "name": "allaganeye-gui",
+                "version": "0.3.2",
+                "dependencies": {"react": "19.1.0"},
+                "devDependencies": {"vitest": "5.1.1"},
+                "overrides": {"minimatch": "11.0.10"},
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    _git(repo, "add", "gui/package.json")
+    _git(repo, "commit", "-m", "update dependency")
+
+    status = _run_wrapper(gui, repo, args=["--status"])
+    assert status.returncode == 1
+    assert "STALE" in status.stderr
+
+    plan = _plan(gui, repo)
+    assert "mode=full" in plan
+    assert "設定" in plan
+    assert f"gate={measured}" in plan
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        json.dumps(
+            {
+                "name": "allaganeye-gui",
+                "version": "",
+                "dependencies": {"react": "19.0.0"},
+                "devDependencies": {"vitest": "5.1.1"},
+            },
+            indent=2,
+        )
+        + "\n",
+        json.dumps(
+            {
+                "name": "allaganeye-gui",
+                "dependencies": {"react": "19.0.0"},
+                "devDependencies": {"vitest": "5.1.1"},
+            },
+            indent=2,
+        )
+        + "\n",
+        '{"name": "allaganeye-gui", "version": \n',
+    ],
+    ids=["empty-version", "missing-version", "invalid-json"],
+)
+def test_package_non_semver_or_invalid_json_forces_full_mode(
+    gui: Path, payload: str
+) -> None:
+    """空文字・キー削除・不正 JSON のときは正規化せず STALE かつ mode=full に倒す。"""
+    repo = gui.parent
+    _init_package_manifests(gui, version="0.3.2")
+
+    (gui / "package.json").write_text(payload, encoding="utf-8", newline="\n")
+    _git(repo, "add", "gui/package.json")
+    _git(repo, "commit", "-m", "break package version")
+
+    status = _run_wrapper(gui, repo, args=["--status"])
+    assert status.returncode == 1
+    assert "STALE" in status.stderr
+
+    plan = _plan(gui, repo)
+    assert "mode=full" in plan
+    assert "設定" in plan
+
+
+def test_package_version_semver_bump_works_in_commit_content_matches(
+    gui: Path,
+) -> None:
+    """squash merge 後の commitContentMatches() でも SemVer version 変更が一致して incremental を維持する。"""
+    repo = gui.parent
+    _init_package_manifests(gui, version="0.3.2")
+    saved_baseline = (gui / "mutation-baseline.json").read_text(encoding="utf-8")
+    saved_marker = (gui / ".mutator" / "full-run.json").read_text(encoding="utf-8")
+
+    # squash merge 相当の別履歴で version だけが 0.4.0 に変わった commit を作る
+    _git(repo, "checkout", "--orphan", "squashed-040")
+    (gui / "package.json").write_text(
+        json.dumps(
+            {
+                "name": "allaganeye-gui",
+                "version": "0.4.0",
+                "dependencies": {"react": "19.0.0"},
+                "devDependencies": {"vitest": "5.1.1"},
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    (gui / "package-lock.json").write_text(
+        json.dumps(
+            {
+                "name": "allaganeye-gui",
+                "version": "0.4.0",
+                "lockfileVersion": 3,
+                "packages": {
+                    "": {
+                        "name": "allaganeye-gui",
+                        "version": "0.4.0",
+                        "dependencies": {"react": "19.0.0"},
+                        "devDependencies": {"vitest": "5.1.1"},
+                    }
+                },
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    _git(
+        repo,
+        "add",
+        "gui/src/a.ts",
+        "gui/scripts/mutation.mjs",
+        "gui/package.json",
+        "gui/package-lock.json",
+    )
+    _git(repo, "commit", "-m", "squashed with 0.4.0")
+    squash = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "update-ref", "refs/remotes/origin/develop-0.4.0", squash)
+
+    # 台帳と marker は 0.3.2 計測時の内容を保持したまま、src/a.ts に変更を commit する
+    (gui / "mutation-baseline.json").write_text(saved_baseline, encoding="utf-8")
+    (gui / ".mutator").mkdir(exist_ok=True)
+    (gui / ".mutator" / "full-run.json").write_text(saved_marker, encoding="utf-8")
+    (gui / "src" / "a.ts").write_text(
+        "export const a = 2;\n", encoding="utf-8", newline="\n"
+    )
+    _git(repo, "add", "gui/src/a.ts")
+    _git(repo, "commit", "-m", "feature change")
+
+    plan = _plan(gui, repo)
+    assert "mode=incremental" in plan
+    assert f"since={squash}" in plan

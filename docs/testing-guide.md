@@ -544,7 +544,10 @@ $ npm run test:mutation:status
 - テストが直接読む file（`src/styles/tokens.css` 等）も `entries` に含める。
   これがないと、CSS を変えただけで `FRESH` を返してしまう（codex review 2026-11-19 P2）
 - 改行コードは LF に正規化してからハッシュする（Windows の CRLF checkout と CI の LF で
-  同じ値になるように。これがないと CI が常に STALE になる）
+  同じ値になるように。これがないと CI が常に STALE になる）。また、`package.json` の
+  トップレベル `version` と `package-lock.json` の `version`・`packages[""].version` は
+  SemVer 形式のみ `<semver>` に正規化してからハッシュするため、リリース時のバージョン更新だけで
+  `config` 不一致による full run は発生しない（依存関係・`overrides`・非 SemVer・不正 JSON の変更は通常どおり `STALE` / full になる）
 - `config` ハッシュが変わったら `--since` を付けず**自動で full に戻す**（include scope /
   ランナー / 依存 / テスト入力が変わると、未計測 / 再計測が必要な mutant が生じるため）
 - **設定は 2 種類に分ける**。`config`（上の 6 file）は full を強制、
