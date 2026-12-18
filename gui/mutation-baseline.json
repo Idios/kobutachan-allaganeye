@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-18T04:55:44.373Z",
-  "head": "6105e4bf60976ea2de6e732aa5f27ca37fcf7b58",
-  "mode": "full",
+  "completedAt": "2026-12-18T06:16:10.604Z",
+  "head": "8429ff9745bd118c1eb5ef2a3f053eaec8f33765",
+  "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 143,
@@ -14,7 +14,7 @@
   "entries": [
     {
       "path": "mutator.accepted.json",
-      "sha256": "69abc87e26573599de3a5769f199798730c05e8fd7f582495f023881daabe974"
+      "sha256": "bdaf8780f758b6b214829d07cd84a368c8d8e70fd6deb0b977e7fbcf3a18288c"
     },
     {
       "path": "mutator.config.ts",
@@ -762,11 +762,11 @@
     "Timeout": 13,
     "RuntimeError": 4
   },
-  "carriedFrom": null,
+  "carriedFrom": "2026-12-18T04:55:44.373Z",
   "gate": {
     "applied": true,
-    "base": "86da7419c12422b14cdf273fd6f363d3f5979348",
-    "source": "squash-ancestor",
+    "base": "d9a41647f59a72045a75bccb992a683a094a9a08",
+    "source": "diff",
     "notice": null,
     "skippedReason": null
   }
