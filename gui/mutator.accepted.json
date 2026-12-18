@@ -467,6 +467,10 @@
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (`load` / `loadDraft` / `reloadFromDisk` / `refreshFromDiskPreservingEdits` call `MetadataSchema.parse`) require the field via `SystemInfoSchema`, and the only unparsed ingress (`loadSample`) loads `sampleMetadata`, which carries no `system_info`, so ExportScreen's `if (!metadata)` early return returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:202:73 'amd' -> ''"
   },
+  "zfad32fdtt": {
+    "reason": "'<select>' の value は一致する <option> が無いときブラウザが '' に戻すため、frameMatchIndex が null のときの '' と任意文字列は同じ表示になる (equivalent)",
+    "where": "src/screens/MinimapScreen.tsx:727:37 '' -> 'Stryker was here!'"
+  },
   "ziyiqhhgt2": {
     "reason": "equivalent: source_fps is z.number().positive().optional() (types/metadata.schema.ts), so a loaded metadata carries only a positive fps or none. For every reachable value (positive number or undefined) 'sourceFps && true' equals 'sourceFps && sourceFps > 0' in resolveFps, so the fallback branch is identical.",
     "where": "src/screens/PreviewScreen.tsx:58:19 sourceFps > 0 -> true"
