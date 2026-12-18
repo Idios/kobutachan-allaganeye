@@ -1,7 +1,7 @@
 """VTuber ground truth +-10s acceptance gate (P2-24, #809 prerequisite; #844 W5).
 
 slow + slow_detect: real VTuber VOD required, CI deselect.
-VOD dir: ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER (default E:/allaganeye-samples),
+VOD dir: ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER (default test-data/),
 reusing the env var established by tests/test_vtuber_region_e2e.py.
 
 Marked xfail(strict=True) until #809 wires production VTuber detection: the gate
@@ -13,12 +13,13 @@ verify FP-rejects large VODs -> owner override, PYTHONUTF8=1.
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from tests.sample_paths import sample_dir
 
 pytestmark = [pytest.mark.slow, pytest.mark.slow_detect]
 
@@ -26,9 +27,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 _GT_PATH = (
     _REPO_ROOT / "tests" / "baselines" / "v0.3.0" / "vtuber-primary-ground-truth.json"
 )
-_VTUBER_DIR = Path(
-    os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER") or r"E:/allaganeye-samples"
-)
+_VTUBER_DIR = sample_dir("ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER")
 
 
 def _ground_truth() -> dict:

@@ -1,7 +1,7 @@
 {
   "label": "ref1",
   "video_env": "ALLAGANEYE_SAMPLE_VIDEO_DIR",
-  "video_rel": "20260116/20260116_1.mp4",
+  "video_rel": "obs-20260116_1.mp4",
   "duration": 944.0,
   "provenance": "検出候補 (しきい値 0.40 の低閾値走査) を目視裁定して確定 (Idios + agent, 2026-11-14/15)。KO は K.O. カウンタが 1-4 の連番であることを併用して全数を確認。ASSIST は全数の独立列挙が無く、低閾値走査との差分 (812.9 秒の遮蔽表示) を追加した。",
   "windows": null,

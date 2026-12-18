@@ -2,7 +2,8 @@
 
 Runs the presence detector on each OBS source that has a manual ground-truth
 file and asserts the GT-accuracy gate: zero missed, zero spurious, and all
-boundary errors within the GT tolerance.  Requires ALLAGANEYE_SAMPLE_VIDEO_DIR.
+boundary errors within the GT tolerance.  Video files come from the local
+``test-data/`` set (``ALLAGANEYE_SAMPLE_VIDEO_DIR`` overrides the root).
 """
 
 from __future__ import annotations

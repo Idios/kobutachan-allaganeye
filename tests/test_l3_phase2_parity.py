@@ -4,19 +4,18 @@
 parity は production に入れない harness 計測 (spec section 8.1 P2-b)。
 """
 
-import os
 from pathlib import Path
 
 import pytest
+
+from tests.sample_paths import sample_dir
 
 pytestmark = pytest.mark.slow
 
 
 def _vtuber_sample() -> Path | None:
-    base = (
-        os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER") or r"E:/allaganeye-samples"
-    )
-    cands = list(Path(base).glob("*オンサル*")) if Path(base).exists() else []
+    base = sample_dir("ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER")
+    cands = sorted(base.glob("vtuber-*.mp4")) if base.is_dir() else []
     return cands[0] if cands else None
 
 
@@ -52,10 +51,10 @@ def test_vtuber_split_removes_in_match_overspilt():
 
 
 def _obs_sample() -> Path | None:
-    base = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR")
-    if not base or not Path(base).exists():
+    base = sample_dir("ALLAGANEYE_SAMPLE_VIDEO_DIR")
+    if not base.is_dir():
         return None
-    cands = list(Path(base).glob("*.mkv"))
+    cands = sorted(base.glob("obs-*.mkv"))
     return cands[0] if cands else None
 
 

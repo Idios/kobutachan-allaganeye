@@ -1,6 +1,6 @@
 """Slow real-video test: `allaganeye clips` が実際に動画を切り抜ける (#135).
 
-サンプル録画 (`ALLAGANEYE_SAMPLE_VIDEO_DIR/20260116/20260116_1.mp4`) の
+サンプル録画 (`test-data/obs-20260116_1.mp4`) の
 KO 区間 493.4 秒を含む metadata を作り、`clips` で 1 本書き出して ffprobe で
 長さを測る。`copy` はキーフレームに丸められるので長さは厳密一致しない
 （ずれの上限だけを見る）。`h264` は再エンコードなので指定長に一致する。
@@ -21,6 +21,7 @@ from typer.testing import CliRunner
 
 from allaganeye.commands import clips as clips_cmd
 from allaganeye.ffmpeg_path import find_ffmpeg
+from tests.sample_paths import TEST_DATA_DIR
 
 pytestmark = pytest.mark.slow
 
@@ -36,9 +37,8 @@ runner = CliRunner()
 
 def _sample_video() -> Path:
     env = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR")
-    if not env:
-        pytest.skip("ALLAGANEYE_SAMPLE_VIDEO_DIR not set")
-    video = Path(env) / "20260116" / "20260116_1.mp4"
+    base = Path(env) if env else TEST_DATA_DIR
+    video = base / "obs-20260116_1.mp4"
     if not video.is_file():
         pytest.skip(f"sample video not found: {video}")
     if find_ffmpeg() is None:

@@ -46,7 +46,6 @@ from __future__ import annotations
 
 import json
 import math
-import os
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -54,6 +53,7 @@ from pathlib import Path
 import pytest
 
 from allaganeye.video.areamap import _probe_frame_rgb_hires, resolve_match_regions
+from tests.sample_paths import sample_dir
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -62,12 +62,8 @@ from allaganeye.video.areamap import _probe_frame_rgb_hires, resolve_match_regio
 _WT = Path(__file__).parent.parent  # worktree root
 _GT_PATH = _WT / "tests" / "baselines" / "v0.3.0" / "areamap-gt.json"
 
-_OBS_DIR = Path(
-    os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR") or r"E:/royalstraightflesh/videos"
-)
-_VTUBER_DIR = Path(
-    os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER") or r"E:/allaganeye-samples"
-)
+_OBS_DIR = sample_dir("ALLAGANEYE_SAMPLE_VIDEO_DIR")
+_VTUBER_DIR = sample_dir("ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER")
 
 pytestmark = [pytest.mark.slow, pytest.mark.slow_detect]
 
@@ -334,7 +330,7 @@ def _gt_video_unusable_reason(video_path: Path) -> str | None:
     zero-byte file left by an interrupted copy all pass `exists()`; the per-case
     test would then probe it, get no frames back, and **pass** under the
     best-effort "no proposal is acceptable" contract.  Measured before the fix:
-    a 0-byte `20260116_1.mp4` turned the 2 seed-locality cases and the
+    a 0-byte `obs-20260116_1.mp4` turned the 2 seed-locality cases and the
     availability guard green (`3 passed`) with that GT case never verified.
 
     NOT covered: a non-empty but truncated / corrupt file.  Detecting that needs
@@ -364,7 +360,7 @@ def _undecodable_gt_case_times(video_entry: dict) -> list[float]:
     """Pinned case timestamps at which no frame decodes (#992, Codex round 2).
 
     A stat-only predicate cannot separate a real recording from a non-empty but
-    truncated / garbage file.  Measured: a 5 MB random-bytes `20260116_1.mp4`
+    truncated / garbage file.  Measured: a 5 MB random-bytes `obs-20260116_1.mp4`
     left both seed-locality cases *and* the availability guard green
     (`3 passed`) -- the probe returns None and the per-case contract accepts
     "no proposal", so the GT case was never actually verified.
@@ -607,6 +603,8 @@ def test_areamap_gt_video_availability() -> None:
 
     欠落監査の前に GT manifest の形そのものを _EXPECTED_GT_CASES と突合する。
     欠落は manifest を正として見るので、manifest が縮めば監査対象ごと消える。
+    （対象動画は gitignore 済みの `test-data/` に集約済み。WSL2 側 clone には
+    存在しないため、root 不在で skip される。）
 
     最後に pin 済み case の t で 1 フレーム decode できることを確かめる。stat だけ
     では「非ゼロだが中身が壊れている」を見抜けず、per-case は「提案なしも可」契約

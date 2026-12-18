@@ -7,7 +7,7 @@ the bundled ``allaganeye/audio/refs/`` directory.
 
 Single-reference mode (Fanfare, #287):
     python -m allaganeye.tools.regen_audio_refs \\
-        --video "E:/videos/2026-04-08 21-14-05.mkv" \\
+        --video "test-data/audio-20260408.mkv" \\
         --start 50 --duration 5 --name fanfare
 
 Multi-reference mode (War Room, #289):
@@ -17,7 +17,7 @@ Multi-reference mode (War Room, #289):
     python -m allaganeye.tools.regen_audio_refs \\
         --name war_room \\
         --window "path/to/WarRoom.ogg" 0 1.5 \\
-        --window "path/to/recording.mkv" 6520 3
+        --window "test-data/obs-20260116.mkv" 6520 3
 
 The output is ``allaganeye/audio/refs/<name>.npz`` (relative to repo root).
 Existing files are overwritten.  Single-reference mode writes format v2;

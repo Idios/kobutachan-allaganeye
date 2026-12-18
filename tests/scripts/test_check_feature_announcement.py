@@ -263,7 +263,14 @@ def test_removing_an_announcement_turns_the_guard_red(tmp_path: Path) -> None:
         REPO_ROOT,
         fake_root,
         ignore=shutil.ignore_patterns(
-            ".git", "node_modules", ".venv", "__pycache__", "target", "dist"
+            ".git",
+            "node_modules",
+            ".venv",
+            "__pycache__",
+            "target",
+            "dist",
+            # gitignored local test video set (~600 GB); never copy it into tmp
+            "test-data",
         ),
     )
     readme = fake_root / "README.md"

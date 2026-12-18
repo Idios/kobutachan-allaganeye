@@ -1,7 +1,7 @@
 {
   "label": "ref5",
   "video_env": "ALLAGANEYE_SAMPLE_VIDEO_DIR",
-  "video_rel": "20260116/20260116_5.mp4",
+  "video_rel": "obs-20260116_5.mp4",
   "duration": 880.5,
   "provenance": "検出候補を目視裁定して確定 (2026-11-14)。KO カウンタは 1-9, 11, 12 で、10 K.O.!! は録画側に表示が無いことを Idios が目視確認済み (検出漏れではない)。低閾値 0.40 の走査で追加の実表示は見つからなかった。",
   "windows": null,

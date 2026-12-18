@@ -332,20 +332,20 @@ MP4/MKV入力 → probe.py（ffprobe でメタデータ取得）
 
 ### 動画サンプルデータ
 
-テスト・開発用の長時間録画データ（`slow` マーカー付きテスト、~632 GiB）は **Windows 側担当** で管理し、環境変数 `ALLAGANEYE_SAMPLE_VIDEO_DIR` で指定する（WSL2 側の日常開発では unit test のみ回し、`/mnt/e` 経由の長時間 slow テストは行わない。詳細は [`docs/l2-workflow.md` §二拠点並列開発](docs/l2-workflow.md#二拠点並列開発-wsl2--windows)）。
+テスト・開発用の動画（`slow` マーカー付きテスト、40 ファイル・約 622 GB）は **Windows 側 clone のリポジトリ直下 `test-data/`** に集約してある（`.gitignore` 済み、コミットしない）。テストは未設定でも `test-data/` を既定のルートとして使い、環境変数 `ALLAGANEYE_SAMPLE_VIDEO_DIR` で上書きできる（WSL2 側の日常開発では unit test のみ回し、`/mnt/e` 経由の長時間 slow テストは行わない。詳細は [`docs/l2-workflow.md` §二拠点並列開発](docs/l2-workflow.md#二拠点並列開発-wsl2--windows)）。
 
 ```bash
-# Windows (デフォルトの録画保存先)
-set ALLAGANEYE_SAMPLE_VIDEO_DIR=E:\royalstraightflesh\videos
+# Windows（既定のまま test-data/ を使うなら設定不要）
+set ALLAGANEYE_SAMPLE_VIDEO_DIR=test-data
 
 # Linux / macOS
-export ALLAGANEYE_SAMPLE_VIDEO_DIR=/path/to/videos
+export ALLAGANEYE_SAMPLE_VIDEO_DIR=test-data
 ```
 
-- MKV: OBSの長時間録画（30-80GB、複数試合を含む）
-- サブディレクトリ（`20260116/` 等）: 手動で試合分割済みのMP4（`YYYYMMDD_N.mp4`）
-- 未設定の場合、`sample_video_dir` fixture を使うテスト（`slow` マーカー）はスキップされる
-- VTuber/masked 系 slow テスト用 VOD は別変数 `ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER`（既定 `E:/allaganeye-samples`）。詳細は [`docs/testing-guide.md`](docs/testing-guide.md) §サンプル動画データの設定
+- OBS 長時間録画: `test-data/obs-YYYYMMDD.mkv`（30-80GB、複数試合を含む）
+- 手動で試合分割済みの MP4: `test-data/obs-YYYYMMDD_N.mp4`
+- `test-data/` が無い場合（WSL2 側 clone / CI）、`sample_video_dir` fixture を使うテスト（`slow` マーカー）はスキップされる
+- VTuber/masked 系 slow テスト用 VOD は `test-data/vtuber-*.mp4` / `test-data/masked-*.mkv`（`ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER` / `ALLAGANEYE_SAMPLE_VIDEO_DIR_GYAWA` の既定も `test-data/`）、音声 primary は `test-data/audio-20260408.mkv`（`ALLAGANEYE_AUDIO_TEST_VIDEO` の既定）。詳細と WSL2 エージェント向けの注意は [`docs/testing-guide.md`](docs/testing-guide.md) §サンプル動画データの設定
 
 ## Portable ZIP 哲学
 

@@ -188,7 +188,7 @@ obs-20260118 GT 5→6 matches 修正の結果、legacy detector に対する fin
 
 ## obs-20260116
 
-- Source: `20260116/2026-01-16 22-12-57.mkv`
+- Source: `obs-20260116.mkv`
 - Ground truth: 6 matches (Idios manual)
 - Current baseline: 6 matches
 - Tolerance: ±5s
@@ -232,7 +232,7 @@ obs-20260118 GT 5→6 matches 修正の結果、legacy detector に対する fin
 
 ## obs-20260118
 
-- Source: `20260118/2026-01-18 22-15-18.mkv`
+- Source: `obs-20260118.mkv`
 - Ground truth: 5 matches (Idios manual)
 - Current baseline: 5 matches
 - Tolerance: ±5s
@@ -265,7 +265,7 @@ obs-20260118 GT 5→6 matches 修正の結果、legacy detector に対する fin
 
 ## obs-20260119
 
-- Source: `20260119/2026-01-19 22-09-07.mkv`
+- Source: `obs-20260119.mkv`
 - Ground truth: 9 matches (Idios manual)
 - Current baseline: 9 matches
 - Tolerance: ±5s
@@ -275,7 +275,7 @@ obs-20260118 GT 5→6 matches 修正の結果、legacy detector に対する fin
 
 ## obs-20260127
 
-- Source: `20260127/2026-01-27 21-59-15.mkv`
+- Source: `obs-20260127.mkv`
 - Ground truth: 3 matches (Idios manual)
 - Current baseline: 3 matches
 - Tolerance: ±5s
@@ -285,7 +285,7 @@ obs-20260118 GT 5→6 matches 修正の結果、legacy detector に対する fin
 
 ## obs-20260209
 
-- Source: `2026-02-09 23-12-24.mkv`
+- Source: `obs-20260209.mkv`
 - Ground truth: 3 matches (Idios manual)
 - Current baseline: 3 matches
 - Tolerance: ±5s

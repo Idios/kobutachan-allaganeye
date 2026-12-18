@@ -1,13 +1,13 @@
 """One-off: normalize V3 baseline metadata.json `source` to relative path.
 
 PR #793 V3 detects (obs-20260119/127/209) were invoked with absolute Windows
-paths under ``$ALLAGANEYE_SAMPLE_VIDEO_DIR``, so resulting metadata.json
-``source`` fields are absolute paths.  Legacy baselines (and ground-truth
-files) use the ``<dir-label>/<filename>.mkv`` relative format, which
-``scripts/audit-compare.py`` requires for source-vs-ground-truth matching.
+paths under the video root, so resulting metadata.json ``source`` fields are
+absolute paths.  Legacy baselines (and ground-truth files) use relative paths
+(now ``obs-<YYYYMMDD>.mkv``), which ``scripts/audit-compare.py`` requires for
+source-vs-ground-truth matching.
 
-This script strips the ``$ALLAGANEYE_SAMPLE_VIDEO_DIR`` prefix (default
-``E:/royalstraightflesh/videos/``) and normalizes separators to ``/``.
+This script strips the video-root prefix (default ``test-data/``;
+``ALLAGANEYE_SAMPLE_VIDEO_DIR`` overrides) and normalizes separators to ``/``.
 Skips files that are already relative.
 
 Usage:
@@ -26,7 +26,7 @@ import json
 import os
 from pathlib import Path
 
-_DEFAULT_PREFIX = "E:/royalstraightflesh/videos/"
+_DEFAULT_PREFIX = "test-data/"
 
 
 def _resolved_prefix() -> str:
