@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
@@ -7,7 +10,10 @@ import {
   DEFAULT_DETECTION_PARAMS,
   useAppStateStore,
 } from '../state/appStateStore';
-import { DetectionParamsPanel } from './DetectionParamsPanel';
+import {
+  DetectionParamsPanel,
+  REFINED_MIN_BLACKOUT_CAP,
+} from './DetectionParamsPanel';
 
 beforeEach(() => {
   useAppStateStore.getState().reset();
@@ -159,14 +165,16 @@ describe('DetectionParamsPanel field help (#1135)', () => {
 
   it('reveals every explanation through the keyboard alone', async () => {
     const user = await openPanel();
-    // 詳細設定 toggle → blackout help → slider → workers help →
+    // 詳細設定 toggle → blackout help → slider → min blackout help →
+    // min blackout input → min match help → min match input → workers help →
     // workers input → gpu help
     await user.tab();
     expect(
       screen.getByTestId('detection-params-blackout-help-popover'),
     ).toHaveTextContent('平均輝度');
-    await user.tab();
-    await user.tab();
+    for (let i = 0; i < 6; i += 1) {
+      await user.tab();
+    }
     expect(
       screen.getByTestId('detection-params-workers-help-popover'),
     ).toHaveTextContent('CPU コア数');
@@ -272,9 +280,10 @@ describe('DetectionParamsPanel detection path (#1136)', () => {
 
   it('reveals the path explanation through the keyboard alone', async () => {
     const user = await openPanel();
-    // toggle → blackout help → slider → workers help → numeric → gpu help
+    // toggle → blackout help → slider → min blackout help → min blackout input
+    // → min match help → min match input → workers help → numeric → gpu help
     // → gpu auto → gpu on → gpu off → path help
-    for (let i = 0; i < 9; i += 1) {
+    for (let i = 0; i < 13; i += 1) {
       await user.tab();
     }
     expect(
@@ -346,5 +355,200 @@ describe('DetectionParamsPanel indicators (#1141)', () => {
     await user.click(screen.getByTestId('detection-params-toggle'));
     await user.click(screen.getByTestId('detection-params-indicators-off'));
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('DetectionParamsPanel duration controls (#1255 / #1256)', () => {
+  async function openPanel() {
+    const user = userEvent.setup();
+    render(<DetectionParamsPanel />);
+    await user.click(screen.getByTestId('detection-params-toggle'));
+    return user;
+  }
+
+  it('renders both duration inputs with CLI defaults and bounds', async () => {
+    await openPanel();
+    const minBlackout = screen.getByTestId(
+      'detection-params-min-blackout',
+    ) as HTMLInputElement;
+    const minMatch = screen.getByTestId(
+      'detection-params-min-match',
+    ) as HTMLInputElement;
+    expect(minBlackout.value).toBe('3');
+    expect(minBlackout).toHaveAttribute('min', '0');
+    expect(minBlackout).toHaveAttribute('step', '0.5');
+    expect(minMatch.value).toBe('300');
+    expect(minMatch).toHaveAttribute('min', '1');
+    expect(minMatch).toHaveAttribute('step', '1');
+  });
+
+  it('exposes a help trigger for each duration control', async () => {
+    const user = await openPanel();
+    const minBlackoutTrigger = screen.getByTestId(
+      'detection-params-min-blackout-help-trigger',
+    );
+    expect(minBlackoutTrigger).toHaveAccessibleName('最小暗転時間の説明');
+    await user.hover(minBlackoutTrigger);
+    expect(
+      screen.getByTestId('detection-params-min-blackout-help-popover'),
+    ).toHaveTextContent('1.5 秒が上限');
+    const minMatchTrigger = screen.getByTestId(
+      'detection-params-min-match-help-trigger',
+    );
+    expect(minMatchTrigger).toHaveAccessibleName('最小試合時間の説明');
+    await user.hover(minMatchTrigger);
+    expect(
+      screen.getByTestId('detection-params-min-match-help-popover'),
+    ).toHaveTextContent('途中参加');
+  });
+
+  it('pins the exact help text for both duration controls', async () => {
+    const user = await openPanel();
+    await user.hover(
+      screen.getByTestId('detection-params-min-blackout-help-trigger'),
+    );
+    expect(
+      screen.getByTestId('detection-params-min-blackout-help-popover').textContent,
+    ).toBe(
+      '暗転を試合の切れ目とみなす最短秒数です（既定 3 秒。ただし精密計測後の判定では 1.5 秒が上限）。 1.5 秒より大きい値を指定しても判定は変わりません。 1.5 秒未満を指定すると、より短い暗転も試合の切れ目として扱われます。 設定できるのは 0 以上で、0.5 秒刻みを目安に指定します。',
+    );
+    await user.hover(
+      screen.getByTestId('detection-params-min-match-help-trigger'),
+    );
+    expect(
+      screen.getByTestId('detection-params-min-match-help-popover').textContent,
+    ).toBe(
+      'この秒数より短い試合区間は出力しません（既定 300 秒）。 途中参加や途中退出で短かった試合のファイルが出力されないときに、値を下げてください。 設定できるのは 1 秒以上です（1 秒未満は指定できません。CLI は 0 より大きい値が必要です）。',
+    );
+  });
+
+  it('keeps REFINED_MIN_BLACKOUT_CAP in sync with detector.py', () => {
+    const detectorPath = join(
+      resolve(process.cwd(), '..'),
+      'allaganeye',
+      'video',
+      'detector.py',
+    );
+    const source = readFileSync(detectorPath, 'utf8');
+    const match = /^_REFINED_MIN_BLACKOUT = ([0-9.]+)$/m.exec(source);
+    expect(match).not.toBeNull();
+    expect(Number(match?.[1])).toBe(REFINED_MIN_BLACKOUT_CAP);
+  });
+
+  it('exposes the default values in the reset button accessible name', async () => {
+    await openPanel();
+    expect(
+      screen.getByTestId('detection-params-reset'),
+    ).toHaveAccessibleName(
+      'reset to defaults (blackout 15, min blackout 3, min match 300, workers auto, gpu auto)',
+    );
+  });
+
+  it('accepts min blackout duration at the lower bound 0', async () => {
+    const user = await openPanel();
+    const input = screen.getByTestId('detection-params-min-blackout');
+    await user.clear(input);
+    await user.type(input, '0');
+    expect(
+      useAppStateStore.getState().detectionParams.minBlackoutDuration,
+    ).toBe(0);
+    expect(input).toHaveValue(0);
+  });
+
+  it.each([0.5, 10.0])('min blackout input %s updates the store', async (value) => {
+    const user = await openPanel();
+    const input = screen.getByTestId('detection-params-min-blackout');
+    await user.clear(input);
+    await user.type(input, String(value));
+    expect(
+      useAppStateStore.getState().detectionParams.minBlackoutDuration,
+    ).toBe(value);
+  });
+
+  it.each([60.0, 1.0])('min match input %s updates the store', async (value) => {
+    const user = await openPanel();
+    const input = screen.getByTestId('detection-params-min-match');
+    await user.clear(input);
+    await user.type(input, String(value));
+    expect(useAppStateStore.getState().detectionParams.minMatchDuration).toBe(
+      value,
+    );
+  });
+
+  it('restores the display when an emptied min blackout input loses focus', async () => {
+    const user = await openPanel();
+    const input = screen.getByTestId('detection-params-min-blackout');
+    await user.clear(input);
+    await user.tab();
+    expect(input).toHaveValue(3);
+    expect(
+      useAppStateStore.getState().detectionParams.minBlackoutDuration,
+    ).toBe(3);
+  });
+
+  it('restores the display when an emptied min match input loses focus', async () => {
+    const user = await openPanel();
+    const input = screen.getByTestId('detection-params-min-match');
+    await user.clear(input);
+    await user.tab();
+    expect(input).toHaveValue(300);
+    expect(useAppStateStore.getState().detectionParams.minMatchDuration).toBe(
+      300,
+    );
+  });
+
+  it('keeps the typed text at the lower bound 0 on blur for min blackout', async () => {
+    await openPanel();
+    const input = screen.getByTestId(
+      'detection-params-min-blackout',
+    ) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '0.0' } });
+    fireEvent.blur(input);
+    expect(input.value).toBe('0.0');
+  });
+
+  it('keeps the typed text at the lower bound 1 on blur for min match', async () => {
+    await openPanel();
+    const input = screen.getByTestId(
+      'detection-params-min-match',
+    ) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '1.0' } });
+    fireEvent.blur(input);
+    expect(input.value).toBe('1.0');
+  });
+
+  it('rejects negative min blackout duration and restores the display on blur', async () => {
+    const user = await openPanel();
+    const input = screen.getByTestId('detection-params-min-blackout');
+    await user.clear(input);
+    await user.type(input, '-1');
+    expect(
+      useAppStateStore.getState().detectionParams.minBlackoutDuration,
+    ).toBe(3);
+    await user.tab();
+    expect(input).toHaveValue(3);
+  });
+
+  it('rejects min match duration 0 (CLI requires > 0) and restores the display on blur', async () => {
+    const user = await openPanel();
+    const input = screen.getByTestId('detection-params-min-match');
+    await user.clear(input);
+    await user.type(input, '0');
+    expect(useAppStateStore.getState().detectionParams.minMatchDuration).toBe(
+      300,
+    );
+    await user.tab();
+    expect(input).toHaveValue(300);
+  });
+
+  it('reset restores both duration inputs', async () => {
+    const user = await openPanel();
+    await user.clear(screen.getByTestId('detection-params-min-blackout'));
+    await user.type(screen.getByTestId('detection-params-min-blackout'), '5');
+    await user.clear(screen.getByTestId('detection-params-min-match'));
+    await user.type(screen.getByTestId('detection-params-min-match'), '60');
+    await user.click(screen.getByTestId('detection-params-reset'));
+    expect(screen.getByTestId('detection-params-min-blackout')).toHaveValue(3);
+    expect(screen.getByTestId('detection-params-min-match')).toHaveValue(300);
   });
 });

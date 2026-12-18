@@ -123,7 +123,7 @@
 | a11y | screen reader 専用属性 (`aria-describedby` / `role="tooltip"`) は追加しない（a11y-policy.md の scope に従う） |
 | 禁止 | ネイティブ `title` のみで済ませる（キーボードから読めず、表示まで約 1 秒待たされる）/ 説明を常時表示してレイアウトを押し広げる |
 
-**適用箇所**: §2.1.10 (詳細設定パネルの 5 項目) / §2.5 (Export の 3 項目) / §2.6 (Minimap の 4 群) / §2.7.6 (Indicators の領域フォーム) / §2.8 (Clips の 6 項目)。同じ種類の入力 (領域 X/Y/W/H・出力先・命名規則・形式) は `gui/src/constants/helpText.ts` の共通文言を使う。
+**適用箇所**: §2.1.10 (詳細設定パネルの 7 項目) / §2.5 (Export の 3 項目) / §2.6 (Minimap の 4 群) / §2.7.6 (Indicators の領域フォーム) / §2.8 (Clips の 6 項目)。同じ種類の入力 (領域 X/Y/W/H・出力先・命名規則・形式) は `gui/src/constants/helpText.ts` の共通文言を使う。
 
 ## 2. 画面別 UI 部品状態機械
 
@@ -153,9 +153,11 @@
 | §2.1.10.4 GPU tri-state | `自動` (CLI omit) / `ON` (`--gpu`) / `OFF` (`--no-gpu`)。`role="radiogroup"` + 3 つの `role="radio"`、`aria-checked` | 3 値 `Option<bool>` で排他 flag に変換 |
 | §2.1.10.5 [リセット] button | params == default のとき disabled、それ以外で active | default 値に戻す（`selectedVideoPath` など他 state は触らない）。`aria-label` に default 値を含める |
 | §2.1.10.6 styling / a11y / Tab order | 既存 field/value pattern と同系統、色 token 再利用（新規追加なし）。Tab order は header toggle → 各 help トリガー → 各入力 → [リセット] → [キャンセル] → [OK] の自然順 | header は `aria-expanded` / `aria-controls`、input は `<label htmlFor>`、tri-state は `aria-label` + `role="radio"`。`--no-audio` は audio frozen (#327 / #865 期限なし凍結) のため UI 不公開 |
-| §2.1.10.7 help トリガー (HelpTip) | 5 項目すべての label 右に `?` help トリガー、hover / focus / click で説明 | §1.7 準拠。`aria-label` は「検知しきい値の説明」等。本文の数値はコード定数から組み立て、doc に複製しない |
+| §2.1.10.7 help トリガー (HelpTip) | 7 項目すべての label 右に `?` help トリガー、hover / focus / click で説明 | §1.7 準拠。`aria-label` は「検知しきい値の説明」等。本文の数値はコード定数から組み立て、doc に複製しない |
 | §2.1.10.8 検知経路 radio (#1136) | `標準` / `マスク録画` (`--masked`) / `配信レイアウト` (`--vtuber`) の 3 択 radio | 両 flag は CLI で相互排他 (exit 5) のため 1 列の 3 値で持つ。`standard` は両キーを送らず従来と同一 argv（Rust unit test が pin）。両方 `Some(true)` は `validation.detection_path_conflict` で reject（spawn 前検証）。結果は metadata の `detection_params.masked` / `vtuber` に記録 |
 | §2.1.10.9 KO / ASSIST ON / OFF (#1141) | `ON` (既定、`indicators=true`) / `OFF` (`--no-indicators`)、`role="radiogroup"` + 2 radio、`data-testid="detection-params-indicators"` | CLI 既定が ON のため `toStartDetectParams` は boolean を常に送る。ON 時は detecting の 3 段目バー (§2.2.5b) が出る。結果は metadata の `events[]` / `indicator_layout` に書かれ、失敗時は `warnings[]` に `indicators_failed` が入るが試合分割は保持される |
+| §2.1.10.10 最小暗転時間 input (#1255) | `data-testid="detection-params-min-blackout"`、`type="number"`、下限 0 / 刻み 0.5 / 既定 3.0 | 変更は `start_detect` の `params.minBlackoutDuration`（`--min-blackout-duration`）に渡る。既定値のままならキーを送らない（Rust unit test が pin）。空文字・負値は store を変更せず、blur で現在値の表示に戻す。精密計測後の判定は `min(指定値, 1.5)` のため、1.5 より大きい値を指定しても判定は変わらない（help 本文にも明記） |
+| §2.1.10.11 最小試合時間 input (#1256) | `data-testid="detection-params-min-match"`、`type="number"`、下限 1 / 刻み 1 / 既定 300.0 | 変更は `start_detect` の `params.minMatchDuration`（`--min-match-duration`）に渡る。既定値のままならキーを送らない（Rust unit test が pin）。CLI が 0 以下を exit 5 で拒否するため下限 1 とし、1 未満や空文字は store を変更せず blur で現在値の表示に戻す |
 
 > help 本文: 検知経路は 0 暗転時にマスク向け fallback が自動発動する (#821) 事実を含め、KO / ASSIST は所要時間（2.8 時間で約 4.5 分 / 944 秒で約 25 秒）と「失敗しても分割結果は失われない」ことを書く。文言は `DETECTION_PATH_HELP` / `INDICATORS_HELP` を参照。
 
@@ -500,8 +502,8 @@ GUI が公開している設定と、意図的に非公開にしている設定�
 | `--gpu` / `--no-gpu` | 公開 | [詳細設定] の GPU モード 3 択（自動 / GPU / CPU） |
 | `--masked` / `--vtuber` | 公開 | [詳細設定] の検知経路 3 択（#1136）。2 つは相互排他 |
 | `--indicators / --no-indicators` | 公開 | [詳細設定] の「KO / ASSIST も検出する」（既定 ON） |
-| `--min-blackout-duration` | 非公開: 未対応（公開決定 — #1255） | tuning-guide「試合の途中で分断されてしまう」の対処。0.4.1 で公開する（Idios 確定 2026-12-18） |
-| `--min-match-duration` | 非公開: 未対応（公開決定 — #1256） | tuning-guide「短い試合が出力されない」の対処。0.4.1 で公開する（Idios 確定 2026-12-18） |
+| `--min-blackout-duration` | 公開 | [詳細設定] の最小暗転時間 (秒)（既定 3.0、#1255）。実効上限は 1.5 秒（tuning-guide「試合の途中で分断されてしまう」節を参照） |
+| `--min-match-duration` | 公開 | [詳細設定] の最小試合時間 (秒)（既定 300.0、#1256）。tuning-guide「短い試合が出力されない」の対処 |
 | `--no-cache` | 非公開: 未対応 | 検知キャッシュは入力とパラメータの hash で無効化されるため、既定のままでよい |
 | `--gpu-vendor` | 非公開: 自動 | probe 結果から NVIDIA > AMD > Intel の順で選ぶ |
 | `--sample-interval` | 非公開: 自動 | 動画長で自動調整する（1h 超→2.0s / 2h 超→3.0s） |

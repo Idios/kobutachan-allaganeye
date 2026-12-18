@@ -227,6 +227,32 @@ describe('useAppStateStore.detectionParams', () => {
     expect(state.selectedVideoPath).toBe('C:/video.mkv');
   });
 
+  it('defaults the duration controls to the CLI defaults (#1255 / #1256)', () => {
+    const dp = useAppStateStore.getState().detectionParams;
+    expect(dp.minBlackoutDuration).toBe(3.0);
+    expect(dp.minMatchDuration).toBe(300.0);
+  });
+
+  it('setDetectionParams updates the duration controls independently (#1255 / #1256)', () => {
+    useAppStateStore.getState().setDetectionParams({ minBlackoutDuration: 5 });
+    expect(useAppStateStore.getState().detectionParams.minBlackoutDuration).toBe(5);
+    expect(useAppStateStore.getState().detectionParams.minMatchDuration).toBe(300);
+    useAppStateStore.getState().setDetectionParams({ minMatchDuration: 60 });
+    expect(useAppStateStore.getState().detectionParams.minMatchDuration).toBe(60);
+    expect(useAppStateStore.getState().detectionParams.minBlackoutDuration).toBe(5);
+  });
+
+  it('resetDetectionParams restores the duration controls (#1255 / #1256)', () => {
+    useAppStateStore.getState().setDetectionParams({
+      minBlackoutDuration: 0.5,
+      minMatchDuration: 60,
+    });
+    useAppStateStore.getState().resetDetectionParams();
+    const dp = useAppStateStore.getState().detectionParams;
+    expect(dp.minBlackoutDuration).toBe(3.0);
+    expect(dp.minMatchDuration).toBe(300.0);
+  });
+
   // #1136 -- 検知経路 (--masked / --vtuber) は排他なので 3 値 1 本。
   it('defaults detectionPath to standard (#1136)', () => {
     expect(useAppStateStore.getState().detectionParams.detectionPath).toBe(

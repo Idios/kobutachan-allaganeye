@@ -84,6 +84,32 @@ describe('toStartDetectParams (#613)', () => {
     });
   });
 
+  // #1255 / #1256 -- 最小暗転時間・最小試合時間。既定値のままなら
+  // Rust 側の Option を None に相当させ、argv に載せない。
+  describe('duration controls (#1255 / #1256)', () => {
+    it('omits minBlackoutDuration and minMatchDuration at defaults', () => {
+      const args = toStartDetectParams(DEFAULT_DETECTION_PARAMS);
+      expect(args).not.toHaveProperty('minBlackoutDuration');
+      expect(args).not.toHaveProperty('minMatchDuration');
+    });
+
+    it.each([0.5, 10.0])('sends minBlackoutDuration=%s when non-default', (value) => {
+      const args = toStartDetectParams({
+        ...DEFAULT_DETECTION_PARAMS,
+        minBlackoutDuration: value,
+      });
+      expect(args.minBlackoutDuration).toBe(value);
+    });
+
+    it.each([60.0, 1.0])('sends minMatchDuration=%s when non-default', (value) => {
+      const args = toStartDetectParams({
+        ...DEFAULT_DETECTION_PARAMS,
+        minMatchDuration: value,
+      });
+      expect(args.minMatchDuration).toBe(value);
+    });
+  });
+
   // #1136 -- 検知経路。`standard` は両 flag を omit するので、上記の
   // 「3 keys」pin がそのまま「従来と同一 argv」の証明になる。
   describe('detectionPath (#1136)', () => {
@@ -136,6 +162,8 @@ describe('isDetectionParamsModified (#613)', () => {
     ['workers', { workers: 8 }],
     ['gpu (true)', { gpu: true }],
     ['gpu (false)', { gpu: false }],
+    ['minBlackoutDuration (#1255)', { minBlackoutDuration: 5 }],
+    ['minMatchDuration (#1256)', { minMatchDuration: 60 }],
     ['detectionPath (masked, #1136)', { detectionPath: 'masked' }],
     ['detectionPath (vtuber, #1136)', { detectionPath: 'vtuber' }],
   ])('returns true when only %s differs', (_label, patch) => {

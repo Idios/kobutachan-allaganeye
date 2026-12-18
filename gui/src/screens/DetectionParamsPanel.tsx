@@ -21,6 +21,23 @@ const WORKERS_INPUT_MIN = 0;
 const WORKERS_INPUT_MAX = 32;
 
 /**
+ * #1255 / #1256 -- 時間 (秒) 入力の下限と刻み。
+ * CLI の制約 (`allaganeye/config.py`) に合わせ、`min-blackout-duration` は
+ * 0 以上、`min-match-duration` は正 (> 0) なので下限を 1 にする。
+ */
+const MIN_BLACKOUT_INPUT_MIN = 0;
+const MIN_BLACKOUT_INPUT_STEP = 0.5;
+const MIN_MATCH_INPUT_MIN = 1;
+const MIN_MATCH_INPUT_STEP = 1;
+
+/**
+ * #1255 -- 精密計測後の実効上限 (`allaganeye/video/detector.py` の
+ * `_REFINED_MIN_BLACKOUT`)。`min(指定値, 1.5)` で判定されるため、既定 3.0 や
+ * それ以上の値は 1.5 と同じ結果になる。
+ */
+export const REFINED_MIN_BLACKOUT_CAP = 1.5;
+
+/**
  * #1136 -- 検知経路の radio 3 択。store の `DetectionPath` と 1:1 表示対応。
  * ここを増やすと「選べるが flag に変換されない」値を作れてしまうので、
  * `toStartDetectParams` の分岐と store の型を同時に更新すること。
@@ -57,6 +74,19 @@ const BLACKOUT_HELP = [
   '暗転と判定する明るさの上限です。フレームの平均輝度がこの値以下の区間を暗転とみなし、その前後を試合の切れ目として扱います。',
   '値を上げるほど暗い画面を暗転とみなしやすくなり、切れ目を取りこぼしにくくなる一方、ダウン→リスポーン時のような試合中の短い暗転を切れ目と誤認しやすくなります。',
   `スライダーは実用域の ${BLACKOUT_SLIDER_MIN}-${BLACKOUT_SLIDER_MAX} を表示しています（CLI は 0-255、既定 ${DEFAULT_DETECTION_PARAMS.blackoutThreshold}）。`,
+].join(' ');
+
+const MIN_BLACKOUT_HELP = [
+  `暗転を試合の切れ目とみなす最短秒数です（既定 ${DEFAULT_DETECTION_PARAMS.minBlackoutDuration} 秒。ただし精密計測後の判定では ${REFINED_MIN_BLACKOUT_CAP} 秒が上限）。`,
+  `${REFINED_MIN_BLACKOUT_CAP} 秒より大きい値を指定しても判定は変わりません。`,
+  `${REFINED_MIN_BLACKOUT_CAP} 秒未満を指定すると、より短い暗転も試合の切れ目として扱われます。`,
+  `設定できるのは ${MIN_BLACKOUT_INPUT_MIN} 以上で、${MIN_BLACKOUT_INPUT_STEP} 秒刻みを目安に指定します。`,
+].join(' ');
+
+const MIN_MATCH_HELP = [
+  `この秒数より短い試合区間は出力しません（既定 ${DEFAULT_DETECTION_PARAMS.minMatchDuration} 秒）。`,
+  '途中参加や途中退出で短かった試合のファイルが出力されないときに、値を下げてください。',
+  `設定できるのは ${MIN_MATCH_INPUT_MIN} 秒以上です（${MIN_MATCH_INPUT_MIN} 秒未満は指定できません。CLI は 0 より大きい値が必要です）。`,
 ].join(' ');
 
 const WORKERS_HELP = [
@@ -101,7 +131,7 @@ const INDICATORS_HELP = [
  * #613: 詳細設定パネル — DropScreen の SelectedCard 内に collapsible で
  * 配置され、`detectionParams` (appStateStore) を直接 mutate する。
  *
- * Default は折り畳み (panelOpen=false)。展開時に 5 controls + [リセット]
+ * Default は折り畳み (panelOpen=false)。展開時に 7 controls + [リセット]
  * を表示する。各 control の挙動は `docs/ui-interaction-spec.md` §2.1.10。
  *
  * #1135: 3 項目とも値の意味が label だけでは分からないため、HelpTip で
@@ -118,9 +148,20 @@ export function DetectionParamsPanel() {
   const [open, setOpen] = useState(false);
   const panelBodyId = useId();
   const blackoutId = useId();
+  const minBlackoutId = useId();
+  const minMatchId = useId();
   const workersId = useId();
 
   const modified = isDetectionParamsModified(detectionParams);
+
+  // #1255 / #1256: 入力途中の空文字や `0.` を保持するためテキストで持つ。
+  // reset は store と表示テキストを同時に戻す。
+  const [minBlackoutText, setMinBlackoutText] = useState(
+    String(detectionParams.minBlackoutDuration),
+  );
+  const [minMatchText, setMinMatchText] = useState(
+    String(detectionParams.minMatchDuration),
+  );
 
   return (
     <div className={styles.panel} data-testid="detection-params-panel">
@@ -180,6 +221,84 @@ export function DetectionParamsPanel() {
             <span className={styles.sliderValue}>
               {detectionParams.blackoutThreshold.toFixed(0)}
             </span>
+          </div>
+
+          <div className={styles.labelRow}>
+            <label htmlFor={minBlackoutId} className={styles.fieldLabel}>
+              最小暗転時間 (秒)
+            </label>
+            <HelpTip
+              label="最小暗転時間の説明"
+              testId="detection-params-min-blackout-help"
+            >
+              {MIN_BLACKOUT_HELP}
+            </HelpTip>
+          </div>
+          <div className={styles.numericRow}>
+            <input
+              id={minBlackoutId}
+              type="number"
+              min={MIN_BLACKOUT_INPUT_MIN}
+              step={MIN_BLACKOUT_INPUT_STEP}
+              value={minBlackoutText}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setMinBlackoutText(raw);
+                const n = Number.parseFloat(raw);
+                if (Number.isFinite(n) && n >= MIN_BLACKOUT_INPUT_MIN) {
+                  setDetectionParams({ minBlackoutDuration: n });
+                }
+              }}
+              onBlur={() => {
+                const n = Number.parseFloat(minBlackoutText);
+                if (!Number.isFinite(n) || n < MIN_BLACKOUT_INPUT_MIN) {
+                  setMinBlackoutText(
+                    String(detectionParams.minBlackoutDuration),
+                  );
+                }
+              }}
+              className={styles.numericInput}
+              aria-label="min blackout duration"
+              data-testid="detection-params-min-blackout"
+            />
+          </div>
+
+          <div className={styles.labelRow}>
+            <label htmlFor={minMatchId} className={styles.fieldLabel}>
+              最小試合時間 (秒)
+            </label>
+            <HelpTip
+              label="最小試合時間の説明"
+              testId="detection-params-min-match-help"
+            >
+              {MIN_MATCH_HELP}
+            </HelpTip>
+          </div>
+          <div className={styles.numericRow}>
+            <input
+              id={minMatchId}
+              type="number"
+              min={MIN_MATCH_INPUT_MIN}
+              step={MIN_MATCH_INPUT_STEP}
+              value={minMatchText}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setMinMatchText(raw);
+                const n = Number.parseFloat(raw);
+                if (Number.isFinite(n) && n >= MIN_MATCH_INPUT_MIN) {
+                  setDetectionParams({ minMatchDuration: n });
+                }
+              }}
+              onBlur={() => {
+                const n = Number.parseFloat(minMatchText);
+                if (!Number.isFinite(n) || n < MIN_MATCH_INPUT_MIN) {
+                  setMinMatchText(String(detectionParams.minMatchDuration));
+                }
+              }}
+              className={styles.numericInput}
+              aria-label="min match duration"
+              data-testid="detection-params-min-match"
+            />
           </div>
 
           <div className={styles.labelRow}>
@@ -340,9 +459,17 @@ export function DetectionParamsPanel() {
             <button
               type="button"
               className={styles.resetButton}
-              onClick={resetDetectionParams}
+              onClick={() => {
+                resetDetectionParams();
+                setMinBlackoutText(
+                  String(DEFAULT_DETECTION_PARAMS.minBlackoutDuration),
+                );
+                setMinMatchText(
+                  String(DEFAULT_DETECTION_PARAMS.minMatchDuration),
+                );
+              }}
               disabled={!modified}
-              aria-label={`reset to defaults (blackout ${DEFAULT_DETECTION_PARAMS.blackoutThreshold}, workers auto, gpu auto)`}
+              aria-label={`reset to defaults (blackout ${DEFAULT_DETECTION_PARAMS.blackoutThreshold}, min blackout ${DEFAULT_DETECTION_PARAMS.minBlackoutDuration}, min match ${DEFAULT_DETECTION_PARAMS.minMatchDuration}, workers auto, gpu auto)`}
               data-testid="detection-params-reset"
             >
               リセット

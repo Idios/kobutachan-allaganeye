@@ -44,6 +44,13 @@ export function toStartDetectParams(p: DetectionParams): Record<string, unknown>
   } else if (p.detectionPath === 'vtuber') {
     args.vtuber = true;
   }
+  // #1255 / #1256: 既定値のままなら argv に載せない（CLI 既定に任せる）。
+  if (p.minBlackoutDuration !== DEFAULT_DETECTION_PARAMS.minBlackoutDuration) {
+    args.minBlackoutDuration = p.minBlackoutDuration;
+  }
+  if (p.minMatchDuration !== DEFAULT_DETECTION_PARAMS.minMatchDuration) {
+    args.minMatchDuration = p.minMatchDuration;
+  }
   // #1141: 既定は ON (CLI 側も ON) なので、OFF を選んだときは Rust が
   // `--no-indicators` を載せるために **boolean を常に送る**。
   args.indicators = p.indicators;
@@ -59,6 +66,8 @@ export function isDetectionParamsModified(p: DetectionParams): boolean {
     p.blackoutThreshold !== DEFAULT_DETECTION_PARAMS.blackoutThreshold ||
     p.workers !== DEFAULT_DETECTION_PARAMS.workers ||
     p.gpu !== DEFAULT_DETECTION_PARAMS.gpu ||
+    p.minBlackoutDuration !== DEFAULT_DETECTION_PARAMS.minBlackoutDuration ||
+    p.minMatchDuration !== DEFAULT_DETECTION_PARAMS.minMatchDuration ||
     p.detectionPath !== DEFAULT_DETECTION_PARAMS.detectionPath ||
     p.indicators !== DEFAULT_DETECTION_PARAMS.indicators
   );
