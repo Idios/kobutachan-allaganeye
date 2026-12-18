@@ -474,8 +474,115 @@
 
 **§1.1 例外 (export 画面の session-local config)**: export の出力先 / 命名規則 / コーデック / ad-hoc exclude は match 編集ではない一時的な書き出し設定であり metadata に commit しない（§2.5）。minimap の region 数値 / 出力先 / 命名規則 / exclude、clips の形式も同様に session-local とする（clips の前後秒数 / 束ね / 並び順 / 上位 N は preview 往復で保持するため store 側に置く、§2.8）。§1.1 の「変更は commit 経路に乗せる」規律は **match 編集 (start/end/name/type) 限定** と読む。
 
+## 4. CLI オプションと GUI 到達性の対応表 (#1138)
+
+GUI が公開している設定と、意図的に非公開にしている設定（理由付き）を 1 表にまとめる。CLI の全 9 コマンド（サブコマンド 8 + root）を対象にする。
+
+「GUI の到達性」列の値は次の 6 種である:
+
+- **公開**: GUI の control から値を指定して CLI に渡せる
+- **非公開: 自動**: control を置かない。ツールが入力（動画長・probe 結果・encoder slot 等）から値を決める
+- **非公開: frozen**: 機能自体を凍結中で control を置かない
+- **非公開: CLI 専用**: GUI に置く想定が無い（開発者向け・パイプライン・互換維持用）
+- **非公開: 未対応**: GUI 側の実装がまだ無い
+- **GUI 内部**: GUI が常時付けるフラグ。利用者は設定しない
+
+正は `allaganeye/cli.py` のオプション定義と `docs/cli-spec.md` である。GUI 側は `gui/src-tauri/src/lib.rs` の argv 構築（`detect_command_args` / `build_export_argv` / `build_minimap_argv` / `build_indicators_argv` / `build_clips_argv`）と各画面の invoke payload を見る。CLI オプションを追加・変更・削除する PR は本表を同じ PR で更新する（`docs/l2-workflow.md` §「Self-Test Report 規約」のチェック項目）。
+
+### 4.1 detect
+
+| CLI オプション | GUI の到達性 | 補足 |
+| --- | --- | --- |
+| `VIDEO_PATH` | 公開 | drop 画面のファイル選択 |
+| `-o / --output-dir` | 公開 | 出力先の選択 |
+| `--blackout-threshold` | 公開 | [詳細設定] のしきい値スライダー |
+| `--workers` | 公開 | [詳細設定] のワーカー数（0 = 自動） |
+| `--gpu` / `--no-gpu` | 公開 | [詳細設定] の GPU モード 3 択（自動 / GPU / CPU） |
+| `--masked` / `--vtuber` | 公開 | [詳細設定] の検知経路 3 択（#1136）。2 つは相互排他 |
+| `--indicators / --no-indicators` | 公開 | [詳細設定] の「KO / ASSIST も検出する」（既定 ON） |
+| `--min-blackout-duration` | 非公開: 未対応（(a) GUI 公開を推奨・Idios 確認待ち — #1255） | tuning-guide「試合の途中で分断されてしまう」の対処。0.4.1 向けの候補 |
+| `--min-match-duration` | 非公開: 未対応（(a) GUI 公開を推奨・Idios 確認待ち — #1256） | tuning-guide「短い試合が出力されない」の対処。0.4.1 向けの候補 |
+| `--no-cache` | 非公開: 未対応 | 検知キャッシュは入力とパラメータの hash で無効化されるため、既定のままでよい |
+| `--gpu-vendor` | 非公開: 自動 | probe 結果から NVIDIA > AMD > Intel の順で選ぶ |
+| `--sample-interval` | 非公開: 自動 | 動画長で自動調整する（1h 超→2.0s / 2h 超→3.0s） |
+| `--no-audio` | 非公開: frozen | #865 で期限なし凍結。audio スキャンは常にスキップされる |
+| `--keep-trailing` | 非公開: 未対応 | 既定は `post_match: true` で metadata に保持し MP4 から除外する（#805） |
+| `-v / --verbose` | 非公開: CLI 専用 | GUI は `--progress-format json` で進捗を得る |
+| `-q / --quiet` | 非公開: CLI 専用 | 同上 |
+| `--progress-format` | GUI 内部 | GUI は常に `json` を付ける |
+
+### 4.2 split / debug-brightness / encoder-slots
+
+| コマンド | CLI オプション | GUI の到達性 | 補足 |
+| --- | --- | --- | --- |
+| `split` | 全 19 オプション（`--from-metadata` / `--dry-run` / `--keep-trailing` 等）+ 位置引数 `VIDEO_PATH` | 非公開: CLI 専用 | GUI は `detect` → `export` の 2 コマンドで同じ処理を行う。分割だけを再実行する用途は CLI で行う |
+| `debug-brightness` | 全 5 オプション（`--start` / `--end` / `--interval` / `--workers` / `--roi-mode`）+ 位置引数 `VIDEO_PATH` | 非公開: CLI 専用 | 閾値チューニング用の開発者コマンド。`docs/tuning-guide.md` の「推奨ワークフロー」から参照する |
+| `encoder-slots` | 全 3 オプション（`--vendors` / `--preference` / `--gpu-models`） | GUI 内部 | Rust の encoder 列挙が subprocess で呼ぶ隠しコマンド |
+| root | `--version` / `--install-completion` / `--show-completion` / `--help` | 非公開: CLI 専用 | CLI 専用。GUI は自身の画面でバージョンを表示する |
+
+### 4.3 export
+
+| CLI オプション | GUI の到達性 | 補足 |
+| --- | --- | --- |
+| `METADATA_PATH` / `--stdin` | GUI 内部 | GUI は metadata を stdin で渡す |
+| `-o / --output-dir` | 公開 | 出力先の選択 |
+| `--codec` | 公開 | copy / h264 の 2 択 |
+| `--name-pattern` | 公開 | 命名規則のテキスト入力 |
+| `--exclude` | 公開 | 試合一覧のチェックボックス（未チェックの index を送る） |
+| `--include` | 非公開: 未対応 | チェックボックスが `--exclude` で同じ選択を送るため代替がある |
+| `--concurrency` | 非公開: 自動 | encoder slot を自動検出して上限まで使う |
+| `--quiet` | 非公開: CLI 専用 | GUI は `--json` を使う |
+| `--json` | GUI 内部 | GUI は常に付ける |
+
+### 4.4 minimap
+
+| CLI オプション | GUI の到達性 | 補足 |
+| --- | --- | --- |
+| `METADATA_PATH` | GUI 内部 | 位置引数 |
+| `-o / --output-dir` | 公開 | 出力先の選択 |
+| `--region` | 公開 | 自動提案と数値入力（X / Y / W / H） |
+| `--name-pattern` | 公開 | 命名規則のテキスト入力 |
+| `--exclude` | 公開 | 試合一覧のチェックボックス |
+| `--include` | 非公開: 未対応 | `--exclude` で代替する |
+| `--quiet` | 非公開: CLI 専用 | GUI は `--json` を使う |
+| `--json` | GUI 内部 | GUI は常に付ける |
+| `--expected-mtime` | GUI 内部 | read-time CAS（読み込み時の mtime を渡す） |
+
+### 4.5 indicators
+
+| CLI オプション | GUI の到達性 | 補足 |
+| --- | --- | --- |
+| `METADATA_PATH` | GUI 内部 | 位置引数 |
+| `--region` | 公開 | レイアウト解決に失敗したときの手動領域指定（X / Y / W / H） |
+| `-o / --output` | 非公開: 未対応 | GUI は events を metadata.json に書き戻す。別ファイル出力は CLI で行う |
+| `--interval` | 非公開: 未対応 | 既定 0.1 秒（下限 0.05 秒）のまま動く |
+| `--recalibrate` | 非公開: 未対応 | 解決結果が誤っているときは `--region` の手動指定が代替になる |
+| `--write / --no-write` | 非公開: 未対応 | GUI は結果を metadata.json に書き戻す前提で動く |
+| `--gpu` | 非公開: 未対応 | 走査は試合区間に限られ、GUI の GPU 制御は detect 画面に集約する |
+| `--json` | GUI 内部 | GUI は常に付ける |
+| `--expected-mtime` | GUI 内部 | read-time CAS |
+
+### 4.6 clips
+
+| CLI オプション | GUI の到達性 | 補足 |
+| --- | --- | --- |
+| `METADATA_PATH` | GUI 内部 | 位置引数 |
+| `--pre` / `--post` | 公開 | 前 (秒) / 後 (秒) |
+| `--gap` | 公開 | 束ね (秒) |
+| `--codec` | 公開 | 形式（copy / h264） |
+| `--rank` / `--top` / `--event-index` | 公開 | 並び順 / 上位 N 件 / 行選択からの 1 件切り抜き |
+| `--overwrite` | 公開 | 既存出力があるときの再実行（確認後にだけ true にする） |
+| `-o / --output-dir` | 非公開: 未対応 | 出力先は既定の `<metadata dir>/clips` |
+| `--name-pattern` | 非公開: 未対応 | 既定の `clip_{idx:03}_{type}_{start}.mp4` |
+| `--window` | 非公開: 自動 | `metadata.highlights` または既定 10 秒を使う |
+| `--concurrency` | 非公開: 自動 | encoder slot を自動検出する |
+| `--quiet` | 非公開: CLI 専用 | GUI は `--json` を使う |
+| `--json` | GUI 内部 | GUI は常に付ける |
+| `--expected-mtime` | GUI 内部 | read-time CAS |
+
 ## 関連
 
 - 起票元: #590
 - 直接の根因: #589 (PreviewScreen 適用ボタンバグ + state mutation 欠落 + silent loss)
 - 設計・実装の経緯は `docs/knowledge/process-incident-notes.md` と各 issue を参照する
+- CLI オプションと GUI 到達性の棚卸し: #1138（本 doc §4）

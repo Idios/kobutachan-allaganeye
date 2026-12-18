@@ -74,6 +74,7 @@ EXPECTED_IDS = {
     "review-triage-policy",
     "gui-artifact-finalize-once",
     "mutation-accept-reason-no-line-refs",
+    "cli-gui-parity",
 }
 
 

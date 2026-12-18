@@ -52,6 +52,7 @@
 | review-triage-policy | レビュー指摘の (A) 必須修正 5 種と 5 種外の行き先（同 commit 即時吸収 / スコープ別常設メンテナンス親 Issue へ (C) 集約） | docs/l2-workflow.md | AGENTS.md, .agents/skills/review-pr/SKILL.md | prose-only | none | active |
 | gui-artifact-finalize-once | GUI の mutation 台帳更新と README スクリーンショット再撮影は PR マージ直前の最終コミット前に 1 回だけ行う（修正中は `--reporter` での差分確認のみ） | docs/testing-guide.md | AGENTS.md, docs/l2-workflow.md, .github/pull_request_template.md, scripts/capture-readme-screens.mjs | prose-only | none | active |
 | mutation-accept-reason-no-line-refs | `gui/mutator.accepted.json` の `reason` にソース行番号を書かない（関数名・条件式・シンボル名で書く） | docs/testing-guide.md | AGENTS.md, tests/scripts/test_mutator_accepted_reasons.py | prose-only | none | active |
+| cli-gui-parity | CLI オプションと GUI 到達性（公開 / 非公開と理由）の対応表 | docs/ui-interaction-spec.md | docs/gui-development.md, docs/tuning-guide.md, docs/l2-workflow.md, .github/pull_request_template.md | prose-only | none | active |
 
 ## 備考
 
@@ -88,3 +89,4 @@
 - `review-triage-policy`: SSoT は `docs/l2-workflow.md` §(A) PR 内修正優先 規約。複製 spot は `AGENTS.md` §レビュー指摘のトリアージと (A) 必須修正 5 種 と `review-pr` Step 5b。**gate を持たない理由**: 「5 種のどれに当たるか」「5 分以内に直せるか」は自然言語の判断であり CI で機械検証できない（弱い gate を checked として提示しない）。**再確認トリガー**: 必須修正 5 種の内容・5 種外の行き先・スコープ別常設メンテナンス親 Issue の運用を変えたとき (Stage 1-2)
 - `gui-artifact-finalize-once`: SSoT は `docs/testing-guide.md` §「GUI mutation testing」§「台帳更新のタイミング」と §README スクリーンショットの鮮度。**gate を持たない理由**: 「最終コミット前に 1 回だけ行ったか」は実行順序の判断であり CI で機械検証できない（台帳・スクショの鮮度自体は CI `mutation-baseline` / `screenshot-freshness` が見る）。**再確認トリガー**: 台帳更新 / 再撮影のタイミング規則を変えたとき / 対象 path の自動チェック表 (`docs/l2-workflow.md` §PR 作成 path 別自動チェック) を変えたとき (Stage 1-3)
 - `mutation-accept-reason-no-line-refs`: SSoT は `docs/testing-guide.md` §「生存 mutant の扱い」。複製 spot は `AGENTS.md` §Iron Law 6 と検査 test。**gate を持たない理由**: 機械検査は `tests/scripts/test_mutator_accepted_reasons.py` が pytest で行うが、台帳の `gate` 欄は CI job か `scripts/check_declarations.py` に登録した関数単位でしか宣言できず、test 側の検査を `checked` として提示しない（弱い gate を checked として提示しない）。**再確認トリガー**: `reason` の記述規約を変えたとき / accept の保存形式を変えたとき (Stage 1-3、Refs #1199)
+- `cli-gui-parity`: SSoT は `docs/ui-interaction-spec.md` §「CLI オプションと GUI 到達性の対応表」。`docs/tuning-guide.md` は個別パラメータの GUI 導線、`docs/l2-workflow.md` と `.github/pull_request_template.md` は CLI オプション追加時の更新義務を持つ。**gate を持たない理由**: 表の網羅性（CLI の全オプションが表に載っているか）と GUI 実装との一致は自然言語とコードの照合であり、機械化していない（弱い gate を `checked` として提示しない）。**再確認トリガー**: CLI オプションの追加・変更・削除 / GUI に control を追加したとき / 非公開理由（自動・frozen・CLI 専用・未対応）を変えたとき (#1138)

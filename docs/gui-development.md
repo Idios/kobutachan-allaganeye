@@ -128,6 +128,7 @@ Linux 向けのビルド・単体テストは `gui-rust-linux` が ubuntu-latest
 - **Rust 層**: `gui/src-tauri/` が Cargo crate。plugin として `dialog` / `fs` を有効化（`tauri-plugin-shell` は `#742` で撤去済み）。axum HTTP サーバ (動画配信用) は #465 Phase 3 で実装。
 - **外部バイナリ**: `allaganeye` CLI・`ffmpeg`・`ffprobe` 等は Rust バックエンドから `tokio::process::Command` で子プロセス起動する（`tauri-plugin-shell` へ移行しない根拠と全 spawn site の一覧は [`docs/process-tree-orphan-audit.md`](process-tree-orphan-audit.md) を参照）。stdout/stderr の両方を行単位で event emit し、exit code もフロントに返す。
 - **設計源流**: [`docs/design/phase0-tauri-reference.md`](design/phase0-tauri-reference.md) に Phase 0 で検証済みの全実装断片がある。
+- **CLI オプションの GUI 到達性**: GUI が公開する設定と意図的に非公開の設定（理由付き）の一覧は [`docs/ui-interaction-spec.md`](ui-interaction-spec.md) §「CLI オプションと GUI 到達性の対応表」が正 (#1138)。
 
 ## トラブルシュート
 
