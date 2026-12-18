@@ -502,7 +502,7 @@ GUI が公開している設定と、意図的に非公開にしている設定�
 | `--gpu` / `--no-gpu` | 公開 | [詳細設定] の GPU モード 3 択（自動 / GPU / CPU） |
 | `--masked` / `--vtuber` | 公開 | [詳細設定] の検知経路 3 択（#1136）。2 つは相互排他 |
 | `--indicators / --no-indicators` | 公開 | [詳細設定] の「KO / ASSIST も検出する」（既定 ON） |
-| `--min-blackout-duration` | 公開 | [詳細設定] の最小暗転時間 (秒)（既定 3.0、#1255）。tuning-guide「試合の途中で分断されてしまう」の対処 |
+| `--min-blackout-duration` | 公開 | [詳細設定] の最小暗転時間 (秒)（既定 3.0、#1255）。実効上限は 1.5 秒（tuning-guide「試合の途中で分断されてしまう」節を参照） |
 | `--min-match-duration` | 公開 | [詳細設定] の最小試合時間 (秒)（既定 300.0、#1256）。tuning-guide「短い試合が出力されない」の対処 |
 | `--no-cache` | 非公開: 未対応 | 検知キャッシュは入力とパラメータの hash で無効化されるため、既定のままでよい |
 | `--gpu-vendor` | 非公開: 自動 | probe 結果から NVIDIA > AMD > Intel の順で選ぶ |
