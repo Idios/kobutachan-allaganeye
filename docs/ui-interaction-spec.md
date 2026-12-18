@@ -119,7 +119,7 @@
 | 開く / 閉じる | hover / keyboard focus / click (pin) で開き、hover 終了 / focus 離脱 / Escape（open 中は document capture で消費し blur もする）/ 別 control click で閉じる。**focus でも開くので Tab だけで読める** |
 | 本文の内容 | 何を決める値か / 効果の向き / 既定値 / GUI と CLI のレンジ差異 / どういう状況で変えるべきか |
 | 数値の出所 | 既定値・レンジはコードの定数を JSX と help 文で共有する（doc に数値を複製しない） |
-| 配置 | 既定は trigger の下。viewport 下端までの残りが 220px 未満なら上向きに反転する。右に popover の最大幅 (300px) が残っておらず左に余白があるときは右端揃え (`right: 0; left: auto`) にフリップする。開いたままの resize / scroll でも再計算する |
+| 配置 | 既定は trigger の下。viewport 下端までの残りが 220px 未満なら上向きに反転する。右端フリップは `window.innerWidth - rect.left < 300` かつ左の余白 `rect.right >= 300` のときに行い、右端揃え (`right: 0; left: auto`) にする。左の余白が 300px 未満なら右端揃えにしない。開いたままの resize / scroll でも再計算する |
 | a11y | screen reader 専用属性 (`aria-describedby` / `role="tooltip"`) は追加しない（a11y-policy.md の scope に従う） |
 | 禁止 | ネイティブ `title` のみで済ませる（キーボードから読めず、表示まで約 1 秒待たされる）/ 説明を常時表示してレイアウトを押し広げる |
 
@@ -317,7 +317,7 @@
 | §2.6.5 [中断] ボタン | `running` のみ render（`cancelling` では非 render で 2 度押し防止）。click で `running → cancelling` + `kill_tracked_processes` invoke | 完了が間に合えば `cancelling → completed`。中断後は `data-testid="minimap-cancel-note"` で `.part.mp4` の削除可と次回書き出し時の 1 時間より古い残骸の自動掃除を案内する |
 | §2.6.6 progressBox | label（`切り抜き中` / `中断中…` / `完了`）+ done / total + 失敗数 + 全体 % + progress bar + 経過 / 残り。`running \| completed \| cancelling` で表示 | `minimap-progress` event (`encoding` / `done` / `error` / `fallback`) で per-match state を更新し平均から全体 % を算出する。`post_match: true` 宛の stray event は drop し match ごとに 1 回だけ warn。残り時間は running かつ進捗 > 0 のときだけ算出し他は `—` |
 | §2.6.7 emptyNote | **なし**。`metadata === null` でも画面は render され、一覧セクションだけ非表示になる | 通常フローでは到達しない。dev StateSwitcher 経由では [切抜き開始] が「切り抜き対象が 0 件です」で無効になるが案内は出ない |
-| §2.6.8 frame match select | `<select aria-label="frame match">`。`eligible`（`post_match !== true` かつ `type_override !== 'skip'`）の match を `match NNN` で列挙、初期値は `eligible[0]` | 領域を確認したいフレームへ切り替える control であり切り抜き対象の選択ではない（対象選択は §2.6.16 checkbox）。選択で該当 match の中点へ seek する。空だと option 0 件。ラベル行「プレビューする試合」と help トリガー (`testId="minimap-match-help"`、§1.7) を置く |
+| §2.6.8 frame match select | `<select aria-label="frame match">`。`eligible`（`post_match !== true` かつ `type_override !== 'skip'`）の match を `match NNN` で列挙、初期値は `eligible[0]` | 領域を確認したいフレームへ切り替える control であり切り抜き対象の選択ではない（対象選択は §2.6.16 checkbox）。選択で該当 match の中点へ seek する。空だと option 0 件（一致する option が無い value はブラウザが `''` に戻すため、選択肢 0 件時の value は空文字になる）。ラベル行「プレビューする試合」と help トリガー (`testId="minimap-match-help"`、§1.7) を置く |
 
 | 部品 | 利用者に見える状態・操作 | 不変条件・例外 |
 | --- | --- | --- |
