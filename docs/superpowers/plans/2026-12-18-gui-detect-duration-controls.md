@@ -67,6 +67,7 @@ GUI E2E は `scripts/wsl-gui-e2e.sh` の既存 `--workflow` に詳細設定の�
 | R-6 | mutation 差分 2 pass | survivor 13 件（help 文言・reset ラベル・下限 0/1 の境界・空入力 blur）をテスト追加で全て kill。worktree に `.mutator` の full-run キャッシュが無く初回 full run（約 1 時間超）へ入ったため、常設リポジトリの有効な full-run キャッシュを再利用して差分 2 pass を完走した | `npm run test:mutation` → 変更コード 100% / 台帳更新、`npm run test:mutation:status` → `FRESH — 変更なし`（`gui/mutation-baseline.json` 更新） |
 | R-7 | 俯瞰レビュー再確認 (F5 / F6 / F7) | `docs/tuning-guide.md` の対処本文（1.5 秒上限と矛盾する「上げる」指示）、HelpTip の冒頭文、`REFINED_MIN_BLACKOUT_CAP` と Python `_REFINED_MIN_BLACKOUT` のドリフト検知が未対応だった | tuning-guide の対処を実挙動（1.5 秒上限、既定維持）に合わせ、CHANGELOG の表現も修正。HelpTip 冒頭文を実効上限入りに変更し、GUI テストから `detector.py` の定数を読んで一致を pin |
 | R-8 | 俯瞰レビュー最終確認 (F8) | 計画書の検証結果が最終 HEAD の件数（75 files / 1844 tests、`DetectionParamsPanel.test.tsx` 46 tests）とずれており、波及ログの R-7 が R-6 の上にあった | 件数を最終実測値へ更新し、波及ログの行順を R-1〜R-8 に揃えた |
+| R-9 | PR conflict (base `e891874`) | `gui/mutation-baseline.json` が base 側（#1265 / #1264 の台帳更新）と conflict | base 側の台帳を採用して merge し、merge 後に `npm run test:mutation` の差分 2 pass を再実行して台帳を更新（commit `a92c139`）。`test:mutation:status` = FRESH、`npm test` = 75 files / 1867 tests passed |
 
 ## 検証結果 (実測)
 
@@ -74,7 +75,7 @@ GUI E2E は `scripts/wsl-gui-e2e.sh` の既存 `--workflow` に詳細設定の�
 | --- | --- |
 | `cd gui && npm run lint` | 0 errors |
 | `cd gui && npm run typecheck` | 0 errors |
-| `cd gui && npm test` | 75 files / 1844 tests passed（`DetectionParamsPanel.test.tsx` 46 tests） |
+| `cd gui && npm test` | 75 files / 1867 tests passed（`DetectionParamsPanel.test.tsx` 46 tests。base `e891874` 取り込み後の再計測） |
 | `cd gui && npm run build` | 成功（chunk size 警告のみ） |
 | `cd gui/src-tauri && cargo test --lib --no-default-features` | 309 passed / 0 failed |
 | `bash scripts/check-markdownlint.sh` | 0 errors |
