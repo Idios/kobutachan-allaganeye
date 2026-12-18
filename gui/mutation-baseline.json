@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-18T15:43:46.339Z",
-  "head": "04f4afcdb1498b3b7c036a2bdef6382d94aaffbe",
+  "completedAt": "2026-12-18T15:46:09.206Z",
+  "head": "3462d5d84c45206180d4dd9abcbd8ce396d05dd7",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 147,
-    "hash": "808d549665de5c6c5b9e0b1675a3aef4ff81de56245adcddc3580cb540df6e41"
+    "hash": "67bce0b7f46802f2c66135d03a232cd63f7b60d33ce8eba77b363503f44771f4"
   },
   "config": {
     "hash": "ac093c1cc322fc8cc81e837d683c66eb74c7ad86c812015a955e654dd08a5161"
@@ -438,11 +438,11 @@
     },
     {
       "path": "src/screens/DetectionParamsPanel.test.tsx",
-      "sha256": "bfaba44d0fef6e4c2a6981a82001fd758fe07d911346076e13832dc2ad155515"
+      "sha256": "9b97568ad5e2e7d6a5342bdfa3497121ff6805433dc795f04f4c1c49910c1844"
     },
     {
       "path": "src/screens/DetectionParamsPanel.tsx",
-      "sha256": "219b31595a1f0a3d283c4de04a16b44e4e1c3eb27fde5c75c22591d7e45b9452"
+      "sha256": "42820bc922fa07a2803333f1886bb0f06874c42d76628c66e68f7df4ce9d3493"
     },
     {
       "path": "src/screens/DropScreen.module.css",
@@ -782,10 +782,10 @@
     "Timeout": 13,
     "RuntimeError": 4
   },
-  "carriedFrom": "2026-12-18T14:43:36.055Z",
+  "carriedFrom": "2026-12-18T15:43:46.339Z",
   "gate": {
     "applied": true,
-    "base": "c31d8b3e49b0a06ea7c232cde298c19534ec4f6c",
+    "base": "04f4afcdb1498b3b7c036a2bdef6382d94aaffbe",
     "source": "diff",
     "notice": null,
     "skippedReason": null
