@@ -1,6 +1,6 @@
 ---
 name: review-pr
-description: "PR をレビュー（base 同期確認・受け入れ条件ゲート・CI・ロジック/ドキュメント整合性・ギャップ分析・収束ゲート・摘出課題トリアージ）し、全課題を (A) PR 内追加修正 (Recommended) / (B) 新規 issue 起票 / (C) 既存 issue 追記 に振り分ける。マージ後の issue クローズは `close-issue` に委ねる（レビュー専用のため PR ブランチへの編集・commit・push・`gh pr comment`・`gh issue close` は行わない）。"
+description: "PR をレビュー（base 同期確認・受け入れ条件ゲート・CI・ロジック/ドキュメント整合性・ギャップ分析・収束ゲート・摘出課題トリアージ）し、全課題を (A) PR 内追加修正（必須修正 5 種 + 5 分以内の即時吸収）/ (C) スコープ別の常設メンテナンス親 Issue への集約 に振り分ける。マージ後の issue クローズは `close-issue` に委ねる（レビュー専用のため PR ブランチへの編集・commit・push・`gh pr comment`・`gh issue close` は行わない）。"
 ---
 
 指定された PR をレビューする。基準は [`docs/l2-workflow.md`](../../../docs/l2-workflow.md) §「レビュー受け入れ基準」。
@@ -32,7 +32,7 @@ description: "PR をレビュー（base 同期確認・受け入れ条件ゲー�
 
 | 本 skill が決めないこと | 扱い |
 | --- | --- |
-| 個別 finding の採否そのもの | §Step 5b の (A)/(B)/(C) と根拠付き反証で決まる |
+| 個別 finding の採否そのもの | §Step 5b の (A)/(C) と根拠付き反証で決まる |
 | 人間判断が必要な設計方針 | Iron Law 5 に従い AskUserQuestion で確認する |
 
 ## 手順
@@ -169,19 +169,21 @@ Step 6「1 行記録」に必ずどちらか 1 行を書く（CI `validate-check
   - `Codex review 起動: 対象 (理由: 条件1 touched <N> file / <M> lines・条件2 再発 root cause <K> 件・条件3 core 変更対象ファイル 該当 <J> 件 [<列挙>] → 成立: 条件 <番号をカンマ区切り>)`
   - `Codex review 起動: 非対象 (理由: 条件1 touched <N> file / <M> lines・条件2 再発 root cause <K> 件・条件3 core 変更対象ファイル 該当 0)`
   - `Codex review 起動: 判定不能 (理由: 変更ファイル一覧の取得が打ち切られた — fail-closed で再実行する)`
-- **出力読み取り記録（Step 6 必須。`iterate-review` subagent mode では `## meta` に記載し、`成功` は verdict と見出しを必須とする）**:
+- **出力読み取り記録（Step 6 必須。`成功` は verdict と見出しを必須とする）**:
   - `Codex 出力読み取り: 成功 — verdict: <生の行 または なし> / findings: <0 件 | - [P…] 見出し列挙>`
   - `Codex 出力読み取り: 失敗 (理由: <stderr 先頭 1 行、または「stdout 空 / parse 不能」>)。stdout に見えた範囲のみで triage した`
   - `Codex 出力読み取り: 非起動 (理由: <起動記録の非対象または判定不能の内容>)`
 - **Codex 失敗時の fallback (C6)**: [`docs/l2-workflow.md`](../../../docs/l2-workflow.md#codex-fallback-c6codex-token-枯渇--failure-時) に従い、1. stderr 分類 → 2. 重要 PR 判定（release 直前 / 大規模 refactor / 上表該当なら自動 fallback せず AskUserQuestion 3 択: Codex 復旧待ち [Recommended] / 主エージェント直接レビュー / abort）→ 3. 明確な失敗なら実行中の agent 自身が同一 focus で直接レビュー（別 subagent は起動しない）→ 4. 曖昧なら AskUserQuestion → 5. Step 6 に `Codex fallback notice` 必須記載。
 
-### 5b. 摘出課題のトリアージ（握り潰し禁止、原則 (A)）
+### 5b. 摘出課題のトリアージ（握り潰し禁止、必須修正 5 種は (A)）
 
-Step 3〜5a で洗い出した全課題をトリアージ表へ **必ず `F1`, `F2`（`FN` 形式）で採番** し、`(A)` / `(B)` / `(C)` のいずれかへ振り分ける（観察のみ・軽微だから無視は禁止、方針: [`docs/l2-workflow.md`](../../../docs/l2-workflow.md) §(A) PR 内修正優先 規約）。
+Step 3〜5a で洗い出した全課題をトリアージ表へ **必ず `F1`, `F2`（`FN` 形式）で採番** し、次の規則で振り分ける（観察のみ・軽微だから無視は禁止、方針: [`docs/l2-workflow.md`](../../../docs/l2-workflow.md) §(A) PR 内修正優先 規約）。
 
-- **(A) 本 PR 内で追加修正 (Recommended、既定)**: サイズ・軽微度・受け入れ条件直結性だけで (B) に逃がさない。
-- **(B) 新規 issue 起票 (限定例外)**: standalone では「別領域・別機能」「大規模リファクタ」「外部依存調整」のいずれかに該当する場合のみ（`iterate-review` subagent mode では §G.2.1 の **3 条件 AND** が優先）。
-- **(C) 既存 issue 追記 (限定例外)**: 同テーマの既存 open issue が存在する場合のみ。
+- **(A) 本 PR 内で追加修正**: 次のいずれかに該当する指摘は、サイズ・軽微度・スコープを理由に (C) へ逃がさず本 PR で直す。
+  1. **必須修正 5 種**: ①受け入れ条件未達 ②機能バグ・退行 ③破壊的書込・セキュリティ境界欠陥 ④変更に対するテスト欠落 ⑤CI / 機械ガード失敗
+  2. **5 分以内の即時吸収**: 5 種外の指摘のうち、削除または SSoT へのポインタ化を中心に 5 分以内で副作用なく直せるもの（根拠列に「5 分以内の即時吸収」と書く）
+- **(C) スコープ別の常設メンテナンス親 Issue へ集約**: 上記に当たらない 5 種外の指摘（既存文書の言い回し改善・リファクタ提案・周辺コメント整理など）は、スコープ（`docs` / `gui` / `cli`）ごとに 1 本だけ置く常設メンテナンス親 Issue へ `(C)` コメントとして追記する（個別 issue を増やさない。根拠列に親 Issue 番号を書く）。親 Issue が未作成のスコープは `create-task` で起票し、3 件以上の起票は Iron Law 2 の事前確認対象とする。
+- **(B) 新規 issue 起票**: 5 種外の指摘は黙殺も新規 `deferred` issue 起票もしない。`(A)` に当たらない大規模な別設計が必要な場合は、`scope-guard` と Iron Law 3 に従い `AskUserQuestion` でユーザーに判断を仰ぎ、承認された場合のみ (B) とする。
 - **reword ループ防止**: 前ラウンドの修正文そのものへの指摘は reword ではなく **削除 / SSoT へのポインタ化** を第一候補にし、reword を選んだ場合は PR 本文の Self-Test Report「実機検証」節に理由を 1 行残す（[`docs/l2-workflow.md`](../../../docs/l2-workflow.md) §(A) PR 内修正優先 規約、`tests/scripts/test_skill_reword_rule_refs.py` が pin）。
 
 ### 5c. 同種パターン全件 sweep 規約
@@ -220,7 +222,7 @@ AskUserQuestion や `gh pr comment` は呼ばず、以下のテンプレート�
 
 | ID | 摘出内容 | 出所 | 処置 | 根拠 |
 | --- | --- | --- | --- | --- |
-| F1 | <具体的な課題> | 受け入れ条件 / CI / 5a / 5.0 / 5.1 / overview:consult / codex review | (A) / (B) / (C) | <分類根拠> |
+| F1 | <具体的な課題> | 受け入れ条件 / CI / 5a / 5.0 / 5.1 / overview:consult / codex review | (A) / (C) | <分類根拠> |
 
 （※ 摘出課題 0 件の場合のみ「該当なし」と明記して表を省略可）
 
@@ -246,7 +248,7 @@ AskUserQuestion や `gh pr comment` は呼ばず、以下のテンプレート�
 
 判定に応じて次のアクションを提示する:
 
-- **(A) 修正依頼あり**: `iterate-review <PR番号>` で review-fix ループを実行
+- **(A) 修正依頼あり**: PR 作成セッション（または依頼を受けたセッション）が本 PR のブランチで修正し、修正後に `review-pr <PR番号>` を 1 回再実行する（多ラウンドの自動ループは行わない）
 - **LGTM 候補（課題 0 件かつ受け入れ条件全件 `○` または代替根拠付き `n-a`）**: ユーザーが `gh pr merge <PR番号> --squash` → マージ後に `close-issue <issue番号>`（**`元 issue なし（孤立 PR）`** の場合は `close-issue` 不要）
 - **スコープ逸脱・発散疑い**: `scope-guard`（AskUserQuestion の投げ先はユーザー Idios）
 
@@ -263,31 +265,12 @@ AskUserQuestion や `gh pr comment` は呼ばず、以下のテンプレート�
 - **§E 参照ファイル（バイナリ等）追加**: `gh pr diff --name-only` で実体を確認し、サイズ・次元・生成条件の PR 本文明記とロードテスト有無を確認する。
 - **§F 束ね PR（元 issue 2 件以上）**: `enforce-acceptance-criteria` §「元 issue の抽出定義」で全 issue を列挙し、`<issue>-ACN` 採番で各 issue の受け入れ条件を独立に検証する。束ね合理性の記載が無ければ **(A)** で説明または分離を要求する。
 
-### §G. Subagent invocation mode (`iterate-review` 経由)
-
-呼び出しプロンプトに `__ITERATE_REVIEW_SUBAGENT_MODE__` が含まれる場合の動作契約:
-
-- **G.2 動作差分**: AskUserQuestion（Step 2.3 / 5a Codex fallback）・Step 7・Step 8・`gh pr comment` は実行せず、base regression 影響候補検出時は `## findings_table`（判断保留は `## ambiguous_judgments`）へ記載し、結果を final message の固定 5 セクションで返す。
-- **G.2.1 自動分類規約**:
-  1. 全 finding に `(A)` / `(A)*` / `(B)` / `(C)` と `F1, F2` ID を付与する（観察のみ・無視・対象外は parse error）。
-  2. 既定は **(A)**（CI failure / latent error / 隣接 lint / 古い doc・API はすべて (A)）。
-  3. **(B) は 3 条件 AND 必須**: `別領域・別機能` AND `1 セッション超の独立設計が必要` AND `本 PR 同梱で受け入れ条件検証が破綻`（1 つでも欠ければ (A)）。
-  4. **(C)** は同テーマ既存 issue が存在する場合のみ。
-  5. 迷う finding は処置列に `(A)*` と書き、`## ambiguous_judgments` に詳述する。
-  6. **根拠列必須**: `(B)` は 3 条件 AND 該当根拠、`(C)` は既存 issue 番号を根拠列に必須記載する（`(A)` は簡潔な根拠）。
-- **G.3 戻り値構造（順序固定 5 セクション）**:
-  1. `## acceptance_criteria_status`（4 列表: `ID | 条件 | 実証 | 判定`。ID は `ACN` / 束ね PR は `<issue>-ACN` / 孤立 PR・条件なし issue は `—`。判定は **`○ / × / partial / n-a`** の 4 値のみ。subagent mode では `###` 小見出しを挟まず単一表にする）
-  2. `## findings_table`（5 列表: `ID | 摘出内容 | 出所 | 処置 | 根拠`。ID は `F1, F2` 形式、全行に分類必須。0 件なら見出し + ヘッダ + 区切り行の 3 行のみ）
-  3. `## ambiguous_judgments`（空でも見出し必須）
-  4. `## recommendation`（`LGTM` / `fix-required` / `divergent`）
-  5. `## meta`（`mergeStateStatus` / `CI status` / `code quality subagent 起動` / `俯瞰レビュー` / `Codex 出力読み取り` [verdict + 見出し必須] / `Codex fallback notice`）
-
 ## Red Flags
 
 | 浮かんだ思考 | 現実 |
 | --- | --- |
 | 「受け入れ条件は大体満たしている」 | Iron Law 1 違反。`enforce-acceptance-criteria` で全項目に diff / test を対応付ける |
-| 「軽微 / スコープ外だから言及不要」 | 握り潰し禁止（Iron Law 3）。全件を `FN` で Step 5b 表へ載せ (A)/(B)/(C) に分類する |
+| 「軽微 / スコープ外だから言及不要」 | 握り潰し禁止（Iron Law 3）。全件を `FN` で Step 5b 表へ載せ (A)/(C) に分類する |
 | 「`#1` や本文の `#N` をそのまま元 issue 扱いしよう」 | 誤抽出・無関係 issue 参照の原因。`enforce-acceptance-criteria` §元 issue の抽出定義 と `FN` 形式を使う |
 | 「doc-only だから CI 波及や sweep は不要」 | §D 違反。パス・用語・識別子変更は CI・コードへの grep 波及確認が必須 |
 | 「unit test 通過 = 手動検証不要」 | GPU / 長時間動画 / GUI は mock 不可。実機検証・`gui-eval` の証跡を確認する |

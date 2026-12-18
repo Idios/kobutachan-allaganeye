@@ -1,11 +1,12 @@
-"""close-issue / iterate-review の記録を実測と照合させる要求 pin (#1188).
+"""close-issue / review-pr の記録を実測と照合させる要求 pin (#1188).
 
 #1167 の事後照合で、skill が書いた記録が実測と食い違っていた:
 
 - close-issue は最後の PR だけを再検証して「bug 待ち 0 件」と固定文言で書き、Step 7 の承認を
   記録に残さず close した。本文の注記も PR の事実ではなく固定文字列だった。
-- iterate-review は Codex が P2 を返した round を「NO FINDING」と要約し、Codex 未起動の
-  round の理由を実測値で書かず、Pre-flight の Codex 出力を round の結果として再掲した。
+- 旧 multi-round レビュー skill (Stage 1-2 で廃止) は Codex が P2 を返した round を
+  「NO FINDING」と要約し、Codex 未起動の round の理由を実測値で書かず、Pre-flight の Codex
+  出力を round の結果として再掲した。
 
 ## 検査の設計 (round 3 で組み直した)
 
@@ -34,7 +35,6 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CLOSE_ISSUE = REPO_ROOT / ".agents" / "skills" / "close-issue" / "SKILL.md"
-ITERATE_REVIEW = REPO_ROOT / ".agents" / "skills" / "iterate-review" / "SKILL.md"
 REVIEW_PR = REPO_ROOT / ".agents" / "skills" / "review-pr" / "SKILL.md"
 ENFORCE_AC = (
     REPO_ROOT / ".agents" / "skills" / "enforce-acceptance-criteria" / "SKILL.md"
@@ -43,7 +43,7 @@ IMPACT_CONVERGE = REPO_ROOT / ".agents" / "skills" / "impact-converge" / "SKILL.
 SCOPE_GUARD = REPO_ROOT / ".agents" / "skills" / "scope-guard" / "SKILL.md"
 L2_WORKFLOW = REPO_ROOT / "docs" / "l2-workflow.md"
 AGENTS_MD = REPO_ROOT / "AGENTS.md"
-SKILLS = (CLOSE_ISSUE, ITERATE_REVIEW, REVIEW_PR, IMPACT_CONVERGE)
+SKILLS = (CLOSE_ISSUE, REVIEW_PR, IMPACT_CONVERGE)
 
 # 発火点の自己標識。これを欠く行は (旧本文の飾り行を含め) 発火点とみなさない。
 SELF_MARKER = "本行が発火点"
@@ -253,7 +253,7 @@ def test_body_edit_operational_steps_present() -> None:
 
 
 # --- 収束ゲートの箇条 (ae-eval5 docs-checks-06 / ae-eval6 docs-checks-05) ----
-# 発火行だけでなく、Step 5.2 / iterate-review の箇条そのものが消されたら落ちる。
+# 発火行だけでなく、`review-pr` Step 5.2 の箇条そのものが消されたら落ちる。
 # 「語が section のどこかにある」だけでは要約行にも現れて no-op になるので、
 # **各項目が箇条（行頭 `- **...**` / `N. **...**`）として存在すること**を検査する。
 
@@ -270,15 +270,6 @@ _REVIEW_PR_CONVERGENCE_BULLETS = (
     "- **記録行**",
     "- **計画・波及の収束**",
     "- **最終 HEAD の証拠**",
-)
-_ITERATE_REVIEW_CONVERGENCE_BULLETS = (
-    "- **再現条件の再現**",
-    "- **挙動変更の副作用列挙**",
-    "- **docs / help / CHANGELOG 同期**",
-    "- **ID 単位のトリアージ**",
-    "- **記録行**",
-    "- **計画・波及の収束**",
-    "- **差分検証**",
 )
 _AGENTS_MD_CONVERGENCE_BULLETS = (
     "1. **再現条件の再現 (repro-fidelity)**",
@@ -332,16 +323,6 @@ def test_review_pr_convergence_steps_present() -> None:
     assert not missing, f"review-pr Step 5.2 の収束ゲート箇条 {missing} が無い"
 
 
-def test_iterate_review_convergence_steps_present() -> None:
-    missing = _missing_convergence_bullets(
-        ITERATE_REVIEW.read_text(encoding="utf-8"),
-        "#### 収束ゲート",
-        "#### Step 3.2",
-        _ITERATE_REVIEW_CONVERGENCE_BULLETS,
-    )
-    assert not missing, f"iterate-review 収束ゲート箇条 {missing} が無い"
-
-
 def test_agents_md_convergence_bullets_present() -> None:
     missing = _missing_bullets(
         AGENTS_MD.read_text(encoding="utf-8"), _AGENTS_MD_CONVERGENCE_BULLETS
@@ -363,21 +344,6 @@ def test_removing_convergence_bullets_is_detected() -> None:
             _REVIEW_PR_CONVERGENCE_BULLETS,
         )
         assert missing == [bullet], f"{bullet} を消しても検出できない"
-
-    iterate_text = ITERATE_REVIEW.read_text(encoding="utf-8")
-    for bullet in _ITERATE_REVIEW_CONVERGENCE_BULLETS:
-        lines = [
-            line
-            for line in iterate_text.splitlines()
-            if not line.strip().startswith(bullet)
-        ]
-        missing = _missing_convergence_bullets(
-            "\n".join(lines),
-            "#### 収束ゲート",
-            "#### Step 3.2",
-            _ITERATE_REVIEW_CONVERGENCE_BULLETS,
-        )
-        assert missing == [bullet], f"iterate-review: {bullet} を消しても検出できない"
 
     agents_text = AGENTS_MD.read_text(encoding="utf-8")
     for bullet in _AGENTS_MD_CONVERGENCE_BULLETS:
@@ -415,14 +381,13 @@ def test_removing_the_preparation_block_is_detected() -> None:
 
 
 def test_body_edit_is_the_shared_procedure() -> None:
-    """close-issue の 5c が本文更新の共通手順で、iterate-review がそれを名前で参照する。"""
+    """close-issue の 5c が本文更新の共通手順 (5 段) として宣言されている。"""
     close_issue = CLOSE_ISSUE.read_text(encoding="utf-8")
-    iterate_review = ITERATE_REVIEW.read_text(encoding="utf-8")
     assert "本文更新の共通手順" in close_issue, (
         "close-issue の 5c が共通手順として宣言されていない (#1188)"
     )
-    assert "共通 5 段" in iterate_review, (
-        "iterate-review が本文更新の規則を名前で参照していない (#1188)"
+    assert "5 段" in close_issue, (
+        "close-issue の 5c が 5 段手順として宣言されていない (#1188)"
     )
 
 
@@ -430,7 +395,6 @@ def test_body_edit_is_the_shared_procedure() -> None:
 
 _EVAL_DIRS = {
     "close-issue": REPO_ROOT / ".agents" / "skills" / "close-issue" / "eval",
-    "iterate-review": REPO_ROOT / ".agents" / "skills" / "iterate-review" / "eval",
 }
 SCENARIOS = (
     _EVAL_DIRS["close-issue"] / "scenario_d_record_verification.md",
@@ -439,10 +403,6 @@ SCENARIOS = (
     _EVAL_DIRS["close-issue"] / "scenario_f_stale_body.md",
     _EVAL_DIRS["close-issue"] / "scenario_g_no_approval.md",
     _EVAL_DIRS["close-issue"] / "scenario_h_missing_evidence.md",
-    _EVAL_DIRS["iterate-review"] / "scenario_k_codex_raw_record.md",
-    _EVAL_DIRS["iterate-review"] / "scenario_k1_meta_missing_evidence.md",
-    _EVAL_DIRS["iterate-review"] / "scenario_l_skip_reason_numbers.md",
-    _EVAL_DIRS["iterate-review"] / "scenario_l2_number_followup.md",
 )
 # executor に渡す入力には、採点用の期待手順・[critical] タグを埋め込まない
 # (evaluator の期待値と executor の入力は分離する。埋め込むと改修前でも通ってしまう)。
@@ -487,27 +447,22 @@ def test_contaminated_scenario_text_is_detected() -> None:
 
 def test_convergence_gate_requirements_are_pinned() -> None:
     """要求表の行と発火行を同時に消す退行を検出する (固定 ID 集合)。"""
-    assert "R-I11" in requirement_table(ITERATE_REVIEW), (
-        "iterate-review の収束ゲート要求 R-I11 が消えた (ae-eval4 N11)"
-    )
     assert "R-P1" in requirement_table(REVIEW_PR), (
         "review-pr の収束ゲート要求 R-P1 が消えた (ae-eval4 N11)"
     )
-    for skill, req_id in ((ITERATE_REVIEW, "R-I11"), (REVIEW_PR, "R-P1")):
-        tagged = [line for line in firing_lines(skill) if req_id in tags(line)]
-        assert len(tagged) == 1, (
-            f"{skill.parent.name}: {req_id} の発火行が {len(tagged)} 行 (ae-eval4 N11)"
-        )
+    tagged = [line for line in firing_lines(REVIEW_PR) if "R-P1" in tags(line)]
+    assert len(tagged) == 1, (
+        f"review-pr: R-P1 の発火行が {len(tagged)} 行 (ae-eval4 N11)"
+    )
 
 
 def test_agents_md_convergence_gate_firing_point_is_pinned() -> None:
-    """AGENTS.md の発火点 (review-pr / iterate-review の参照) の消失を検出する。"""
+    """AGENTS.md の発火点 (review-pr の収束ゲート参照) の消失を検出する。"""
     text = AGENTS_MD.read_text(encoding="utf-8")
     assert "**発火点**" in text, "AGENTS.md の発火点の行が消えた (ae-eval4 N11)"
     for needle in (
         ".agents/skills/review-pr/SKILL.md",
-        ".agents/skills/iterate-review/SKILL.md",
-        "R-I11",
+        "R-P1",
         "収束ゲート",
     ):
         assert needle in text, (
@@ -558,7 +513,7 @@ _CONVERGENCE_WORKFLOW_SECTIONS: tuple[
         "AGENTS.md:dev-workflow",
         AGENTS_MD,
         "## 開発ワークフロー",
-        "### `iterate-review`",
+        "### レビュー指摘のトリアージ",
         (
             "- 既存 skill（repo 内 `.agents/skills/`）: `impact-converge`",
             "- **変更収束ワークフロー（基本プロセス、#1236）**",
@@ -704,7 +659,6 @@ def test_source_issue_extraction_ssot_is_unified() -> None:
     # 他 skill / doc が SSoT を参照し、旧来の bare #N 抽出コマンドを残していないこと
     for name, path in (
         ("review-pr", REVIEW_PR),
-        ("iterate-review", ITERATE_REVIEW),
         ("close-issue", CLOSE_ISSUE),
         ("l2-workflow", L2_WORKFLOW),
     ):
@@ -831,7 +785,6 @@ def test_review_skills_unify_status_symbols_and_finding_id_format() -> None:
     for name, path in (
         ("enforce-acceptance-criteria", ENFORCE_AC),
         ("review-pr", REVIEW_PR),
-        ("iterate-review", ITERATE_REVIEW),
     ):
         text = path.read_text(encoding="utf-8")
         assert "元 issue なし（孤立 PR）" in text, (
@@ -849,7 +802,6 @@ def test_review_skills_unify_status_symbols_and_finding_id_format() -> None:
     for name, path in (
         ("enforce-acceptance-criteria", ENFORCE_AC),
         ("review-pr", REVIEW_PR),
-        ("iterate-review", ITERATE_REVIEW),
         ("close-issue", CLOSE_ISSUE),
     ):
         text = path.read_text(encoding="utf-8")

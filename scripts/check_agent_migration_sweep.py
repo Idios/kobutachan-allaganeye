@@ -51,7 +51,6 @@ EXIT_STRUCTURAL = 2
 # `refs/heads/release/vX` (branch 名) を誤検出しない。
 _SLASH_SKILLS = [
     "review-pr",
-    "iterate-review",
     "release",
     "scope-guard",
     "close-issue",

@@ -32,7 +32,7 @@ Allagan Eye のコード変更・設定変更・バグ修正に共通する基�
 | 本 skill が決めないこと | 扱い |
 | --- | --- |
 | 大規模化（実質対象ファイル数 > 30 / 実質追加行数 > 1,000）や別レイヤー独立設計の分割判断 | `scope-guard` および [`docs/refactor-pattern.md`](../../../docs/refactor-pattern.md) に従い `AskUserQuestion` でユーザー確認する |
-| PR 作成後のレビュー指摘の (A)/(B)/(C) トリアージ・発散検知 | `review-pr` / `iterate-review` に委譲する（ただし (A) 修正中の波及立ち戻りは本 skill を適用） |
+| PR 作成後のレビュー指摘の (A)/(C) トリアージ・発散検知 | 単発の `review-pr` に委譲する（ただし (A) 修正中の波及立ち戻りは本 skill を適用） |
 | 実機検証・GUI E2E の個別シナリオ内容 | `gui-eval` と [`docs/l2-workflow.md`](../../../docs/l2-workflow.md) §実機検証 trigger 表 に従う |
 
 ## 適用境界 (S2)
