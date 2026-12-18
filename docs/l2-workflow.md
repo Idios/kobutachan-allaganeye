@@ -24,17 +24,17 @@
 
 ### 拠点運用ルール
 
-- **リポジトリ配置（単一チェックアウト運用）**: 日常開発は **VS Code + WSL2** 上で ext4 の単一常設リポジトリ（例: `$HOME/projects/allaganeye`）のブランチを切り替えて行い、linked worktree 運用は行わない（`.venv`・`gui/node_modules`・`gui/.mutator`・`gui/src-tauri/target` を単一チェックアウト上でそのまま再利用する）。Windows は NTFS 側に別 clone を持ち、`/mnt/e` 越しに WSL2 からビルド・E2E・git 操作を行わない（速度・権限・`.git` パス不整合の原因になる）
+- **リポジトリ配置（二拠点とも単一チェックアウト運用）**: **VS Code + WSL2**（ext4 の単一常設リポジトリ、例: `$HOME/projects/allaganeye`）と **VS Code + Windows**（NTFS 側の単一常設リポジトリ）の二拠点を併用し、いずれの拠点でも linked worktree 運用は行わずブランチを切り替えて作業する（各拠点の `.venv`・`gui/node_modules`・`gui/src-tauri/target`、および WSL2 の `gui/.mutator` を単一チェックアウト上でそのまま再利用する）。`/mnt/e` 越しに WSL2 からビルド・E2E・git 操作を行わない（速度・権限・`.git` パス不整合の原因になる）
 - **`.venv` 常設**: 各拠点のリポジトリ直下に `.venv` を 1 つ作り、`pyright --pythonpath .venv/bin/python`（Windows は `.venv/Scripts/python.exe`）および `scripts/wsl-gui-e2e.sh` から参照する
 - **改行コード**: `.gitattributes` で `.sh` / `.py` / `.ts` / `.rs` / `.md` 等を `eol=lf`、`.bat` を `eol=crlf` に固定する（`.ps1` は UTF-8 BOM 保護のため未指定を維持）
 - **ツール前提**: WSL2 側は Python 3.11.18 (`uv`) / FFmpeg 8.1 / Node.js 24+ / `pwsh` (PowerShell 7 Linux 版) / `shellcheck` を揃える（手順は [`docs/developer-setup.md`](developer-setup.md) §1 および [`docs/wsl-gui-test.md`](wsl-gui-test.md) §1）
 
 ## アーキテクチャ
 
-### 単一リポジトリ + skill ディスパッチ
+### 単一リポジトリ（WSL2 + Windows 二拠点）+ skill ディスパッチ
 
 ```text
-<main repo> (WSL2 ext4 単一チェックアウト + Windows NTFS 別 clone)
+<main repo> (WSL2 ext4 単一チェックアウト + Windows NTFS 単一チェックアウト)
     ├── scripts/
     │   ├── check_scope.py           ← path↔scope multi-scope 検出 (M7、#1236 で移設)
     │   └── cleanup-claude-branches.sh  ← マージ済みローカルブランチ掃除
@@ -972,7 +972,7 @@ orphan 検出の `--no-reflogs` は省略しない: reflog に残る detached co
 
 ## ローカルブランチ掃除 (#477)
 
-VS Code + WSL2 の単一リポジトリ運用では linked worktree を作らず、マージ済みローカルブランチを `scripts/cleanup-claude-branches.sh` で安全条件を満たすものだけ削除する（代替の強制力は §Zed 期の強制・継続機構 を参照）。
+VS Code（WSL2 + Windows の二拠点併用）における単一リポジトリ運用では linked worktree を作らず、マージ済みローカルブランチを `scripts/cleanup-claude-branches.sh` で安全条件を満たすものだけ削除する（代替の強制力は §Zed 期の強制・継続機構 を参照）。
 
 ### branch cleanup の安全条件 (AND)
 

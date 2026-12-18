@@ -525,7 +525,7 @@ sweep は **「旧用語リスト更新 → sweep 前の実 tree で red を確�
 - **Verification (`verification-before-completion`)**: 完了・pass を主張する前に最新 HEAD で検証コマンドを実行し実測出力を確認する
 - **Brainstorming**: creative work (新規 feature / 大きな設計変更 / refactor) 前に必ず行う
 - **Code review**: `review-pr` / `iterate-review` と独立レビュー（Codex + [`docs/overview-review-guide.md`](docs/overview-review-guide.md)）で受け入れ条件・収束ゲート・波及収束を検証する
-- **チェックアウト運用**: VS Code + WSL2 の単一リポジトリでブランチを切り替えて開発する（[`docs/l2-workflow.md`](docs/l2-workflow.md) §二拠点並列開発）
+- **チェックアウト運用**: VS Code（WSL2 + Windows の二拠点併用）で、各拠点とも linked worktree を作らない単一リポジトリのブランチ切替で開発する（[`docs/l2-workflow.md`](docs/l2-workflow.md) §二拠点並列開発）
 
 ## Codex 運用
 
