@@ -664,15 +664,16 @@ test('#936: Self-Test Report だけの本文でも gate が有効 (skip しな�
   assert.equal(result.unchecked, 1);
 });
 
-test('#936 D9: 実テンプレートは 15 box 全件が gate 対象 (儀式用非対象 box ゼロ)', () => {
+test('#936 D9: 実テンプレートは 16 box 全件が gate 対象 (儀式用非対象 box ゼロ)', () => {
   // 実物の `.github/pull_request_template.md` を通した end-to-end の固定。
-  // 内訳: 受け入れ条件 2 + Self-Test Report 13 = 15 (すべて required)
+  // 内訳: 受け入れ条件 2 + Self-Test Report 14 = 16 (すべて required)
   // Stage 1-1 で CI が数えない儀式用 checkbox 11 個を撤去し、`check_scope.py` 行を Self-Test Report に追加して全 box を gate 対象に揃えた。
+  // Stage 1-3 で `check_screenshot_freshness.py` 行を追加した (+1)。
   const template = fs.readFileSync(TEMPLATE_PATH, 'utf8');
   const totalUnchecked = (template.match(/- \[ \]/g) || []).length;
   const result = countAcceptanceCriteriaCheckboxes(template);
-  assert.equal(totalUnchecked, 15, 'テンプレート全体の - [ ] 総数');
-  assert.equal(result.unchecked, 15, 'gate 対象となる - [ ] の数 (受け入れ条件 2 + Self-Test 13)');
+  assert.equal(totalUnchecked, 16, 'テンプレート全体の - [ ] 総数');
+  assert.equal(result.unchecked, 16, 'gate 対象となる - [ ] の数 (受け入れ条件 2 + Self-Test 14)');
 });
 
 test('Stage 1-1 Fast-Track: 実質追加 150 行未満の小規模コード修正および 50 行未満 doc 修正が validate-checklist と元 issue 抽出を通過する', () => {

@@ -57,6 +57,13 @@
 //      Revert them first and never run `--update` on a mixed set.
 //   3. Record "描画変更なし / 画像は revert" in the PR body or commit message so
 //      the next reader knows the images were not silently refreshed.
+//   4. Re-capture is done ONCE per PR, immediately before the final commit (not
+//      while still editing). During implementation/fixes, only run the checker
+//      without `--update` to see whether drift exists.
+//   5. If only `image/screenshot-manifest.json`'s `source_exclude` changed (for
+//      example a non-rendering source such as `gui/src/utils/**` was excluded),
+//      revert the images first and run `--update` once to re-baseline the digest.
+//      The recorded PNG sha256 values stay unchanged in that case.
 
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';

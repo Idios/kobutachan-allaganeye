@@ -75,7 +75,8 @@ heading 名は `pr-checklist.yml` の regex と完全一致させるため変更
 - [ ] `cd gui && npm test` (gui-frontend 変更時)
 - [ ] `cd gui && npm run build` (gui-frontend 変更時)
 - [ ] `cargo check --manifest-path gui/src-tauri/Cargo.toml` (gui-rust 変更時)
-- [ ] `cd gui && npm run test:mutation:status` (gui mutation — WSL2 Node 24+ で差分の計測と台帳更新を済ませて `FRESH` にする。CI job `mutation-baseline` と同じ判定)
+- [ ] `cd gui && npm run test:mutation:status` (gui mutation — WSL2 Node 24+ で差分の計測と台帳更新を済ませて `FRESH` にする。台帳更新は PR 最終コミット前に 1 回だけ、修正中は `--reporter` で差分確認のみ。CI job `mutation-baseline` と同じ判定)
+- [ ] `python3 scripts/check_screenshot_freshness.py` (README スクショ — GUI source 変更時。再撮影は PR 最終コミット前に 1 回だけ行い `--update` で digest を書き戻す)
 - [ ] `Invoke-Pester -Path scripts/tests/` (installer-pester 変更時)
 - [ ] 俯瞰レビュー (#945): <起動条件該当時は「実施 (手段/モデル: ... / finding N 件 / 消化 M 件 / 残 K 件)」、非該当時は「非実施 (理由: ...)」>
 

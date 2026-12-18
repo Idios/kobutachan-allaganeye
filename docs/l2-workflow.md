@@ -285,7 +285,7 @@ PR 作成前のローカル自動チェックは、変更ファイル path に�
 | 種別 | 判定パターン | 実行拠点 | 実行する自動チェック |
 | --- | --- | --- | --- |
 | **python-core** | `allaganeye/**/*.py`, `tests/**/*.py`, `pyproject.toml` | WSL2 (日常) / Windows (`win32` 専用テストは CI `python-windows-path-sandbox` で補完) | `ruff check .` / `ruff format --check .` / `pyright --pythonpath <repo root の .venv の python>` / `pytest` (slow 除外)。**`--pythonpath` を省略しないこと** — 素の `pyright` も `python -m pyright` も解析対象を PATH の `python` から解決するため false-red になる ([#974](https://github.com/Idios/kobutachan-allaganeye/issues/974)、WSL2/Windows 両方の copy-paste 形は [`docs/developer-setup.md`](developer-setup.md) §4)。WSL2 では Linux 版 `pwsh` 導入により `tests/scripts/test_check_feature_announcement.py` もそのまま通る |
-| **gui-frontend** | `gui/src/**`, `gui/package.json`, `gui/tsconfig.json`, `gui/vite.config.ts`, `gui/eslint.config.js`, `gui/mutator.config.ts` | WSL2 (日常、Node 24+ で mutation 一元化) / Windows | `cd gui && npm run lint` / `npm run typecheck` / `npm test` / `npm run build` / `npm run test:mutation:status` (`gui/src/**` / `mutator.config.ts` 変更時は `npm run test:mutation` で台帳更新) |
+| **gui-frontend** | `gui/src/**`, `gui/package.json`, `gui/tsconfig.json`, `gui/vite.config.ts`, `gui/eslint.config.js`, `gui/mutator.config.ts` | WSL2 (日常、Node 24+ で mutation 一元化) / Windows | `cd gui && npm run lint` / `npm run typecheck` / `npm test` / `npm run build` / `cd gui && npm run test:mutation:status` (`gui/src/**` / `mutator.config.ts` 変更時は PR 最終コミット前に `npm run test:mutation` で台帳更新。修正中は `--reporter` で差分確認のみ) / `python3 scripts/check_screenshot_freshness.py` (GUI source 変更時。再撮影は PR 最終コミット前に 1 回だけ) |
 | **gui-rust** | `gui/src-tauri/**` | WSL2 + CI `gui-rust` (`windows-latest`) | `cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml` (WSL2 ローカル + CI `gui-rust-linux` / `gui-rust`。Windows API / WebView2 固有部は Windows 実機でも確認) |
 | **installer-pester** | `scripts/**/*.ps1`, `scripts/tests/**` | Windows + CI `installer-pester` | `Invoke-Pester -Path scripts/tests/` (Windows 上で実行。WSL2 側からの PR は CI `installer-pester` でゲート) |
 | **docs-only** | `docs/**/*.md`, `README.md`, `CHANGELOG.md`, `AGENTS.md` のみ。コードファイル 0 件 | WSL2 / Windows | `bash scripts/check-markdownlint.sh` (CI と同 version の markdownlint-cli2) + 本 doc §「doc 節参照健全性確認」: §「<旧名>」grep で残骸ゼロ確認 |
@@ -382,7 +382,7 @@ options:
 
 PR 本文の checkbox のうち **`受け入れ条件` / `Acceptance criteria` / `Self-Test Report` 節の中にあるもの**を `validate-checklist` ジョブが counting し、`unchecked > 0` で job を fail させる (#936 / #967 で実測)。
 
-**それ以外の節の checkbox は counting されない。** 現行テンプレートでは全 15 box（受け入れ条件 2 + Self-Test Report 13）がすべて gate 対象であり、CI が数えない儀式用 checkbox は置いていない。Fast-Track PR では `#### Self-Test Report (machine-verified)` に実行したチェック（1 件以上）のみを `- [x]` で列挙すれば通過する。
+**それ以外の節の checkbox は counting されない。** 現行テンプレートでは全 16 box（受け入れ条件 2 + Self-Test Report 14）がすべて gate 対象であり、CI が数えない儀式用 checkbox は置いていない。Fast-Track PR では `#### Self-Test Report (machine-verified)` に実行したチェック（1 件以上）のみを `- [x]` で列挙すれば通過する。
 
 **日常の PR (base=`develop-*`) では job が red でもマージは構造的にブロックされない。** #947 の決着 (2026-08-20) により `validate-checklist` は required status check になったが、**保護対象は `main` と `release/*` だけ**で `develop-*` は無保護のまま。したがって日常の開発 PR では red は依然「気づくための信号」であり、マージ阻止機構として効くのは `release/*` と `main` へ入る 2 箇所だけである。
 
