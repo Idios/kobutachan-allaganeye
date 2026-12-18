@@ -500,8 +500,8 @@ GUI が公開している設定と、意図的に非公開にしている設定�
 | `--gpu` / `--no-gpu` | 公開 | [詳細設定] の GPU モード 3 択（自動 / GPU / CPU） |
 | `--masked` / `--vtuber` | 公開 | [詳細設定] の検知経路 3 択（#1136）。2 つは相互排他 |
 | `--indicators / --no-indicators` | 公開 | [詳細設定] の「KO / ASSIST も検出する」（既定 ON） |
-| `--min-blackout-duration` | 非公開: 未対応（(a) GUI 公開を推奨・Idios 確認待ち — #1255） | tuning-guide「試合の途中で分断されてしまう」の対処。0.4.1 向けの候補 |
-| `--min-match-duration` | 非公開: 未対応（(a) GUI 公開を推奨・Idios 確認待ち — #1256） | tuning-guide「短い試合が出力されない」の対処。0.4.1 向けの候補 |
+| `--min-blackout-duration` | 非公開: 未対応（公開決定 — #1255） | tuning-guide「試合の途中で分断されてしまう」の対処。0.4.1 で公開する（Idios 確定 2026-12-18） |
+| `--min-match-duration` | 非公開: 未対応（公開決定 — #1256） | tuning-guide「短い試合が出力されない」の対処。0.4.1 で公開する（Idios 確定 2026-12-18） |
 | `--no-cache` | 非公開: 未対応 | 検知キャッシュは入力とパラメータの hash で無効化されるため、既定のままでよい |
 | `--gpu-vendor` | 非公開: 自動 | probe 結果から NVIDIA > AMD > Intel の順で選ぶ |
 | `--sample-interval` | 非公開: 自動 | 動画長で自動調整する（1h 超→2.0s / 2h 超→3.0s） |
