@@ -307,10 +307,6 @@
     "reason": "equivalent: every Unit has positive width and splitOverlapBoundary enforces boundary > a.start and boundary < b.end (core clamp plus centisecond rounding), so the positive-width guard never evaluates false.",
     "where": "src/utils/clipWindow.ts:902:12 a.end > a.start && b.end > b.start -> (a.end > a.start || b.end > b.start)"
   },
-  "cg6h672hb9": {
-    "reason": "equivalent: canOverwriteRetry is only read inside the displayedStatus === 'error' branch, where the original expression is already true.",
-    "where": "src/screens/ClipsScreen.tsx:533:4 displayedStatus === 'error' -> true"
-  },
   "dajjqes3uh": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し、消費者はいずれも frameW > 0 && frameH > 0 を再テストする。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる",
     "where": "src/screens/MinimapScreen.tsx:285:8 frameW > 0 -> true"
