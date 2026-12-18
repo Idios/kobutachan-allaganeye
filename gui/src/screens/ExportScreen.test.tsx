@@ -23,6 +23,11 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({
 }));
 
 import { ExportScreen, deriveDefaultOutDir } from './ExportScreen';
+import {
+  CODEC_HELP,
+  NAME_PATTERN_HELP,
+  OUTPUT_DIR_HELP,
+} from '../constants/helpText';
 import { useAppStateStore } from '../state/appStateStore';
 import { useMetadataStore } from '../state/metadataStore';
 
@@ -1281,7 +1286,8 @@ describe('ExportScreen sample mode (Task 1.7)', () => {
 
   it('disables コーデック buttons', () => {
     render(<ExportScreen />);
-    const codecBtns = screen.getAllByLabelText(/コーデック/i);
+    // #1137: help トリガー (`コーデックの説明`) と区別するため選択肢の完全名で引く。
+    const codecBtns = screen.getAllByRole('button', { name: /^コーデック: / });
     expect(codecBtns.length).toBeGreaterThanOrEqual(1);
     codecBtns.forEach((b) => expect(b).toBeDisabled());
   });
@@ -1755,4 +1761,59 @@ describe('ExportScreen name-pattern preview warnings (#964)', () => {
     expect(within(warn).getByText(/同じファイル/)).toBeInTheDocument();
     expect(within(warn).getByText(/\{idx\}/)).toBeInTheDocument();
   });
+});
+
+// #1137 -- 設定項目の help (docs/ui-interaction-spec.md §1.7)。
+describe('ExportScreen field help (#1137)', () => {
+  const TRIGGERS: Array<[string, string]> = [
+    ['export-outdir-help', '出力先の説明'],
+    ['export-name-pattern-help', '命名規則の説明'],
+    ['export-codec-help', 'コーデックの説明'],
+  ];
+
+  it('renders a help trigger for each of the three settings', () => {
+    render(<ExportScreen />);
+    for (const [testId, name] of TRIGGERS) {
+      expect(screen.getByTestId(`${testId}-trigger`)).toHaveAccessibleName(name);
+    }
+  });
+
+  it('reveals the shared output-dir / name-pattern / codec explanations on hover', async () => {
+    const user = userEvent.setup();
+    render(<ExportScreen />);
+    await user.hover(screen.getByTestId('export-outdir-help-trigger'));
+    expect(
+      screen.getByTestId('export-outdir-help-popover'),
+    ).toHaveTextContent(OUTPUT_DIR_HELP);
+    await user.hover(screen.getByTestId('export-name-pattern-help-trigger'));
+    expect(
+      screen.getByTestId('export-name-pattern-help-popover'),
+    ).toHaveTextContent(NAME_PATTERN_HELP);
+    await user.hover(screen.getByTestId('export-codec-help-trigger'));
+    expect(screen.getByTestId('export-codec-help-popover')).toHaveTextContent(
+      CODEC_HELP,
+    );
+  });
+
+  it('opens on keyboard focus and closes on Escape', async () => {
+    const user = userEvent.setup();
+    render(<ExportScreen />);
+    const trigger = screen.getByTestId('export-codec-help-trigger');
+    act(() => {
+      trigger.focus();
+    });
+    expect(screen.getByTestId('export-codec-help-popover')).toHaveTextContent(
+      'キーフレーム単位で切るため',
+    );
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('export-codec-help-popover')).toBeNull();
+  });
+
+  it('has no axe violations with a help popover open', async () => {
+    const { container } = render(<ExportScreen />);
+    act(() => {
+      screen.getByTestId('export-outdir-help-trigger').focus();
+    });
+    expect(await axe(container)).toHaveNoViolations();
+  }, 15000);
 });

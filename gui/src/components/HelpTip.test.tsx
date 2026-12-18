@@ -1,8 +1,8 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { HelpTip } from './HelpTip';
+import { HelpTip, computePlacement } from './HelpTip';
 
 /**
  * #1135 -- 設定項目の hover / focus help。
@@ -211,5 +211,126 @@ describe('HelpTip (#1135)', () => {
     expect(screen.getByTestId('help-popover')).toBeInTheDocument();
     await user.tab();
     expect(screen.queryByTestId('help-popover')).toBeNull();
+  });
+});
+
+/**
+ * #1137 -- 右端フリップ (docs/ui-interaction-spec.md §1.7「配置」)。
+ * 画面右端に近い trigger の popover が viewport からはみ出さないよう
+ * `right: 0; left: auto` に切り替える。
+ */
+describe('HelpTip horizontal align (#1137)', () => {
+  function rectAt(left: number, top = 100): DOMRect {
+    const right = left + 15;
+    return {
+      top,
+      bottom: top + 15,
+      left,
+      right,
+      width: 15,
+      height: 15,
+      x: left,
+      y: top,
+      toJSON: () => ({}),
+    } as DOMRect;
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('flips to align=end when the right space is short and the left has room', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      rectAt(window.innerWidth - 100),
+    );
+    render(
+      <HelpTip label="説明" testId="help">
+        説明本文
+      </HelpTip>,
+    );
+    await userEvent.setup().hover(screen.getByTestId('help-trigger'));
+    const popover = screen.getByTestId('help-popover');
+    expect(popover).toHaveAttribute('data-align', 'end');
+  });
+
+  it('keeps align=start when the right space equals the popover max width', async () => {
+    // 右の残りが 300px ちょうどなら、最大幅 300px は収まるので反転しない。
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      rectAt(window.innerWidth - 300),
+    );
+    render(
+      <HelpTip label="説明" testId="help">
+        説明本文
+      </HelpTip>,
+    );
+    await userEvent.setup().hover(screen.getByTestId('help-trigger'));
+    expect(screen.getByTestId('help-popover')).toHaveAttribute(
+      'data-align',
+      'start',
+    );
+  });
+
+  it('keeps align=start when the left side has no room either', async () => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(400);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      rectAt(200),
+    );
+    render(
+      <HelpTip label="説明" testId="help">
+        説明本文
+      </HelpTip>,
+    );
+    await userEvent.setup().hover(screen.getByTestId('help-trigger'));
+    // 右の残りは 200px だが、左の余白 (right=215) も 300px に満たない。
+    expect(screen.getByTestId('help-popover')).toHaveAttribute(
+      'data-align',
+      'start',
+    );
+  });
+
+  it('flips both axes when the trigger is near the bottom-right corner', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      rectAt(window.innerWidth - 100, window.innerHeight - 20),
+    );
+    render(
+      <HelpTip label="説明" testId="help">
+        説明本文
+      </HelpTip>,
+    );
+    await userEvent.setup().hover(screen.getByTestId('help-trigger'));
+    const popover = screen.getByTestId('help-popover');
+    expect(popover).toHaveAttribute('data-placement', 'above');
+    expect(popover).toHaveAttribute('data-align', 'end');
+  });
+
+  it('recalculates align on resize while open', async () => {
+    const spy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(rectAt(window.innerWidth - 100));
+    render(
+      <HelpTip label="説明" testId="help">
+        説明本文
+      </HelpTip>,
+    );
+    await userEvent.setup().hover(screen.getByTestId('help-trigger'));
+    expect(screen.getByTestId('help-popover')).toHaveAttribute(
+      'data-align',
+      'end',
+    );
+    spy.mockReturnValue(rectAt(40));
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(screen.getByTestId('help-popover')).toHaveAttribute(
+      'data-align',
+      'start',
+    );
+  });
+
+  it('returns the default placement when no element is given', () => {
+    expect(computePlacement(null)).toEqual({
+      placement: 'below',
+      align: 'start',
+    });
   });
 });

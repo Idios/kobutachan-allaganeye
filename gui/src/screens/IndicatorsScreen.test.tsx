@@ -34,6 +34,10 @@ import {
 } from './IndicatorsScreen';
 import { useAppStateStore } from '../state/appStateStore';
 import {
+  INDICATORS_REGION_HELP,
+  REGION_XYWH_HELP,
+} from '../constants/helpText';
+import {
   useIndicatorsStore,
   type IndicatorsEvent,
   type IndicatorsLayout,
@@ -916,4 +920,56 @@ describe('IndicatorsScreen persisted results (#1141)', () => {
     expect(summary).toHaveTextContent('KO 2');
     expect(screen.queryByTestId('indicators-empty')).not.toBeInTheDocument();
   });
+});
+
+// #1137 -- 領域フォームの help (docs/ui-interaction-spec.md §1.7)。
+describe('IndicatorsScreen region help (#1137)', () => {
+  const layoutError = {
+    message: 'インジケータの探索領域を解決できませんでした (2 フレームの合意が取れず)。',
+    hint: null,
+    code: 'subprocess.exit_failed',
+  };
+
+  function renderRegionForm(): void {
+    renderIndicators({
+      status: 'error',
+      metadataPath: METADATA_PATH,
+      error: layoutError,
+    });
+  }
+
+  it('uses the shared region wording plus the gauge hint', async () => {
+    const user = userEvent.setup();
+    renderRegionForm();
+    const trigger = screen.getByTestId('indicators-region-help-trigger');
+    expect(trigger).toHaveAccessibleName('探索領域 X / Y / W / H の説明');
+    await user.hover(trigger);
+    const popover = screen.getByTestId('indicators-region-help-popover');
+    expect(popover).toHaveTextContent(REGION_XYWH_HELP);
+    expect(popover).toHaveTextContent('戦意値ゲージのバー本体を囲む');
+    expect(popover.textContent).toBe(INDICATORS_REGION_HELP);
+  });
+
+  it('opens on keyboard focus and closes on Escape', async () => {
+    const user = userEvent.setup();
+    renderRegionForm();
+    const trigger = screen.getByTestId('indicators-region-help-trigger');
+    act(() => {
+      trigger.focus();
+    });
+    expect(
+      screen.getByTestId('indicators-region-help-popover'),
+    ).toHaveTextContent('左上が原点');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('indicators-region-help-popover')).toBeNull();
+  });
+
+  it('has no axe violations with the help popover open', async () => {
+    renderRegionForm();
+    act(() => {
+      screen.getByTestId('indicators-region-help-trigger').focus();
+    });
+    const container = screen.getByTestId('indicators-screen');
+    expect(await axe(container)).toHaveNoViolations();
+  }, 15000);
 });

@@ -51,3 +51,9 @@
   top: auto;
   bottom: calc(100% + 6px);
 }
+
+/* trigger が画面右端に近いときは右端揃えにフリップする (/components/HelpTip.tsx)。 */
+.popoverAlignEnd {
+  right: 0;
+  left: auto;
+}

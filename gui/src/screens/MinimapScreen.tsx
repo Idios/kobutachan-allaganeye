@@ -18,9 +18,15 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import screenLayout from '../styles/screen-layout.module.css';
 
 import { DisabledTooltip } from '../components/DisabledTooltip';
+import { HelpTip } from '../components/HelpTip';
 import { InlineErrorHint } from '../components/InlineErrorHint';
 import { SampleModeBanner } from '../components/SampleModeBanner';
 import { ScreenHeader } from '../components/ScreenHeader';
+import {
+  NAME_PATTERN_HELP,
+  OUTPUT_DIR_HELP,
+  REGION_XYWH_HELP,
+} from '../constants/helpText';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useRegisteredVideo } from '../hooks/useRegisteredVideo';
@@ -57,6 +63,14 @@ interface MinimapProgressPayload {
   /** #899 -- e.g. `"h264_nvenc -> libx264"`. Present when stage === 'fallback'. */
   fallback_from?: string;
 }
+
+/**
+ * #1137 -- プレビューする試合 select の help 本文 (§1.7)。
+ * 領域 X / Y / W / H と出力先 / 命名規則は複数画面で共有するため
+ * `constants/helpText.ts` に置く。
+ */
+const MINIMAP_MATCH_HELP =
+  'プレビューに表示する試合です。領域を確認したい試合を選ぶと、その試合の中間時刻へ移動します。切り抜く試合は下の一覧のチェックボックスで選びます。';
 
 // ── Component ────────────────────────────────────────────────────────────────
 
@@ -701,19 +715,33 @@ export function MinimapScreen() {
         )}
       </div>
 
-      <select
-        aria-label="frame match"
-        value={frameMatchIndex ?? ''}
-        onChange={(e) => setFrameMatchIndex(Number(e.target.value))}
-      >
-        {eligible.map((m) => (
-          <option key={m.index} value={m.index}>
-            {`match ${String(m.index).padStart(3, '0')}`}
-          </option>
-        ))}
-      </select>
+      <div>
+        <div className={styles.labelRow}>
+          <span className={styles.settingsLabel}>プレビューする試合</span>
+          <HelpTip label="プレビューする試合の説明" testId="minimap-match-help">
+            {MINIMAP_MATCH_HELP}
+          </HelpTip>
+        </div>
+        <select
+          aria-label="frame match"
+          value={frameMatchIndex ?? ''}
+          onChange={(e) => setFrameMatchIndex(Number(e.target.value))}
+        >
+          {eligible.map((m) => (
+            <option key={m.index} value={m.index}>
+              {`match ${String(m.index).padStart(3, '0')}`}
+            </option>
+          ))}
+        </select>
+      </div>
 
       {/* Numeric region inputs */}
+      <div className={styles.labelRow}>
+        <span className={styles.settingsLabel}>領域 (X / Y / W / H)</span>
+        <HelpTip label="領域 X / Y / W / H の説明" testId="minimap-region-help">
+          {REGION_XYWH_HELP}
+        </HelpTip>
+      </div>
       <div className={styles.regionInputs}>
         <label className={styles.regionField}>
           <span>X</span>
@@ -795,7 +823,12 @@ export function MinimapScreen() {
         <div className={styles.settingsCaption}>切り抜き設定</div>
 
         <div>
-          <div className={styles.settingsLabel}>出力先</div>
+          <div className={styles.labelRow}>
+            <div className={styles.settingsLabel}>出力先</div>
+            <HelpTip label="出力先の説明" testId="minimap-outdir-help">
+              {OUTPUT_DIR_HELP}
+            </HelpTip>
+          </div>
           <div className={styles.outDirRow}>
             <DisabledTooltip disabled={isSample} reason={sampleReason} inlineHint>
               {(p) => (
@@ -829,7 +862,12 @@ export function MinimapScreen() {
         </div>
 
         <div>
-          <div className={styles.settingsLabel}>命名規則</div>
+          <div className={styles.labelRow}>
+            <div className={styles.settingsLabel}>命名規則</div>
+            <HelpTip label="命名規則の説明" testId="minimap-name-pattern-help">
+              {NAME_PATTERN_HELP}
+            </HelpTip>
+          </div>
           <DisabledTooltip disabled={isSample} reason={sampleReason} inlineHint>
             {(p) => (
               <input

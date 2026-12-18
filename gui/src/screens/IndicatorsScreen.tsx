@@ -27,9 +27,11 @@ import screenLayout from '../styles/screen-layout.module.css';
 
 import { AllaganFrame } from '../components/AllaganFrame';
 import { DisabledTooltip } from '../components/DisabledTooltip';
+import { HelpTip } from '../components/HelpTip';
 import { InlineErrorHint } from '../components/InlineErrorHint';
 import { SampleModeBanner } from '../components/SampleModeBanner';
 import { ScreenHeader } from '../components/ScreenHeader';
+import { INDICATORS_REGION_HELP } from '../constants/helpText';
 import type { ErrorState } from '../lib/appError';
 import { useAppStateStore } from '../state/appStateStore';
 import {
@@ -726,8 +728,16 @@ export function IndicatorsScreen() {
 
               {showRegionFallback && (
                 <div className={styles.regionForm} data-testid="indicators-region-form">
-                  <div className={styles.regionCaption}>
-                    探索領域を手動で指定して再実行
+                  <div className={styles.regionCaptionRow}>
+                    <div className={styles.regionCaption}>
+                      探索領域を手動で指定して再実行
+                    </div>
+                    <HelpTip
+                      label="探索領域 X / Y / W / H の説明"
+                      testId="indicators-region-help"
+                    >
+                      {INDICATORS_REGION_HELP}
+                    </HelpTip>
                   </div>
                   <div className={styles.regionHint}>
                     戦意値ゲージのバー本体を囲む X / Y / W / H (px) を入力してください。

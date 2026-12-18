@@ -307,10 +307,6 @@
     "reason": "equivalent: every Unit has positive width and splitOverlapBoundary enforces boundary > a.start and boundary < b.end (core clamp plus centisecond rounding), so the positive-width guard never evaluates false.",
     "where": "src/utils/clipWindow.ts:902:12 a.end > a.start && b.end > b.start -> (a.end > a.start || b.end > b.start)"
   },
-  "cg6h672hb9": {
-    "reason": "equivalent: canOverwriteRetry is only read inside the displayedStatus === 'error' branch, where the original expression is already true.",
-    "where": "src/screens/ClipsScreen.tsx:533:4 displayedStatus === 'error' -> true"
-  },
   "dajjqes3uh": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し、消費者はいずれも frameW > 0 && frameH > 0 を再テストする。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる",
     "where": "src/screens/MinimapScreen.tsx:285:8 frameW > 0 -> true"
@@ -431,10 +427,6 @@
     "reason": "equivalent: kind is compared only with 'frame' (isFrame) and with 'sec' only when |value|===10. The -1s row has |value|=1, so isTenSec is false either way; label, keyHint, aria-label and onClick are identical.",
     "where": "src/screens/PreviewScreen.tsx:782:20 'sec' -> ''"
   },
-  "ufg2hi17to": {
-    "reason": "computePlacement は mount 後の ref からしか呼ばれないため el === null 分岐は到達しない (defensive、unreachable)",
-    "where": "src/components/HelpTip.tsx:32:26 'below' -> ''"
-  },
   "v991soyfs5": {
     "reason": "unreachable: 早期 return 節に入るのは !v || !dragStart || !dragCur のときだけだが、dragStart / dragCur / dragRect は mousedown ハンドラで同時に設定され、drag 終了・キャンセルで同時にクリアされるため 3 つとも既に null。setX(null) は no-op で return だけが効く。#1180 はこの箇所を「残す」に分類している（削除予定ではない）",
     "where": "src/screens/MinimapScreen.tsx:279:6 setDragStart(null); -> ;"
@@ -470,6 +462,10 @@
   "z219yfjtmj": {
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (`load` / `loadDraft` / `reloadFromDisk` / `refreshFromDiskPreservingEdits` call `MetadataSchema.parse`) require the field via `SystemInfoSchema`, and the only unparsed ingress (`loadSample`) loads `sampleMetadata`, which carries no `system_info`, so ExportScreen's `if (!metadata)` early return returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:202:73 'amd' -> ''"
+  },
+  "zfad32fdtt": {
+    "reason": "'<select>' の value は一致する <option> が無いときブラウザが '' に戻すため、frameMatchIndex が null のときの '' と任意文字列は同じ表示になる (equivalent)",
+    "where": "src/screens/MinimapScreen.tsx:727:37 '' -> 'Stryker was here!'"
   },
   "ziyiqhhgt2": {
     "reason": "equivalent: source_fps is z.number().positive().optional() (types/metadata.schema.ts), so a loaded metadata carries only a positive fps or none. For every reachable value (positive number or undefined) 'sourceFps && true' equals 'sourceFps && sourceFps > 0' in resolveFps, so the fallback branch is identical.",
