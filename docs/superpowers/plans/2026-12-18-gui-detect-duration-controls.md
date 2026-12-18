@@ -69,6 +69,7 @@ GUI E2E は `scripts/wsl-gui-e2e.sh --workflow` を実行し、既存シナリ�
 | R-8 | 俯瞰レビュー最終確認 (F8) | 計画書の検証結果が最終 HEAD の件数（75 files / 1844 tests、`DetectionParamsPanel.test.tsx` 46 tests）とずれており、波及ログの R-7 が R-6 の上にあった | 件数を最終実測値へ更新し、波及ログの行順を R-1〜R-8 に揃えた | done |
 | R-9 | PR conflict (base `e891874`) | `gui/mutation-baseline.json` が base 側（#1265 / #1264 の台帳更新）と conflict | base 側の台帳を採用して merge し、merge 後に `npm run test:mutation` の差分 2 pass を再実行して台帳を更新（commit `a92c139`）。`test:mutation:status` = FRESH、`npm test` = 75 files / 1867 tests passed | done |
 | R-10 | 取りこぼし横断 grep (新 impact-converge Step 5 条件 4) | `docs/ui-interaction-spec.md` §4.1 の `--min-blackout-duration` 行の補足が「tuning-guide…の対処」のまま残り、実効上限 1.5 秒の記述と不一致 | 同表記を「実効上限は 1.5 秒（tuning-guide の該当節を参照）」へ修正し、`git grep --untracked` で旧表記 0 件を確認 | done |
+| R-11 | 実動画・オプション使用の E2E 不足 | 初回 E2E は 4.5 / 60 を入れて reset 後に既定値で detect しており、追加オプションが CLI に届くこと・境界値/異常値入力を実バイナリで検証していなかった | `scripts/e2e/prepare_workflow.py` の cache を 0.5 / 60 で seed し、`gui-smoke.mjs` で reset・境界値 (0 / 1)・異常値 (負値 / 0 / 空文字の blur 復帰) を操作して 0.5 / 60 のまま detect し、metadata.detection_params の値を assert。合成動画 workflow と実録画 `obs-20260116_1.mp4` の 60 秒クリップ (`--fixture`) の両方で完走 | done |
 
 ## 検証結果 (実測)
 
@@ -83,5 +84,6 @@ GUI E2E は `scripts/wsl-gui-e2e.sh --workflow` を実行し、既存シナリ�
 | `scripts/check_declarations.py` / `check_changelog_style.py` / `check_doc_code_refs.py` | すべて OK |
 | GUI mutation testing | 差分 2 pass 完走、`npm run test:mutation:status` = FRESH — 変更なし（変更コード 100%、R-6） |
 | GUI E2E (`wsl-gui-e2e.sh --workflow`) | OK（詳細設定の操作を追加、R-5）。`wsl-gui-cleanup.sh --apply` 実行済み |
+| GUI E2E (オプション実使用 + 境界/異常値、R-11) | 合成動画: 境界 0 / 1 受理、負値 / 0 / 空文字の blur 復帰、reset で 3 / 300、0.5 / 60 で detect して metadata.detection_params = 0.5 / 60、export / minimap / clips も OK。実録画クリップ (`--fixture` `/mnt/e/.../test-data/obs-20260116_1.mp4` の 0-60s 抜粋): 同じ流れで detect 1 match / export h264 1920x1080 60.01s / minimap h264 160x90 / clips 成功 2 失敗 0 → OK。一時ファイルと /tmp クリップは削除済み |
 | スクショ鮮度 (`check_screenshot_freshness.py`) | 描画変更なし（README 撮影画面に詳細設定パネルは非表示）のため画像は revert のまま `--update` で digest 再 baseline（R-6 とは別項目、PR 本文へ記録） |
 | 取りこぼし横断 grep | `git grep --untracked -nE '<検索語>' -- . ':!docs/superpowers/**' ':!docs/archive/**' ':!docs/audits/**' ':!CHANGELOG.md'` を実行（検索語: `minBlackoutDuration` / `minMatchDuration` / `REFINED_MIN_BLACKOUT` / `min-blackout-duration` / `min-match-duration` / `最小暗転時間` / `最小試合時間` / 旧表記「公開決定」「追加予定」「0.4.1 で公開」）。未更新の残存 0 件（「非公開: 未対応」のヒットは他オプションの正当な記載のみ） |

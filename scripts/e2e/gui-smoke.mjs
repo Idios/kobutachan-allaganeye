@@ -507,6 +507,18 @@ async function main() {
     );
   }
 
+  async function blurElement(cssSelector) {
+    await exec(
+      `const [sel] = arguments;
+       const el = document.querySelector(sel);
+       if (!el) throw new Error('element not found: ' + sel);
+       el.focus();
+       el.blur();
+       return true;`,
+      [cssSelector],
+    );
+  }
+
   async function clickByText(text) {
     await exec(
       `const [needle] = arguments;
@@ -564,31 +576,62 @@ async function main() {
       await click('[data-testid="browse-button"]');
       await assertSelectedCard('workflow dialog seam');
 
-      // #1255 / #1256: 詳細設定の時間 control を実 Tauri バイナリで操作し、
-      // 変更が入力に反映されリセットで既定値に戻ることを確認する。事前
-      // シードした detection cache は既定パラメータで計算しているため、
-      // 検知を実行する前に必ず既定値へ戻す。
+      // #1255 / #1256: 詳細設定の時間 control を実 Tauri バイナリで操作する。
+      // 境界値 (0 / 1) と異常値 (負値 / 下限未満 / 空文字) の受理・拒否、
+      // reset による既定値復帰、そして非既定値 (0.5 / 60) が detect の
+      // detection_params に届くことを確認する。prepare_workflow.py は同じ
+      // 0.5 / 60 で cache を seed する。
+      const minBlackoutSel = '[data-testid="detection-params-min-blackout"]';
+      const minMatchSel = '[data-testid="detection-params-min-match"]';
+      const readDurationValues = async () =>
+        JSON.parse(
+          await exec(
+            `const [selA, selB] = arguments;
+             const a = document.querySelector(selA);
+             const b = document.querySelector(selB);
+             return JSON.stringify({ a: a ? a.value : null, b: b ? b.value : null });`,
+            [minBlackoutSel, minMatchSel],
+          ),
+        );
+      const waitDurationValues = async (label, expectedA, expectedB) => {
+        await waitFor(label, async () => {
+          const v = await readDurationValues();
+          return v.a === expectedA && v.b === expectedB;
+        });
+      };
       await click('[data-testid="detection-params-toggle"]');
-      await setInputValue(
-        '[data-testid="detection-params-min-blackout"]',
-        '4.5',
-      );
-      await setInputValue(
-        '[data-testid="detection-params-min-match"]',
-        '60',
-      );
-      await waitFor('duration controls accept values', async () => {
-        return exec(
-          "const a = document.querySelector('[data-testid=\"detection-params-min-blackout\"]'); const b = document.querySelector('[data-testid=\"detection-params-min-match\"]'); return a?.value === '4.5' && b?.value === '60';",
-        );
-      });
-      await screenshot('01b-detection-params.png');
+      await setInputValue(minBlackoutSel, '4.5');
+      await setInputValue(minMatchSel, '60');
+      await waitDurationValues('duration controls accept values', '4.5', '60');
       await click('[data-testid="detection-params-reset"]');
-      await waitFor('duration controls reset to defaults', async () => {
-        return exec(
-          "const a = document.querySelector('[data-testid=\"detection-params-min-blackout\"]'); const b = document.querySelector('[data-testid=\"detection-params-min-match\"]'); return a?.value === '3' && b?.value === '300';",
-        );
-      });
+      await waitDurationValues('duration controls reset to defaults', '3', '300');
+
+      // 境界値: min blackout の下限 0 と min match の下限 1 は受理される。
+      await setInputValue(minBlackoutSel, '0');
+      await setInputValue(minMatchSel, '1');
+      await waitDurationValues('duration boundary values accepted', '0', '1');
+
+      // 異常値: 負値 / 下限未満 / 空文字は blur で現在値に戻る。
+      await setInputValue(minBlackoutSel, '-1');
+      await waitDurationValues('negative min blackout keeps draft', '-1', '1');
+      await blurElement(minBlackoutSel);
+      await waitDurationValues('negative min blackout reverts', '0', '1');
+      await setInputValue(minMatchSel, '0');
+      await waitDurationValues('zero min match keeps draft', '0', '0');
+      await blurElement(minMatchSel);
+      await waitDurationValues('zero min match reverts', '0', '1');
+      await setInputValue(minBlackoutSel, '');
+      await setInputValue(minMatchSel, '');
+      await blurElement(minBlackoutSel);
+      await blurElement(minMatchSel);
+      await waitDurationValues('empty inputs revert', '0', '1');
+
+      // 非既定値を入れて検知を実行し、metadata の detection_params で
+      // CLI まで届いたことを検証する。
+      await setInputValue(minBlackoutSel, '0.5');
+      await setInputValue(minMatchSel, '60');
+      await waitDurationValues('workflow option values accepted', '0.5', '60');
+      await screenshot('01b-detection-params.png');
       await click('[data-testid="detection-params-toggle"]');
 
       await click('[data-testid="drop-confirm-button"]');
@@ -621,6 +664,12 @@ async function main() {
       }
       if (!metadata.indicator_layout) {
         throw new Error('metadata.indicator_layout missing after detect');
+      }
+      const dp = metadata.detection_params || {};
+      if (dp.min_blackout_duration !== 0.5 || dp.min_match_duration !== 60) {
+        throw new Error(
+          `detection_params did not record GUI duration options: ${JSON.stringify(dp)}`,
+        );
       }
       const sourceDuration = Number(metadata.source_duration);
       if (!Number.isFinite(sourceDuration) || sourceDuration <= 0) {

@@ -44,6 +44,12 @@ DEFAULT_WIDTH = 320
 DEFAULT_HEIGHT = 180
 DEFAULT_FPS = 10
 
+# #1255 / #1256 -- GUI workflow が実際に指定する非既定値。
+# gui-smoke.mjs の詳細設定ステップと同じ値を seed し、cache hit のまま
+# detection_params へ届くことを検証する。
+WORKFLOW_MIN_BLACKOUT_DURATION = 0.5
+WORKFLOW_MIN_MATCH_DURATION = 60.0
+
 # Valid shape for `$defs/IndicatorLayout` / zod `IndicatorLayoutSchema`.
 # Copied from a real detected metadata.json; only the shape matters for reuse.
 INDICATOR_LAYOUT = {
@@ -161,7 +167,11 @@ def prepare(video: Path, *, generate: bool, duration: float) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     stat = video.stat()
-    config = SplitConfig(output_dir=output_dir)
+    config = SplitConfig(
+        output_dir=output_dir,
+        min_blackout_duration=WORKFLOW_MIN_BLACKOUT_DURATION,
+        min_match_duration=WORKFLOW_MIN_MATCH_DURATION,
+    )
     effective_interval = _auto_sample_interval(
         float(probe["duration"]), config.sample_interval
     )
