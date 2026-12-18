@@ -25,7 +25,7 @@
  * (`clip output(s) already exist`) で行い、OS の "already exists." は拾わない。
  */
 import { invoke } from '@tauri-apps/api/core';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 
 import screenLayout from '../styles/screen-layout.module.css';
 
@@ -365,6 +365,16 @@ function isAlreadyExistsError(
 // ── Component ───────────────────────────────────────────────────────────────
 
 export function ClipsScreen() {
+  // #1137 -- ラベルを `htmlFor` で入力へ結び付ける (label クリックで入力へ
+  // フォーカスする挙動を保つ。HelpTip のボタンを label の中へ入れると
+  // ラベル可能要素が二重になるため、label と HelpTip は兄弟に置く)。
+  const preInputId = useId();
+  const postInputId = useId();
+  const gapInputId = useId();
+  const codecSelectId = useId();
+  const sortSelectId = useId();
+  const topInputId = useId();
+
   const metadata = useMetadataStore((s) => s.metadata);
   const filePath = useMetadataStore((s) => s.filePath);
   const dirty = useMetadataStore((s) => s.dirty);
@@ -864,11 +874,12 @@ export function ClipsScreen() {
       <AllaganFrame className={styles.panel}>
         <div className={styles.controls}>
           <div className={styles.controlField}>
-            <span>前 (秒)</span>
+            <label htmlFor={preInputId}>前 (秒)</label>
             <HelpTip label="前 (秒)の説明" testId="clips-pre-help">
               {PRE_HELP}
             </HelpTip>
             <input
+              id={preInputId}
               type="number"
               min={0}
               step={1}
@@ -881,11 +892,12 @@ export function ClipsScreen() {
             />
           </div>
           <div className={styles.controlField}>
-            <span>後 (秒)</span>
+            <label htmlFor={postInputId}>後 (秒)</label>
             <HelpTip label="後 (秒)の説明" testId="clips-post-help">
               {POST_HELP}
             </HelpTip>
             <input
+              id={postInputId}
               type="number"
               min={0}
               step={1}
@@ -898,11 +910,12 @@ export function ClipsScreen() {
             />
           </div>
           <div className={styles.controlField}>
-            <span>束ね (秒)</span>
+            <label htmlFor={gapInputId}>束ね (秒)</label>
             <HelpTip label="束ね (秒)の説明" testId="clips-gap-help">
               {GAP_HELP}
             </HelpTip>
             <input
+              id={gapInputId}
               type="number"
               min={0}
               step={1}
@@ -915,11 +928,12 @@ export function ClipsScreen() {
             />
           </div>
           <div className={styles.controlField}>
-            <span>形式</span>
+            <label htmlFor={codecSelectId}>形式</label>
             <HelpTip label="形式の説明" testId="clips-codec-help">
               {CODEC_HELP}
             </HelpTip>
             <select
+              id={codecSelectId}
               value={codec}
               aria-label="形式"
               onChange={(e) => setCodec(e.target.value === 'h264' ? 'h264' : 'copy')}
@@ -931,11 +945,12 @@ export function ClipsScreen() {
           {hasHighlights && (
             <>
               <div className={styles.controlField}>
-                <span>並び順</span>
+                <label htmlFor={sortSelectId}>並び順</label>
                 <HelpTip label="並び順の説明" testId="clips-sort-help">
                   {SORT_HELP}
                 </HelpTip>
                 <select
+                  id={sortSelectId}
                   value={sortMode}
                   aria-label="並び順"
                   data-testid="clips-sort"
@@ -948,11 +963,12 @@ export function ClipsScreen() {
                 </select>
               </div>
               <div className={styles.controlField}>
-                <span>上位 N 件</span>
+                <label htmlFor={topInputId}>上位 N 件</label>
                 <HelpTip label="上位 N 件の説明" testId="clips-top-help">
                   {TOP_HELP}
                 </HelpTip>
                 <input
+                  id={topInputId}
                   type="text"
                   inputMode="numeric"
                   pattern="[0-9]*"
