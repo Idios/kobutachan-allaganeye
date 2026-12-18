@@ -316,3 +316,275 @@ def test_cli_non_ascii_staged_and_diff_paths(tmp_path: Path) -> None:
     )
     assert diff_rc.returncode == 0, diff_rc.stderr
     assert "l2-docs" in diff_rc.stdout
+
+
+# ---------------------------------------------------------------
+# Phase split size gate (> 30 files or > 1,000 lines)
+# ---------------------------------------------------------------
+
+
+def test_check_change_size_thresholds() -> None:
+    flagged, _ = check_scope.check_change_size(file_count=30, line_count=1000)
+    assert flagged is False
+
+    flagged_files, reason_files = check_scope.check_change_size(
+        file_count=31, line_count=200
+    )
+    assert flagged_files is True
+    assert "31" in reason_files
+    assert "Phase" in reason_files
+
+    flagged_lines, reason_lines = check_scope.check_change_size(
+        file_count=5, line_count=1001
+    )
+    assert flagged_lines is True
+    assert "1001" in reason_lines
+    assert "Phase" in reason_lines
+
+
+def test_cli_base_flags_oversized_diff_and_honors_allow_large(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True)
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "init.md").write_text("init\n", encoding="utf-8")
+    subprocess.run(["git", "add", "docs/init.md"], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=t@t.invalid",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-qm",
+            "init",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+
+    # Single-scope (docs/), 1 file, 1005 added lines -> exceeds 1,000-line Phase split threshold
+    big_body = "".join(f"line {i}\n" for i in range(1005))
+    (tmp_path / "docs" / "big.md").write_text(big_body, encoding="utf-8")
+    subprocess.run(["git", "add", "docs/big.md"], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=t@t.invalid",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-qm",
+            "big doc",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+
+    flagged_proc = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "--repo-root",
+            str(tmp_path),
+            "--base",
+            "HEAD~1",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert flagged_proc.returncode == 1
+    assert "1005" in flagged_proc.stderr
+    assert "Phase" in flagged_proc.stderr
+
+    allowed_proc = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "--repo-root",
+            str(tmp_path),
+            "--base",
+            "HEAD~1",
+            "--allow-large",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert allowed_proc.returncode == 0, allowed_proc.stderr
+
+
+def test_cli_multi_scope_and_oversized_reports_both(tmp_path: Path) -> None:
+    """F5: multi-scope diff exceeding 1,000 lines must report BOTH multi-scope and Phase split."""
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True)
+    (tmp_path / "README.md").write_text("init\n", encoding="utf-8")
+    subprocess.run(["git", "add", "README.md"], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=t@t.invalid",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-qm",
+            "init",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+
+    (tmp_path / "allaganeye").mkdir()
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "allaganeye" / "mod.py").write_text(
+        "".join(f"x_{i} = {i}\n" for i in range(600)), encoding="utf-8"
+    )
+    (tmp_path / "docs" / "guide.md").write_text(
+        "".join(f"line {i}\n" for i in range(500)), encoding="utf-8"
+    )
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=t@t.invalid",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-qm",
+            "large cross-scope",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "--repo-root",
+            str(tmp_path),
+            "--base",
+            "HEAD~1",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert proc.returncode == 1
+    assert "multi-scope" in proc.stderr
+    assert "Phase split threshold exceeded" in proc.stderr
+
+
+def test_cli_rename_across_scopes_and_binary_diff(tmp_path: Path) -> None:
+    """F6: cross-scope git mv must include old_path scope; binary diff must not crash."""
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True)
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "scripts" / "tool.py").write_text(
+        "print('hello world')\n" * 20, encoding="utf-8"
+    )
+    (tmp_path / "docs" / "bin.dat").write_bytes(b"\x00\x01\x02\x03")
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=t@t.invalid",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-qm",
+            "init",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+
+    subprocess.run(
+        ["git", "mv", "scripts/tool.py", "docs/tool.md"], cwd=tmp_path, check=True
+    )
+    (tmp_path / "docs" / "bin.dat").write_bytes(b"\x00\x05\x06\x07\x08")
+    subprocess.run(["git", "add", "docs/bin.dat"], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=t@t.invalid",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-qm",
+            "cross-scope rename + binary",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "--repo-root",
+            str(tmp_path),
+            "--base",
+            "HEAD~1",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert proc.returncode == 1
+    assert "multi-scope" in proc.stderr
+    assert "l2b-installer" in proc.stderr
+    assert "l2-docs" in proc.stderr
+
+
+def test_cli_invalid_thresholds_and_staged_size_gate(tmp_path: Path) -> None:
+    """F7: <=0 thresholds exit 2; staged mode also enforces Phase split size gate."""
+    bad = subprocess.run(
+        [sys.executable, str(SCRIPT_PATH), "--max-files", "0", "docs/a.md"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert bad.returncode == 2
+
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True)
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "a.md").write_text("a\n", encoding="utf-8")
+    subprocess.run(["git", "add", "docs/a.md"], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=t@t.invalid",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-qm",
+            "init",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+
+    (tmp_path / "docs" / "a.md").write_text("line\n" * 20, encoding="utf-8")
+    subprocess.run(["git", "add", "docs/a.md"], cwd=tmp_path, check=True)
+
+    staged_flagged = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "--repo-root",
+            str(tmp_path),
+            "--max-lines",
+            "10",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert staged_flagged.returncode == 1
+    assert "Phase split threshold exceeded" in staged_flagged.stderr

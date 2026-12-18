@@ -35,11 +35,11 @@ description: GUI 変更の評価を WSL2 + Xvfb + WebDriver のヘッドレス G
 
 ### Step 2: WSL2 実行環境を確認する
 
-- WSL2 の ext4 上にある常設リポジトリ、またはそこから作成した linked worktree のルートで直接実行する（別 clone への手動同期は不要。`/mnt/e` 等の Windows 側パス上では実行しない、`docs/wsl-gui-test.md` §2）
+- WSL2 の ext4 上にある常設リポジトリのルートで直接実行する（別 clone への手動同期や linked worktree の作成は不要。`/mnt/e` 等の Windows 側パス上では実行しない、`docs/wsl-gui-test.md` §2）
 - 初回のみ依存を入れる:
   - `sudo apt-get install ...` の前提パッケージ（`docs/wsl-gui-test.md` §1）
-  - main repo 直下で `uv venv --python 3.11.18 --seed .venv`（または `python3 -m venv .venv`）→ `.venv/bin/pip install -e ".[dev]" -c constraints.txt`
-  - **worktree の `.venv` 自動解決**: `scripts/wsl-gui-e2e.sh` の `resolve_venv_bin` はまず `$REPO_ROOT/.venv/bin/python3` を探し、worktree 直下に無い場合は `git rev-parse --git-common-dir` 経由で main repo の `.venv/bin` へ自動フォールバックする（worktree ごとに `.venv` を複製する必要はない）
+  - リポジトリ直下で `uv venv --python 3.11.18 --seed .venv`（または `python3 -m venv .venv`）→ `.venv/bin/pip install -e ".[dev]" -c constraints.txt`
+  - **`.venv` 解決**: `scripts/wsl-gui-e2e.sh` の `resolve_venv_bin` は `$REPO_ROOT/.venv/bin/python3` を参照して `PATH` 先頭に置く（後方互換として `git-common-dir` フォールバックも保持）
 - コマンド・環境確認（WSL2 ローカル。`wsl-gui-e2e.sh` と同様に `$HOME/.cargo/bin` を `PATH` 先頭に含めて非ログインシェルでの `tauri-driver` / `cargo` 誤検知を防ぎ、欠損があれば非 0 終了で `missing:` を出す）:
   - `rc=0; for c in node npm cargo Xvfb xdpyinfo tauri-driver WebKitWebDriver ffprobe ffmpeg; do PATH="$HOME/.cargo/bin:$PATH" command -v "$c" || { echo "missing: $c"; rc=1; }; done; (exit $rc)`
   - `node -v`（Node.js は 22+ 必須、mutation testing 併用時は 24+ 推奨）
@@ -50,7 +50,7 @@ description: GUI 変更の評価を WSL2 + Xvfb + WebDriver のヘッドレス G
 
 ### Step 3: E2E を実行する
 
-カレントリポジトリ（または linked worktree）ルートで直接実行する:
+カレントリポジトリのルートで直接実行する:
 
 ```bash
 env -u TMPDIR bash scripts/wsl-gui-e2e.sh --workflow --keep-temp  # 実操作 workflow (合成動画を自動生成、$RUN_DIR は /tmp 配下に固定)

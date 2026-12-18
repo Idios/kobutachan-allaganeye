@@ -313,7 +313,7 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
      CHANGELOG entry: 本リリースは内部専用の変更のみ (対象 PR: #A #B #C) — 利用者から見た振る舞いの変化なし
      ```
 
-     entry が 1 件以上ある場合は、**entry を持たない PR の一覧**を同じ形で記録する。各 PR 本文の `CHANGELOG entry: 不要 (内部専用 — ...)` の 1 行が根拠になる（`.github/pull_request_template.md` §関連ドキュメント / マトリクス更新）
+     entry が 1 件以上ある場合は、**entry を持たない PR の一覧**を同じ形で記録する。各 PR 本文の `CHANGELOG entry: 不要 (内部専用 — ...)` の 1 行が根拠になる（`.github/pull_request_template.md` §実機検証・補足記録 または `## 概要 (Fast-Track)`）
 
    ```bash
    python scripts/check_version_consistency.py --tag v<新バージョン>
@@ -395,8 +395,7 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
      残ゼロなら「残 0 件」と明記する>
 
     #### ベース同期確認 (Pre-flight)
-    - Pre-flight 時点の同 issue open PR: <なし または #N, ...>
-    - Pre-flight 時点の同 base open PR: <なし または #N, ...>
+    - PR 作成時の base HEAD: <git rev-parse origin/<リリース PR の宛先> 出力>
 
     #### Self-Test Report (machine-verified — 全件 \`[x]\` で validate-checklist 通過)
     - [x] バージョン保持フィールドが全て一致 (\`python3 scripts/check_version_consistency.py --tag v<新バージョン>\` が exit 0)

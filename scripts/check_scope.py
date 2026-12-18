@@ -64,8 +64,57 @@ def classify_path(path: str) -> str | None:
     return None
 
 
-def get_staged_paths(repo_root: Path) -> tuple[list[str], str | None]:
-    """Run ``git diff --staged --name-only`` and return ``(paths, error)``."""
+MAX_PHASE_FILES = 30
+MAX_PHASE_LINES = 1000
+
+
+def _parse_numstat_z(stdout: str) -> tuple[list[str], int, int]:
+    """Parse ``git diff -z --numstat`` into ``(scope_paths, file_count, total_lines)``.
+
+    For rename/copy entries (``added\\tdeleted\\t\\0old_path\\0new_path\\0``), both
+    ``old_path`` and ``new_path`` are included in ``scope_paths`` so cross-scope
+    moves are detected, while ``file_count`` counts the entry as 1 changed file.
+    """
+    tokens = stdout.split("\0")
+    scope_paths: list[str] = []
+    file_count = 0
+    total_lines = 0
+    idx = 0
+    while idx < len(tokens):
+        entry = tokens[idx]
+        if not entry:
+            idx += 1
+            continue
+        parts = entry.split("\t", 2)
+        if len(parts) != 3:
+            idx += 1
+            continue
+        added_s, deleted_s, path_part = parts
+        if added_s.isdigit():
+            total_lines += int(added_s)
+        if deleted_s.isdigit():
+            total_lines += int(deleted_s)
+        if path_part == "":
+            old_p = tokens[idx + 1] if idx + 1 < len(tokens) else ""
+            new_p = tokens[idx + 2] if idx + 2 < len(tokens) else ""
+            if old_p:
+                scope_paths.append(old_p)
+            if new_p and new_p != old_p:
+                scope_paths.append(new_p)
+            if old_p or new_p:
+                file_count += 1
+            idx += 3
+        else:
+            scope_paths.append(path_part)
+            file_count += 1
+            idx += 1
+    return scope_paths, file_count, total_lines
+
+
+def get_staged_stats(
+    repo_root: Path,
+) -> tuple[list[str], int, int, str | None]:
+    """Run ``git diff -z --staged --numstat`` and return ``(scope_paths, file_count, total_lines, error)``."""
     try:
         result = subprocess.run(
             [
@@ -75,7 +124,7 @@ def get_staged_paths(repo_root: Path) -> tuple[list[str], str | None]:
                 "diff",
                 "-z",
                 "--staged",
-                "--name-only",
+                "--numstat",
             ],
             cwd=str(repo_root),
             capture_output=True,
@@ -84,17 +133,31 @@ def get_staged_paths(repo_root: Path) -> tuple[list[str], str | None]:
             timeout=10,
         )
     except (subprocess.TimeoutExpired, FileNotFoundError, OSError) as exc:
-        return [], f"git diff --staged failed: {exc}"
+        return [], 0, 0, f"git diff --staged failed: {exc}"
     if result.returncode != 0:
         msg = result.stderr.strip() or f"exit {result.returncode}"
-        return [], f"git diff --staged failed: {msg}"
-    return [p for p in result.stdout.split("\0") if p], None
+        return [], 0, 0, f"git diff --staged failed: {msg}"
+    scope_paths, file_count, total_lines = _parse_numstat_z(result.stdout)
+    return scope_paths, file_count, total_lines, None
 
 
-def get_diff_paths(repo_root: Path, base: str) -> tuple[list[str], str | None]:
-    """Run ``git diff --name-only <base>...HEAD`` and return ``(paths, error)``."""
+def get_staged_paths(repo_root: Path) -> tuple[list[str], str | None]:
+    """Run ``git diff --staged`` and return ``(paths, error)``."""
+    paths, _, _, err = get_staged_stats(repo_root)
+    return paths, err
+
+
+def get_diff_stats(
+    repo_root: Path, base: str
+) -> tuple[list[str], int, int, str | None]:
+    """Run ``git diff -z --numstat <base>...HEAD`` and return ``(scope_paths, file_count, total_lines, error)``."""
     if not base or base.startswith("-"):
-        return [], f"invalid --base ref: {base!r} (must not be empty or start with '-')"
+        return (
+            [],
+            0,
+            0,
+            f"invalid --base ref: {base!r} (must not be empty or start with '-')",
+        )
     try:
         result = subprocess.run(
             [
@@ -103,7 +166,7 @@ def get_diff_paths(repo_root: Path, base: str) -> tuple[list[str], str | None]:
                 "core.quotepath=false",
                 "diff",
                 "-z",
-                "--name-only",
+                "--numstat",
                 f"{base}...HEAD",
                 "--",
             ],
@@ -114,11 +177,39 @@ def get_diff_paths(repo_root: Path, base: str) -> tuple[list[str], str | None]:
             timeout=10,
         )
     except (subprocess.TimeoutExpired, FileNotFoundError, OSError) as exc:
-        return [], f"git diff {base}...HEAD failed: {exc}"
+        return [], 0, 0, f"git diff {base}...HEAD failed: {exc}"
     if result.returncode != 0:
         msg = result.stderr.strip() or f"exit {result.returncode}"
-        return [], f"git diff {base}...HEAD failed: {msg}"
-    return [p for p in result.stdout.split("\0") if p], None
+        return [], 0, 0, f"git diff {base}...HEAD failed: {msg}"
+    scope_paths, file_count, total_lines = _parse_numstat_z(result.stdout)
+    return scope_paths, file_count, total_lines, None
+
+
+def get_diff_paths(repo_root: Path, base: str) -> tuple[list[str], str | None]:
+    """Run ``git diff --name-only <base>...HEAD`` and return ``(paths, error)``."""
+    paths, _, _, err = get_diff_stats(repo_root, base)
+    return paths, err
+
+
+def check_change_size(
+    file_count: int,
+    line_count: int,
+    max_files: int = MAX_PHASE_FILES,
+    max_lines: int = MAX_PHASE_LINES,
+) -> tuple[bool, str]:
+    """Check whether diff size exceeds pre-PR Phase split thresholds."""
+    reasons: list[str] = []
+    if file_count > max_files:
+        reasons.append(f"touched files {file_count} > {max_files}")
+    if line_count > max_lines:
+        reasons.append(f"changed lines {line_count} > {max_lines}")
+    if not reasons:
+        return False, ""
+    return True, (
+        f"Phase split threshold exceeded ({', '.join(reasons)}).\n"
+        "PR 作成前に Phase 分割を検討してください (`docs/refactor-pattern.md` / Iron Law 3)。\n"
+        "ユーザー承認済みの大規模変更である場合は `--allow-large` を指定してください。"
+    )
 
 
 def check_scope_creep(paths: list[str]) -> tuple[bool, str]:
@@ -175,7 +266,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--base",
         default=None,
-        help="git base ref to diff against HEAD (`git diff --name-only <base>...HEAD`)",
+        help="git base ref to diff against HEAD (`git diff --numstat <base>...HEAD`)",
+    )
+    parser.add_argument(
+        "--allow-large",
+        action="store_true",
+        help="skip pre-PR Phase split threshold check (>30 files or >1000 changed lines)",
+    )
+    parser.add_argument(
+        "--max-files",
+        type=int,
+        default=MAX_PHASE_FILES,
+        help=f"maximum touched files before Phase split warning (default: {MAX_PHASE_FILES})",
+    )
+    parser.add_argument(
+        "--max-lines",
+        type=int,
+        default=MAX_PHASE_LINES,
+        help=f"maximum changed lines (add+del) before Phase split warning (default: {MAX_PHASE_LINES})",
     )
     parser.add_argument(
         "paths",
@@ -190,29 +298,48 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.paths and args.base is not None:
         parser.error("--base cannot be combined with explicit positional paths")
+    if args.max_files < 1 or args.max_lines < 1:
+        parser.error("--max-files and --max-lines must be >= 1")
 
+    file_count: int | None = None
+    total_lines: int | None = None
     if args.paths:
         paths = list(args.paths)
     elif args.base is not None:
-        paths, err = get_diff_paths(args.repo_root.resolve(), args.base)
+        paths, file_count, total_lines, err = get_diff_stats(
+            args.repo_root.resolve(), args.base
+        )
         if err:
             print(f"ERROR: {err}", file=sys.stderr)
             return 2
     else:
-        paths, err = get_staged_paths(args.repo_root.resolve())
+        paths, file_count, total_lines, err = get_staged_stats(args.repo_root.resolve())
         if err:
             print(f"ERROR: {err}", file=sys.stderr)
             return 2
 
+    errors: list[str] = []
     flagged, reason = check_scope_creep(paths)
     if flagged:
-        print(reason, file=sys.stderr)
+        errors.append(reason)
+    if file_count is not None and total_lines is not None and not args.allow_large:
+        size_flagged, size_reason = check_change_size(
+            file_count,
+            total_lines,
+            max_files=args.max_files,
+            max_lines=args.max_lines,
+        )
+        if size_flagged:
+            errors.append(size_reason)
+    if errors:
+        print("\n".join(errors), file=sys.stderr)
         return 1
     if not paths:
         print("OK: no paths to check")
     else:
         scope = classify_path(paths[0])
-        print(f"OK: single scope ({scope}, {len(paths)} path(s))")
+        shown_count = file_count if file_count is not None else len(paths)
+        print(f"OK: single scope ({scope}, {shown_count} path(s))")
     return 0
 
 

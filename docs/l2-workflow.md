@@ -24,17 +24,17 @@
 
 ### 拠点運用ルール
 
-- **リポジトリ配置**: WSL2 は ext4（例: `$HOME/projects/allaganeye`）に常設 clone と linked worktree を置き、Windows は NTFS 側に別 clone を持つ。`/mnt/e` 越しに WSL2 からビルド・E2E・git 操作を行わない（速度・権限・`.git` パス不整合の原因になる）
-- **`.venv` 共有**: 各拠点の main repo 直下に `.venv` を 1 つ作り、linked worktree からは `git rev-parse --git-common-dir` 経由で参照する（`pyright --pythonpath` および `scripts/wsl-gui-e2e.sh` の `resolve_venv_bin` が自動解決する）
+- **リポジトリ配置（単一チェックアウト運用）**: 日常開発は **VS Code + WSL2** 上で ext4 の単一常設リポジトリ（例: `$HOME/projects/allaganeye`）のブランチを切り替えて行い、linked worktree 運用は行わない（`.venv`・`gui/node_modules`・`gui/.mutator`・`gui/src-tauri/target` を単一チェックアウト上でそのまま再利用する）。Windows は NTFS 側に別 clone を持ち、`/mnt/e` 越しに WSL2 からビルド・E2E・git 操作を行わない（速度・権限・`.git` パス不整合の原因になる）
+- **`.venv` 常設**: 各拠点のリポジトリ直下に `.venv` を 1 つ作り、`pyright --pythonpath .venv/bin/python`（Windows は `.venv/Scripts/python.exe`）および `scripts/wsl-gui-e2e.sh` から参照する
 - **改行コード**: `.gitattributes` で `.sh` / `.py` / `.ts` / `.rs` / `.md` 等を `eol=lf`、`.bat` を `eol=crlf` に固定する（`.ps1` は UTF-8 BOM 保護のため未指定を維持）
 - **ツール前提**: WSL2 側は Python 3.11.18 (`uv`) / FFmpeg 8.1 / Node.js 24+ / `pwsh` (PowerShell 7 Linux 版) / `shellcheck` を揃える（手順は [`docs/developer-setup.md`](developer-setup.md) §1 および [`docs/wsl-gui-test.md`](wsl-gui-test.md) §1）
 
 ## アーキテクチャ
 
-### ワークツリー + skill ディスパッチ
+### 単一リポジトリ + skill ディスパッチ
 
 ```text
-<main repo> (WSL2 ext4 または Windows NTFS) + linked worktree
+<main repo> (WSL2 ext4 単一チェックアウト + Windows NTFS 別 clone)
     ├── scripts/
     │   ├── check_scope.py           ← path↔scope multi-scope 検出 (M7、#1236 で移設)
     │   └── cleanup-claude-branches.sh  ← マージ済みローカルブランチ掃除
@@ -105,121 +105,34 @@ main (リリースタグのみ)
 
 反復利用される手順があれば、実運用でパターンが固まった時点で新規 skill を追加する (事前に空の skill は作らない)。
 
-## resume-plan handoff protocol (Iron Law 6 サブ条、#722)
-
-> 2026-05-13 #722 で導入。PR #721 (#705 BtbN monthly pin) で発生した race condition の再発防止。
-
-session が contingency 用 resume task prompt を生成して user に提示する際は、prompt の **1 行目** に EXECUTOR ディレクティブを必ず記述する。書式は固定で、機械パース可能・人間も即座に判別可能とする。
-
-### EXECUTOR ディレクティブ書式
-
-```text
-EXECUTOR: self (origin=<session-id>, generated=<ISO-8601>)
-EXECUTOR: dispatch (origin=<session-id>, generated=<ISO-8601>)
-```
-
-| field | 意味 | 例 |
-| --- | --- | --- |
-| `EXECUTOR` | `self` または `dispatch` | `dispatch` |
-| `origin` | prompt 生成 session の worktree dir 名 (session-id 相当) | `exciting-northcutt-a3f7b8` |
-| `generated` | prompt 生成時刻 (ISO-8601 + tz、`date -Iseconds` 出力) | `2026-05-13T22:14:33+09:00` |
-
-正規表現 (受信側 parse 用): `^EXECUTOR: (self|dispatch) \(origin=([^,]+), generated=(.+)\)$`
-
-### self / dispatch のセマンティクス
-
-| mode | origin session の状態 | user の期待 action | 受信した session の振る舞い |
-| --- | --- | --- | --- |
-| `self` | **継続中**。prompt は context loss 時の保険文書 | 何もしない (origin が走る)。context loss を検知した場合のみ手動 dispatch | (通常は受け取らない)。受け取った場合 = origin が context loss した想定 → `gh pr list --search "<元 issue#>" --state all` で origin 痕跡確認 → `AskUserQuestion` で「(A) origin 痕跡なしで仕切り直し / (B) 当 prompt は誤 dispatch、abort [Recommended]」を提示 (Iron Law 5「Recommended 付き 2-4 択標準」整合) |
-| `dispatch` | **abort 済み** | 新規 session に dispatch | origin が abort 済 = fresh start。Iron Law 6 Pre-flight 通常実施 |
-
-### 生成側 (origin session) のルール
-
-1. prompt 生成 **時点で** どちらの mode かを明示的に決定
-2. dispatch mode で生成した直後、origin session は当該 PR 作成 / 実装作業を **stop** する (= abort confirmation)
-3. self mode 生成は user 透過の contingency 文書として扱い、origin は実行を継続
-4. 1 session が同一 issue について self と dispatch の **両方** の prompt を user に提示することはしない (PR #721 race condition の原因)
-
-### 受信側 (dispatch された fresh session) のルール
-
-1. 受け取った prompt の 1 行目を上記正規表現で parse
-2. parse fail → `AskUserQuestion` で「(A) legacy prompt として扱う (handoff 規約適用前と仮定して着手) / (B) prompt 不正のため当 session を abort、user に prompt 再生成を依頼 [Recommended]」 (Iron Law 5「Recommended 付き 2-4 択標準」整合)
-3. `EXECUTOR: dispatch` → そのまま着手
-4. `EXECUTOR: self` → 上記「self / dispatch のセマンティクス」表の self 行のフローを実行 (`gh pr list --search` で origin 痕跡確認 → AskUserQuestion)
-
-### prompt template 例
-
-```text
-EXECUTOR: dispatch (origin=exciting-northcutt-a3f7b8, generated=2026-05-13T22:14:33+09:00)
-
-# Resume: <タスク表題> (issue #<N>)
-
-## Context
-<原 issue 状況、関連 PR、最終決定事項を 5-10 行>
-
-## Acceptance criteria
-<受け入れ条件をフルコピー>
-
-## Plan
-<手順を箇条書き、最後の "STOP and ask user" 点を明示>
-```
-
-template 内の各節は既存実装と整合する位置取り。Iron Law 4 (Closes 禁止) 適用。
-
 ## PR 作成 Pre-flight (Iron Law 6 サブ条)
 
-PR 作成前に base 最新化と並行 worktree PR 重複を必ず確認する。`feedback_pr_review_base_merge_regression.md` (PR #627 Round 4 で発覚した base 取り込み機能 regression) と `feedback_concurrent_worktree_pr_check.md` (#646 / PR #647 並行作業重複) の skill / 規約昇格として運用化 (2026-04-29 #659)。2026-05-13 #722 で Step 0 ハードゲートを追加 (build/verify 前に `gh pr list --search "<元issue#>" --state open` を <1s で実行、PR #721 で発生した 49s redundant work 再発を防止)。2026-05-17 L-β β-4 で Step 5 (Codex adversarial-review、agent 実行は tier 1 = `codex` CLI) を追加 (C2)。Step 0 と Step 4 は検出 window が異なるため両方とも実施する。
+PR 作成前に base 最新化・変更規模（Phase 分割基準）・Codex adversarial-review を確認する（単一チェックアウト運用への移行に伴い、旧 linked worktree 間の並行 PR 重複確認および `resume-plan handoff protocol` は廃止）。
 
 > **checkbox 表記 convention**: Self-Test Report (machine-verified) は `- [x]` (CI ゲート対象)、実機検証 (machine-unverifiable) は plain bullet `-` (CI ゲート対象外) で書き分ける。詳細は本 doc §「Self-Test Report 規約」 を参照。
 
-### 6 ステップ手順 (Step 0-5)
+### 4 ステップ手順 (Step 1-4)
 
 ```bash
-# 0. ★ ハードゲート (#722 で追加): <1s で実行、build/verify の前に置く
-gh pr list --search "<元issue#>" --state open \
-  --json number,headRefName,state,createdAt
-# hit ≥ 1 件 → 即時 abort、AskUserQuestion で
-#   (A) 当該 PR を review/iterate に切替 [Recommended]
-#   (B) 別 worktree のため当 session abort
-#   (C) ユーザー判断 (詳細確認)
-# hit 0 件 → Step 1 へ
-
-# 1. base 最新化 (read-only fetch)
-git fetch origin <base>            # <base> = develop-0.2.0 等
-
-# 2. 取り込み未済 commit 列挙
+# 1. base 最新化と取り込み未済 commit の交差確認
+git fetch origin <base>            # <base> = develop-0.4.0 等
 git log HEAD..origin/<base> --oneline
-
-# 3. touched files 交差判定 (取り込み未済 commit が当 PR と同 path を触っていないか)
-#    - 当 PR の touched files
+# 取り込み未済 commit がある場合、当 PR の変更ファイルと交差していないか確認:
 git diff --name-only origin/<base>
-#    - 取り込み未済 commit の touched files
 git diff --name-only HEAD origin/<base>
-#    両者の交差ありなら、base 取り込み (merge or rebase) + 検証再実行が必要
+# 交差ありなら base 取り込み (merge or rebase) + 自動チェック再実行が必要
 
-# 4. 並行 worktree 同 issue PR 重複確認 (Step 0 と検出 window が異なるため再実行必須)
-gh pr list --search "<元issue#>" --state all \
-  --json number,headRefName,state,createdAt
+# 2. スコープおよび Phase 分割基準 (touched <= 30 file かつ diff <= 1,000 line) の事前検査
+python3 scripts/check_scope.py --base origin/<base>
+# 閾値超過時は PR 作成前に Phase 分割を検討する (ユーザー承認済みの大規模変更は --allow-large)
 
-# 5. Codex adversarial-review (Codex 統合、C2、L-β β-4 で追加)
-# Step 0-4 通過後、PR 作成直前に Codex で adversarial pass。
-# invocation path は 3-tier (#795、下記 §Step 5 の invocation path 参照)。
-# default (tier 1) は `codex` CLI 直接呼び出し (#1043 で companion script → CLI に統合):
+# 3. 変更 path 別のローカル自動チェック実行 (§「PR 作成 path 別自動チェック」)
+
+# 4. Codex adversarial-review (Codex 統合、C2)
+# PR 作成直前に Codex で adversarial pass を実行する (tier 1 = `codex` CLI 直接呼び出し):
 #   codex review "Review the diff against <base> (run: git diff <base>...HEAD). Focus: <focus>"
-#   # `--base` と `[PROMPT]` は併用できない (実測)。focus を渡すときは --base を外し、
-#   # prompt の中で base と diff 取得手順を指定する (§Step 5 の invocation path の注記)。
-#   # `codex review` は非対話で stdout に finding を直接出す。
-#   # 旧 companion script の job 追跡機構 (`status` / `result` / job id) は
-#   # 廃止済み。出力は stdout を直接読む (§「Codex 出力の読み取り」参照)。
-#   # 注意: `... | tee log` で受けると tee の exit code が返るため Codex の失敗を
-#   #       見逃す。rc は ${PIPESTATUS[0]} で確認する (本 PR で実際に見逃した)
-#   # 注意: 非同期化が要る場合は Bash tool 側の run_in_background: true を使う
-# focus 文字列は固定の例示から選ぶのではなく本 PR の diff から導出する。
-# 手順は下記 §「Step 5 の focus 導出手順」 に従う (省略不可)。
-# 出力の finding は主エージェントが triage し (A) PR 内修正 / (B)(C) handoff のいずれかへ振り分け。
-# finding の取り込み元は stdout (§「Codex 出力の読み取り」)。
-# Codex 自身に commit させない (M3 整合)。Codex CLI が fail した場合は
-# `docs/l2-workflow.md` §Codex fallback (L-β β-5 で追加) に従う (tier 2)。
+# focus 文字列は固定の例示から選ぶのではなく本 PR の diff から求める (下記 §「Step 5 の focus 導出手順」参照)。
+# 出力の finding は主エージェントが triage し、Codex CLI が fail した場合は §Codex fallback に従う (tier 2)。
 ```
 
 #### Step 5 の focus 導出手順 (Refs #935 P2-1)
@@ -285,14 +198,13 @@ tier 1 が成功している限り「Codex review 実施済」の記載は正当
 Codex review (`codex review "<focus + diff 指示>"`) の finding は **stdout に直接出る**。旧 companion script が持っていた job 追跡機構 (`status` / `result` / job id / `storedJob.rendered`) は **廃止済み** — `codex` CLI は非対話で実行し、完了時に結果を stdout に出力して終了する。**新しい保存機構は作らない。stdout を直接読む。**
 
 ```bash
-# review を実行した worktree の cwd で、`codex` CLI を直接呼ぶ
-cd "<review を実行した worktree の絶対パス>"
+# リポジトリルートの cwd で、`codex` CLI を直接呼ぶ
+cd "<リポジトリルートの絶対パス>"
 codex review "Review the diff against <base> (run: git diff <base>...HEAD). Focus: <focus 文字列 (ASCII)>"
 #   → finding は stdout に出る。exit code 0 = 成功 / 非ゼロ = 失敗 (§Codex fallback)
 ```
 
-- **cwd は review を実行した worktree に合わせる。** `--base` で指定した base に対する diff を
-  取れるのはその worktree のみ
+- **cwd はリポジトリルートに合わせる。** `--base` で指定した base に対する diff を取れるのは対象リポジトリのルートである
 - **stdout をそのまま finding の入力にする。** `codex` CLI は `status` / `result` のような
   二段階読み出しを持たない (§Codex 運用 参照)。Bash tool 側で `run_in_background` を使う場合も
   完了後の stdout を読む
@@ -312,23 +224,10 @@ codex review "Review the diff against <base> (run: git diff <base>...HEAD). Focu
 
 - **取り込み未済 commit ゼロ**: そのまま PR 作成
 - **取り込み未済 commit あり、touched files 交差なし**: 取り込み不要、PR 作成 (base HEAD は Pre-flight 実施時点を記録)
-- **取り込み未済 commit あり、touched files 交差あり**: `git merge origin/<base>` (または rebase) で取り込み → Iron Law 6 自動チェック (`ruff` / `pyright` / `pytest` / `npm run lint`/`typecheck`/`test`/`build` / `cargo check` 等、変更 path に応じて) を再実行 → PR 作成
-- **並行 PR 検出**: 各 PR の状態 (open / merged) を確認。重複なら計画見直し or `AskUserQuestion` でユーザー判断
+- **取り込み未済 commit あり、touched files 交差あり**: `git merge origin/<base>` (または rebase) で取り込み → Iron Law 6 自動チェックを再実行 → PR 作成
+- **Phase 分割閾値超過 (`touched > 30 file` または `diff > 1,000 line`)**: PR 作成前に Phase 分割を検討する（ユーザー承認済みの大規模変更のみ `--allow-large` で進行）
 
-確認結果は **PR テンプレート §「ベース同期確認」** (4 項目 + 宣言フィールド 2 件を plain bullet で) に記録する。`validate-checklist` は checkbox しか数えないため 4 項目側は CI 対象外だが、レビュー時に `review-pr` Step 2 が `gh pr view` 経由で機械的に再確認するため、握り潰しは禁止。
-
-**宣言フィールド 2 件は `validate-preflight-freshness` job が機械検査する** (#946、`.github/scripts/check-preflight-freshness.js`)。「plain bullet だから CI ゲート対象外」は本節に限り**成り立たない**ので注意する。
-
-```text
-- Pre-flight 時点の同 issue open PR: #938, #940   ← Step 0 / Step 4 の生の観測結果 (無ければ なし)
-- Pre-flight 時点の同 base open PR: なし
-```
-
-job は PR 作成時点 (T0 = `pull_request.created_at`) で open だった PR 集合を `created_at` / `closed_at` から**再構成**し、宣言に無い PR が 1 件でもあれば fail する。Pre-flight 実行から PR 作成までの間に別 worktree が PR を出したケースが、ここで機械的に捕まる。
-
-> **`- PR 作成時の base HEAD:` 欄はこの検査には使われない。** 事象 E2 (PR #939) では Pre-flight から PR 作成までの 66 分間に base HEAD が 1 度も動いていないため、**base OID の一致比較は false-green** になる。捕まえられるのは open PR 集合の再サンプリングだけで、OID 欄は別目的 (取り込み判断の記録) として残している。
-
-gate が見ていない集合 (自己申告ゆえの後追い記入 / `Refs #N` を書かない PR での same-issue 側 no-op / 宣言が superset の場合は通す片側検査、等) は `.github/scripts/check-preflight-freshness.js` 冒頭の docstring が SSoT。
+確認結果は Standard PR では **PR テンプレート §「ベース同期確認」** (plain bullet 2 行) に記録する。
 
 ### Red Flags
 
@@ -336,9 +235,8 @@ gate が見ていない集合 (自己申告ゆえの後追い記入 / `Refs #N` 
 | --- | --- |
 | 「コンフリクト出ないから OK」 | merge 可否 (CONFLICT 不在) と機能 regression は別軸。base / head の同ファイル grep 対比が必要 |
 | 「最近 fetch したから OK」 | 数分でも別 PR がマージされうる。PR 作成直前に再 fetch する |
-| 「並行 PR は計画段階で確認したから skip」 | 計画後に別 worktree が PR を提出するケースあり (#646 / PR #647)。PR 作成時にも実施 |
 | 「Pre-flight で path 交差なしと判定したから自動チェック skip」 | path 交差判定と Iron Law 6 自動チェックは独立軸。Iron Law 6 は変更 path 別に毎 PR 作成時に実施 |
-| 「Step 0 で 0 件だったから Step 4 skip」 | Step 0 と Step 4 は検出 window が異なる。両 step 間に別 worktree が PR 提出する race window あり (PR #721 事例)。両 step とも必須 |
+| 「1,000 行を超えたが分割せず 1 本の PR で出そう」 | 巨大 PR はレビュー往復と退行を増やす。PR 作成前に `scripts/check_scope.py --base` で検査し Phase 分割する |
 
 ### 機能 regression 検出手順 (base 取り込み時 / レビュー時)
 
@@ -376,8 +274,6 @@ gate が見ていない集合 (自己申告ゆえの後追い記入 / `Refs #N` 
 base develop-0.2.0 が PR #626 でマージされ `_build_metadata_payload(detection_started_at, detection_completed_at)` 引数追加を含んでいた。本 PR (#627) は merge conflict 解消時にこの引数追加を取り込み忘れたが、test fixture / schema / 実装が内部整合性で揃っていたため CI 全 8 ジョブ pass。検出されないままマージしていれば GUI CompleteScreen「所要」列の元データが失われていた。
 
 → 「CI green = OK」と即断せず、上記 grep 対比を実施することで機能 regression を捕捉する。
-
-> 注: 並行 worktree PR 重複確認 (step 4) は **計画立案セッションの Phase 1 Explore でも実施** する。`gh pr list --search "<issue#>" --state all` を Bash 並列起動の 1 つに含める。`git log --all` で別 worktree branch の commit が見えても、PR として open かどうかは別 — `gh pr list` が一次情報源。
 
 ## PR 作成 path 別自動チェック (Iron Law 6 main 条)
 
@@ -487,7 +383,7 @@ options:
 
 PR 本文の checkbox のうち **`受け入れ条件` / `Acceptance criteria` / `Self-Test Report` 節の中にあるもの**を `validate-checklist` ジョブが counting し、`unchecked > 0` で job を fail させる (#936 / #967 で実測)。
 
-**それ以外の節の checkbox は counting されない。** 実物テンプレートでは 25 box のうち gate 対象は 14 box (受け入れ条件 2 + Self-Test Report 12) で、Iron Law 1 群 2 / Iron Law 3 群 2 / Iron Law 4 群 1 / 関連ドキュメント群 6 = 計 11 box は未消化でも job は通る (「該当なしなら `[x]` + 理由付記」と書かれている項目も CI では強制されない)。
+**それ以外の節の checkbox は counting されない。** 現行テンプレートでは全 14 box（受け入れ条件 2 + Self-Test Report 12）がすべて gate 対象であり、CI が数えない儀式用 checkbox は置いていない。Fast-Track PR では `#### Self-Test Report` に実行したチェック（1 件以上）のみを `- [x]` で列挙すれば通過する。
 
 **日常の PR (base=`develop-*`) では job が red でもマージは構造的にブロックされない。** #947 の決着 (2026-08-20) により `validate-checklist` は required status check になったが、**保護対象は `main` と `release/*` だけ**で `develop-*` は無保護のまま。したがって日常の開発 PR では red は依然「気づくための信号」であり、マージ阻止機構として効くのは `release/*` と `main` へ入る 2 箇所だけである。
 
@@ -574,13 +470,30 @@ heading 形式の認識漏れ (絵文字前置 / bold 疑似見出し / 全角�
 
 `.github/scripts/check-pr-checklist.js` 冒頭のコメントにも同じ分類を要約してある (doc だけに置くと次の実装者に届かないため)。**完全な一覧と根拠数値は本節が SSoT** で、docstring 側は要約 + ポインタ。期待値の決め方と再現材料は #967 / PR #970-#972 の renderer 突合表 (`gh api markdown` の `aria-label="Incomplete task"` 個数と checker の counting を突き合わせたもの) を参照。**新しい角を見つけたら推測で直さず、まず renderer に通して期待値を決めること。**
 
-## PR body 規約 (期待値 / 現状 / 修正内容)
+## PR body 規約 (規模別 2 段階: Fast-Track / Standard)
 
-すべての PR で本文冒頭に以下 3 section を inline 必須化する:
+変更規模に応じて PR 本文の書式を 2 段階に分ける:
+
+### 1. Fast-Track（軽量変更）
+
+以下の条件を**すべて**満たす小規模 PR は、定型 10〜15 行程度の軽量本文で提出できる:
+
+- 変更行数が **100 行未満**（`git diff --shortstat origin/<base>...HEAD` の insertions + deletions < 100）
+- 外部入力境界の新設・変更、`schemas/metadata.schema.json` の変更、CLI オプション追加を含まない
+- 俯瞰レビュー起動条件（doc-only / specs・plans 新規追加 / doc ファイル過半 / doc 50 行以上かつ 50% 以上）に該当しない
+
+Fast-Track 本文の構成（`.github/pull_request_template.md` 冒頭コメント参照）:
+
+- `## 概要 (Fast-Track)`: 期待値・現状（1-2 文）、修正内容、独立行の `- Refs #N`（`#1235` の元 issue 抽出規則に適合させるため行頭箇条書きにする）、`計画・波及収束:` 行、`CHANGELOG entry:` 行
+- `#### Self-Test Report (machine-verified)`: 実行した自動チェックのみ `- [x]` で列挙（1 件以上必須）
+
+### 2. Standard（通常変更）
+
+上記以外の PR は本文冒頭に以下 3 section を inline 記載し、`.github/pull_request_template.md` の構成に従う（`touched > 30 file` または `diff > 1,000 line` に達する場合は PR 作成前に Phase 分割を検討する）:
 
 - `## 期待値 (あるべき姿)`: 2-4 文。この PR がマージされた後にコードベース or 動作がどうあるべきか + なぜ目指すか
 - `## 現状 (修正前)`: 2-4 文。PR 作成時点でどうなっているか + 期待値とのギャップ
-- `## 修正内容 (現状 → 期待値)`: bullet list。何をしたか、必要なら file path:line で具体化
+- `## 修正内容 (現状 → 期待値)`: bullet list。何をしたか、必要ならファイルパスとシンボルで具体化
 
 ### issue ref の運用
 
@@ -588,7 +501,7 @@ issue ref がある PR も、期待値 / 現状 は PR 本文に **簡潔に inl
 
 ### release / meta PR の解釈
 
-複数 PR を統合する release / meta PR (例: PR #774) も同構造で書く:
+複数 PR を統合する release / meta PR (例: PR #774) は Standard 構造で書く:
 
 - 期待値: 当該リリースバージョンが出て該当問題が解消されている
 - 現状: develop ブランチで修正が積まれ統合準備完了、main は未統合
@@ -596,7 +509,7 @@ issue ref がある PR も、期待値 / 現状 は PR 本文に **簡潔に inl
 
 ### Iron Law 6 サブ条との関係
 
-本規約は PR template (`.github/pull_request_template.md`) と一致する。template の `## 期待値` / `## 現状` / `## 修正内容` を埋めずに PR 作成すると `review-pr` で blocker 扱い。
+本規約は PR template (`.github/pull_request_template.md`) と一致する。Standard 対象の PR で `## 期待値` / `## 現状` / `## 修正内容` を埋めずに PR 作成すると `review-pr` で修正対象になる（Fast-Track 条件を満たす PR は `## 概要 (Fast-Track)` で代替可）。
 
 ## (A) PR 内修正優先 規約
 
@@ -1002,12 +915,10 @@ Claude Code hook を持たない OpenCode / Zed 等のエージェント運用�
 | --- | --- | --- |
 | Iron Law / Red Flags のセッション注入 | `AGENTS.md` の project rules 常時読込 | 中 (毎 turn 読まれる) |
 | bulk 操作ゲート (Iron Law 2) | 主エージェントの散文 3 択確認（§Iron Law 2 (bulk 操作) の Zed 経路、bulk 閾値 (3 件) は `AGENTS.md` Iron Law 2 が SSoT） | 弱 (規律依存) |
-| multi-scope 逸脱ゲート (Iron Law 3 backstop) | `scripts/check_scope.py`（staged / `--base` / 明示パス検査）+ `scope-guard` skill | 弱 (手動 / スキル実行) |
+| multi-scope / 大規模逸脱ゲート (Iron Law 3 backstop) | `scripts/check_scope.py`（staged / `--base` による multi-scope + 30 file / 1,000 line 規模検査）+ `scope-guard` skill | 弱 (手動 / スキル実行) |
 | PR マージの always gate | マージは user (Idios) が実行（§強制メカニズム の層 7） | 中 (人間が実行) |
-| worktree 残骸の掃除 | 手動 `git worktree remove <path>` / `git worktree prune` | 弱 |
 | local branch の掃除 | `scripts/cleanup-claude-branches.sh --apply` の手動実行（対象: `main` / `master` / `develop-*` 以外の全 local branch、#1067 Phase 2） | 弱 |
 | orphan commit 検出 | 手動 `git fsck --unreachable --no-reflogs` / PR 作成時の branch HEAD 確認 | 弱 |
-| worktree-as-PR-head 検出 | セッション開始時に `gh pr list --head <branch> --state open` を実行 | 弱 |
 | merge 後の規約再読込 | 任意（機械機構なし） | なし |
 | 選択肢提示 | 散文 N 択（元の指示の択数。bulk は 3 択必須、§AskUserQuestion の等価物） | 中 (規約 + 可読性) |
 | ユーザー訂正の蓄積 | 汎用知見を `docs/knowledge/` または `AGENTS.md` / 該当規約 doc へ反映（§Memory 階層化） | 弱 (手順のみ) |
@@ -1035,7 +946,7 @@ orphan 検出の `--no-reflogs` は省略しない: reflog に残る detached co
 ### AskUserQuestion の等価物
 
 - 専用 `question` / `AskUserQuestion` tool を持つ環境では tool で選択肢を提示し、持たない環境（Zed 等）では主エージェントが **応答本文内の散文で同じ選択肢 (択数は下記の規則に従う。Recommended 付き) を提示し、user の回答を待つ**。これを本 repo における等価物と定める (#1067)。
-- **選択肢の数は元の指示に従う**: Iron Law 5 の標準は 2-4 択。**bulk 操作確認 (Iron Law 2) は 3 択 (`(a) 全件 OK / (b) 個別調整 / (c) やめる`) を必須**とし、それ以外 (resume-plan の `self` / parse error 時の再 dispatch 判断など) は元の節が定める択数をそのまま使う (択数を増やして選択肢を発明しない)。
+- **選択肢の数は元の指示に従う**: Iron Law 5 の標準は 2-4 択。**bulk 操作確認 (Iron Law 2) は 3 択 (`(a) 全件 OK / (b) 個別調整 / (c) やめる`) を必須**とし、それ以外は元の節が定める択数をそのまま使う (択数を増やして選択肢を発明しない)。
 - 書式: 各選択肢に記号 + 1 行説明を付け、1 つに Recommended を付ける。**記号と Recommended の表記は元の節の慣習を保つ** (`(a)` / `(A)` / `A:`、`(Recommended)` / `[Recommended]` / `【Recommended】` のいずれも可。統一のための一斉置換はしない)。**回答が来るまで次の作業に進まない** (Iron Law 5)
 - **skill 本文の `AskUserQuestion` 表記は可搬性のため残す**: 利用環境の等価物（`question` tool または散文 N 択）へ読み替える。eval fixture (`*/eval/**`) は履歴記録のため対象外。
 
@@ -1059,9 +970,9 @@ orphan 検出の `--no-reflogs` は省略しない: reflog に残る detached co
 - **PR 作成と同一セッションで `review-pr` を呼んだ場合**: 同セッション内で PR ブランチに追加コミットを積み、再度 `review-pr` を呼び出す。
 - **レビュー専用セッション (セッション先頭で `review-pr` のみ実行) の場合**: PR ブランチへの **書き込み系操作 (`Edit` / `commit` / `push` / `gh pr comment`) は一切行わず**、Step 6 のレビュー報告と Step 7 の次アクション提案（`iterate-review <PR番号>` 起動または PR 作成セッションでの修正）をユーザーへ提示する (`git checkout` 自体は read 目的なら可。詳細は `.agents/skills/review-pr/SKILL.md` 冒頭「重要」節および Step 7 参照)。PR 作成セッションが修正 commit & push した後、別セッションまたは `iterate-review` で受け入れ条件を再確認する。
 
-## worktree メンテナンス (#477)
+## ローカルブランチ掃除 (#477)
 
-不要になった linked worktree は `git worktree remove <path>` と `git worktree prune` で整理し、マージ済みローカルブランチは `scripts/cleanup-claude-branches.sh` で安全条件を満たすものだけを削除する（旧 Stop hook と旧 worktree 掃除スクリプトは #1236 で廃止、代替の強制力は §Zed 期の強制・継続機構 を参照）。
+VS Code + WSL2 の単一リポジトリ運用では linked worktree を作らず、マージ済みローカルブランチを `scripts/cleanup-claude-branches.sh` で安全条件を満たすものだけ削除する（代替の強制力は §Zed 期の強制・継続機構 を参照）。
 
 ### branch cleanup の安全条件 (AND)
 
@@ -1089,11 +1000,6 @@ scripts/cleanup-claude-branches.sh | scripts/format-cleanup-log.sh
 
 # 実際に branch -D を実行 (安全条件を満たすもののみ)
 scripts/cleanup-claude-branches.sh --apply
-
-# 不要な linked worktree の整理
-git worktree list
-git worktree remove <path>
-git worktree prune
 ```
 
 ### 安全性
@@ -1165,43 +1071,10 @@ controller (主セッション) が subagent reviewer の判定を受けて AskU
 
 ## skill 改修ワークフロー (empirical-prompt-tuning)
 
-skill を**大幅改訂** (新節追加 / frontmatter description 書き換え相当) する際は、書き手が自覚できない曖昧さ・欠落を **bias-free な subagent による empirical 評価**で炙り出す。自己再読では構造的欠陥に到達できない。
+skill を**新規作成**または複雑な分岐を持つ形で大幅再設計する際、書き手が自覚しにくい曖昧さを bias-free な subagent 評価で点検したい場合に**任意で参照するリファレンス**である（**必須ゲートではない**。Self-Test Report への `### empirical prompt tuning` セクション記載義務および未実施時のブロッカー扱いは廃止済み）。
 
-### 適用対象
-
-- skill 新規作成
-- frontmatter description 書き換え + 新節追加を伴う大幅改訂
-
-typo fix / リンク更新では過剰。`iterate-review` のような中核 skill の改訂で特に有効。
-
-### 上流参照 (mizchi protocol を直接読む)
-
-上流 SKILL.md を **vendoring せず** (license 未設定のため)、改修者が都度参照する:
-
-- URL: <https://github.com/mizchi/skills/tree/main/empirical-prompt-tuning>
-- raw 取得: `gh api repos/mizchi/skills/contents/empirical-prompt-tuning/SKILL.md -H "Accept: application/vnd.github.raw"`（取得後に frontmatter の有無を確認する。`meta/` 配下の旧 path は 404、#1206）
-- offline / GitHub 不到達時は WebFetch / `gh api` 不可 → skill 改修作業を保留。短期キャッシュは作業 dir に置いて **commit しない**
-
-### How to apply
-
-1. **前段階の事例調査**: 指摘ラウンドが多かった実在 PR を 3 本ピックアップし、Explore agent 並列で指摘パターンを抽出してからモック設計へ
-2. **モック設計**: 中央値 1 + edge 2 (束ね PR / 孤立 PR / doc-only 等) を `.agents/skills/<skill-name>/eval/scenario_*.md` に書き出す
-3. **要件チェックリスト**: `[critical]` タグ付きで事前固定。`eval/requirements.md` に集約
-4. **subagent dispatch**: 独立した fresh subagent（利用環境の `subagent` / `spawn_agent`）を 3 並列で起動
-5. **empirical 規範遵守**: Iteration 1 再評価では必ず**新規 subagent** (empirical Red Flag「同じ subagent を使い回そう」に該当するため同一 agent は不可)
-6. **打ち切り基準**: 2 consecutive clears (new unclear=0 + accuracy +3pt 以下 + step ±10% + duration ±15%) で打ち切り。または構造的欠陥 (新節欠落 / 判定基準不在レベル) が解消された時点で打ち切り可。残る細部不明瞭点は deferred issue として追跡
-
-### Iron Law 6 路線 / Self-Test Report integration
-
-本 workflow を skip した skill 改修 PR は「未検証 PR」と同じ扱い。
-
-- PR Self-Test Report に `### empirical prompt tuning` セクションを設け、Iteration table (per-scenario success / accuracy / steps (tool_uses) / duration / structured reflection / ledger updates) を記録する
-- 例外: trivial wording fix (typo / link 修正 / コメント追記のみ) は skip 可、判断は `AskUserQuestion` で確認
-- Self-Test Report の `### empirical prompt tuning` section を欠いた skill 改修 PR は `review-pr` で blocker 扱い (Iron Law 6 違反)
-
-### 経緯
-
-2026-04-24 `review-pr` skill 改修で実証済み (PR #537 / #562)。Iteration 0 baseline で構造的欠陥 6 件 (環境制約節欠落、Round N 記法不在、処置分類判定基準の弱さ、束ね PR 独立検証の明示不在、孤立 PR 手順不在、doc-only CI 波及観点なし) を検出し、Iteration 1 で全件解消。精度 0.98 → 1.00、[critical] 3/3 成功。書き手自身の自己レビューでは構造的欠陥に到達できなかった。参考: <https://github.com/mizchi/skills/tree/main/empirical-prompt-tuning>
+- 上流参照: <https://github.com/mizchi/skills/tree/main/empirical-prompt-tuning>（vendoring はしない）
+- 実施する場合の目安: 中央値 1 + edge 2 のモックシナリオで独立した fresh subagent を起動し、構造的欠陥（判定基準不在・必須手順の欠落）が解消された時点で打ち切る。通常のスキル簡素化・手順削除・文言整理では実施不要とする。
 
 ## Codex fallback (C6、Codex token 枯渇 / failure 時)
 
@@ -1349,10 +1222,10 @@ skill report (`review-pr` Step 6 レビュー報告 / `iterate-review` **Final s
 
 | 軸 | Iron Law 6 Pre-flight Step 5 (C2) | subagent + Codex 直列構成 (C5、本節) |
 | --- | --- | --- |
-| 起動タイミング | PR 作成**直前** (Step 0-4 通過後) | `review-pr` 段階の **deep-dive** (Step 5a) |
+| 起動タイミング | PR 作成**直前** (Pre-flight Step 1-3 通過後) | `review-pr` 段階の **deep-dive** (Step 5a) |
 | Codex command | `codex review "<focus + diff 指示>"` (approve させない姿勢、tier 1 = `codex` CLI) | `codex review "<focus + diff 指示>"` (code quality 一般、同) |
 | 必須 / オプション | **必須** (Pre-flight ゲート) | optional (起動条件 3 件: 条件 1 大規模 PR / 条件 2 **再発 root cause** 複数 / 条件 3 **core 変更対象ファイル**。定義の正は [`.agents/skills/review-pr/SKILL.md`](../.agents/skills/review-pr/SKILL.md) §「core 変更対象ファイル」 と §「root cause の 2 用法」) |
-| 直前 stage | Step 4 並行 PR 重複再確認 | subagent (spawn_agent) 実装 + reachability 確認 |
+| 直前 stage | Step 3 path 別自動チェック | subagent (spawn_agent) 実装 + reachability 確認 |
 
 ### 並列ではなく直列にする理由
 

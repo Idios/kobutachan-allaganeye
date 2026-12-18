@@ -664,28 +664,37 @@ test('#936: Self-Test Report だけの本文でも gate が有効 (skip しな�
   assert.equal(result.unchecked, 1);
 });
 
-test('#936 D9: 実テンプレートは 25 box 中 14 box のみが gate 対象', () => {
-  // 実物の `.github/pull_request_template.md` を通した end-to-end の blast radius 固定。
-  // 内訳: 受け入れ条件 2 + Self-Test Report 12 = 14 (required)
-  //       Iron Law 1 が 2 / Iron Law 3 が 2 / Iron Law 4 が 1 / 関連ドキュメント 6 = 11 (非対象)
-  // テンプレートの checkbox を増減したらこの数値を更新すること (意図的な tripwire)。
-  //
-  // 2026-08-11 (#952): 関連ドキュメント へ「CHANGELOG entry の要否を判断した」を
-  // 1 box 追加したため総数 22 -> 23。**gate 対象は 12 のまま**であることが重要で、
-  // これは新 box が counting 対象外の節に入った証拠になる (D9 の範囲を広げていない)。
-  //
-  // 2026-08-20 (#945): Self-Test Report へ「Fable 俯瞰レビュー」を 1 box 追加したため
-  // 総数 23 -> 24、**gate 対象も 12 -> 13** に増えた。#952 の追加とは逆に、
-  // こちらは counting 対象節に入れるのが目的なので gate 対象が増えるのが正しい。
-  //
-  // 2026-11-26 (#1154 / PR #1155): Self-Test Report へ `cd gui && npm run test:mutation:status`
-  // を 1 box 追加したため総数 24 -> 25、**gate 対象も 13 -> 14** に増えた (PR #1155 で未追従だった
-  // 数値を #1236 PR 2 で同期)。
+test('#936 D9: 実テンプレートは 14 box 全件が gate 対象 (儀式用非対象 box ゼロ)', () => {
+  // 実物の `.github/pull_request_template.md` を通した end-to-end の固定。
+  // 内訳: 受け入れ条件 2 + Self-Test Report 12 = 14 (すべて required)
+  // Stage 1-1 で CI が数えない儀式用 checkbox 11 個を撤去し、テンプレート上の全 box を gate 対象に揃えた。
   const template = fs.readFileSync(TEMPLATE_PATH, 'utf8');
   const totalUnchecked = (template.match(/- \[ \]/g) || []).length;
   const result = countAcceptanceCriteriaCheckboxes(template);
-  assert.equal(totalUnchecked, 25, 'テンプレート全体の - [ ] 総数');
+  assert.equal(totalUnchecked, 14, 'テンプレート全体の - [ ] 総数');
   assert.equal(result.unchecked, 14, 'gate 対象となる - [ ] の数 (受け入れ条件 2 + Self-Test 12)');
+});
+
+test('Stage 1-1 Fast-Track: 100 行未満の小規模コード修正向け定型 PR 本文が validate-checklist と元 issue 抽出を通過する', () => {
+  const fastTrackBody = [
+    '## 概要 (Fast-Track)',
+    '- 期待値・現状: ドライブ直下のパス区切り欠落を解消する',
+    '- 修正内容: splitPath でルート区切り文字を保持',
+    '- Refs #1194',
+    '- 計画・波及収束: 軽量変更メモ / 波及 0 件 (未処理 0 件)',
+    '- CHANGELOG entry: `## [Unreleased]` 追記済み',
+    '',
+    '#### Self-Test Report (machine-verified)',
+    '- [x] `cd gui && npm test`',
+  ].join('\n');
+  const r = runCheckerProcess(fastTrackBody, undefined, [
+    { filename: 'gui/src/utils/path.ts', status: 'modified', additions: 8, deletions: 2, changes: 10 },
+    { filename: 'gui/src/utils/path.test.ts', status: 'modified', additions: 12, deletions: 0, changes: 12 },
+  ]);
+  assert.equal(r.status, 0, `stdout:\n${r.stdout}`);
+  // #1235 の行頭 Refs 抽出規則で行頭箇条書き `- Refs #1194` が抽出可能であること
+  assert.match(fastTrackBody, /^ {0,3}(?:[-*+][ \t]+)?Refs?\b.*#1194/m);
+  assert.match(fastTrackBody, /CHANGELOG entry:/);
 });
 
 test('#936: `*` / `+` / 番号付き list marker の checkbox も数える (false-green 修正)', () => {
@@ -1398,8 +1407,7 @@ test('#945 corpus: 実テンプレートの未記入行は red (placeholder の�
   assert.match(r.reason, /未記入/);
 });
 
-test('#1234 corpus: release/SKILL.md Step 3-6 テンプレートは Self-Test Report・俯瞰レビュー行・Pre-flight 宣言 2 行を含み実数記入で pass', () => {
-  const { parseDeclaredPrSet } = require('./check-preflight-freshness.js');
+test('#1234 corpus: release/SKILL.md Step 3-6 テンプレートは Self-Test Report・俯瞰レビュー行を含み実数記入で pass', () => {
   const skillPath = path.join(__dirname, '..', '..', '.agents', 'skills', 'release', 'SKILL.md');
   const text = fs.readFileSync(skillPath, 'utf8');
   const m = text.match(/printf '%s\\n' "(## Release[\s\S]*?作成: <session-id>)"/);
@@ -1407,7 +1415,6 @@ test('#1234 corpus: release/SKILL.md Step 3-6 テンプレートは Self-Test Re
   const filled = m[1]
     .replace(/^    /gm, '')
     .replace(/\\`/g, '`')
-    .replace(/<なし または #N, \.\.\.>/g, 'なし')
     .replace(/<使用した手段・モデル>/g, '独立セッション / Gemini')
     .replace(/<実数>/g, '0');
   const r = runCheckerProcess(filled, undefined, [
@@ -1415,13 +1422,6 @@ test('#1234 corpus: release/SKILL.md Step 3-6 テンプレートは Self-Test Re
     { filename: 'CHANGELOG.md', status: 'modified', additions: 1, deletions: 1, changes: 2 },
   ]);
   assert.equal(r.status, 0, `stdout:\n${r.stdout}`);
-
-  const sameIssue = parseDeclaredPrSet(filled, 'Pre-flight 時点の同 issue open PR');
-  const sameBase = parseDeclaredPrSet(filled, 'Pre-flight 時点の同 base open PR');
-  assert.equal(sameIssue.found, true, '同 issue open PR 宣言行が認識されること');
-  assert.equal(sameIssue.valid, true, '同 issue open PR 宣言行が valid であること');
-  assert.equal(sameBase.found, true, '同 base open PR 宣言行が認識されること');
-  assert.equal(sameBase.valid, true, '同 base open PR 宣言行が valid であること');
 });
 
 // --- fail-closed: files が取れない場合 ----------------------------------------------
@@ -1608,14 +1608,13 @@ test('[runner coverage] glob 変換器が ** の 0 段ネストを取りこぼ�
   assert.ok(!single.test('.github/scripts/sub/a.js'), '* が / を跨いでいます');
 });
 
-test('[runner coverage] pin test ファイルが 2 本以上見つかる (glob が空振りしていない)', () => {
+test('[runner coverage] pin test ファイルが 1 本以上見つかる (glob が空振りしていない)', () => {
   const files = discoverTestFiles();
   assert.ok(
-    files.length >= 2,
-    `.github/scripts/ の test ファイルが ${files.length} 本しか見つかりません: ${files.join(', ')}`
+    files.length >= 1,
+    `.github/scripts/ の test ファイルが見つかりません: ${files.join(', ')}`
   );
   assert.ok(files.includes('.github/scripts/check-pr-checklist.test.js'));
-  assert.ok(files.includes('.github/scripts/check-preflight-freshness.test.js'));
 });
 
 test('[runner coverage] workflow の実行対象 glob が全 test ファイルを覆っている', () => {
@@ -1625,7 +1624,7 @@ test('[runner coverage] workflow の実行対象 glob が全 test ファイル�
   const matchers = patterns.map(globToRegExp);
 
   const files = discoverTestFiles();
-  assert.ok(files.length >= 2, 'test ファイルの発見に失敗しています (検査が空回りします)');
+  assert.ok(files.length >= 1, 'test ファイルの発見に失敗しています (検査が空回りします)');
   for (const file of files) {
     assert.ok(
       matchers.some((re) => re.test(file)),
@@ -1684,7 +1683,7 @@ test('[runner coverage] workflow の paths filter が全 test ファイル / che
   assert.equal(blocks.length, 2, `paths ブロックが ${blocks.length} 個です (pull_request / push)`);
 
   const files = [...discoverTestFiles(), ...discoverCheckerFiles()];
-  assert.ok(files.length >= 4, `対象ファイルが ${files.length} 本しか見つかりません`);
+  assert.ok(files.length >= 2, `対象ファイルが ${files.length} 本しか見つかりません`);
 
   for (const [i, patterns] of blocks.entries()) {
     const where = i === 0 ? 'pull_request' : 'push';

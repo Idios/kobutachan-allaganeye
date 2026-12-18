@@ -154,7 +154,7 @@ claude/<scope>-* → 実機検証 → PR → review-pr (受け入れ条件チェ
 本規約は宣言だけでは発火しないので、以下の 3 箇所に紐づける。
 
 1. **[`.agents/skills/release/SKILL.md`](../.agents/skills/release/SKILL.md) §Step 3 項目 2** — `## [Unreleased]` を `## [<新バージョン>] - YYYY-MM-DD` へ改名する手順に、本節への参照と `check_changelog_style.py` の実行を含める。**改名を飛ばすと `check_version_consistency.py --tag` が「該当版の節がありません」で落ちる**ので、この手順は避けて通れない
-2. **[`.github/pull_request_template.md`](../.github/pull_request_template.md) §関連ドキュメント / マトリクス更新** — PR 作成時に「CHANGELOG entry の要否を判断した」ことを記録する。**この box は CI の counting 対象外である** (#936 / #967 で確定した blast radius は `## 受け入れ条件` と `#### Self-Test Report` の 2 群のみ)。したがってこれは**人手ゲート**であり、未記入でも `validate-checklist` は赤にならない
+2. **[`.github/pull_request_template.md`](../.github/pull_request_template.md) §実機検証・補足記録（Fast-Track は `## 概要 (Fast-Track)`）** — PR 作成時に「CHANGELOG entry の要否を判断した」ことを plain bullet で記録する（`validate-checklist` の checkbox counting 対象外であり、人手ゲートとして機能する）
 3. **機械検査**: [`scripts/check_changelog_style.py`](../scripts/check_changelog_style.py) — CI (`ci.yml` の `changelog-style` job) が走査対象セクションを検査する。**3 点セットの ③ (発火側の red 実証) を担うのはこれだけ**で、1 と 2 は読まれる場所の確保にすぎない
 
 ### 非実施時の記録義務

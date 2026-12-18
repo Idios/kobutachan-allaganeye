@@ -70,9 +70,9 @@ gh pr diff <PR番号>
 
 1. **`enforce-acceptance-criteria <PR番号>`** を実行し、元 issue の受け入れ条件を判定記号 **`○ / × / partial / n-a`** で一件ずつ検証する（複数 issue の束ね PR は §F に従い issue ごとに独立検証、**`元 issue なし（孤立 PR）`** は §A、実行不可時は §B）。未達（`×` / `partial`）があれば LGTM にせず Step 5b へ計上する。
 2. 補助チェック:
-   - 差分と PR 本文の記述が一致している（無関係な変更の混入なし）
+   - 差分と PR 本文の記述が一致している（無関係な変更の混入なし。変更行数 < 100 行かつ外部入力境界・metadata スキーマ・CLI オプション変更なし・俯瞰レビュー非該当の小規模変更では `docs/l2-workflow.md` §「PR body 規約」の **Fast-Track** 定型本文を認める）
    - 変更に対応するテストがある（新規関数・バグ修正の再現テスト・UI/出力変更の実サンプル）
-   - 複数 issue 束ね時の合理性・Phase 分割時の子 issue リンクが親 issue と PR 本文の両方にある
+   - 複数 issue 束ね時の合理性・Phase 分割時の子 issue リンクが親 issue と PR 本文の両方にある（`touched files > 30` または `diff > 1000 line` の場合は `scripts/check_scope.py --base` の Phase 分割検討有無を確認）
    - `Closes` / `Fixes` / `Resolves` キーワードが含まれていない（Iron Law 4）
 
 ### 4. CI ステータス確認
@@ -165,7 +165,7 @@ Step 6「1 行記録」に必ずどちらか 1 行を書く（CI `validate-check
 
 ##### Codex 起動・出力読み取り・fallback 記録
 
-- 実行コマンド: worktree の絶対パスへ `cd` し、`codex review "Review the diff against <base> (run: git diff <base>...HEAD). Focus: <focus>"` を実行する（`--base` と `[PROMPT]` は併用不可。focus 作成手順は `docs/l2-workflow.md` §Step 5 の focus 導出手順）。finding は stdout を直接読み、`出所 = codex review` で Step 5b へ統合する。**exit 0 でも stdout が空または parse 不能な場合は `成功` ではなく `失敗 (理由: stdout 空 / parse 不能)` として扱う**。
+- 実行コマンド: リポジトリルートの絶対パスへ `cd` し、`codex review "Review the diff against <base> (run: git diff <base>...HEAD). Focus: <focus>"` を実行する（`--base` と `[PROMPT]` は併用不可。focus 作成手順は `docs/l2-workflow.md` §Step 5 の focus 導出手順）。finding は stdout を直接読み、`出所 = codex review` で Step 5b へ統合する。**exit 0 でも stdout が空または parse 不能な場合は `成功` ではなく `失敗 (理由: stdout 空 / parse 不能)` として扱う**。
 - **起動記録（Step 6 必須。3 条件すべての実測値を書き、条件 3 は該当ファイルを `gh pr view --json files` 順で角括弧列挙する）**:
   - `Codex review 起動: 対象 (理由: 条件1 touched <N> file / <M> lines・条件2 再発 root cause <K> 件・条件3 core 変更対象ファイル 該当 <J> 件 [<列挙>] → 成立: 条件 <番号をカンマ区切り>)`
   - `Codex review 起動: 非対象 (理由: 条件1 touched <N> file / <M> lines・条件2 再発 root cause <K> 件・条件3 core 変更対象ファイル 該当 0)`
@@ -206,7 +206,7 @@ AskUserQuestion や `gh pr comment` は呼ばず、以下のテンプレート�
 
 - **形式 (2.1)**: `baseRefName` = <name>
 - **base 最新化と影響候補 (2.2–2.3)**: `mergeStateStatus` = <CLEAN / BEHIND>、影響候補 = <なし / [#N]>、同期判定 = <...>
-- **並行 worktree PR (2.4)**: <検出ゼロ / [#M ...]>
+- **並行 PR (2.4)**: <検出ゼロ / [#M ...]>
 
 ## 受け入れ条件チェック (一件ずつ)
 
