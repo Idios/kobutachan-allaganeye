@@ -69,6 +69,8 @@ EXPECTED_IDS = {
     "source-issue-extraction",
     "root-dotfiles-guard",
     "win-test-ci-scope",
+    "fast-track-pr-criteria",
+    "phase-split-thresholds",
 }
 
 
@@ -577,3 +579,34 @@ def test_indicator_events_reports_a_missing_block(
     problems = cd.check_indicator_events(root)
 
     assert any("block" in problem for problem in problems), problems
+
+
+def test_phase_split_thresholds_gate_detects_drift(tmp_path: Path) -> None:
+    """check_phase_split_thresholds turns red when MAX_PHASE_FILES/LINES or exclusion counts drift."""
+    assert cd.check_phase_split_thresholds(REPO_ROOT) == []
+
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / ".github" / "scripts").mkdir(parents=True)
+    py_src = (REPO_ROOT / "scripts" / "check_scope.py").read_text(encoding="utf-8")
+    js_src = (REPO_ROOT / ".github" / "scripts" / "check-pr-checklist.js").read_text(
+        encoding="utf-8"
+    )
+
+    # Drift MAX_PHASE_LINES in JS -> must report mismatch
+    (tmp_path / "scripts" / "check_scope.py").write_text(py_src, encoding="utf-8")
+    (tmp_path / ".github" / "scripts" / "check-pr-checklist.js").write_text(
+        js_src.replace("const MAX_PHASE_LINES = 1000;", "const MAX_PHASE_LINES = 800;"),
+        encoding="utf-8",
+    )
+    problems = cd.check_phase_split_thresholds(tmp_path)
+    assert any("MAX_PHASE_LINES" in p for p in problems), problems
+
+    # Drift a single regex pattern while keeping count=14 -> must also report mismatch
+    (tmp_path / ".github" / "scripts" / "check-pr-checklist.js").write_text(
+        js_src.replace("/^tests\\//,", "/^other_tests\\//,"),
+        encoding="utf-8",
+    )
+    pattern_problems = cd.check_phase_split_thresholds(tmp_path)
+    assert any("規模除外パターン集合が不一致" in p for p in pattern_problems), (
+        pattern_problems
+    )

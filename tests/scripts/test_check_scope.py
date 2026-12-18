@@ -588,3 +588,184 @@ def test_cli_invalid_thresholds_and_staged_size_gate(tmp_path: Path) -> None:
     )
     assert staged_flagged.returncode == 1
     assert "Phase split threshold exceeded" in staged_flagged.stderr
+
+
+# ---------------------------------------------------------------
+# PR #1250 review fixes: full tracked path coverage, --allow-multi-scope,
+# and effective size counting (tests / generated / superpowers / deletions excluded)
+# ---------------------------------------------------------------
+
+
+def test_all_tracked_repo_files_have_known_scope() -> None:
+    """Every tracked file in git ls-files must map to a known scope (no unknown gap)."""
+    proc = subprocess.run(
+        ["git", "-c", "core.quotepath=false", "ls-files"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    unmapped = [
+        line
+        for line in proc.stdout.splitlines()
+        if line.strip() and check_scope.classify_path(line.strip()) is None
+    ]
+    assert unmapped == [], f"Tracked repo files missing scope mapping: {unmapped}"
+
+
+def test_is_excluded_from_size_count() -> None:
+    # Excluded: tests, generated/ledgers, plans/archives/audits
+    assert check_scope.is_excluded_from_size_count("tests/test_cli.py") is True
+    assert check_scope.is_excluded_from_size_count("gui/src/utils/path.test.ts") is True
+    assert (
+        check_scope.is_excluded_from_size_count("gui/src/screens/Clips.spec.tsx")
+        is True
+    )
+    assert check_scope.is_excluded_from_size_count("gui/src/test-setup.ts") is True
+    assert (
+        check_scope.is_excluded_from_size_count("gui/src-tauri/tests/smoke.rs") is True
+    )
+    assert (
+        check_scope.is_excluded_from_size_count("scripts/tests/Zip.Tests.ps1") is True
+    )
+    assert (
+        check_scope.is_excluded_from_size_count(
+            ".github/scripts/check-pr-checklist.test.js"
+        )
+        is True
+    )
+    assert check_scope.is_excluded_from_size_count("gui/mutation-baseline.json") is True
+    assert check_scope.is_excluded_from_size_count("gui/mutator.accepted.json") is True
+    assert (
+        check_scope.is_excluded_from_size_count("image/screenshot-manifest.json")
+        is True
+    )
+    assert (
+        check_scope.is_excluded_from_size_count("allaganeye/metadata_types.py") is True
+    )
+    assert (
+        check_scope.is_excluded_from_size_count("gui/src/types/metadata.generated.ts")
+        is True
+    )
+    assert (
+        check_scope.is_excluded_from_size_count("docs/superpowers/plans/2026-12-18.md")
+        is True
+    )
+    assert check_scope.is_excluded_from_size_count("docs/archive/old.md") is True
+    assert check_scope.is_excluded_from_size_count("docs/audits/2026.md") is True
+
+    # Included: product code, CI scripts, living docs, skills
+    assert check_scope.is_excluded_from_size_count("allaganeye/cli.py") is False
+    assert check_scope.is_excluded_from_size_count("gui/src/App.tsx") is False
+    assert (
+        check_scope.is_excluded_from_size_count(".github/scripts/check-pr-checklist.js")
+        is False
+    )
+    assert check_scope.is_excluded_from_size_count("docs/l2-workflow.md") is False
+    assert check_scope.is_excluded_from_size_count("AGENTS.md") is False
+    assert (
+        check_scope.is_excluded_from_size_count(".agents/skills/review-pr/SKILL.md")
+        is False
+    )
+
+
+def test_effective_size_excludes_deletions_tests_ledgers_and_superpowers(
+    tmp_path: Path,
+) -> None:
+    """Large deletions, tests, mutation-baseline, and superpowers plans do not trip 1,000-line cap."""
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True)
+    (tmp_path / "allaganeye").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "gui").mkdir()
+    (tmp_path / "docs" / "superpowers" / "plans").mkdir(parents=True)
+    # 1,500 lines in product file that will be deleted
+    (tmp_path / "allaganeye" / "legacy.py").write_text(
+        "old = 1\n" * 1500, encoding="utf-8"
+    )
+    (tmp_path / "allaganeye" / "core.py").write_text("x = 1\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=t@t.invalid",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-qm",
+            "init",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+
+    # Delete 1,500 product lines, add 80 product lines, add 900 test lines,
+    # add 800 mutation-baseline lines, add 400 plan lines -> effective: 1 file, 80 added lines!
+    subprocess.run(
+        ["git", "rm", "-q", "allaganeye/legacy.py"], cwd=tmp_path, check=True
+    )
+    (tmp_path / "allaganeye" / "core.py").write_text("x = 2\n" * 80, encoding="utf-8")
+    (tmp_path / "tests" / "test_core.py").write_text(
+        "assert True\n" * 900, encoding="utf-8"
+    )
+    (tmp_path / "gui" / "mutation-baseline.json").write_text(
+        "{}\n" * 800, encoding="utf-8"
+    )
+    (tmp_path / "docs" / "superpowers" / "plans" / "plan.md").write_text(
+        "# plan\n" * 400, encoding="utf-8"
+    )
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=t@t.invalid",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-qm",
+            "refactor with big deletion and tests",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+
+    # Cross-scope (l1-cli + l2a-gui + l2-docs), so --allow-multi-scope passes and size is well below 30 / 1,000
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "--repo-root",
+            str(tmp_path),
+            "--base",
+            "HEAD~1",
+            "--allow-multi-scope",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "multi-scope allowed" in proc.stdout
+    assert "effective_files=1" in proc.stdout
+    assert "effective_added_lines=80" in proc.stdout
+
+    # Unknown path MUST still fail even when --allow-multi-scope is passed
+    (tmp_path / "mystery_dir").mkdir()
+    (tmp_path / "mystery_dir" / "foo.txt").write_text("hi\n", encoding="utf-8")
+    subprocess.run(["git", "add", "mystery_dir/foo.txt"], cwd=tmp_path, check=True)
+    unknown_proc = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT_PATH),
+            "--repo-root",
+            str(tmp_path),
+            "--allow-multi-scope",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert unknown_proc.returncode == 1
+    assert "unknown scope path" in unknown_proc.stderr

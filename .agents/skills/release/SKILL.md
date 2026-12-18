@@ -398,6 +398,7 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
     - PR 作成時の base HEAD: <git rev-parse origin/<リリース PR の宛先> 出力>
 
     #### Self-Test Report (machine-verified — 全件 \`[x]\` で validate-checklist 通過)
+    - [x] \`python3 scripts/check_scope.py --base origin/<リリース PR の宛先> --allow-multi-scope --allow-large\` (理由: リリース統合および版数バンプによる横断変更)
     - [x] バージョン保持フィールドが全て一致 (\`python3 scripts/check_version_consistency.py --tag v<新バージョン>\` が exit 0)
     - [x] 全テスト通過 (\`pytest\`, \`ruff check .\`, \`ruff format --check .\`, \`pyright --pythonpath <repo root の .venv の python>\`)
     - [x] deferred issue を全件レビュー済み

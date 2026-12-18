@@ -55,7 +55,7 @@ gh pr view <PR番号> --json state,isDraft,headRefName,baseRefName,closingIssues
 ```
 
 - `state == CLOSED` / `MERGED` → エラー終了。`isDraft == true` → AskUserQuestion 3 択（draft で進める / 解除待ち / abort）。
-- 元 issue の特定は [`.agents/skills/enforce-acceptance-criteria/SKILL.md`](../enforce-acceptance-criteria/SKILL.md) §「元 issue の抽出定義」に従う（0 件なら **`元 issue なし（孤立 PR）`**）。base sync と並行 PR 確認は Step 2.1 の `review-pr` subagent に委譲する。
+- 元 issue の特定は [`.agents/skills/enforce-acceptance-criteria/SKILL.md`](../enforce-acceptance-criteria/SKILL.md) §「元 issue の抽出定義」に従う（0 件なら **`元 issue なし（孤立 PR）`**）。base sync 確認は Step 2.1 の `review-pr` subagent に委譲する。
 
 ### Step 1: ループ初期化
 
@@ -73,7 +73,7 @@ prompt template（固定）:
 __ITERATE_REVIEW_SUBAGENT_MODE__
 
 PR #<N> を `review-pr` skill でレビューしてください（subagent mode 特例を適用）:
-1. Step 2.3 / 2.4 / 5a の AskUserQuestion・Step 7・Step 8・`gh pr comment` は SKIP。
+1. Step 2.3 / 5a の AskUserQuestion・Step 7・Step 8・`gh pr comment` は SKIP。
 2. 次の deferred topics および PR 本文 `<!-- iterate-review:deferred:start --> ... <!-- iterate-review:deferred:end -->` 内は exclude:
    <handoff_state 一覧、空なら "(なし)">
 3. 元 issue の抽出は `enforce-acceptance-criteria/SKILL.md` §元 issue の抽出定義 のみに従い、受け入れ条件 ID は `AC1`, `AC2`（束ね PR は `<issue>-AC1`、孤立 PR は `—`）、全 finding ID は `F1`, `F2` (`FN` 形式) にする。
@@ -99,7 +99,6 @@ PR #<N> を `review-pr` skill でレビューしてください（subagent mode 
 
 ## meta
 - mergeStateStatus: <CLEAN/BEHIND/...>
-- 並行 PR: <検出ゼロ / 非該当（元 issue なし（孤立 PR）） / [#X handled]>
 - CI status: <green/failing/pending>
 - code quality subagent 起動: <実施 (...) / 非実施 (...)>
 - 俯瞰レビュー: <実施 (...) / 非実施 (...)>
@@ -231,7 +230,7 @@ PR は <R> ラウンドの review-fix で収束。全 findings 解消完了。
 - CI: green (`<SHA[:7]>`) / 受け入れ条件: 全 ○ (または代替根拠付き n-a)
 - (A) 残: 0 / (B) handoff: <#N or なし> / (C) handoff: <#M or なし>
 - reword ループ対策: 削除 / ポインタ化 <n> 件 / reword <n> 件
-- 並行 PR: <検出ゼロ / [#X]> / base sync: <CLEAN / 取り込み済み>
+- base sync: <CLEAN / 取り込み済み>
 - 記録: <各 round の `- 記録:` 要約>
 
 ## Codex 出力読み取り (#949)

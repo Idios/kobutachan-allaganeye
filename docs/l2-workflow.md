@@ -122,20 +122,20 @@ git diff --name-only origin/<base>
 git diff --name-only HEAD origin/<base>
 # 交差ありなら base 取り込み (merge or rebase) + 自動チェック再実行が必要
 
-# 2. スコープおよび Phase 分割基準 (touched <= 30 file かつ diff <= 1,000 line) の事前検査
+# 2. スコープおよび Phase 分割基準 (実質対象ファイル数 <= 30 かつ実質追加行数 <= 1,000) の事前検査
 python3 scripts/check_scope.py --base origin/<base>
-# 閾値超過時は PR 作成前に Phase 分割を検討する (ユーザー承認済みの大規模変更は --allow-large)
+# 計画済みの横断変更は --allow-multi-scope、ユーザー承認済みの大規模変更は --allow-large を指定し、Self-Test Report の check_scope.py 行に理由を記録する
 
 # 3. 変更 path 別のローカル自動チェック実行 (§「PR 作成 path 別自動チェック」)
 
 # 4. Codex adversarial-review (Codex 統合、C2)
 # PR 作成直前に Codex で adversarial pass を実行する (tier 1 = `codex` CLI 直接呼び出し):
 #   codex review "Review the diff against <base> (run: git diff <base>...HEAD). Focus: <focus>"
-# focus 文字列は固定の例示から選ぶのではなく本 PR の diff から求める (下記 §「Step 5 の focus 導出手順」参照)。
+# focus 文字列は固定の例示から選ぶのではなく本 PR の diff から求める (下記 §「Step 4 の focus 導出手順」参照)。
 # 出力の finding は主エージェントが triage し、Codex CLI が fail した場合は §Codex fallback に従う (tier 2)。
 ```
 
-#### Step 5 の focus 導出手順 (Refs #935 P2-1)
+#### Step 4 の focus 導出手順 (Refs #935 P2-1)
 
 focus は**固定の例示リストから選ぶのではなく、本 PR の diff から導出する**。過去の失敗例を並べた固定リストは「その数種類だけを見る」検出器になり、新しい欠陥クラスに対しては検出力を持たない。PR #930 の要因分析がこの点を実証している — 「security」「入力境界」という抽象語の観点は既に skill に存在したうえで、`iterate-review` 6 ラウンド (30 findings) を含む 5 層のレビューが不可逆データ損失を 1 件も検出できなかった。**検出力は具体列挙にのみ宿る。**
 
@@ -175,15 +175,15 @@ CODE="allaganeye/** gui/src/** gui/src-tauri/** scripts/** .github/scripts/**"
 
 > **なぜ例示リストを残さないか**: 固定 3 項目 (Iron Law 3 / encoding / GPU fallback) を残したまま 4 つ目として本手順を足すと、実行者は列挙が容易な固定項目だけを埋めて終わり、「過去の失敗リストへの最適化」がそのまま残る。#935 P2-1 が要求するのは**置換**であって追加ではない。本手順で導出した結果として encoding / GPU fallback が挙がるのは正しい (導出の産物であり、事前の固定リストではない)。
 
-同じトリガー語 (「本 PR が**新設・変更した**外部入力境界と、**そこから**到達する不可逆操作」) で `AGENTS.md` §「destructive write boundary audit checklist」 が発火する。Step 5 の focus 導出と AGENTS.md の audit 4 問は**対**であり、片方だけを実施したら他方も実施する。
+同じトリガー語 (「本 PR が**新設・変更した**外部入力境界と、**そこから**到達する不可逆操作」) で `AGENTS.md` §「destructive write boundary audit checklist」 が発火する。Step 4 の focus 導出と AGENTS.md の audit 4 問は**対**であり、片方だけを実施したら他方も実施する。
 
-#### Step 5 の invocation path (3-tier、#795)
+#### Step 4 の invocation path (3-tier、#795)
 
-Codex は **standalone CLI (`codex`) 直呼び** (terminal 権限依存)。旧 companion script (Claude Code の openai-codex plugin 配下) とその slash command 機構は **廃止済み** (#1041/#1042 で `.claude/` 廃止、#1043 で `codex` CLI に一本化)。Step 5 は以下の 3-tier で運用する:
+Codex は **standalone CLI (`codex`) 直呼び** (terminal 権限依存)。旧 companion script (Claude Code の openai-codex plugin 配下) とその slash command 機構は **廃止済み** (#1041/#1042 で `.claude/` 廃止、#1043 で `codex` CLI に一本化)。Step 4 は以下の 3-tier で運用する:
 
 | tier | path | trigger | 実行者 |
 | --- | --- | --- | --- |
-| 1 (default) | **`codex` CLI 直接呼び出し**: `codex review "<focus + diff 指示>"` を Bash 経由で実行 (§Codex 運用、AGENTS.md)。本物の Codex review が agent 一気通貫で回る (focus は ASCII 推奨)。**`--base` と `[PROMPT]` は併用できない**ため、base は prompt 内で `git diff <base>...HEAD` として指定する (§直下の注記)。finding は stdout に直接出るので、そのまま §「Codex 出力の読み取り」の手順で取り込む | 常時 (Pre-flight Step 5 必須実行) | 主エージェント |
+| 1 (default) | **`codex` CLI 直接呼び出し**: `codex review "<focus + diff 指示>"` を Bash 経由で実行 (§Codex 運用、AGENTS.md)。本物の Codex review が agent 一気通貫で回る (focus は ASCII 推奨)。**`--base` と `[PROMPT]` は併用できない**ため、base は prompt 内で `git diff <base>...HEAD` として指定する (§直下の注記)。finding は stdout に直接出るので、そのまま §「Codex 出力の読み取り」の手順で取り込む | 常時 (Pre-flight Step 4 必須実行) | 主エージェント |
 | 2 (fallback) | Codex CLI が rate-limit / quota / network / auth 等で fail した場合のみ、レビューを実行している agent 自身（主エージェント。dispatch 時はその subagent）が直接レビュー (検出条件・重要 PR 判定・「Codex fallback notice」必須記載は §Codex fallback (C6) に従う) | tier 1 の Codex CLI fail | 主エージェント |
 | 3 (escalation) | Idios 自身が `codex review` を直接 invoke し、結果を agent に share して PR 本文に追記 | Idios が tier 1/2 の review 内容・結果に不足ありと判断した場合 | Idios |
 
@@ -225,7 +225,7 @@ codex review "Review the diff against <base> (run: git diff <base>...HEAD). Focu
 - **取り込み未済 commit ゼロ**: そのまま PR 作成
 - **取り込み未済 commit あり、touched files 交差なし**: 取り込み不要、PR 作成 (base HEAD は Pre-flight 実施時点を記録)
 - **取り込み未済 commit あり、touched files 交差あり**: `git merge origin/<base>` (または rebase) で取り込み → Iron Law 6 自動チェックを再実行 → PR 作成
-- **Phase 分割閾値超過 (`touched > 30 file` または `diff > 1,000 line`)**: PR 作成前に Phase 分割を検討する（ユーザー承認済みの大規模変更のみ `--allow-large` で進行）
+- **Phase 分割閾値超過 (`effective_files > 30` または `effective_added_lines > 1,000`)**: PR 作成前に Phase 分割を検討する（ユーザー承認済みの大規模変更のみ `--allow-large` で進行し、`Self-Test Report` の `check_scope.py` 行に承認理由を記録する。未記録の場合は CI `validate-checklist` が fail-closed で停止する）
 
 確認結果は Standard PR では **PR テンプレート §「ベース同期確認」** (plain bullet 2 行) に記録する。
 
@@ -383,7 +383,7 @@ options:
 
 PR 本文の checkbox のうち **`受け入れ条件` / `Acceptance criteria` / `Self-Test Report` 節の中にあるもの**を `validate-checklist` ジョブが counting し、`unchecked > 0` で job を fail させる (#936 / #967 で実測)。
 
-**それ以外の節の checkbox は counting されない。** 現行テンプレートでは全 14 box（受け入れ条件 2 + Self-Test Report 12）がすべて gate 対象であり、CI が数えない儀式用 checkbox は置いていない。Fast-Track PR では `#### Self-Test Report` に実行したチェック（1 件以上）のみを `- [x]` で列挙すれば通過する。
+**それ以外の節の checkbox は counting されない。** 現行テンプレートでは全 15 box（受け入れ条件 2 + Self-Test Report 13）がすべて gate 対象であり、CI が数えない儀式用 checkbox は置いていない。Fast-Track PR では `#### Self-Test Report (machine-verified)` に実行したチェック（1 件以上）のみを `- [x]` で列挙すれば通過する。
 
 **日常の PR (base=`develop-*`) では job が red でもマージは構造的にブロックされない。** #947 の決着 (2026-08-20) により `validate-checklist` は required status check になったが、**保護対象は `main` と `release/*` だけ**で `develop-*` は無保護のまま。したがって日常の開発 PR では red は依然「気づくための信号」であり、マージ阻止機構として効くのは `release/*` と `main` へ入る 2 箇所だけである。
 
@@ -472,24 +472,31 @@ heading 形式の認識漏れ (絵文字前置 / bold 疑似見出し / 全角�
 
 ## PR body 規約 (規模別 2 段階: Fast-Track / Standard)
 
-変更規模に応じて PR 本文の書式を 2 段階に分ける:
+変更規模に応じて PR 本文の書式を 2 段階に分ける。規模（ファイル数・行数）の数え方は以下の **実質対象ファイル数・実質追加行数** に統一する（`scripts/check_scope.py` と `.github/scripts/check-pr-checklist.js` で同一判定）:
 
-### 1. Fast-Track（軽量変更）
+- **規模集計から除外するファイル**: テストファイル（`tests/**`, `gui/src/**/*.{test,spec}.*`, `gui/src/test-setup.ts`, `gui/src-tauri/tests/**`, `scripts/tests/**`, `.github/scripts/**/*.test.*`）、生成物・台帳（`gui/mutation-baseline.json`, `gui/mutator.accepted.json`, `image/screenshot-manifest.json`, `allaganeye/metadata_types.py`, `gui/src/types/metadata.generated.ts`）、計画・アーカイブ・監査文書（`docs/superpowers/**`, `docs/archive/**`, `docs/audits/**`）、および純削除ファイル
+- **実質対象ファイル数 (`effective_files`)**: 上記を除外した変更ファイル数
+- **実質追加行数 (`effective_added_lines`)**: 上記を除外した変更ファイルの**追加行 (`additions`) の合計**（削除行は数えない）
 
-以下の条件を**すべて**満たす小規模 PR は、定型 10〜15 行程度の軽量本文で提出できる:
+### 1. Fast-Track（小規模変更）
 
-- 変更行数が **100 行未満**（`git diff --shortstat origin/<base>...HEAD` の insertions + deletions < 100）
-- 外部入力境界の新設・変更、`schemas/metadata.schema.json` の変更、CLI オプション追加を含まない
-- 俯瞰レビュー起動条件（doc-only / specs・plans 新規追加 / doc ファイル過半 / doc 50 行以上かつ 50% 以上）に該当しない
+以下の条件を**すべて**満たす小規模 PR は、定型 10〜15 行の軽量本文で提出できる（本節が Fast-Track 適用条件の SSoT）:
 
-Fast-Track 本文の構成（`.github/pull_request_template.md` 冒頭コメント参照）:
+- **実質追加行数が 150 行未満**（`effective_added_lines < 150`。150 行以上の PR が `## 概要 (Fast-Track)` を使うと CI `validate-checklist` が fail-closed で拒否する）
+- 外部入力境界・`schemas/metadata.schema.json`（metadata スキーマ）・CLI オプションの**追加・変更を含まない**
+- 俯瞰レビュー起動条件（50 行以上の doc-only / `docs/superpowers/{specs,plans}/` 新規追加 / 50 行以上かつ doc ファイル過半 / doc 変更 50 行以上かつ全変更行数の 50% 以上）に**該当しない**（`CHANGELOG.md` を除く doc 変更行数が 50 行未満の軽微 doc 修正は本条件を満たし Fast-Track を使える）
 
-- `## 概要 (Fast-Track)`: 期待値・現状（1-2 文）、修正内容、独立行の `- Refs #N`（`#1235` の元 issue 抽出規則に適合させるため行頭箇条書きにする）、`計画・波及収束:` 行、`CHANGELOG entry:` 行
-- `#### Self-Test Report (machine-verified)`: 実行した自動チェックのみ `- [x]` で列挙（1 件以上必須）
+Fast-Track 本文の構成と記録の必須・免除区分（`.github/pull_request_template.md` 冒頭コメントと同一）:
+
+- **必須の記載**:
+  - `## 概要 (Fast-Track)` 配下に `期待値・現状`（1-2 文）、`修正内容`、独立行の `- Refs #N`（`#1235` 元 issue 抽出互換）、`計画・波及収束:` 行（純粋な誤字修正のみ `影響確認: 影響なし（純粋な誤字修正）`）、`収束ゲート:` 行、`CHANGELOG entry:` 行、および対象 path（`gpu_detector.py` / `audio/` / `video/detector.py` / `gui/`）を変更した場合のみ `実機検証:` / `GUI E2E` 行
+  - `#### Self-Test Report (machine-verified)` 配下に実行した自動チェックの `- [x]`（1 件以上必須）
+- **免除される記録**:
+  - `destructive write boundary audit`（「新設・変更した外部入力境界なし」の 1 行）および `俯瞰レビュー (#945)` 行は、Fast-Track の適用条件自体が「外部入力境界の追加・変更なし」「俯瞰レビュー起動条件に非該当」であるため、個別行の記載を免除する（通常 PR の `ベース同期確認` 節も省略可だが、Pre-flight Step 1〜4 自体は実行する）
 
 ### 2. Standard（通常変更）
 
-上記以外の PR は本文冒頭に以下 3 section を inline 記載し、`.github/pull_request_template.md` の構成に従う（`touched > 30 file` または `diff > 1,000 line` に達する場合は PR 作成前に Phase 分割を検討する）:
+上記以外の PR は本文冒頭に以下 3 section を inline 記載し、`.github/pull_request_template.md` の構成に従う（実質対象ファイル数 `> 30` または実質追加行数 `> 1,000` に達する場合は Pre-flight Step 2 で Phase 分割を検討し、ユーザー承認済みの大規模変更は `Self-Test Report` の `check_scope.py` 行に `--allow-large (理由: ...)` を記載する）:
 
 - `## 期待値 (あるべき姿)`: 2-4 文。この PR がマージされた後にコードベース or 動作がどうあるべきか + なぜ目指すか
 - `## 現状 (修正前)`: 2-4 文。PR 作成時点でどうなっているか + 期待値とのギャップ
@@ -559,7 +566,7 @@ PR 本文・コミットメッセージに `Closes` / `Fixes` / `Resolves` キ�
 進行中の PR に無関係なスコープ外の変更（「ついで直し」）を混ぜない。
 
 - **Why**: 過去に 9 件の Issue を 1 PR に詰め込んでレビューで分割を指示された
-- **How**: 計画段階で PR 分割を決め、影響範囲外の無関係な変更は別 PR / 別 issue にする (`scope-guard` skill 連携)。一方で、影響確認・テスト・レビューで判明した**直接の波及先**は、計画文書（または軽量変更メモ）へ立ち戻って追記したうえで同 PR 内で収束させる（§変更収束ワークフロー、`impact-converge` skill）。大規模化（touched > 30 file / diff > 1000 line）時は Phase 分割を検討する
+- **How**: 計画段階で PR 分割を決め、影響範囲外の無関係な変更は別 PR / 別 issue にする (`scope-guard` skill 連携)。一方で、影響確認・テスト・レビューで判明した**直接の波及先**は、計画文書（または軽量変更メモ）へ立ち戻って追記したうえで同 PR 内で収束させる（§変更収束ワークフロー、`impact-converge` skill）。大規模化（実質対象ファイル数 > 30 / 実質追加行数 > 1,000）時は Phase 分割を検討する
 
 ### コミットメッセージ session-id
 
@@ -762,7 +769,7 @@ grep -rnE '(別 ?issue|別途 ?issue|後続 ?issue|follow-?up issue)[^#]*(で|�
 
 - **受け入れる拡大（直接の波及）**: 影響確認・テスト・レビューで判明した呼び出し元・対になる層（CLI/GUI、Python/Rust）・既存テスト・CI・機械ガード・関連ドキュメント・同種バグ横展開の修正。必ず計画文書へ立ち戻って記録してから同 PR 内で収束させる
 - **拒否する逸脱（無計画なついで直し）**: 当該変更と因果関係のない改善・別課題・計画文書に未記録の拡大。`scope-guard` に従い別 issue 起票または revert する
-- **分割検討の境界**: 波及を含めて `touched > 30 file` または `diff > 1000 line` に達する場合、あるいは別レイヤーの独立設計（1 セッション超）を要する場合は `AskUserQuestion` でユーザーに Phase 分割 / 別 issue 分離を確認する
+- **分割検討の境界**: 波及を含めて実質対象ファイル数 `> 30` または実質追加行数 `> 1,000`（テスト・生成物・台帳・計画/アーカイブ文書および削除行を除く）に達する場合、あるいは別レイヤーの独立設計（1 セッション超）を要する場合は `AskUserQuestion` でユーザーに Phase 分割 / 別 issue 分離を確認する
 
 ### 規約・ガード導入の 3 点セット (G1-1) の充足
 
@@ -1092,7 +1099,7 @@ skill を**新規作成**または複雑な分岐を持つ形で大幅再設計�
 
 ### 検出 + fallback の擬似コード (skill 内実装イメージ)
 
-`review-pr` Step 5a / `iterate-review` Round 2.1 等で Codex を invoke した後の処理イメージ。agent からの通常実行は `codex` CLI 直接呼び出し (§Step 5 の invocation path (3-tier、#795) の tier 1)。**focus は PROMPT 形式で渡す** (`--base` 併用不可、§Step 5 の invocation path の注記)。
+`review-pr` Step 5a / `iterate-review` Round 2.1 等で Codex を invoke した後の処理イメージ。agent からの通常実行は `codex` CLI 直接呼び出し (§Step 4 の invocation path (3-tier、#795) の tier 1)。**focus は PROMPT 形式で渡す** (`--base` 併用不可、§Step 4 の invocation path の注記)。
 
 ```text
 run = run_bash('codex review "Review the diff against develop-0.3.1 (run: git diff develop-0.3.1...HEAD). Focus: <focus>"')
@@ -1131,7 +1138,7 @@ if fallback_invoked:
 
 | Codex 実行 (agent の通常 path) | 通常用途 | Fallback 内容 |
 | --- | --- | --- |
-| `codex review "<focus + diff 指示>"` (C3 / C2 で Bash 実行 = tier 1) | code quality adversarial pass / Pre-flight 第 5 ゲート | レビューを実行している agent 自身 (主エージェント。dispatch 時はその subagent) が直接レビュー。focus は Codex に渡したもの (PROMPT 形式) と同じ導出結果を用いる。「adversarial / approve させない姿勢」を明示 |
+| `codex review "<focus + diff 指示>"` (C3 / C2 で Bash 実行 = tier 1) | code quality adversarial pass / Pre-flight Step 4 ゲート | レビューを実行している agent 自身 (主エージェント。dispatch 時はその subagent) が直接レビュー。focus は Codex に渡したもの (PROMPT 形式) と同じ導出結果を用いる。「adversarial / approve させない姿勢」を明示 |
 | `codex exec` (C4 で root-cause 調査時に invoke) | bug 根本原因 + 類似バグ探索 | 主エージェントが体系的なデバッグ手順で自力調査。`scope-guard` 規約は維持 (独断 fix 禁止) |
 
 ### Fallback 実行時の必須記載 (Iron Law 5 整合)
@@ -1184,7 +1191,7 @@ skill report (`review-pr` Step 6 レビュー報告 / `iterate-review` **Final s
 
 ## subagent + Codex 直列構成 (C5)
 
-大規模実装 / 重要 PR では fresh subagent (`subagent` / `spawn_agent`) が実装し、Codex review (§Codex 運用) を **直列**で組み合わせる。並列ではなく直列にする理由: Codex 自身に fix させない (Iron Law 3 / 5 整合)。agent からの Codex 実行は §Step 5 の invocation path (3-tier、#795) と同じく **`codex` CLI 直接呼び出し (`codex review`)**。
+大規模実装 / 重要 PR では fresh subagent (`subagent` / `spawn_agent`) が実装し、Codex review (§Codex 運用) を **直列**で組み合わせる。並列ではなく直列にする理由: Codex 自身に fix させない (Iron Law 3 / 5 整合)。agent からの Codex 実行は §Step 4 の invocation path (3-tier、#795) と同じく **`codex` CLI 直接呼び出し (`codex review`)**。
 
 ### Flow
 
@@ -1218,9 +1225,9 @@ skill report (`review-pr` Step 6 レビュー報告 / `iterate-review` **Final s
 └─────────────────────────────────────────────────────────────┘
 ```
 
-### Iron Law 6 Pre-flight Step 5 との違い
+### Iron Law 6 Pre-flight Step 4 との違い
 
-| 軸 | Iron Law 6 Pre-flight Step 5 (C2) | subagent + Codex 直列構成 (C5、本節) |
+| 軸 | Iron Law 6 Pre-flight Step 4 (C2) | subagent + Codex 直列構成 (C5、本節) |
 | --- | --- | --- |
 | 起動タイミング | PR 作成**直前** (Pre-flight Step 1-3 通過後) | `review-pr` 段階の **deep-dive** (Step 5a) |
 | Codex command | `codex review "<focus + diff 指示>"` (approve させない姿勢、tier 1 = `codex` CLI) | `codex review "<focus + diff 指示>"` (code quality 一般、同) |

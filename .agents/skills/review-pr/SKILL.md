@@ -51,7 +51,7 @@ gh pr diff <PR番号>
 - 過去 merged PR が **1 件以上** なら、Step 5b トリアージ表の冒頭に警告行を追加する（意図的な multi-phase 分割を元 issue 本文・コメントで確認できる場合のみ「意図的分割と確認済」と記載。判断できなければ通常どおり警告を出す）。
   - 注: M5 警告の閾値は **1 件以上**、Step 5a Codex 起動条件 2 の閾値は **2 件以上** であり別である。
 
-### 2. ベースブランチ同期・並行 PR 確認
+### 2. ベースブランチ同期確認
 
 1. **形式確認 (2.1)**: `baseRefName` が `develop-x.x.x` 形式であることを確認する（`main` 直接はリリース PR / ホットフィックスのみ）。
 2. **base 最新化と交差確認 (2.2)**:
@@ -64,15 +64,14 @@ gh pr diff <PR番号>
 
    直近マージ PR と `files[].path` が交差するものを「影響候補」とする。交差ゼロなら 2.3 をスキップする。
 3. **同期判定 (2.3、影響候補あり時)**: `mergeStateStatus` が `BEHIND` か `CLEAN` かを問わず（`CLEAN` は merge 可否のみで機能退行は判定しない）、`docs/l2-workflow.md` §「PR 作成 Pre-flight」§「機能 regression 検出手順」に沿って base 側追加機能の保持を確認し、AskUserQuestion で 3 択提示する（(A) 取り込み＋再検証依頼 [Recommended] / (B) regression なしと判定し続行 / (C) 詳細調査継続）。
-4. **並行 PR 確認 (2.4)**: Step 1.1 で特定した各元 issue に対し `gh pr list --search "<元issue#>" --state all --json number,headRefName,state,createdAt,mergedAt --limit 20` を実行する。重複・並走 PR があれば AskUserQuestion（(A) 重複 close 提案 [Recommended] / (B) スコープ分担明記 / (C) 既マージ対象外）で確定し、0 件なら Step 6 に `並行 PR 確認: 検出ゼロ` と記録する。**`元 issue なし（孤立 PR）`** の場合は `並行 PR 確認: 非該当（元 issue なし（孤立 PR））` と記録する。
 
 ### 3. 受け入れ条件ゲート (#367 / #1235)
 
 1. **`enforce-acceptance-criteria <PR番号>`** を実行し、元 issue の受け入れ条件を判定記号 **`○ / × / partial / n-a`** で一件ずつ検証する（複数 issue の束ね PR は §F に従い issue ごとに独立検証、**`元 issue なし（孤立 PR）`** は §A、実行不可時は §B）。未達（`×` / `partial`）があれば LGTM にせず Step 5b へ計上する。
 2. 補助チェック:
-   - 差分と PR 本文の記述が一致している（無関係な変更の混入なし。変更行数 < 100 行かつ外部入力境界・metadata スキーマ・CLI オプション変更なし・俯瞰レビュー非該当の小規模変更では `docs/l2-workflow.md` §「PR body 規約」の **Fast-Track** 定型本文を認める）
+   - 差分と PR 本文の記述が一致している（無関係な変更の混入なし。実質追加行数 < 150 行かつ外部入力境界・metadata スキーマ・CLI オプションの追加・変更を含まず俯瞰レビュー非該当の小規模変更では `docs/l2-workflow.md` §「PR body 規約」の **Fast-Track** 定型本文を認める）
    - 変更に対応するテストがある（新規関数・バグ修正の再現テスト・UI/出力変更の実サンプル）
-   - 複数 issue 束ね時の合理性・Phase 分割時の子 issue リンクが親 issue と PR 本文の両方にある（`touched files > 30` または `diff > 1000 line` の場合は `scripts/check_scope.py --base` の Phase 分割検討有無を確認）
+   - 複数 issue 束ね時の合理性・Phase 分割時の子 issue リンクが親 issue と PR 本文の両方にある（実質対象ファイル数 `> 30` または実質追加行数 `> 1,000` の場合は `scripts/check_scope.py --base` の Phase 分割検討または `--allow-large` 承認理由の記載を確認）
    - `Closes` / `Fixes` / `Resolves` キーワードが含まれていない（Iron Law 4）
 
 ### 4. CI ステータス確認
@@ -104,7 +103,7 @@ gh pr diff <PR番号>
 - **旧 vs 新の差分実測**: 変更した振る舞いを、同じ入力（実ファイル / 実 metadata / 実 CLI）で旧と新の両方を回し、差分が意図したものだけか（退行 0）を確かめる。
 - **層間一致**: CLI と GUI の鏡（`plan_clips` / `plan_highlight_clips` と `clipWindow.ts` 等）を、同じ metadata × パラメータ格子（既定 / 短い / 長い / 手動範囲 / 複数試合）で突き合わせ、選択と範囲が一致するテストにする。
 - **OS 境界の実挙動**: パス区切り（explorer に渡す `/` と `\`）、ファイル属性（読み取り専用）、ロックの共有モードは mock ではなく実 OS の挙動で確認する。
-- **最終差分の Codex adversarial-review**: 修正群の後、PR 作成側 Pre-flight Step 5（または Step 5a 条件該当時の reviewer 側）で最終 diff に対する `codex review`（または C6 fallback）が完了していることを確認する。差分が複数ファイルに跨る場合は省略しない。
+- **最終差分の Codex adversarial-review**: 修正群の後、PR 作成側 Pre-flight Step 4（または Step 5a 条件該当時の reviewer 側）で最終 diff に対する `codex review`（または C6 fallback）が完了していることを確認する。差分が複数ファイルに跨る場合は省略しない。
 - **再現条件の再現**: 修正ごとに、レビューが示した元の再現手順で `修正前 fail / 修正後 pass` を実測する（代理物のテストは禁止）。
 - **挙動変更の副作用列挙**: 既定以外の入力（短い/長い前後秒数、手動範囲、`--window`、複数試合、GUI）で副作用を列挙して試す。
 - **docs 同期**: ユーザーに見える変化を help / `docs/cli-spec.md` / `docs/output-spec.md` / `docs/ui-interaction-spec.md` / README / quickstart / CHANGELOG に同じ PR で反映する。
@@ -121,15 +120,15 @@ gh pr diff <PR番号>
 2. **long-running / GUI E2E / 大規模 refactor**:
    - 長時間動画・GPU・audio・Windows 固有経路は mock 不可のため、PR 本文の実機検証記録と「実施中に観測した想定外の挙動（または観測ゼロ）」の記載を確認する（[`docs/l2-workflow.md`](../../../docs/l2-workflow.md) §実機検証 trigger 表）。
    - GUI 変更は `scripts/wsl-gui-e2e.sh --workflow`（skill `gui-eval`）の実行結果または未実施 1 行記録＋実機フォールバックを確認する。
-   - `touched files > 30` または `diff > 1000 line` の大規模 refactor は [`docs/refactor-pattern.md`](../../../docs/refactor-pattern.md) §4 で Phase 分割要否を判定する。
+   - 実質対象ファイル数 `> 30` または実質追加行数 `> 1,000` の大規模変更は [`docs/refactor-pattern.md`](../../../docs/refactor-pattern.md) §4 で Phase 分割要否と `--allow-large` 承認理由を確認する。
 
 #### optional 俯瞰レビュー ([`docs/overview-review-guide.md`](../../../docs/overview-review-guide.md)、#945 / #1234)
 
 次の 4 条件のいずれかに該当する PR で、独立セッション / 別モデルへ [`docs/overview-review-guide.md`](../../../docs/overview-review-guide.md) の観点を渡して依頼する（finding は `出所 = overview:consult` で Step 5b へ統合。Codex 省略の口実にしない）:
 
-- **(a) doc-only PR**（`CHANGELOG.md` を除く全変更ファイルが `docs/**` / `*.md`）
-- **(b) spec / plan の新規追加を含む PR**（`docs/superpowers/{specs,plans}/` に新規ファイル）
-- **(c) doc ファイル数が過半の PR**（`CHANGELOG.md` を除く変更ファイルで doc ファイル数が過半）
+- **(a) 50 行以上の doc-only PR**（`CHANGELOG.md` を除く全変更ファイルが `docs/**` / `*.md` かつ doc 変更行数 50 行以上）
+- **(b) spec / plan の新規追加を含む PR**（`docs/superpowers/{specs,plans}/` に新規ファイル、行数不問）
+- **(c) 50 行以上かつ doc ファイル数が過半の PR**（`CHANGELOG.md` を除く変更ファイルで doc ファイル数が過半かつ doc 変更行数 50 行以上）
 - **(d) doc 変更行数が 50 行以上かつ全変更行数の 50% 以上の PR**（`CHANGELOG.md` を除く）
 
 Step 6「1 行記録」に必ずどちらか 1 行を書く（CI `validate-checklist` の `validateOverviewReviewRow` がファイル一覧と突き合わせて fail-closed 検査する）:
@@ -139,7 +138,7 @@ Step 6「1 行記録」に必ずどちらか 1 行を書く（CI `validate-check
 
 #### optional Codex review (C3)
 
-次の 3 条件のいずれかを満たす PR で `codex` CLI（tier 1、[`docs/l2-workflow.md`](../../../docs/l2-workflow.md) §Step 5 の invocation path）を実行する:
+次の 3 条件のいずれかを満たす PR で `codex` CLI（tier 1、[`docs/l2-workflow.md`](../../../docs/l2-workflow.md) §Step 4 の invocation path）を実行する:
 
 - **条件 1 (大規模)**: `git diff --shortstat origin/<base>...HEAD` で `touched > 15 file` または `insertions + deletions > 500 lines`（#1207）
 - **条件 2 (再発)**: **再発 root cause**（Step 1.1 の M5 警告）が **2 件以上**
@@ -165,7 +164,7 @@ Step 6「1 行記録」に必ずどちらか 1 行を書く（CI `validate-check
 
 ##### Codex 起動・出力読み取り・fallback 記録
 
-- 実行コマンド: リポジトリルートの絶対パスへ `cd` し、`codex review "Review the diff against <base> (run: git diff <base>...HEAD). Focus: <focus>"` を実行する（`--base` と `[PROMPT]` は併用不可。focus 作成手順は `docs/l2-workflow.md` §Step 5 の focus 導出手順）。finding は stdout を直接読み、`出所 = codex review` で Step 5b へ統合する。**exit 0 でも stdout が空または parse 不能な場合は `成功` ではなく `失敗 (理由: stdout 空 / parse 不能)` として扱う**。
+- 実行コマンド: リポジトリルートの絶対パスへ `cd` し、`codex review "Review the diff against <base> (run: git diff <base>...HEAD). Focus: <focus>"` を実行する（`--base` と `[PROMPT]` は併用不可。focus 作成手順は `docs/l2-workflow.md` §Step 4 の focus 導出手順）。finding は stdout を直接読み、`出所 = codex review` で Step 5b へ統合する。**exit 0 でも stdout が空または parse 不能な場合は `成功` ではなく `失敗 (理由: stdout 空 / parse 不能)` として扱う**。
 - **起動記録（Step 6 必須。3 条件すべての実測値を書き、条件 3 は該当ファイルを `gh pr view --json files` 順で角括弧列挙する）**:
   - `Codex review 起動: 対象 (理由: 条件1 touched <N> file / <M> lines・条件2 再発 root cause <K> 件・条件3 core 変更対象ファイル 該当 <J> 件 [<列挙>] → 成立: 条件 <番号をカンマ区切り>)`
   - `Codex review 起動: 非対象 (理由: 条件1 touched <N> file / <M> lines・条件2 再発 root cause <K> 件・条件3 core 変更対象ファイル 該当 0)`
@@ -206,7 +205,6 @@ AskUserQuestion や `gh pr comment` は呼ばず、以下のテンプレート�
 
 - **形式 (2.1)**: `baseRefName` = <name>
 - **base 最新化と影響候補 (2.2–2.3)**: `mergeStateStatus` = <CLEAN / BEHIND>、影響候補 = <なし / [#N]>、同期判定 = <...>
-- **並行 PR (2.4)**: <検出ゼロ / [#M ...]>
 
 ## 受け入れ条件チェック (一件ずつ)
 
@@ -228,7 +226,6 @@ AskUserQuestion や `gh pr comment` は呼ばず、以下のテンプレート�
 
 ## 1 行記録
 
-- 並行 PR 確認: <検出ゼロ / 非該当（元 issue なし（孤立 PR）） / [#M ...]>
 - code quality subagent 起動: <実施 (finding N 件 → Step 5b 表へ統合) / 非実施 (理由: 変更ファイルが全て docs/** または *.md)>
 - 俯瞰レビュー: <実施 (手段/モデル: <使用した手段・モデル> / finding N 件 / 消化 M 件 / 残 K 件) / 非実施 (理由: ...)>
 - 外部依存規約: <該当 (...) / 非該当 (理由: 本 PR に外部依存の DL / 取得なし)>
@@ -270,7 +267,7 @@ AskUserQuestion や `gh pr comment` は呼ばず、以下のテンプレート�
 
 呼び出しプロンプトに `__ITERATE_REVIEW_SUBAGENT_MODE__` が含まれる場合の動作契約:
 
-- **G.2 動作差分**: AskUserQuestion（Step 2.3 / 2.4 / 5a Codex fallback）・Step 7・Step 8・`gh pr comment` は実行せず、base regression 影響候補や並行 PR 検出時は `## findings_table`（判断保留は `## ambiguous_judgments`）へ記載し、結果を final message の固定 5 セクションで返す。
+- **G.2 動作差分**: AskUserQuestion（Step 2.3 / 5a Codex fallback）・Step 7・Step 8・`gh pr comment` は実行せず、base regression 影響候補検出時は `## findings_table`（判断保留は `## ambiguous_judgments`）へ記載し、結果を final message の固定 5 セクションで返す。
 - **G.2.1 自動分類規約**:
   1. 全 finding に `(A)` / `(A)*` / `(B)` / `(C)` と `F1, F2` ID を付与する（観察のみ・無視・対象外は parse error）。
   2. 既定は **(A)**（CI failure / latent error / 隣接 lint / 古い doc・API はすべて (A)）。
@@ -283,7 +280,7 @@ AskUserQuestion や `gh pr comment` は呼ばず、以下のテンプレート�
   2. `## findings_table`（5 列表: `ID | 摘出内容 | 出所 | 処置 | 根拠`。ID は `F1, F2` 形式、全行に分類必須。0 件なら見出し + ヘッダ + 区切り行の 3 行のみ）
   3. `## ambiguous_judgments`（空でも見出し必須）
   4. `## recommendation`（`LGTM` / `fix-required` / `divergent`）
-  5. `## meta`（`mergeStateStatus` / `並行 PR` / `CI status` / `code quality subagent 起動` / `俯瞰レビュー` / `Codex 出力読み取り` [verdict + 見出し必須] / `Codex fallback notice`）
+  5. `## meta`（`mergeStateStatus` / `CI status` / `code quality subagent 起動` / `俯瞰レビュー` / `Codex 出力読み取り` [verdict + 見出し必須] / `Codex fallback notice`）
 
 ## Red Flags
 
