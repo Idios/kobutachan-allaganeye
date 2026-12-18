@@ -494,7 +494,7 @@ _CONVERGENCE_WORKFLOW_SECTIONS: tuple[
             "- **受け入れる拡大（直接の波及）**",
             "- **拒否する逸脱（無計画なついで直し）**",
             "1. **発火点**",
-            "2. **完了時・省略時の 1 行記録義務**",
+            "2. **収束時・未収束時・省略時の 1 行記録義務**",
             "3. **発火側の red 実証**",
         ),
     ),
@@ -568,7 +568,7 @@ _CONVERGENCE_WORKFLOW_SECTIONS: tuple[
         (
             "- **作業ツリー段階（未 commit の中間報告）**",
             "- **最終収束段階（commit 後・PR 作成直前）**",
-            "git grep -nE",
+            "git grep --untracked -nE",
             "- **報告直前ゲート（Pre-Report Gate）**",
         ),
     ),
@@ -578,46 +578,134 @@ _CONVERGENCE_WORKFLOW_SECTIONS: tuple[
         "## 記録義務",
         "## Red Flags",
         (
-            "- **収束時（4 条件すべて充足）**",
-            "- **未収束・中間報告時（commit 待ち・外部ブロック等が残る場合）**",
-            "- **誤字修正による省略時**",
+            "- **収束時（4 条件すべて充足 / PR 本文・完了報告）**",
+            "- **未収束・中間報告時（作業報告専用 / PR 作成禁止）**",
+            "- **誤字修正による省略時（PR 本文・完了報告）**",
         ),
     ),
 )
 
 
-def test_impact_converge_references_check_tables_and_docs() -> None:
-    """impact-converge の Step 1 確認先と Step 5 チェック表接続を pin する。"""
-    text = IMPACT_CONVERGE.read_text(encoding="utf-8")
-    step1 = _section(
-        text,
-        "### Step 1: 影響確認（Impact Check）",
-        "### Step 2: 文書化（Plan / Change Note）",
+def _find_unique_line(section: str, prefix: str, label: str) -> str:
+    """対象節から指定プレフィックスで始まる単一行を取り出す。"""
+    matched = [
+        line.strip() for line in section.splitlines() if line.strip().startswith(prefix)
+    ]
+    assert len(matched) == 1, (
+        f"{label}: {prefix!r} で始まる行が {len(matched)} 行 (1 行必須)"
     )
-    for doc_ref in (
-        "README.md",
-        "docs/quickstart.md",
-        "docs/tuning-guide.md",
-        "docs/system-architecture.md",
-        "scripts/e2e/gui-smoke.mjs",
-    ):
-        assert doc_ref in step1, (
-            f"impact-converge Step 1 の影響確認先に {doc_ref!r} が無い"
-        )
+    return matched[0]
 
-    step5 = _section(
-        text,
-        "### Step 5: 収束判定（Convergence Check）",
-        "## 記録義務",
+
+def test_impact_converge_references_check_tables_and_docs() -> None:
+    """impact-converge の対象行限定 pin と SSoT / AGENTS.md の未収束規定 + 1 語削除赤実証。"""
+    skill_text = IMPACT_CONVERGE.read_text(encoding="utf-8")
+    l2_text = L2_WORKFLOW.read_text(encoding="utf-8")
+    agents_text = AGENTS_MD.read_text(encoding="utf-8")
+
+    targets: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+        (
+            "impact-converge Step 1 CLI/GUI 設定変更時の確認先",
+            _find_unique_line(
+                _section(
+                    skill_text,
+                    "### Step 1: 影響確認（Impact Check）",
+                    "### Step 2: 文書化（Plan / Change Note）",
+                ),
+                "- **CLI オプション・GUI 設定の追加 / 公開 / 変更時**",
+                "impact-converge Step 1",
+            ),
+            (
+                "docs/ui-interaction-spec.md",
+                "docs/quickstart.md",
+                "docs/tuning-guide.md",
+                "docs/system-architecture.md",
+                "scripts/e2e/gui-smoke.mjs",
+            ),
+        ),
+        (
+            "impact-converge Step 5 条件 3 参照先",
+            _find_unique_line(
+                _section(
+                    skill_text,
+                    "### Step 5: 収束判定（Convergence Check）",
+                    "## 記録義務",
+                ),
+                "3. **対象チェックが最新状態で実測 pass**",
+                "impact-converge Step 5",
+            ),
+            (
+                "[`docs/l2-workflow.md`](../../../docs/l2-workflow.md)",
+                "§PR 作成 path 別自動チェック",
+                "§実機検証 trigger 表",
+                "[`.agents/skills/gui-eval/SKILL.md`](../gui-eval/SKILL.md)",
+                "[`docs/testing-guide.md`](../../../docs/testing-guide.md)",
+                "§GUI mutation testing",
+            ),
+        ),
+        (
+            "l2-workflow 段階 5",
+            _find_unique_line(
+                _section(
+                    l2_text,
+                    "## 変更収束ワークフロー (#1236)",
+                    "## Issue ラベル運用",
+                ),
+                "| 5. 収束判定 |",
+                "l2-workflow 段階 5",
+            ),
+            (
+                "gui-eval",
+                "gui-artifact-finalize-once",
+                "報告直前ゲート",
+            ),
+        ),
+        (
+            "l2-workflow 記録義務項目 2",
+            _find_unique_line(
+                _section(
+                    l2_text,
+                    "## 変更収束ワークフロー (#1236)",
+                    "## Issue ラベル運用",
+                ),
+                "2. **収束時・未収束時・省略時の 1 行記録義務**",
+                "l2-workflow 記録義務",
+            ),
+            (
+                "未処理 <M> 件",
+                "完了主張・PR 作成を禁止",
+                "実機検証フォールバック",
+            ),
+        ),
+        (
+            "AGENTS.md 変更収束ワークフロー行",
+            _find_unique_line(
+                _section(
+                    agents_text,
+                    "## 開発ワークフロー",
+                    "### レビュー指摘のトリアージ",
+                ),
+                "- **変更収束ワークフロー（基本プロセス、#1236）**",
+                "AGENTS.md 開発ワークフロー",
+            ),
+            (
+                "未処理 <M> 件",
+                "完了主張・PR 作成を禁止",
+                "実機検証フォールバック",
+            ),
+        ),
     )
-    for check_ref in (
-        "docs/l2-workflow.md",
-        "gui-eval",
-        "docs/testing-guide.md",
-    ):
-        assert check_ref in step5, (
-            f"impact-converge Step 5 のチェック対象参照に {check_ref!r} が無い"
-        )
+
+    for label, line, tokens in targets:
+        missing = [token for token in tokens if token not in line]
+        assert not missing, f"{label} に必須語 {missing} が無い"
+        # 赤の実証: 対象行から各語を 1 回だけ消したとき、同じ検査が欠落を検出する
+        for token in tokens:
+            broken = line.replace(token, "", 1)
+            detected = [t for t in tokens if t not in broken]
+            assert token in detected, (
+                f"{label}: {token!r} を 1 箇所消しても検出できない (重複マスキング)"
+            )
 
 
 def test_impact_converge_requirements_are_pinned() -> None:
