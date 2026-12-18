@@ -23,12 +23,13 @@
  */
 import { useMemo, useState } from 'react';
 
-import pathStyles from '../styles/path-display.module.css';
+import screenLayout from '../styles/screen-layout.module.css';
 
 import { AllaganFrame } from '../components/AllaganFrame';
 import { DisabledTooltip } from '../components/DisabledTooltip';
 import { InlineErrorHint } from '../components/InlineErrorHint';
 import { SampleModeBanner } from '../components/SampleModeBanner';
+import { ScreenHeader } from '../components/ScreenHeader';
 import type { ErrorState } from '../lib/appError';
 import { useAppStateStore } from '../state/appStateStore';
 import {
@@ -43,7 +44,6 @@ import {
   planClipBaseline,
   planClipWindows,
 } from '../utils/clipWindow';
-import { splitPath } from '../utils/path';
 import { signalLabel } from '../utils/signals';
 import { fmtClockTime, fmtTime } from '../utils/time';
 import styles from './IndicatorsScreen.module.css';
@@ -421,13 +421,13 @@ export function IndicatorsScreen() {
 
   if (!metadata) {
     return (
-      <div className={styles.screen} data-testid="indicators-screen" data-status={displayedStatus}>
+      <div className={`${screenLayout.screen} ${screenLayout.screenScroll}`} data-testid="indicators-screen" data-status={displayedStatus}>
         <div className={styles.emptyNote} role="status" data-testid="indicators-metadata-missing">
           metadata.json が読み込まれていません。先に検出を実行してください。
         </div>
         <button
           type="button"
-          className={styles.backButton}
+          className={screenLayout.backButton}
           onClick={() => navigate('complete')}
         >
           ◀ 一覧へ
@@ -437,45 +437,18 @@ export function IndicatorsScreen() {
   }
 
   return (
-    <div className={styles.screen} data-testid="indicators-screen" data-status={displayedStatus}>
+    <div className={`${screenLayout.screen} ${screenLayout.screenScroll}`} data-testid="indicators-screen" data-status={displayedStatus}>
       <SampleModeBanner />
 
-      <div className={styles.header}>
-        <button
-          type="button"
-          className={styles.backButton}
-          onClick={() => navigate('complete')}
-        >
-          ◀ 一覧へ
-        </button>
-        <div>
-          {videoSource &&
-            (() => {
-              const { fileName, parentDir } = splitPath(videoSource);
-              return (
-                <div
-                  className={pathStyles.pathDisplay}
-                  title={videoSource}
-                  data-testid="indicators-path"
-                >
-                  <div className={styles.headerFileName}>
-                    {fileName || '(video)'}
-                  </div>
-                  {parentDir && (
-                    <div className={pathStyles.pathSecondary}>{parentDir}</div>
-                  )}
-                </div>
-              );
-            })()}
-          <div className={styles.caption}>KO / ASSIST 検出</div>
-          <div className={styles.title}>試合中の KO / ASSIST を検出する</div>
-          <div className={styles.purpose}>
-            戦意値ゲージの表示を読み取り、KO / ASSIST が表示された時刻を
-            0.1 秒刻みで検出します。結果は試合ごとにまとまり、行を選ぶと
-            プレビューでその瞬間を開けます。
-          </div>
-        </div>
-      </div>
+      <ScreenHeader
+        backLabel="◀ 一覧へ"
+        onBack={() => navigate('complete')}
+        videoPath={videoSource}
+        pathTestId="indicators-path"
+        caption="KO / ASSIST 検出"
+        title="試合中の KO / ASSIST を検出する"
+        purpose="戦意値ゲージの表示を読み取り、KO / ASSIST が表示された時刻を 0.1 秒刻みで検出します。結果は試合ごとにまとまり、行を選ぶとプレビューでその瞬間を開けます。"
+      />
 
       <AllaganFrame className={styles.panel}>
         {displayedStatus === 'idle' && (
@@ -505,7 +478,7 @@ export function IndicatorsScreen() {
               {(p) => (
                 <button
                   type="button"
-                  className={styles.primaryButton}
+                  className={`${screenLayout.primaryButton} ${screenLayout.primaryButtonWide}`}
                   onClick={() => void runIndicators()}
                   disabled={runDisabled}
                   aria-label="検出を開始"
@@ -517,7 +490,7 @@ export function IndicatorsScreen() {
             </DisabledTooltip>
             <button
               type="button"
-              className={styles.secondaryButton}
+              className={screenLayout.secondaryButton}
               onClick={() => navigate('complete')}
             >
               戻る
@@ -680,7 +653,7 @@ export function IndicatorsScreen() {
               {(p) => (
                 <button
                   type="button"
-                  className={styles.secondaryButton}
+                  className={screenLayout.secondaryButton}
                   onClick={() => void runIndicators()}
                   disabled={runDisabled}
                   {...p}
@@ -693,7 +666,7 @@ export function IndicatorsScreen() {
             {knownEvents.length > 0 && (
               <button
                 type="button"
-                className={styles.secondaryButton}
+                className={screenLayout.secondaryButton}
                 onClick={() => navigate('clips')}
                 aria-label="クリップを切り抜く"
               >
@@ -721,7 +694,7 @@ export function IndicatorsScreen() {
                 {(p) => (
                   <button
                     type="button"
-                    className={styles.primaryButton}
+                    className={`${screenLayout.primaryButton} ${screenLayout.primaryButtonWide}`}
                     onClick={() => void runIndicators()}
                     disabled={runDisabled}
                     aria-label="検出を開始"
@@ -733,7 +706,7 @@ export function IndicatorsScreen() {
               </DisabledTooltip>
               <button
                 type="button"
-                className={styles.secondaryButton}
+                className={screenLayout.secondaryButton}
                 onClick={() => navigate('complete')}
               >
                 戻る
@@ -742,7 +715,7 @@ export function IndicatorsScreen() {
           ) : (
             <div className={styles.stateBlock}>
               <div
-                className={styles.errorMessage}
+                className={screenLayout.errorMessage}
                 role="alert"
                 data-testid="indicators-error"
               >
@@ -816,7 +789,7 @@ export function IndicatorsScreen() {
                   )}
                   <button
                     type="button"
-                    className={styles.primaryButton}
+                    className={`${screenLayout.primaryButton} ${screenLayout.primaryButtonWide}`}
                     onClick={handleRegionRetry}
                     aria-label="この領域で再実行"
                   >
@@ -834,7 +807,7 @@ export function IndicatorsScreen() {
                   {(p) => (
                     <button
                       type="button"
-                      className={styles.secondaryButton}
+                      className={screenLayout.secondaryButton}
                       onClick={() => void runIndicators()}
                       disabled={runDisabled}
                       {...p}
@@ -845,7 +818,7 @@ export function IndicatorsScreen() {
                 </DisabledTooltip>
                 <button
                   type="button"
-                  className={styles.secondaryButton}
+                  className={screenLayout.secondaryButton}
                   onClick={() => navigate('complete')}
                 >
                   戻る

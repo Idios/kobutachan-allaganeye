@@ -15,11 +15,12 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
-import pathStyles from '../styles/path-display.module.css';
+import screenLayout from '../styles/screen-layout.module.css';
 
 import { DisabledTooltip } from '../components/DisabledTooltip';
 import { InlineErrorHint } from '../components/InlineErrorHint';
 import { SampleModeBanner } from '../components/SampleModeBanner';
+import { ScreenHeader } from '../components/ScreenHeader';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useRegisteredVideo } from '../hooks/useRegisteredVideo';
@@ -30,7 +31,7 @@ import { NamePatternWarnings } from '../components/NamePatternWarnings';
 import { fmtMatchDuration, fmtTime } from '../utils/time';
 import { formatMatchFilename } from '../utils/filename';
 import { computeNamePatternIssues } from '../utils/namePatternSandbox';
-import { isAbsoluteOutputPath, splitPath, stripExtendedPathPrefix } from '../utils/path';
+import { isAbsoluteOutputPath, stripExtendedPathPrefix } from '../utils/path';
 import { elementRectToSourcePx, validateRegionPx, type RegionPx } from '../utils/region';
 import { deriveDefaultOutDir } from './ExportScreen';
 import { minimapReducer } from './reducers/minimap';
@@ -610,7 +611,7 @@ export function MinimapScreen() {
   const r = region ?? { x: 0, y: 0, w: 0, h: 0 };
 
   return (
-    <div className={styles.screen} data-testid="minimap-screen" data-phase={phase}>
+    <div className={screenLayout.screen} data-testid="minimap-screen" data-phase={phase}>
       <SampleModeBanner />
 
       {/* ── ConflictModal (minimap-local) ────────────────────────────────── */}
@@ -653,41 +654,15 @@ export function MinimapScreen() {
       {/* #944 §D: 他画面は冒頭に画面名を出すが、本画面だけ無かったため
           [⬦ ミニマップ切抜き] を押したユーザーが何をする画面か知れなかった。
           入力ファイル path の表示 (他の画面にはある) も同時に追加する。 */}
-      <div className={styles.header}>
-        <button
-          type="button"
-          className={styles.backButton}
-          onClick={() => navigate('complete')}
-        >
-          ◀ 一覧へ
-        </button>
-        <div>
-          {videoSource &&
-            (() => {
-              const { fileName, parentDir } = splitPath(videoSource);
-              return (
-                <div
-                  className={pathStyles.pathDisplay}
-                  title={videoSource}
-                  data-testid="minimap-path"
-                >
-                  <div className={styles.headerFileName}>
-                    {fileName || '(video)'}
-                  </div>
-                  {parentDir && (
-                    <div className={pathStyles.pathSecondary}>{parentDir}</div>
-                  )}
-                </div>
-              );
-            })()}
-          <div className={styles.caption}>ミニマップ切抜き</div>
-          <div className={styles.title}>エリアマップの領域を切り出す</div>
-          <div className={styles.purpose}>
-            試合映像からエリアマップ（ミニマップ）部分だけを切り抜き、H.264
-            で保存します。領域は自動検出するか、映像上をドラッグして指定できます。
-          </div>
-        </div>
-      </div>
+      <ScreenHeader
+        backLabel="◀ 一覧へ"
+        onBack={() => navigate('complete')}
+        videoPath={videoSource}
+        pathTestId="minimap-path"
+        caption="ミニマップ切抜き"
+        title="エリアマップの領域を切り出す"
+        purpose="試合映像からエリアマップ（ミニマップ）部分だけを切り抜き、H.264 で保存します。領域は自動検出するか、映像上をドラッグして指定できます。"
+      />
 
       <div className={styles.videoPane}>
         {videoUrl ? (
@@ -886,13 +861,13 @@ export function MinimapScreen() {
           </div>
         )}
         {startError && startError.code === 'validation.path_not_absolute' && !isAbsoluteOutputPath(outDir) && (
-          <div className={styles.errorMessage} role="alert">
+          <div className={screenLayout.errorMessage} role="alert">
             {startError.message}
             <InlineErrorHint hint={startError.hint} />
           </div>
         )}
         {error && (
-          <div className={styles.errorMessage} role="alert">
+          <div className={screenLayout.errorMessage} role="alert">
             <div>切り抜きが失敗しました</div>
             {startError && <div>{startError.message}</div>}
             {startError && <InlineErrorHint hint={startError.hint} />}
@@ -935,7 +910,7 @@ export function MinimapScreen() {
             {(p) => (
               <button
                 type="button"
-                className={styles.primaryButton}
+                className={`${screenLayout.primaryButton} ${screenLayout.primaryButtonWide}`}
                 onClick={() => {
                   // #1224: disabled 属性だとクリック自体が発火せず、理由が
                   // hover / focus しない利用者に伝わらない。aria-disabled で
@@ -969,7 +944,7 @@ export function MinimapScreen() {
         {completed && (
           <button
             type="button"
-            className={styles.primaryButton}
+            className={`${screenLayout.primaryButton} ${screenLayout.primaryButtonWide}`}
             onClick={() => { void handleOpenFolder(); }}
           >
             ✓ 完了 — フォルダを開く
@@ -977,7 +952,7 @@ export function MinimapScreen() {
         )}
 
         {openFolderError && (
-          <div className={styles.errorMessage} role="alert">
+          <div className={screenLayout.errorMessage} role="alert">
             {openFolderError}
           </div>
         )}
@@ -999,7 +974,7 @@ export function MinimapScreen() {
         {error && (
           <button
             type="button"
-            className={styles.primaryButton}
+            className={`${screenLayout.primaryButton} ${screenLayout.primaryButtonWide}`}
             onClick={() => {
               setMatchStates({});
               dispatch({ type: 'RESTART' });

@@ -1,0 +1,181 @@
+/*
+ * Shared screen skeleton for the 6 non-drop screens (#1145).
+ *
+ * Screen modules import this module instead of re-declaring `.screen` /
+ * `.header` / `.backButton` / `.headerFileName` / `.caption` / `.title` /
+ * `.purpose` / `.primaryButton` / `.secondaryButton` / `.errorMessage`.
+ * Use the modifiers below for the per-screen differences:
+ *
+ *   .screenScroll           screens whose root scrolls (Preview / ClipRange /
+ *                           Indicators / Clips)
+ *   .screenCompact          ClipRangeView's denser padding / gap (#1139)
+ *   .screenTopInset         PreviewScreen keeps the header below the absolute
+ *                           StateSwitcher (#465)
+ *   .purposeFullWidth       ClipRangeView renders `.purpose` below the header
+ *                           at full width (#1156)
+ *   .primaryButtonWide      full-width main action (Export / Minimap /
+ *                           Indicators)
+ *   .secondaryButtonCompact inline row actions (Clips / ClipRangeView)
+ *
+ * `.backButton` follows the Group B standard vocabulary (hover bright gold,
+ * `white-space: nowrap`) so every screen shares one look (#1145).
+ */
+
+.screen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 24px;
+  gap: 16px;
+  position: relative;
+}
+
+.screenScroll {
+  overflow: auto;
+}
+
+.screenCompact {
+  padding: 20px;
+  gap: 8px;
+}
+
+.screenTopInset {
+  padding: 56px 18px 18px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.headerInfo {
+  flex: 1;
+  min-width: 0;
+}
+
+.backButton {
+  font-family: var(--ae-font-ui);
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: var(--ae-gold-dim);
+  background: none;
+  border: 1px solid var(--ae-gold-dim);
+  border-radius: 2px;
+  padding: 6px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.backButton:hover {
+  color: var(--ae-gold-bright);
+  border-color: var(--ae-gold-bright);
+}
+
+.backButton:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.headerFileName {
+  font-family: var(--ae-font-body);
+  font-size: 13px;
+  color: var(--ae-text-bright);
+  margin-bottom: 4px;
+}
+
+.caption {
+  font-family: var(--ae-font-ui);
+  font-size: 9px;
+  letter-spacing: 3px;
+  color: var(--ae-gold-dim);
+  text-transform: uppercase;
+}
+
+.title {
+  font-family: var(--ae-font-ui);
+  font-size: 20px;
+  color: var(--ae-gold-bright);
+  margin-top: 2px;
+  letter-spacing: 1px;
+}
+
+.purpose {
+  font-family: var(--ae-font-body);
+  font-size: 12px;
+  color: var(--ae-text-dim);
+  margin-top: 4px;
+  max-width: 70ch;
+}
+
+.purposeFullWidth {
+  max-width: none;
+}
+
+.primaryButton {
+  padding: 10px 18px;
+  background: linear-gradient(180deg, var(--ae-gold), var(--ae-gold-dim));
+  border: none;
+  color: var(--ae-bg);
+  font-family: var(--ae-font-ui);
+  font-size: 11px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.primaryButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.primaryButtonWide {
+  width: 100%;
+  padding: 12px 16px;
+  font-size: 13px;
+  letter-spacing: 3px;
+}
+
+.primaryButtonWide:disabled,
+.primaryButtonWide[aria-disabled='true'] {
+  opacity: 1;
+  background: var(--ae-gold-dim);
+  cursor: default;
+}
+
+.secondaryButton {
+  padding: 10px 18px;
+  background: transparent;
+  border: 1px solid rgba(var(--ae-gold-rgb), 0.27);
+  color: var(--ae-gold);
+  font-family: var(--ae-font-ui);
+  font-size: 11px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.secondaryButtonCompact {
+  padding: 6px 12px;
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  white-space: nowrap;
+}
+
+.secondaryButton:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.errorMessage {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  background: rgba(var(--ae-danger-rgb), 0.1);
+  border: 1px solid var(--ae-danger);
+  color: var(--ae-danger);
+  font-family: var(--ae-font-mono);
+  font-size: 11px;
+}

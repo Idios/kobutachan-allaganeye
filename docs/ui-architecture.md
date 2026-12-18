@@ -507,6 +507,7 @@ components/
 ├── InlineErrorHint                               (#693 / #694、§4.7 参照)
 ├── DisabledTooltip                               (#587、disabled 理由の提示)
 ├── TimecodePane                                  (#1139、IN / OUT の動画ペイン + TC 入力。試合境界とクリップ範囲で共有)
+├── ScreenHeader                                  (#1145、6 画面の共通 header。back ボタン + path + caption / title / purpose)
 ├── HelpTip                                       (#1135、設定項目の hover / focus help。ui-interaction-spec §1.7)
 └── LoadingSpinner                                (#587、待機表示)
 
@@ -577,6 +578,22 @@ lib/
 - base / modifier ペアは base クラスに modifier を空白区切り (`styles.button styles.buttonActive`)
 - テーマ色は必ず `var(--ae-*)` 経由
 - hover / transition は CSS 疑似クラスで表現 (JS 側での切替は避ける)
+
+### 共通画面骨格 (`styles/screen-layout.module.css`, #1145)
+
+6 画面（`PreviewScreen` / `ClipRangeView` / `ExportScreen` / `MinimapScreen` / `IndicatorsScreen` / `ClipsScreen`）の骨格 CSS は `gui/src/styles/screen-layout.module.css` に集約する。各画面の `.module.css` に同じクラスを再定義しないこと。
+
+| クラス | 用途 |
+| --- | --- |
+| `.screen` | 画面 root。`.screenScroll`（root が scroll する画面）/ `.screenCompact`（`ClipRangeView` の詰めた padding・gap）/ `.screenTopInset`（`PreviewScreen` の StateSwitcher 回避 padding）を修飾子として併用する |
+| `.header` / `.headerInfo` | header 行と、その中の情報列。JSX は `<ScreenHeader>`（`gui/src/components/ScreenHeader.tsx`）が組み立てる |
+| `.backButton` | Group B 標準（`padding: 6px 12px`、hover で bright gold、`white-space: nowrap`、`:disabled` で 0.4 の opacity） |
+| `.headerFileName` / `.caption` / `.title` / `.purpose` | header の文字要素。`.purpose` は `max-width: 70ch`、header の外に置く画面は `.purposeFullWidth` を併用する |
+| `.primaryButton` / `.primaryButtonWide` | アクションボタン。フル幅の主アクションは `Wide` を併用する（`:disabled` / `[aria-disabled='true']` で暗い gold） |
+| `.secondaryButton` / `.secondaryButtonCompact` | 副次ボタン。行内の小さい操作は `Compact` を併用する |
+| `.errorMessage` | エラー表示（flex column / 4px gap / `rgba(var(--ae-danger-rgb), 0.1)` 背景） |
+
+`<ScreenHeader>` の props: `backLabel` / `onBack` / 任意の `backDisabled` + `backDisabledReason`（`DisabledTooltip` で理由を出す）/ `videoPath` + `pathTestId`（`splitPath` + `path-display.module.css`）/ `caption` / `title` / `purpose` + `purposeTestId` / `children`（headerInfo 内の追加行）/ `trailing`（header 行の右端）。
 
 ## 11. #516 [元に戻す] フロー
 

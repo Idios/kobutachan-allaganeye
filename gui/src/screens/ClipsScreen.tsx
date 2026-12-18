@@ -27,10 +27,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useMemo, useState } from 'react';
 
-import pathStyles from '../styles/path-display.module.css';
+import screenLayout from '../styles/screen-layout.module.css';
 
 import { AllaganFrame } from '../components/AllaganFrame';
 import { SampleModeBanner } from '../components/SampleModeBanner';
+import { ScreenHeader } from '../components/ScreenHeader';
 import { toErrorState } from '../lib/appError';
 import { useAppStateStore } from '../state/appStateStore';
 import { useClipsStore, type ClipsRequest } from '../state/clipsStore';
@@ -803,13 +804,13 @@ export function ClipsScreen() {
 
   if (!metadata) {
     return (
-      <div className={styles.screen} data-testid="clips-screen" data-status="idle">
+      <div className={`${screenLayout.screen} ${screenLayout.screenScroll}`} data-testid="clips-screen" data-status="idle">
         <div className={styles.emptyNote} role="status" data-testid="clips-metadata-missing">
           metadata.json が読み込まれていません。先に検出を実行してください。
         </div>
         <button
           type="button"
-          className={styles.backButton}
+          className={screenLayout.backButton}
           onClick={() => navigate('complete')}
         >
           ◀ 一覧へ
@@ -819,43 +820,18 @@ export function ClipsScreen() {
   }
 
   return (
-    <div className={styles.screen} data-testid="clips-screen" data-status={displayedStatus}>
+    <div className={`${screenLayout.screen} ${screenLayout.screenScroll}`} data-testid="clips-screen" data-status={displayedStatus}>
       <SampleModeBanner />
 
-      <div className={styles.header}>
-        <button
-          type="button"
-          className={styles.backButton}
-          onClick={() => navigate('complete')}
-        >
-          ◀ 一覧へ
-        </button>
-        <div>
-          {videoSource &&
-            (() => {
-              const { fileName, parentDir } = splitPath(videoSource);
-              return (
-                <div
-                  className={pathStyles.pathDisplay}
-                  title={videoSource}
-                  data-testid="clips-path"
-                >
-                  <div className={styles.headerFileName}>{fileName || '(video)'}</div>
-                  {parentDir && (
-                    <div className={pathStyles.pathSecondary}>{parentDir}</div>
-                  )}
-                </div>
-              );
-            })()}
-          <div className={styles.caption}>CLIPS</div>
-          <div className={styles.title}>KO / ASSIST の前後を切り抜く</div>
-          <div className={styles.purpose}>
-            KO / ASSIST が表示された時刻の前後を秒数で指定して、元録画から
-            クリップを切り出します。1 件ずつ範囲を確認して切り抜けます。
-            スコア上位 N 件は見せ場（1 ハイライト = 1 クリップ）ごとにまとめて切り抜けます。
-          </div>
-        </div>
-      </div>
+      <ScreenHeader
+        backLabel="◀ 一覧へ"
+        onBack={() => navigate('complete')}
+        videoPath={videoSource}
+        pathTestId="clips-path"
+        caption="CLIPS"
+        title="KO / ASSIST の前後を切り抜く"
+        purpose="KO / ASSIST が表示された時刻の前後を秒数で指定して、元録画からクリップを切り出します。1 件ずつ範囲を確認して切り抜けます。スコア上位 N 件は見せ場（1 ハイライト = 1 クリップ）ごとにまとめて切り抜けます。"
+      />
 
       <AllaganFrame className={styles.panel}>
         <div className={styles.controls}>
@@ -959,7 +935,7 @@ export function ClipsScreen() {
           <div className={styles.bulkRow}>
             <button
               type="button"
-              className={styles.secondaryButton}
+              className={`${screenLayout.secondaryButton} ${screenLayout.secondaryButtonCompact}`}
               onClick={() => void cutTop()}
               disabled={runDisabled || runningHere || topCount === null}
               data-testid="clips-cut-top"
@@ -1070,7 +1046,7 @@ export function ClipsScreen() {
                 </span>
                 <button
                   type="button"
-                  className={styles.secondaryButton}
+                  className={`${screenLayout.secondaryButton} ${screenLayout.secondaryButtonCompact}`}
                   onClick={() => {
                     setFolderOpenError(null);
                     void invoke('open_folder_in_explorer', {
@@ -1124,7 +1100,7 @@ export function ClipsScreen() {
                 {`切り抜きを中断しました。保存先（${splitPath(filePath!).parentDir.replace(/\//g, '\\')}\\clips）に .part.mp4（書きかけ）が残っている場合は削除して構いません。同じフォルダで次回書き出すと、1 時間より古い残骸は自動で掃除されます。`}
               </div>
             ) : (
-              <div className={styles.errorMessage} role="alert">
+              <div className={screenLayout.errorMessage} role="alert">
                 <span>{error?.message ?? toErrorState(error).message}</span>
                 {error?.hint !== null && error?.hint !== undefined && (
                   <span className={styles.errorHint}>{error.hint}</span>
@@ -1132,7 +1108,7 @@ export function ClipsScreen() {
                 {canOverwriteRetry && lastAction !== null && (
                   <button
                     type="button"
-                    className={styles.secondaryButton}
+                    className={`${screenLayout.secondaryButton} ${screenLayout.secondaryButtonCompact}`}
                     onClick={() => void executeCut(lastAction, true)}
                     disabled={runDisabled}
                     data-testid="clips-overwrite-retry"
@@ -1162,7 +1138,7 @@ export function ClipsScreen() {
             {!isSample && (
               <button
                 type="button"
-                className={styles.secondaryButton}
+                className={`${screenLayout.secondaryButton} ${screenLayout.secondaryButtonCompact}`}
                 onClick={() => navigate('indicators')}
               >
                 {emptyState.actionLabel}
@@ -1268,7 +1244,7 @@ export function ClipsScreen() {
                         )}
                         <button
                           type="button"
-                          className={styles.secondaryButton}
+                          className={`${screenLayout.secondaryButton} ${screenLayout.secondaryButtonCompact}`}
                           onClick={() => confirmRange(candidate)}
                           disabled={range === null}
                           aria-label={`${kindLabel} ${fmtClockTime(event.timestamp)} の範囲をプレビューで確認`}
