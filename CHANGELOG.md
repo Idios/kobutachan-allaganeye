@@ -24,9 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([#1255](https://github.com/Idios/kobutachan-allaganeye/issues/1255),
   [#1256](https://github.com/Idios/kobutachan-allaganeye/issues/1256)):
   録画を選んだあとの「詳細設定」に「最小暗転時間 (秒)」と「最小試合時間 (秒)」を追加しました。
-  試合の途中で分断されるときは最小暗転時間を、短い試合が出力されないときは最小試合時間を
-  変更します（CLI の `--min-blackout-duration` / `--min-match-duration` 相当）。既定値のままなら
-  CLI には渡しません。
+  短い試合が出力されないときは最小試合時間を変更します（CLI の `--min-match-duration` 相当。
+  最小暗転時間は `--min-blackout-duration` 相当で、精密計測後の判定は 1.5 秒が上限です）。
+  既定値のままなら CLI には渡しません。
 
 - **各画面の設定項目の意味が画面上で読めるようになりました**
   ([#1137](https://github.com/Idios/kobutachan-allaganeye/issues/1137)):

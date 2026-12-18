@@ -64,6 +64,7 @@ GUI E2E は `scripts/wsl-gui-e2e.sh` の既存 `--workflow` に詳細設定の�
 | R-3 | GUI 評価 | `scripts/wsl-gui-e2e.sh --workflow` の既存シナリオに [詳細設定] の操作が無い | R-5 で解消（シナリオ追加 + `--workflow` 完走） |
 | R-4 | 横断 grep | `docs/quickstart.md` の症状表、`docs/tuning-guide.md` のパラメータ表（範囲の旧表記 `0 以上` は CLI の `> 0` 制約と不一致）、`docs/system-architecture.md` の実装 issue 参照が未更新だった | 3 ファイルを同期（quickstart の 2 行に GUI 導線、tuning-guide の範囲を `0 より大きい値` に修正して GUI 欄を追加、system-architecture に #1255 / #1256 を追記） |
 | R-5 | GUI E2E（gui-eval Step 1.2） | 既存 workflow に詳細設定パネルの操作が無かったため、`scripts/e2e/gui-smoke.mjs` の `runWorkflow()` に詳細設定 open → 2 入力へ値設定 → reset → 既定値確認のステップと `01b-detection-params.png` を追加した | `env -u TMPDIR bash scripts/wsl-gui-e2e.sh --workflow --keep-temp` を完走（detect / export / minimap / clips すべて OK）、`wsl-gui-cleanup.sh --apply` で一時領域を削除 |
+| R-7 | 俯瞰レビュー再確認 (F5 / F6 / F7) | `docs/tuning-guide.md` の対処本文（1.5 秒上限と矛盾する「上げる」指示）、HelpTip の冒頭文、`REFINED_MIN_BLACKOUT_CAP` と Python `_REFINED_MIN_BLACKOUT` のドリフト検知が未対応だった | tuning-guide の対処を実挙動（1.5 秒上限、既定維持）に合わせ、CHANGELOG の表現も修正。HelpTip 冒頭文を実効上限入りに変更し、GUI テストから `detector.py` の定数を読んで一致を pin |
 | R-6 | mutation 差分 2 pass | survivor 13 件（help 文言・reset ラベル・下限 0/1 の境界・空入力 blur）をテスト追加で全て kill。worktree に `.mutator` の full-run キャッシュが無く初回 full run（約 1 時間超）へ入ったため、常設リポジトリの有効な full-run キャッシュを再利用して差分 2 pass を完走した | `npm run test:mutation` → 変更コード 100% / 台帳更新、`npm run test:mutation:status` → `FRESH — 変更なし`（`gui/mutation-baseline.json` 更新） |
 
 ## 検証結果 (実測)

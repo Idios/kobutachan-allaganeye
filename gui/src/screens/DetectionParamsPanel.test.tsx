@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
@@ -7,7 +10,10 @@ import {
   DEFAULT_DETECTION_PARAMS,
   useAppStateStore,
 } from '../state/appStateStore';
-import { DetectionParamsPanel } from './DetectionParamsPanel';
+import {
+  DetectionParamsPanel,
+  REFINED_MIN_BLACKOUT_CAP,
+} from './DetectionParamsPanel';
 
 beforeEach(() => {
   useAppStateStore.getState().reset();
@@ -385,7 +391,7 @@ describe('DetectionParamsPanel duration controls (#1255 / #1256)', () => {
     await user.hover(minBlackoutTrigger);
     expect(
       screen.getByTestId('detection-params-min-blackout-help-popover'),
-    ).toHaveTextContent('1.5 秒を上限');
+    ).toHaveTextContent('1.5 秒が上限');
     const minMatchTrigger = screen.getByTestId(
       'detection-params-min-match-help-trigger',
     );
@@ -404,7 +410,7 @@ describe('DetectionParamsPanel duration controls (#1255 / #1256)', () => {
     expect(
       screen.getByTestId('detection-params-min-blackout-help-popover').textContent,
     ).toBe(
-      'この秒数より短い暗転は試合の切れ目とみなしません（既定 3 秒）。 精密計測後の判定では 1.5 秒を上限として扱うため、1.5 秒より大きい値を指定しても暗転の判定は変わりません。 1.5 秒未満を指定すると、より短い暗転も試合の切れ目として扱われます。 設定できるのは 0 以上で、0.5 秒刻みを目安に指定します。',
+      '暗転を試合の切れ目とみなす最短秒数です（既定 3 秒。ただし精密計測後の判定では 1.5 秒が上限）。 1.5 秒より大きい値を指定しても判定は変わりません。 1.5 秒未満を指定すると、より短い暗転も試合の切れ目として扱われます。 設定できるのは 0 以上で、0.5 秒刻みを目安に指定します。',
     );
     await user.hover(
       screen.getByTestId('detection-params-min-match-help-trigger'),
@@ -414,6 +420,19 @@ describe('DetectionParamsPanel duration controls (#1255 / #1256)', () => {
     ).toBe(
       'この秒数より短い試合区間は出力しません（既定 300 秒）。 途中参加や途中退出で短かった試合のファイルが出力されないときに、値を下げてください。 設定できるのは 1 秒以上です（1 秒未満は指定できません。CLI は 0 より大きい値が必要です）。',
     );
+  });
+
+  it('keeps REFINED_MIN_BLACKOUT_CAP in sync with detector.py', () => {
+    const detectorPath = join(
+      resolve(process.cwd(), '..'),
+      'allaganeye',
+      'video',
+      'detector.py',
+    );
+    const source = readFileSync(detectorPath, 'utf8');
+    const match = /^_REFINED_MIN_BLACKOUT = ([0-9.]+)$/m.exec(source);
+    expect(match).not.toBeNull();
+    expect(Number(match?.[1])).toBe(REFINED_MIN_BLACKOUT_CAP);
   });
 
   it('exposes the default values in the reset button accessible name', async () => {

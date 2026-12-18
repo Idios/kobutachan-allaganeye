@@ -35,7 +35,7 @@ const MIN_MATCH_INPUT_STEP = 1;
  * `_REFINED_MIN_BLACKOUT`)。`min(指定値, 1.5)` で判定されるため、既定 3.0 や
  * それ以上の値は 1.5 と同じ結果になる。
  */
-const REFINED_MIN_BLACKOUT_CAP = 1.5;
+export const REFINED_MIN_BLACKOUT_CAP = 1.5;
 
 /**
  * #1136 -- 検知経路の radio 3 択。store の `DetectionPath` と 1:1 表示対応。
@@ -77,8 +77,8 @@ const BLACKOUT_HELP = [
 ].join(' ');
 
 const MIN_BLACKOUT_HELP = [
-  `この秒数より短い暗転は試合の切れ目とみなしません（既定 ${DEFAULT_DETECTION_PARAMS.minBlackoutDuration} 秒）。`,
-  `精密計測後の判定では ${REFINED_MIN_BLACKOUT_CAP} 秒を上限として扱うため、${REFINED_MIN_BLACKOUT_CAP} 秒より大きい値を指定しても暗転の判定は変わりません。`,
+  `暗転を試合の切れ目とみなす最短秒数です（既定 ${DEFAULT_DETECTION_PARAMS.minBlackoutDuration} 秒。ただし精密計測後の判定では ${REFINED_MIN_BLACKOUT_CAP} 秒が上限）。`,
+  `${REFINED_MIN_BLACKOUT_CAP} 秒より大きい値を指定しても判定は変わりません。`,
   `${REFINED_MIN_BLACKOUT_CAP} 秒未満を指定すると、より短い暗転も試合の切れ目として扱われます。`,
   `設定できるのは ${MIN_BLACKOUT_INPUT_MIN} 以上で、${MIN_BLACKOUT_INPUT_STEP} 秒刻みを目安に指定します。`,
 ].join(' ');
