@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-18T09:03:26.311Z",
-  "head": "ac2431808f3af0f869a8de35b89e150988314ef4",
+  "completedAt": "2026-12-18T09:41:44.256Z",
+  "head": "4439ddb78e5f250cc6f50027edafca157004e43a",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 147,
-    "hash": "bc65e3a57f9f513bd45cb0593b68bfad0161cb280250acba3160795e4a8dc031"
+    "hash": "3a3cc8259d606a2af3ffd9af2a0f436cfbea8bb15a8a2e6f5c81b3c93b64899b"
   },
   "config": {
     "hash": "ac093c1cc322fc8cc81e837d683c66eb74c7ad86c812015a955e654dd08a5161"
@@ -14,7 +14,7 @@
   "entries": [
     {
       "path": "mutator.accepted.json",
-      "sha256": "08ab224b40f90abe2093c894dbd91b76ba16d72633d2abb0e0560de39933c919"
+      "sha256": "43da52417eaa4e6ec22bd23d62e11fc539d6cca95da73a143fd258816b87ae5e"
     },
     {
       "path": "mutator.config.ts",
@@ -710,7 +710,7 @@
     },
     {
       "path": "src/utils/namePatternSandbox.test.ts",
-      "sha256": "194b0a024545c986316437e90c42161f029a222f61c13354d45c23e54bbc09b6"
+      "sha256": "d9767a9ee1c20a24ab9bef918cf2b8cfaa02d9aaf50b71056a348374e1a2b0aa"
     },
     {
       "path": "src/utils/namePatternSandbox.ts",
@@ -782,10 +782,10 @@
     "Timeout": 13,
     "RuntimeError": 4
   },
-  "carriedFrom": "2026-12-18T09:02:52.028Z",
+  "carriedFrom": "2026-12-18T09:03:26.311Z",
   "gate": {
     "applied": true,
-    "base": "f0cdba8dd1b8bd285d350d0c32c589d0130c2531",
+    "base": "6092deae5c443702492d6f11b26f5d937c51b17f",
     "source": "diff",
     "notice": null,
     "skippedReason": null
