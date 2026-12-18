@@ -173,7 +173,7 @@ primary 8/8 で ~30s。cumulative sample-dir tests (~90s) と合わせて音声�
 
 | 項目 | 決定 |
 | --- | --- |
-| 対象 | **検証依存セット (48 ファイル、~632 GiB)** = GT/baseline 台帳が参照する全動画 (下表)。台帳外の自録画・再生成可能な検知/分割出力・重複 zip は対象外 |
+| 対象 | **検証依存セット (49 ファイル、~637 GiB)** = GT/baseline 台帳が参照する全動画 (下表)。台帳外の自録画・再生成可能な検知/分割出力・重複 zip は対象外 |
 | 先 (第 2 系統) | `F:\allaganeye-backup\` (E: とは別物理ディスクの内蔵 HDD) へ robocopy cold copy |
 | 先 (第 3 系統) | 筐体外の系統を 1 つ追加する。方式 (外付け HDD / クラウド cold storage / 併用) の選定・購入・初回コピーは Idios 判断 |
 | 周期 | 定期実行ではなく**新規 baseline/GT 動画の追加時に都度コピー + 台帳更新**。release gate 時に checksum 照合で健全性を確認 |
@@ -264,7 +264,7 @@ foreach ($e in $m.entries) {
 Write-Output "verify done: fail=$fail / total=$($m.entries.Count)"
 ```
 
-`fail=0` で健全。全 48 ファイル (~632 GiB) の照合は HDD 読み出しで 1-2 時間かかるため、release gate では対象 category を絞った spot check (例: `obs-baseline-source` のみ) でもよい。
+`fail=0` で健全。全 49 ファイル (~637 GiB) の照合は HDD 読み出しで 1-2 時間かかるため、release gate では対象 category を絞った spot check (例: `obs-baseline-source` のみ) でもよい。
 
 ### 問題
 

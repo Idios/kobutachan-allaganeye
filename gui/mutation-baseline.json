@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-18T15:46:09.206Z",
-  "head": "3462d5d84c45206180d4dd9abcbd8ce396d05dd7",
-  "mode": "incremental",
+  "completedAt": "2026-12-18T12:04:22.219Z",
+  "head": "39572068366bf52b24b04b94e5ba4eff4cbba065",
+  "mode": "full",
   "status": 0,
   "sources": {
     "count": 147,
-    "hash": "67bce0b7f46802f2c66135d03a232cd63f7b60d33ce8eba77b363503f44771f4"
+    "hash": "3a3cc8259d606a2af3ffd9af2a0f436cfbea8bb15a8a2e6f5c81b3c93b64899b"
   },
   "config": {
     "hash": "ac093c1cc322fc8cc81e837d683c66eb74c7ad86c812015a955e654dd08a5161"
@@ -14,7 +14,7 @@
   "entries": [
     {
       "path": "mutator.accepted.json",
-      "sha256": "08ab224b40f90abe2093c894dbd91b76ba16d72633d2abb0e0560de39933c919"
+      "sha256": "a68a9d680f4400dabc0098daac4180a4a2b6c428414590fd71a74c767433bfd3"
     },
     {
       "path": "mutator.config.ts",
@@ -438,11 +438,11 @@
     },
     {
       "path": "src/screens/DetectionParamsPanel.test.tsx",
-      "sha256": "9b97568ad5e2e7d6a5342bdfa3497121ff6805433dc795f04f4c1c49910c1844"
+      "sha256": "5d3c8b4b77af2bb33772934de01dfee0f1ebd132a2e97713cc47d3ac382ff3e2"
     },
     {
       "path": "src/screens/DetectionParamsPanel.tsx",
-      "sha256": "42820bc922fa07a2803333f1886bb0f06874c42d76628c66e68f7df4ce9d3493"
+      "sha256": "ad1819652ff434a295a6ec0741c3982f145fce0b20bc176e21ef8932f66317d6"
     },
     {
       "path": "src/screens/DropScreen.module.css",
@@ -562,11 +562,11 @@
     },
     {
       "path": "src/state/appStateStore.test.ts",
-      "sha256": "b77c6089d1362da61657776300510d2e87cad7bf23eddfcc0b99bdf5e0410ab5"
+      "sha256": "b8d58da5186dbf186867008bd4c308af99c1f4d606590a68bc170757cf90734e"
     },
     {
       "path": "src/state/appStateStore.ts",
-      "sha256": "efaa1d2486f75f6bf6cdf1686c187166d14ab6264f0dc3d4f9030cd4d199a97c"
+      "sha256": "b53d50142c830954c78788720bfab0e7d33ef03a5c9705763eaf68722c07ff12"
     },
     {
       "path": "src/state/clipsStore.test.ts",
@@ -694,11 +694,11 @@
     },
     {
       "path": "src/utils/detection.test.ts",
-      "sha256": "85168d50960a4c5215e1b1adaaf71b8b8bb2757ed774960c5a110406f7a3ffc3"
+      "sha256": "602df5128a327082faf0431a7052965e9a27c8503d369f6f8f00912cb075c136"
     },
     {
       "path": "src/utils/detection.ts",
-      "sha256": "e0502c8d69f9e785a578842d7b2726b2304f7d0fcf8f0c4281c4824214a194d5"
+      "sha256": "505ac8ba2854802d0f103816c2ba109d43732e94042b021f3538c1215c122207"
     },
     {
       "path": "src/utils/filename.test.ts",
@@ -710,7 +710,7 @@
     },
     {
       "path": "src/utils/namePatternSandbox.test.ts",
-      "sha256": "194b0a024545c986316437e90c42161f029a222f61c13354d45c23e54bbc09b6"
+      "sha256": "d9767a9ee1c20a24ab9bef918cf2b8cfaa02d9aaf50b71056a348374e1a2b0aa"
     },
     {
       "path": "src/utils/namePatternSandbox.ts",
@@ -770,23 +770,23 @@
     }
   ],
   "fullRun": {
-    "completedAt": "2026-12-18T04:55:44.373Z",
-    "mutants": 10012,
-    "killed": 5006,
-    "survived": 1027,
-    "NoCoverage": 145,
+    "completedAt": "2026-12-18T12:04:22.219Z",
+    "mutants": 10034,
+    "killed": 5112,
+    "survived": 980,
+    "Killed": 5112,
+    "Survived": 980,
+    "NoCoverage": 128,
+    "Timeout": 12,
     "Ignored": 6,
-    "CompileError": 3811,
-    "Survived": 1027,
-    "Killed": 5006,
-    "Timeout": 13,
-    "RuntimeError": 4
+    "RuntimeError": 4,
+    "CompileError": 3792
   },
-  "carriedFrom": "2026-12-18T15:43:46.339Z",
+  "carriedFrom": null,
   "gate": {
     "applied": true,
-    "base": "04f4afcdb1498b3b7c036a2bdef6382d94aaffbe",
-    "source": "diff",
+    "base": "8c0536b584cde1bf11ea4087f00d1280e8a82746",
+    "source": "squash-ancestor",
     "notice": null,
     "skippedReason": null
   }
