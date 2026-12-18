@@ -35,7 +35,7 @@ GUI の store / 変換 / パネル / テスト / ドキュメントを揃える�
 | --- | --- | --- | --- |
 | P-1 | `gui/src/state/appStateStore.ts` | `DetectionParams` に `minBlackoutDuration`（既定 3.0）と `minMatchDuration`（既定 300.0）を追加し、`DEFAULT_DETECTION_PARAMS` を同期 | `appStateStore.test.ts` の既定値 / reset テスト |
 | P-2 | `gui/src/utils/detection.ts` | `toStartDetectParams` が非既定値のときだけ 2 項目を送る。`isDetectionParamsModified` に 2 項目を追加 | `detection.test.ts` の omit / 送信 / modified テスト |
-| P-3 | `gui/src/screens/DetectionParamsPanel.tsx` | 数値入力 2 つ（`aria-label` / `data-testid` 付き）と HelpTip 2 つを追加。`minBlackoutDuration` は下限 0・刻み 0.5、`minMatchDuration` は下限 1・刻み 1。空文字や下限未満は既定値へ戻す。reset の `aria-label` 更新 | `DetectionParamsPanel.test.tsx` の入力 / 境界値 / help / Tab 順 / axe テスト |
+| P-3 | `gui/src/screens/DetectionParamsPanel.tsx` | 数値入力 2 つ（`aria-label` / `data-testid` 付き）と HelpTip 2 つを追加。`minBlackoutDuration` は下限 0・刻み 0.5、`minMatchDuration` は下限 1・刻み 1。空文字や下限未満は store を変更せず blur で現在値の表示に戻す。reset の `aria-label` 更新 | `DetectionParamsPanel.test.tsx` の入力 / 境界値 / help / Tab 順 / axe テスト |
 | P-4 | `gui/src-tauri/src/lib.rs` | 実装変更なし。`--min-blackout-duration` / `--min-match-duration` の emit と既定時 omit、`camelCase` キーからのデシリアライズを unit test で pin | `cargo test --lib --no-default-features` |
 | P-5 | GUI テスト 3 ファイル | P-1〜P-3 の境界値・既定値 omit・reset 同期を追加し、既存の Tab 順 / help トリガー / fixed key 集合の pin を更新 | `npm test` |
 | P-6 | `docs/ui-interaction-spec.md` | §4.1 の 2 行を「公開」へ更新、§2.1.10 の件数・HelpTip 件数を 7 項目へ、§2.1.10.10 / §2.1.10.11 を追加 | 目視 + `bash scripts/check-markdownlint.sh` |
@@ -61,8 +61,10 @@ GUI E2E は `scripts/wsl-gui-e2e.sh` の既存 `--workflow` に詳細設定の�
 | --- | --- | --- | --- |
 | R-1 | `npm run lint` | 入力途中の文字列を store に追従させる `useEffect` が `react-hooks/set-state-in-effect` で error。同 rule は effect 内の同期 setState を禁止する | effect を廃止し、reset ボタンの onClick で store と表示テキストを同時に戻す方式へ変更（他の外部更新経路は無い） |
 | R-2 | `npm run test:mutation:status` | 判定は STALE（変更 6 ファイル）。`test:mutation -- --plan` は未 commit かつ `merge-base(HEAD, origin/develop-0.4.0) == HEAD` のため fail-closed で停止 | 未 commit のままでは差分 2 pass を回せない。commit 後に `npm run test:mutation` を実行する（PR 作成前の最終コミット前の手順どおり） |
-| R-3 | GUI 評価 | `scripts/wsl-gui-e2e.sh --workflow` の既存シナリオに [詳細設定] の操作が無い | 今回の差分では GUI E2E 未実施。操作シナリオ拡張は別途判断（未処理として PR 本文へ記録する） |
+| R-3 | GUI 評価 | `scripts/wsl-gui-e2e.sh --workflow` の既存シナリオに [詳細設定] の操作が無い | R-5 で解消（シナリオ追加 + `--workflow` 完走） |
 | R-4 | 横断 grep | `docs/quickstart.md` の症状表、`docs/tuning-guide.md` のパラメータ表（範囲の旧表記 `0 以上` は CLI の `> 0` 制約と不一致）、`docs/system-architecture.md` の実装 issue 参照が未更新だった | 3 ファイルを同期（quickstart の 2 行に GUI 導線、tuning-guide の範囲を `0 より大きい値` に修正して GUI 欄を追加、system-architecture に #1255 / #1256 を追記） |
+| R-5 | GUI E2E（gui-eval Step 1.2） | 既存 workflow に詳細設定パネルの操作が無かったため、`scripts/e2e/gui-smoke.mjs` の `runWorkflow()` に詳細設定 open → 2 入力へ値設定 → reset → 既定値確認のステップと `01b-detection-params.png` を追加した | `env -u TMPDIR bash scripts/wsl-gui-e2e.sh --workflow --keep-temp` を完走（detect / export / minimap / clips すべて OK）、`wsl-gui-cleanup.sh --apply` で一時領域を削除 |
+| R-6 | mutation 差分 2 pass | survivor 13 件（help 文言・reset ラベル・下限 0/1 の境界・空入力 blur）をテスト追加で全て kill。worktree に `.mutator` の full-run キャッシュが無く初回 full run（約 1 時間超）へ入ったため、常設リポジトリの有効な full-run キャッシュを再利用して差分 2 pass を完走した | `npm run test:mutation` → 変更コード 100% / 台帳更新、`npm run test:mutation:status` → `FRESH — 変更なし`（`gui/mutation-baseline.json` 更新） |
 
 ## 検証結果 (実測)
 
@@ -70,10 +72,11 @@ GUI E2E は `scripts/wsl-gui-e2e.sh` の既存 `--workflow` に詳細設定の�
 | --- | --- |
 | `cd gui && npm run lint` | 0 errors |
 | `cd gui && npm run typecheck` | 0 errors |
-| `cd gui && npm test` | 75 files / 1836 tests passed（`DetectionParamsPanel.test.tsx` 38 tests） |
+| `cd gui && npm test` | 75 files / 1843 tests passed（`DetectionParamsPanel.test.tsx` 45 tests） |
 | `cd gui && npm run build` | 成功（chunk size 警告のみ） |
 | `cd gui/src-tauri && cargo test --lib --no-default-features` | 309 passed / 0 failed |
 | `bash scripts/check-markdownlint.sh` | 0 errors |
 | `scripts/check_declarations.py` / `check_changelog_style.py` / `check_doc_code_refs.py` | すべて OK |
-| GUI mutation testing | 未実施（R-2: 未 commit のため gate で停止） |
-| GUI E2E (`wsl-gui-e2e.sh`) | 未実施（R-3） |
+| GUI mutation testing | 差分 2 pass 完走、`npm run test:mutation:status` = FRESH — 変更なし（変更コード 100%、R-6） |
+| GUI E2E (`wsl-gui-e2e.sh --workflow`) | OK（詳細設定の操作を追加、R-5）。`wsl-gui-cleanup.sh --apply` 実行済み |
+| スクショ鮮度 (`check_screenshot_freshness.py`) | 描画変更なし（README 撮影画面に詳細設定パネルは非表示）のため画像は revert のまま `--update` で digest 再 baseline（R-6 とは別項目、PR 本文へ記録） |

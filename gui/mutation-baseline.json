@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-18T09:03:26.311Z",
-  "head": "ac2431808f3af0f869a8de35b89e150988314ef4",
+  "completedAt": "2026-12-18T14:43:36.055Z",
+  "head": "c31d8b3e49b0a06ea7c232cde298c19534ec4f6c",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 147,
-    "hash": "bc65e3a57f9f513bd45cb0593b68bfad0161cb280250acba3160795e4a8dc031"
+    "hash": "a716a571d456e8a3b3e39f470d4f0f4b60b163f610d8355f3a5321dff14b45c8"
   },
   "config": {
     "hash": "ac093c1cc322fc8cc81e837d683c66eb74c7ad86c812015a955e654dd08a5161"
@@ -438,11 +438,11 @@
     },
     {
       "path": "src/screens/DetectionParamsPanel.test.tsx",
-      "sha256": "5d3c8b4b77af2bb33772934de01dfee0f1ebd132a2e97713cc47d3ac382ff3e2"
+      "sha256": "239399833e59f75ddb47d4f5c06877deff261cd63c3de926ddb26d6d52048ff4"
     },
     {
       "path": "src/screens/DetectionParamsPanel.tsx",
-      "sha256": "ad1819652ff434a295a6ec0741c3982f145fce0b20bc176e21ef8932f66317d6"
+      "sha256": "fd5dc0bc6040c7a353dae98abefb4a6de94530b1e0c457ca54365d2138ceca4b"
     },
     {
       "path": "src/screens/DropScreen.module.css",
@@ -562,11 +562,11 @@
     },
     {
       "path": "src/state/appStateStore.test.ts",
-      "sha256": "b8d58da5186dbf186867008bd4c308af99c1f4d606590a68bc170757cf90734e"
+      "sha256": "b77c6089d1362da61657776300510d2e87cad7bf23eddfcc0b99bdf5e0410ab5"
     },
     {
       "path": "src/state/appStateStore.ts",
-      "sha256": "b53d50142c830954c78788720bfab0e7d33ef03a5c9705763eaf68722c07ff12"
+      "sha256": "efaa1d2486f75f6bf6cdf1686c187166d14ab6264f0dc3d4f9030cd4d199a97c"
     },
     {
       "path": "src/state/clipsStore.test.ts",
@@ -694,11 +694,11 @@
     },
     {
       "path": "src/utils/detection.test.ts",
-      "sha256": "602df5128a327082faf0431a7052965e9a27c8503d369f6f8f00912cb075c136"
+      "sha256": "85168d50960a4c5215e1b1adaaf71b8b8bb2757ed774960c5a110406f7a3ffc3"
     },
     {
       "path": "src/utils/detection.ts",
-      "sha256": "505ac8ba2854802d0f103816c2ba109d43732e94042b021f3538c1215c122207"
+      "sha256": "e0502c8d69f9e785a578842d7b2726b2304f7d0fcf8f0c4281c4824214a194d5"
     },
     {
       "path": "src/utils/filename.test.ts",
@@ -782,10 +782,10 @@
     "Timeout": 13,
     "RuntimeError": 4
   },
-  "carriedFrom": "2026-12-18T09:02:52.028Z",
+  "carriedFrom": "2026-12-18T09:03:26.311Z",
   "gate": {
     "applied": true,
-    "base": "f0cdba8dd1b8bd285d350d0c32c589d0130c2531",
+    "base": "6092deae5c443702492d6f11b26f5d937c51b17f",
     "source": "diff",
     "notice": null,
     "skippedReason": null

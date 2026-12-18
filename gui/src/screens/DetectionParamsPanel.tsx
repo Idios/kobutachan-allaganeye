@@ -31,6 +31,13 @@ const MIN_MATCH_INPUT_MIN = 1;
 const MIN_MATCH_INPUT_STEP = 1;
 
 /**
+ * #1255 -- 精密計測後の実効上限 (`allaganeye/video/detector.py` の
+ * `_REFINED_MIN_BLACKOUT`)。`min(指定値, 1.5)` で判定されるため、既定 3.0 や
+ * それ以上の値は 1.5 と同じ結果になる。
+ */
+const REFINED_MIN_BLACKOUT_CAP = 1.5;
+
+/**
  * #1136 -- 検知経路の radio 3 択。store の `DetectionPath` と 1:1 表示対応。
  * ここを増やすと「選べるが flag に変換されない」値を作れてしまうので、
  * `toStartDetectParams` の分岐と store の型を同時に更新すること。
@@ -71,15 +78,15 @@ const BLACKOUT_HELP = [
 
 const MIN_BLACKOUT_HELP = [
   `この秒数より短い暗転は試合の切れ目とみなしません（既定 ${DEFAULT_DETECTION_PARAMS.minBlackoutDuration} 秒）。`,
-  'ダウンやリスポーン時の短い暗転を試合間の暗転と誤認して試合が分断されるときに、値を上げてください。',
-  '10.0 秒以上にすると試合間の本来の暗転も無視されることがあります。',
+  `精密計測後の判定では ${REFINED_MIN_BLACKOUT_CAP} 秒を上限として扱うため、${REFINED_MIN_BLACKOUT_CAP} 秒より大きい値を指定しても暗転の判定は変わりません。`,
+  `${REFINED_MIN_BLACKOUT_CAP} 秒未満を指定すると、より短い暗転も試合の切れ目として扱われます。`,
   `設定できるのは ${MIN_BLACKOUT_INPUT_MIN} 以上で、${MIN_BLACKOUT_INPUT_STEP} 秒刻みを目安に指定します。`,
 ].join(' ');
 
 const MIN_MATCH_HELP = [
   `この秒数より短い試合区間は出力しません（既定 ${DEFAULT_DETECTION_PARAMS.minMatchDuration} 秒）。`,
   '途中参加や途中退出で短かった試合のファイルが出力されないときに、値を下げてください。',
-  `設定できるのは ${MIN_MATCH_INPUT_MIN} 秒以上です（0 は指定できません）。`,
+  `設定できるのは ${MIN_MATCH_INPUT_MIN} 秒以上です（${MIN_MATCH_INPUT_MIN} 秒未満は指定できません。CLI は 0 より大きい値が必要です）。`,
 ].join(' ');
 
 const WORKERS_HELP = [

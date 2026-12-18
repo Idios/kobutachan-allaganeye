@@ -385,7 +385,7 @@ describe('DetectionParamsPanel duration controls (#1255 / #1256)', () => {
     await user.hover(minBlackoutTrigger);
     expect(
       screen.getByTestId('detection-params-min-blackout-help-popover'),
-    ).toHaveTextContent('リスポーン');
+    ).toHaveTextContent('1.5 秒を上限');
     const minMatchTrigger = screen.getByTestId(
       'detection-params-min-match-help-trigger',
     );
@@ -404,7 +404,7 @@ describe('DetectionParamsPanel duration controls (#1255 / #1256)', () => {
     expect(
       screen.getByTestId('detection-params-min-blackout-help-popover').textContent,
     ).toBe(
-      'この秒数より短い暗転は試合の切れ目とみなしません（既定 3 秒）。 ダウンやリスポーン時の短い暗転を試合間の暗転と誤認して試合が分断されるときに、値を上げてください。 10.0 秒以上にすると試合間の本来の暗転も無視されることがあります。 設定できるのは 0 以上で、0.5 秒刻みを目安に指定します。',
+      'この秒数より短い暗転は試合の切れ目とみなしません（既定 3 秒）。 精密計測後の判定では 1.5 秒を上限として扱うため、1.5 秒より大きい値を指定しても暗転の判定は変わりません。 1.5 秒未満を指定すると、より短い暗転も試合の切れ目として扱われます。 設定できるのは 0 以上で、0.5 秒刻みを目安に指定します。',
     );
     await user.hover(
       screen.getByTestId('detection-params-min-match-help-trigger'),
@@ -412,7 +412,7 @@ describe('DetectionParamsPanel duration controls (#1255 / #1256)', () => {
     expect(
       screen.getByTestId('detection-params-min-match-help-popover').textContent,
     ).toBe(
-      'この秒数より短い試合区間は出力しません（既定 300 秒）。 途中参加や途中退出で短かった試合のファイルが出力されないときに、値を下げてください。 設定できるのは 1 秒以上です（0 は指定できません）。',
+      'この秒数より短い試合区間は出力しません（既定 300 秒）。 途中参加や途中退出で短かった試合のファイルが出力されないときに、値を下げてください。 設定できるのは 1 秒以上です（1 秒未満は指定できません。CLI は 0 より大きい値が必要です）。',
     );
   });
 
