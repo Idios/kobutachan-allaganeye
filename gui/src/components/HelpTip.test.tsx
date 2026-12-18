@@ -2,7 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { HelpTip } from './HelpTip';
+import { HelpTip, computePlacement } from './HelpTip';
 
 /**
  * #1135 -- 設定項目の hover / focus help。
@@ -325,5 +325,12 @@ describe('HelpTip horizontal align (#1137)', () => {
       'data-align',
       'start',
     );
+  });
+
+  it('returns the default placement when no element is given', () => {
+    expect(computePlacement(null)).toEqual({
+      placement: 'below',
+      align: 'start',
+    });
   });
 });

@@ -48,7 +48,7 @@ interface Placement {
  * - 横: trigger の右に popover の最大幅が残っておらず、左に余白があるときだけ
  *   右端揃え (`right: 0; left: auto`) にフリップする
  */
-function computePlacement(el: HTMLElement | null): Placement {
+export function computePlacement(el: HTMLElement | null): Placement {
   if (el === null) return { placement: 'below', align: 'start' };
   const rect = el.getBoundingClientRect();
   const placement: VerticalPlacement =

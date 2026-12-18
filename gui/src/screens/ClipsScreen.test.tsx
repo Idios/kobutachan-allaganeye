@@ -2225,6 +2225,27 @@ describe('ClipsScreen field help (#1137)', () => {
     expect(screen.getByLabelText('束ね (秒)')).not.toHaveAttribute('title');
   });
 
+  it('pins the exact wording of the margin and gap help', async () => {
+    const user = userEvent.setup();
+    renderWithHelp();
+    await user.hover(screen.getByTestId('clips-pre-help-trigger'));
+    expect(screen.getByTestId('clips-pre-help-popover').textContent).toBe(
+      'イベント時刻より前をどこまで含めるか（秒）です。既定は 10 秒です。 ' +
+        '値を増やすと KO / ASSIST の直前の動きも入りますが、クリップは長くなります。0 にするとイベント時刻から始めます。',
+    );
+    await user.hover(screen.getByTestId('clips-post-help-trigger'));
+    expect(screen.getByTestId('clips-post-help-popover').textContent).toBe(
+      'イベント時刻より後をどこまで含めるか（秒）です。既定は 10 秒です。 ' +
+        '値を増やすと KO / ASSIST の直後の動きも入りますが、クリップは長くなります。0 にするとイベント時刻で終わります。',
+    );
+    await user.hover(screen.getByTestId('clips-gap-help-trigger'));
+    expect(screen.getByTestId('clips-gap-help-popover').textContent).toBe(
+      'この秒数以内に近いイベントを 1 本のクリップにまとめます。 ' +
+        'まとめる幅は max(束ね, 前 + 後) 秒です。既定は 0 で、前後のマージン込みで重なるイベントだけをまとめます。 ' +
+        '上位 N 件の表示（--rank）では使いません。',
+    );
+  });
+
   it('has no axe violations with a help popover open', async () => {
     const container = renderWithHelp();
     act(() => {

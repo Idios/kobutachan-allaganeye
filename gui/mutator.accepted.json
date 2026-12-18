@@ -431,10 +431,6 @@
     "reason": "equivalent: kind is compared only with 'frame' (isFrame) and with 'sec' only when |value|===10. The -1s row has |value|=1, so isTenSec is false either way; label, keyHint, aria-label and onClick are identical.",
     "where": "src/screens/PreviewScreen.tsx:782:20 'sec' -> ''"
   },
-  "ufg2hi17to": {
-    "reason": "computePlacement は mount 後の ref からしか呼ばれないため el === null 分岐は到達しない (defensive、unreachable)",
-    "where": "src/components/HelpTip.tsx:32:26 'below' -> ''"
-  },
   "v991soyfs5": {
     "reason": "unreachable: 早期 return 節に入るのは !v || !dragStart || !dragCur のときだけだが、dragStart / dragCur / dragRect は mousedown ハンドラで同時に設定され、drag 終了・キャンセルで同時にクリアされるため 3 つとも既に null。setX(null) は no-op で return だけが効く。#1180 はこの箇所を「残す」に分類している（削除予定ではない）",
     "where": "src/screens/MinimapScreen.tsx:279:6 setDragStart(null); -> ;"
