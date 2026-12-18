@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-18T15:51:45.669Z",
-  "head": "948cc8c56f58edc879330a218be1b37174936bab",
+  "completedAt": "2026-12-18T17:49:49.072Z",
+  "head": "f00b5010ea009fea6320e21d04395e22bb34fece",
   "mode": "incremental",
   "status": 0,
   "sources": {
@@ -9,7 +9,7 @@
     "hash": "40fb2715549ad9d38d6b53618fd5b457add6441fbfbf29f15f6cb58bdfd0a04d"
   },
   "config": {
-    "hash": "ac093c1cc322fc8cc81e837d683c66eb74c7ad86c812015a955e654dd08a5161"
+    "hash": "710269e28dd3cce4b3da989fc998ffd0555e0d4fda39cac469da5ad7302b93f0"
   },
   "entries": [
     {
@@ -22,15 +22,15 @@
     },
     {
       "path": "package-lock.json",
-      "sha256": "2f5cce76e5df884f318083b7ef6a22574873bc16e9b208135379c842c8dbe718"
+      "sha256": "3eea61aff1929a7e98e6c1a2e8762932c3673143ae3e07f65f712fd7e7a48bf9"
     },
     {
       "path": "package.json",
-      "sha256": "d372840927f83f4bb686b6a7c61ce79a151180807df6ace0dd8d8cae03f7900f"
+      "sha256": "35406c9b07cd2e126a84361ad8e61f9b6e3e8fa71440bc83c39c63ee600af971"
     },
     {
       "path": "scripts/mutation.mjs",
-      "sha256": "97b74432a4114444041717a715d972ba356e5e4efa2964711179b4c858e86495"
+      "sha256": "bcb20db86970e4a85d22a64dbecfda6dc18db8cc0cad22f8fa959045f25c2942"
     },
     {
       "path": "src/App.module.css",
@@ -770,22 +770,22 @@
     }
   ],
   "fullRun": {
-    "completedAt": "2026-12-18T12:04:22.219Z",
-    "mutants": 10034,
-    "killed": 5112,
-    "survived": 980,
-    "Killed": 5112,
-    "Survived": 980,
+    "completedAt": "2026-12-18T17:48:15.808Z",
+    "mutants": 10105,
+    "killed": 5179,
+    "survived": 979,
     "NoCoverage": 128,
-    "Timeout": 12,
     "Ignored": 6,
-    "RuntimeError": 4,
-    "CompileError": 3792
+    "CompileError": 3800,
+    "Survived": 979,
+    "Killed": 5179,
+    "Timeout": 9,
+    "RuntimeError": 4
   },
-  "carriedFrom": "2026-12-18T12:04:22.219Z",
+  "carriedFrom": "2026-12-18T17:48:15.808Z",
   "gate": {
     "applied": true,
-    "base": "e89187470b9f2fa71a9a8726f439fe05c8bb6452",
+    "base": "950906c45470d22a44688a04134cfcbbcc94812b",
     "source": "diff",
     "notice": null,
     "skippedReason": null
