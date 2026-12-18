@@ -37,6 +37,7 @@ import {
   planClipWindows,
   validateMargins,
 } from './ClipsScreen';
+import { CODEC_HELP } from '../constants/helpText';
 import { useAppStateStore } from '../state/appStateStore';
 import { useClipsStore, type ClipsResult, type ClipsState } from '../state/clipsStore';
 import { useMetadataStore } from '../state/metadataStore';
@@ -2129,6 +2130,105 @@ describe('ClipsScreen a11y', () => {
         message: '1 clip output(s) already exist',
         hint: '入力された数値が許容範囲外です。',
       },
+    });
+    expect(await axe(container)).toHaveNoViolations();
+  }, 15000);
+});
+
+// #1137 -- 設定項目の help (docs/ui-interaction-spec.md §1.7)。
+describe('ClipsScreen field help (#1137)', () => {
+  const HELP_HIGHLIGHTS: Highlight[] = [
+    {
+      index: 1,
+      match_index: 1,
+      start: 400,
+      end: 500,
+      score: 0.9,
+      event_positions: [1],
+      signal_ids: ['ko_indicator'],
+    },
+  ];
+
+  function renderWithHelp(): HTMLElement {
+    return renderClips({}, { metadataPatch: { highlights: HELP_HIGHLIGHTS } });
+  }
+
+  const TRIGGERS: Array<[string, string]> = [
+    ['clips-pre-help', '前 (秒)の説明'],
+    ['clips-post-help', '後 (秒)の説明'],
+    ['clips-gap-help', '束ね (秒)の説明'],
+    ['clips-codec-help', '形式の説明'],
+    ['clips-sort-help', '並び順の説明'],
+    ['clips-top-help', '上位 N 件の説明'],
+  ];
+
+  it('renders a help trigger for each of the six settings', () => {
+    renderWithHelp();
+    for (const [testId, name] of TRIGGERS) {
+      expect(screen.getByTestId(`${testId}-trigger`)).toHaveAccessibleName(name);
+    }
+  });
+
+  it('reveals each explanation on hover', async () => {
+    const user = userEvent.setup();
+    renderWithHelp();
+    await user.hover(screen.getByTestId('clips-pre-help-trigger'));
+    expect(screen.getByTestId('clips-pre-help-popover')).toHaveTextContent(
+      '既定は 10 秒',
+    );
+    expect(screen.getByTestId('clips-pre-help-popover')).toHaveTextContent(
+      '0 にするとイベント時刻から始めます',
+    );
+
+    await user.hover(screen.getByTestId('clips-post-help-trigger'));
+    expect(screen.getByTestId('clips-post-help-popover')).toHaveTextContent(
+      '0 にするとイベント時刻で終わります',
+    );
+
+    await user.hover(screen.getByTestId('clips-gap-help-trigger'));
+    const gapHelp = screen.getByTestId('clips-gap-help-popover');
+    expect(gapHelp).toHaveTextContent('max(束ね, 前 + 後)');
+    expect(gapHelp).toHaveTextContent('上位 N 件の表示（--rank）では使いません');
+
+    await user.hover(screen.getByTestId('clips-codec-help-trigger'));
+    expect(screen.getByTestId('clips-codec-help-popover')).toHaveTextContent(
+      CODEC_HELP,
+    );
+
+    await user.hover(screen.getByTestId('clips-sort-help-trigger'));
+    expect(screen.getByTestId('clips-sort-help-popover')).toHaveTextContent(
+      'スコア順は見せ場の評価が高い順',
+    );
+
+    await user.hover(screen.getByTestId('clips-top-help-trigger'));
+    expect(screen.getByTestId('clips-top-help-popover')).toHaveTextContent(
+      '1 ハイライト = 1 クリップ',
+    );
+  });
+
+  it('opens on keyboard focus and closes on Escape', async () => {
+    const user = userEvent.setup();
+    renderWithHelp();
+    const trigger = screen.getByTestId('clips-pre-help-trigger');
+    act(() => {
+      trigger.focus();
+    });
+    expect(screen.getByTestId('clips-pre-help-popover')).toHaveTextContent(
+      'イベント時刻より前',
+    );
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('clips-pre-help-popover')).toBeNull();
+  });
+
+  it('replaces the native title on 束ね (秒) with HelpTip', () => {
+    renderWithHelp();
+    expect(screen.getByLabelText('束ね (秒)')).not.toHaveAttribute('title');
+  });
+
+  it('has no axe violations with a help popover open', async () => {
+    const container = renderWithHelp();
+    act(() => {
+      screen.getByTestId('clips-pre-help-trigger').focus();
     });
     expect(await axe(container)).toHaveNoViolations();
   }, 15000);

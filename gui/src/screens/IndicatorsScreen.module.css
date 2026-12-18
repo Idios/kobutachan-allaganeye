@@ -250,6 +250,13 @@
   text-transform: uppercase;
 }
 
+/* #1137 -- 見出し + help トリガーを横に並べる行。 */
+.regionCaptionRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .regionHint {
   font-family: var(--ae-font-body);
   font-size: 11px;

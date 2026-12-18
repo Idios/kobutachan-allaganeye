@@ -4,10 +4,16 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { useEffect, useReducer, useState } from 'react';
 
 import { DisabledTooltip } from '../components/DisabledTooltip';
+import { HelpTip } from '../components/HelpTip';
 import { InlineErrorHint } from '../components/InlineErrorHint';
 import { NamePatternWarnings } from '../components/NamePatternWarnings';
 import { SampleModeBanner } from '../components/SampleModeBanner';
 import { ScreenHeader } from '../components/ScreenHeader';
+import {
+  CODEC_HELP,
+  NAME_PATTERN_HELP,
+  OUTPUT_DIR_HELP,
+} from '../constants/helpText';
 import { toErrorState, type ErrorState } from '../lib/appError';
 import { useAppStateStore } from '../state/appStateStore';
 import { useMetadataStore } from '../state/metadataStore';
@@ -586,7 +592,12 @@ export function ExportScreen() {
           <div className={styles.panelCaption}>設定</div>
 
           <div>
-            <div className={styles.fieldLabel}>出力先</div>
+            <div className={styles.fieldLabelRow}>
+              <div className={styles.fieldLabel}>出力先</div>
+              <HelpTip label="出力先の説明" testId="export-outdir-help">
+                {OUTPUT_DIR_HELP}
+              </HelpTip>
+            </div>
             <div className={styles.outDirRow}>
               <DisabledTooltip
                 disabled={isSample}
@@ -625,7 +636,12 @@ export function ExportScreen() {
           </div>
 
           <div>
-            <div className={styles.fieldLabel}>命名規則</div>
+            <div className={styles.fieldLabelRow}>
+              <div className={styles.fieldLabel}>命名規則</div>
+              <HelpTip label="命名規則の説明" testId="export-name-pattern-help">
+                {NAME_PATTERN_HELP}
+              </HelpTip>
+            </div>
             <DisabledTooltip
               disabled={isSample}
               reason={sampleReason}
@@ -651,7 +667,12 @@ export function ExportScreen() {
           </div>
 
           <div>
-            <div className={styles.fieldLabel}>コーデック</div>
+            <div className={styles.fieldLabelRow}>
+              <div className={styles.fieldLabel}>コーデック</div>
+              <HelpTip label="コーデックの説明" testId="export-codec-help">
+                {CODEC_HELP}
+              </HelpTip>
+            </div>
             <div className={styles.codecRow}>
               {codecs.map((c) => (
                 <DisabledTooltip

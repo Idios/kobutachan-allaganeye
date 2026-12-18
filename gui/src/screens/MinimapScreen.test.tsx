@@ -1,4 +1,5 @@
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,6 +19,11 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({
 }));
 
 import { MinimapScreen } from './MinimapScreen';
+import {
+  NAME_PATTERN_HELP,
+  OUTPUT_DIR_HELP,
+  REGION_XYWH_HELP,
+} from '../constants/helpText';
 import { useAppStateStore, type AppScreen } from '../state/appStateStore';
 import { useMetadataStore } from '../state/metadataStore';
 
@@ -920,4 +926,71 @@ describe('MinimapScreen name-pattern preview warnings (#964)', () => {
     expect(warn.textContent).toContain('同じファイル');
     expect(warn.textContent).toContain('{idx}');
   });
+});
+
+// #1137 -- 設定項目の help (docs/ui-interaction-spec.md §1.7)。
+describe('MinimapScreen field help (#1137)', () => {
+  const TRIGGERS: Array<[string, string]> = [
+    ['minimap-region-help', '領域 X / Y / W / H の説明'],
+    ['minimap-match-help', 'プレビューする試合の説明'],
+    ['minimap-outdir-help', '出力先の説明'],
+    ['minimap-name-pattern-help', '命名規則の説明'],
+  ];
+
+  it('renders a help trigger for each setting group', () => {
+    renderMinimap();
+    for (const [testId, name] of TRIGGERS) {
+      expect(screen.getByTestId(`${testId}-trigger`)).toHaveAccessibleName(name);
+    }
+  });
+
+  it('uses the shared region / output-dir / name-pattern wording', async () => {
+    const user = userEvent.setup();
+    renderMinimap();
+    await user.hover(screen.getByTestId('minimap-region-help-trigger'));
+    expect(screen.getByTestId('minimap-region-help-popover')).toHaveTextContent(
+      REGION_XYWH_HELP,
+    );
+    await user.hover(screen.getByTestId('minimap-outdir-help-trigger'));
+    expect(screen.getByTestId('minimap-outdir-help-popover')).toHaveTextContent(
+      OUTPUT_DIR_HELP,
+    );
+    await user.hover(screen.getByTestId('minimap-name-pattern-help-trigger'));
+    expect(
+      screen.getByTestId('minimap-name-pattern-help-popover'),
+    ).toHaveTextContent(NAME_PATTERN_HELP);
+  });
+
+  it('explains what the preview match selector does', async () => {
+    const user = userEvent.setup();
+    renderMinimap();
+    await user.hover(screen.getByTestId('minimap-match-help-trigger'));
+    const popover = screen.getByTestId('minimap-match-help-popover');
+    expect(popover).toHaveTextContent('プレビューに表示する試合');
+    expect(popover).toHaveTextContent(
+      '切り抜く試合は下の一覧のチェックボックスで選びます',
+    );
+  });
+
+  it('opens on keyboard focus and closes on Escape', async () => {
+    const user = userEvent.setup();
+    renderMinimap();
+    const trigger = screen.getByTestId('minimap-region-help-trigger');
+    act(() => {
+      trigger.focus();
+    });
+    expect(screen.getByTestId('minimap-region-help-popover')).toHaveTextContent(
+      '左上が原点',
+    );
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('minimap-region-help-popover')).toBeNull();
+  });
+
+  it('has no axe violations with a help popover open', async () => {
+    const { container } = renderMinimapWithPath();
+    act(() => {
+      screen.getByTestId('minimap-region-help-trigger').focus();
+    });
+    expect(await axe(container)).toHaveNoViolations();
+  }, 15000);
 });

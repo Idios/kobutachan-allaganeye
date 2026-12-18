@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **各画面の設定項目の意味が画面上で読めるようになりました**
+  ([#1137](https://github.com/Idios/kobutachan-allaganeye/issues/1137)):
+  「ミニマップ切抜き」「エクスポート」「KO / ASSIST」「KO / ASSIST の前後を切り抜く」
+  画面の設定項目の横に `?` を追加しました。マウスを乗せるか Tab キーで選択すると、
+  その値の意味・既定値・変更したときの効果が出ます。切り抜き画面の「束ね (秒)」など
+  一部の項目にマウスを乗せたときだけ出ていた説明も、キーボードから読める同じ形に
+  揃えました。画面の右端にある `?` の説明は、画面の外にはみ出さないよう左側へ
+  開くようにしました。
+
 - **マスク録画・配信レイアウト録画の検知経路を GUI から選べるようになりました**
   ([#1136](https://github.com/Idios/kobutachan-allaganeye/issues/1136)):
   録画を選んだあとの「詳細設定」に「検知経路」を追加しました。「標準」は従来どおりの

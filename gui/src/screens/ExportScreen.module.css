@@ -27,6 +27,13 @@
   font-family: var(--ae-font-mono);
   font-size: 10px;
   color: var(--ae-text-dim);
+}
+
+/* #1137 -- ラベル + help トリガーを横に並べる行。 */
+.fieldLabelRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-bottom: 4px;
 }
 

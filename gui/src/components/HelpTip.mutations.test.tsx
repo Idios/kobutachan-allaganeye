@@ -192,4 +192,119 @@ describe('HelpTip (mutation coverage, #1164)', () => {
     expect(above.className).toContain(styles.popover);
     expect(above.className).toContain(styles.popoverAbove);
   });
+
+  // #1137 -- 右端フリップの境界値。300px は CSS の max-width と一致させる。
+  it('marks the align-end class only when the popover flips to the left', async () => {
+    function rectAt(left: number): DOMRect {
+      return {
+        top: 100,
+        bottom: 115,
+        left,
+        right: left + 15,
+        width: 15,
+        height: 15,
+        x: left,
+        y: 100,
+        toJSON: () => ({}),
+      } as DOMRect;
+    }
+    const spy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(rectAt(window.innerWidth - 300));
+    render(
+      <HelpTip label="説明" testId="help">
+        説明本文
+      </HelpTip>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId('help-trigger'));
+    const start = screen.getByTestId('help-popover');
+    expect(start).toHaveAttribute('data-align', 'start');
+    expect(start.className).not.toContain(styles.popoverAlignEnd);
+
+    // 1px 右へ寄せると右の残りが 299px になる → 左に余白があるので反転する。
+    spy.mockReturnValue(rectAt(window.innerWidth - 299));
+    fireEvent(window, new Event('resize'));
+    const end = screen.getByTestId('help-popover');
+    expect(end).toHaveAttribute('data-align', 'end');
+    expect(end.className).toContain(styles.popover);
+    expect(end.className).toContain(styles.popoverAlignEnd);
+    expect(end.className).not.toContain(styles.popoverAbove);
+  });
+
+  it('keeps align=start at the exact boundary of the left room', async () => {
+    function rectAt(left: number): DOMRect {
+      return {
+        top: 100,
+        bottom: 115,
+        left,
+        right: left + 15,
+        width: 15,
+        height: 15,
+        x: left,
+        y: 100,
+        toJSON: () => ({}),
+      } as DOMRect;
+    }
+    // 右の残りが常に 300px 未満になる幅に固定し、左の余白だけを動かす。
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(500);
+    const spy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(rectAt(285));
+    render(
+      <HelpTip label="説明" testId="help">
+        説明本文
+      </HelpTip>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId('help-trigger'));
+    // 左の余白 (rect.right) がちょうど 300px なら反転できる。
+    expect(screen.getByTestId('help-popover')).toHaveAttribute(
+      'data-align',
+      'end',
+    );
+
+    // rect.right が 299px に落ちると左に余白が足りず、右は狭いままなので start のまま。
+    spy.mockReturnValue(rectAt(284));
+    fireEvent(window, new Event('resize'));
+    expect(screen.getByTestId('help-popover')).toHaveAttribute(
+      'data-align',
+      'start',
+    );
+  });
+
+  it('recomputes align on scroll while open', async () => {
+    function rectAt(left: number): DOMRect {
+      return {
+        top: 100,
+        bottom: 115,
+        left,
+        right: left + 15,
+        width: 15,
+        height: 15,
+        x: left,
+        y: 100,
+        toJSON: () => ({}),
+      } as DOMRect;
+    }
+    const spy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(rectAt(window.innerWidth - 100));
+    render(
+      <HelpTip label="説明" testId="help">
+        説明本文
+      </HelpTip>,
+    );
+    await userEvent.setup().click(screen.getByTestId('help-trigger'));
+    expect(screen.getByTestId('help-popover')).toHaveAttribute(
+      'data-align',
+      'end',
+    );
+    spy.mockReturnValue(rectAt(10));
+    fireEvent(document, new Event('scroll'));
+    expect(screen.getByTestId('help-popover')).toHaveAttribute(
+      'data-align',
+      'start',
+    );
+  });
 });

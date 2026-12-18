@@ -30,8 +30,10 @@ import { useEffect, useMemo, useState } from 'react';
 import screenLayout from '../styles/screen-layout.module.css';
 
 import { AllaganFrame } from '../components/AllaganFrame';
+import { HelpTip } from '../components/HelpTip';
 import { SampleModeBanner } from '../components/SampleModeBanner';
 import { ScreenHeader } from '../components/ScreenHeader';
+import { CODEC_HELP } from '../constants/helpText';
 import { toErrorState } from '../lib/appError';
 import { useAppStateStore } from '../state/appStateStore';
 import { useClipsStore, type ClipsRequest } from '../state/clipsStore';
@@ -63,6 +65,32 @@ const SECONDS_RE = /^\d+(\.\d+)?$/;
 
 /** 上位 N は 10 進の整数だけを受ける (`1e1` / `0x3` を数値として受け入れない)。 */
 const TOP_COUNT_RE = /^\d+$/;
+
+/**
+ * #1137 -- 設定項目の help 本文 (docs/ui-interaction-spec.md §1.7)。
+ * 既定値はコード定数から組み立て、doc 側に数値を複製しない。
+ */
+const PRE_HELP = [
+  `イベント時刻より前をどこまで含めるか（秒）です。既定は ${DEFAULT_MARGIN_SECONDS} 秒です。`,
+  '値を増やすと KO / ASSIST の直前の動きも入りますが、クリップは長くなります。0 にするとイベント時刻から始めます。',
+].join(' ');
+
+const POST_HELP = [
+  `イベント時刻より後をどこまで含めるか（秒）です。既定は ${DEFAULT_MARGIN_SECONDS} 秒です。`,
+  '値を増やすと KO / ASSIST の直後の動きも入りますが、クリップは長くなります。0 にするとイベント時刻で終わります。',
+].join(' ');
+
+const GAP_HELP = [
+  'この秒数以内に近いイベントを 1 本のクリップにまとめます。',
+  `まとめる幅は max(束ね, 前 + 後) 秒です。既定は ${DEFAULT_GAP_SECONDS} で、前後のマージン込みで重なるイベントだけをまとめます。`,
+  '上位 N 件の表示（--rank）では使いません。',
+].join(' ');
+
+const SORT_HELP =
+  '候補と上位 N 件の並び順です。スコア順は見せ場の評価が高い順、発生順は試合中の時刻順です。';
+
+const TOP_HELP =
+  'スコア上位の何件を切り抜くかです。空欄なら通常の候補一覧で 1 件ずつ切り抜きます。数値を入れると 1 ハイライト = 1 クリップで、その件数をまとめて切り抜けます。入力できるのは 1 以上の整数です。';
 
 /** CLI が既存出力を拒否したときの文言 (allaganeye/commands/clips.py)。 */
 const ALREADY_EXISTS_MARKER = 'clip output(s) already exist';
@@ -835,8 +863,11 @@ export function ClipsScreen() {
 
       <AllaganFrame className={styles.panel}>
         <div className={styles.controls}>
-          <label className={styles.controlField}>
+          <div className={styles.controlField}>
             <span>前 (秒)</span>
+            <HelpTip label="前 (秒)の説明" testId="clips-pre-help">
+              {PRE_HELP}
+            </HelpTip>
             <input
               type="number"
               min={0}
@@ -848,9 +879,12 @@ export function ClipsScreen() {
                 setMarginsError(null);
               }}
             />
-          </label>
-          <label className={styles.controlField}>
+          </div>
+          <div className={styles.controlField}>
             <span>後 (秒)</span>
+            <HelpTip label="後 (秒)の説明" testId="clips-post-help">
+              {POST_HELP}
+            </HelpTip>
             <input
               type="number"
               min={0}
@@ -862,24 +896,29 @@ export function ClipsScreen() {
                 setMarginsError(null);
               }}
             />
-          </label>
-          <label className={styles.controlField}>
+          </div>
+          <div className={styles.controlField}>
             <span>束ね (秒)</span>
+            <HelpTip label="束ね (秒)の説明" testId="clips-gap-help">
+              {GAP_HELP}
+            </HelpTip>
             <input
               type="number"
               min={0}
               step={1}
               value={gapText}
               aria-label="束ね (秒)"
-              title="束ね幅は max(束ね, 前+後) 秒です。既定の 0 では前後マージン込みで重なるイベントだけをまとめます（--rank では使いません）。"
               onChange={(e) => {
                 setGapText(e.target.value);
                 setMarginsError(null);
               }}
             />
-          </label>
-          <label className={styles.controlField}>
+          </div>
+          <div className={styles.controlField}>
             <span>形式</span>
+            <HelpTip label="形式の説明" testId="clips-codec-help">
+              {CODEC_HELP}
+            </HelpTip>
             <select
               value={codec}
               aria-label="形式"
@@ -888,11 +927,14 @@ export function ClipsScreen() {
               <option value="copy">無劣化 (copy)</option>
               <option value="h264">再エンコード (h264)</option>
             </select>
-          </label>
+          </div>
           {hasHighlights && (
             <>
-              <label className={styles.controlField}>
+              <div className={styles.controlField}>
                 <span>並び順</span>
+                <HelpTip label="並び順の説明" testId="clips-sort-help">
+                  {SORT_HELP}
+                </HelpTip>
                 <select
                   value={sortMode}
                   aria-label="並び順"
@@ -904,9 +946,12 @@ export function ClipsScreen() {
                   <option value="score">スコア順</option>
                   <option value="time">発生順</option>
                 </select>
-              </label>
-              <label className={styles.controlField}>
+              </div>
+              <div className={styles.controlField}>
                 <span>上位 N 件</span>
+                <HelpTip label="上位 N 件の説明" testId="clips-top-help">
+                  {TOP_HELP}
+                </HelpTip>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -917,7 +962,7 @@ export function ClipsScreen() {
                   data-testid="clips-top"
                   onChange={(e) => setTopText(e.target.value)}
                 />
-              </label>
+              </div>
             </>
           )}
         </div>

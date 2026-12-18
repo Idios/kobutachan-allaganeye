@@ -385,6 +385,64 @@ async function main() {
     await request('POST', `/session/${sessionId}/element/${id}/click`, {});
   }
 
+  // #1137: settings help (HelpTip) の hover / Tab focus / Escape を実バイナリで
+  // 確かめるための WebDriver W3C actions ヘルパ。
+  async function performActions(actions) {
+    await request('POST', `/session/${sessionId}/actions`, { actions });
+  }
+
+  async function hoverElement(cssSelector) {
+    const id = await findElement(cssSelector);
+    await performActions([
+      {
+        type: 'pointer',
+        id: 'mouse',
+        parameters: { pointerType: 'mouse' },
+        actions: [
+          {
+            type: 'pointerMove',
+            duration: 0,
+            origin: { 'element-6066-11e4-a52e-4f735466cecf': id },
+            x: 0,
+            y: 0,
+          },
+        ],
+      },
+    ]);
+  }
+
+  async function moveMouseAway() {
+    await performActions([
+      {
+        type: 'pointer',
+        id: 'mouse',
+        parameters: { pointerType: 'mouse' },
+        actions: [
+          {
+            type: 'pointerMove',
+            duration: 0,
+            origin: 'viewport',
+            x: 0,
+            y: 0,
+          },
+        ],
+      },
+    ]);
+  }
+
+  async function pressKey(value) {
+    await performActions([
+      {
+        type: 'key',
+        id: 'keyboard',
+        actions: [
+          { type: 'keyDown', value },
+          { type: 'keyUp', value },
+        ],
+      },
+    ]);
+  }
+
   async function screenshot(name) {
     const value = await request('GET', `/session/${sessionId}/screenshot`);
     if (typeof value !== 'string' || value.length < 128) {
@@ -638,6 +696,40 @@ async function main() {
         );
       });
       await screenshot('05-clips-ready.png');
+      // #1137: 設定項目の help が実バイナリで hover / Tab focus の両方で開き、
+      // Escape で閉じることを確かめる。
+      const gapHelpSelector = '[data-testid="clips-gap-help-popover"]';
+      const gapHelpReadable = async () =>
+        exec(
+          `const p = document.querySelector('${gapHelpSelector}');
+           return !!p && p.textContent.includes('max(束ね, 前 + 後)');`,
+        );
+      await hoverElement('[data-testid="clips-gap-help-trigger"]');
+      await waitFor('help popover on hover', gapHelpReadable);
+      await screenshot('05b-clips-help-hover.png');
+      await moveMouseAway();
+      await waitFor('help popover closed after hover ends', async () =>
+        exec(`return !document.querySelector('${gapHelpSelector}');`),
+      );
+      let tabbedToHelp = false;
+      for (let i = 0; i < 60; i += 1) {
+        await pressKey('\uE004');
+        const active = await exec(
+          "return document.activeElement && document.activeElement.getAttribute('data-testid') || '';",
+        );
+        if (active === 'clips-gap-help-trigger') {
+          tabbedToHelp = true;
+          break;
+        }
+      }
+      if (!tabbedToHelp) {
+        throw new Error('could not reach clips-gap-help-trigger by Tab');
+      }
+      await waitFor('help popover on keyboard focus', gapHelpReadable);
+      await pressKey('\uE00C');
+      await waitFor('help popover closed by Escape', async () =>
+        exec(`return !document.querySelector('${gapHelpSelector}');`),
+      );
       await click('[data-testid="clips-cut-1"]');
       await waitFor(
         'ClipsScreen result',
