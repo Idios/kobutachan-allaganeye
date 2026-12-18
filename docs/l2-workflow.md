@@ -216,7 +216,9 @@ Iron Law 5 の「Recommended 付き 2-4 択」に従い、実行可能な実機�
 
 ## Self-Test Report 規約 (validate-checklist CI ゲート)
 
-PR 本文の checkbox のうち **`受け入れ条件` / `Acceptance criteria` / `Self-Test Report` 節の中にあるもの**を `validate-checklist` ジョブが数え、`unchecked > 0` で fail させる (#936)。それ以外の節の checkbox は数えない。現行テンプレートでは全 16 box（受け入れ条件 2 + Self-Test Report 14）がすべて gate 対象であり、CI が数えない儀式用 checkbox は置いていない。Fast-Track PR では `#### Self-Test Report (machine-verified)` に実行したチェック（1 件以上）のみを `- [x]` で列挙すれば通過する。
+PR 本文の checkbox のうち **`受け入れ条件` / `Acceptance criteria` / `Self-Test Report` 節の中にあるもの**を `validate-checklist` ジョブが数え、`unchecked > 0` で fail させる (#936)。それ以外の節の checkbox は数えない。現行テンプレートでは全 17 box（受け入れ条件 2 + Self-Test Report 15）がすべて gate 対象であり、CI が数えない儀式用 checkbox は置いていない。Fast-Track PR では `#### Self-Test Report (machine-verified)` に実行したチェック（1 件以上）のみを `- [x]` で列挙すれば通過する。
+
+CLI オプションを追加・変更・削除する PR は、Self-Test Report の「CLI オプションの追加・変更・削除時」行で [`docs/ui-interaction-spec.md`](ui-interaction-spec.md) §「CLI オプションと GUI 到達性の対応表」の更新を確認する（#1138。宣言は `docs/declaration-catalog.md` の `cli-gui-parity`）。
 
 **日常の PR (base=`develop-*`) では job が red でもマージは構造的にブロックされない。** `validate-checklist` は required status check だが保護対象は `main` と `release/*` だけである。保護対象・required の 8 件・除外理由の正は [`docs/release-process.md` §ブランチ保護と required status checks](release-process.md) にある。
 
