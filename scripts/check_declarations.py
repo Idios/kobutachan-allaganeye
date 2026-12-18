@@ -631,6 +631,62 @@ def check_indicator_events(root: Path) -> list[str]:
     return problems
 
 
+def check_phase_split_thresholds(root: Path) -> list[str]:
+    """Phase 分割閾値 (30 / 1000) と規模除外パターン数が check_scope.py と check-pr-checklist.js で一致することを検査する。"""
+    py_path = root / "scripts" / "check_scope.py"
+    js_path = root / ".github" / "scripts" / "check-pr-checklist.js"
+    if not py_path.is_file():
+        return ["phase-split-thresholds: scripts/check_scope.py が無い"]
+    if not js_path.is_file():
+        return ["phase-split-thresholds: .github/scripts/check-pr-checklist.js が無い"]
+    py_text = py_path.read_text(encoding="utf-8")
+    js_text = js_path.read_text(encoding="utf-8")
+
+    py_files_m = re.search(r"^MAX_PHASE_FILES\s*=\s*(\d+)", py_text, re.M)
+    py_lines_m = re.search(r"^MAX_PHASE_LINES\s*=\s*(\d+)", py_text, re.M)
+    js_files_m = re.search(r"^const\s+MAX_PHASE_FILES\s*=\s*(\d+);", js_text, re.M)
+    js_lines_m = re.search(r"^const\s+MAX_PHASE_LINES\s*=\s*(\d+);", js_text, re.M)
+    if not (py_files_m and py_lines_m and js_files_m and js_lines_m):
+        return [
+            "phase-split-thresholds: MAX_PHASE_FILES / MAX_PHASE_LINES 定数を抽出できない"
+        ]
+
+    problems: list[str] = []
+    if py_files_m.group(1) != js_files_m.group(1):
+        problems.append(
+            f"phase-split-thresholds: MAX_PHASE_FILES が不一致 "
+            f"(check_scope.py={py_files_m.group(1)}, check-pr-checklist.js={js_files_m.group(1)})"
+        )
+    if py_lines_m.group(1) != js_lines_m.group(1):
+        problems.append(
+            f"phase-split-thresholds: MAX_PHASE_LINES が不一致 "
+            f"(check_scope.py={py_lines_m.group(1)}, check-pr-checklist.js={js_lines_m.group(1)})"
+        )
+
+    py_excl = re.findall(
+        r"re\.compile\(r\"([^\"]+)\"\)",
+        _event_block(py_text, "_SIZE_EXCLUDED_PATTERNS", "def _normalize_path"),
+    )
+    js_excl = [
+        m.replace(r"\/", "/")
+        for m in re.findall(
+            r"^\s*/(\^.+)/,",
+            _event_block(
+                js_text,
+                "const SIZE_EXCLUDED_PATTERNS",
+                "function isExcludedFromSizeCount",
+            ),
+            re.M,
+        )
+    ]
+    if not py_excl or not js_excl or py_excl != js_excl:
+        problems.append(
+            f"phase-split-thresholds: 規模除外パターン集合が不一致 "
+            f"(check_scope.py={py_excl}, check-pr-checklist.js={js_excl})"
+        )
+    return problems
+
+
 _GATES.update(
     {
         "check_exit_codes": check_exit_codes,
@@ -640,6 +696,7 @@ _GATES.update(
         "check_required_checks": check_required_checks,
         "check_path_refs": check_path_refs,
         "check_indicator_events": check_indicator_events,
+        "check_phase_split_thresholds": check_phase_split_thresholds,
     }
 )
 

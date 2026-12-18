@@ -17,7 +17,7 @@
 3. **NO UNDOCUMENTED SCOPE CREEP (無計画な「ついで直し」禁止 / 波及拡大は文書化経由)**
    - 影響範囲外の無関係な変更（「ついでに直した」「前から気になっていた軽微な改善」）を混ぜるのは引き続き禁止。`scope-guard` skill で別 issue 起票または revert する
    - 一方で、影響範囲調査・テスト・レビューで判明した**直接の波及先**（呼び出し元・テスト・CI・機械ガード・関連ドキュメント・同種バグの横展開）は、**その場で無記録に直さず計画文書（または最小 5 行の軽量変更メモ）へ立ち戻って影響範囲と検証方法を記録してから**修正・テストする正当なスコープ拡大として受け入れる（`impact-converge` skill、#1236）
-   - 大規模化（touched > 30 file または diff > 1000 line）や別レイヤーの独立設計が必要な場合は `AskUserQuestion` でユーザーに Phase 分割 / 別 issue 分離を確認する
+   - 大規模化（touched > 30 file または diff > 1000 line）や別レイヤーの独立設計が必要な場合は `AskUserQuestion` でユーザーに Phase 分割 / 別 issue 分離を確認する（集計はテスト・生成物・台帳・計画/アーカイブ文書および削除行を除く実質対象ファイル数 > 30 または実質追加行数 > 1,000）
 
 4. **NO Closes / Fixes / Resolves KEYWORDS**
    - PR 本文・コミットメッセージで issue 自動クローズキーワード禁止
@@ -44,9 +44,8 @@
      手順の正は `docs/testing-guide.md` §「GUI mutation testing」§「変更したときのチェックリスト」。skill `mutation-test-loop` を使う場合は `--since` に `--include-test-changes` を足すこと（付けないとテスト変更だけの差分が 0 件になる）
    - ロジック変更 (`gpu_detector.py` / `audio/*.py` / `video/detector.py` / `gui/src-tauri/**` 等) を含む場合は、ユーザー (Idios) に実機検証 (GPU / audio / 長時間動画 / GUI Tauri 起動) を `AskUserQuestion` で依頼する。「mock テスト pass = 実機検証不要」は Red Flag (失敗パターン B 再発)
    - **GUI 評価は WSL headless GUI E2E を使う (Iron Law 6 GUI 条)**: `gui/src/**` / `gui/src-tauri/**` / `scripts/e2e/**` / `scripts/wsl-gui-e2e.sh` の変更評価では、mock / unit test や `npm run tauri dev` の目視だけで済ませず、実 Tauri バイナリを WebDriver で操作する `scripts/wsl-gui-e2e.sh`（実操作は `--workflow`）を使う。変更した操作が既存 workflow に無ければシナリオを同 PR で拡張する。手順は `docs/wsl-gui-test.md`、運用は skill `gui-eval`。WSL 環境等で実行できない場合は 1 行で未実施理由を記録し、`AskUserQuestion` でユーザー (Idios) の実機検証へフォールバックする。「mock テスト pass = GUI 評価完了」は Red Flag
-   - **PR 作成 Pre-flight (#659 で運用化、#722 で Step 0 ハードゲート追加、L-β β-4 で Step 5 Codex adversarial-review 追加)**: Step 0 = `gh pr list --search "<元issue#>" --state open` でハードゲート (<1s、build/verify の前) → Step 1 base 同期 (`git fetch origin <base>`) → Step 2 取り込み未済 commit (`git log HEAD..origin/<base>`) → Step 3 touched files 交差判定 → Step 4 並行 PR 重複再確認 (`gh pr list --search "<元issue#>" --state all`) → Step 5 Codex adversarial-review (focus は固定の例示から選ばず本 PR の diff から導出する — 新設・変更した外部入力境界と不可逆操作の対応ペアを列挙して必ず含める。ペアがゼロならゼロと focus に明記する)。Step 0 と Step 4 は検出 window が異なるため両方実施。「コンフリクト出ないから OK」「Step 0 で 0 件だったから Step 4 skip」は Red Flag (失敗パターン C 再発、`docs/l2-workflow.md` §「PR 作成 Pre-flight」 参照)
-   - **resume-plan handoff (#722 で運用化)**: resume task prompt を user に提示する際は 1 行目に `EXECUTOR: self|dispatch (origin=..., generated=...)` を明記。生成側 origin が継続実行 (self) か abort (dispatch) かを prompt 自身で自記する。詳細は `docs/l2-workflow.md` §「resume-plan handoff protocol」 参照
-   - PR 本文には machine-verified を `[x]` で、machine-unverifiable を plain bullet `-` で書き分ける (`docs/l2-workflow.md` §「Self-Test Report 規約」)。詳細手順は `docs/l2-workflow.md` §「PR 作成 path 別自動チェック」 / §「実機検証 trigger 表」 参照
+   - **PR 作成 Pre-flight (Step 1-4)**: **Step 1** base 同期 (`git fetch origin <base>`) と取り込み未済 commit (`git log HEAD..origin/<base>`) の変更ファイル交差確認 → **Step 2** 規模・スコープ事前検査 (`python3 scripts/check_scope.py --base origin/<base>`、実質対象ファイル数 > 30 または実質追加行数 > 1,000 の場合は PR 作成前に Phase 分割を検討し、承認済み大規模変更は `--allow-large` と承認理由を `Self-Test Report` に記録) → **Step 3** 変更 path 別のローカル自動チェック全 pass → **Step 4** Codex adversarial-review (focus は固定の例示から選ばず本 PR の diff から求める — 新設・変更した外部入力境界と不可逆操作の対応ペアを列挙して必ず含める。ペアがゼロならゼロと focus に明記する)。「コンフリクト出ないから OK」は Red Flag (`docs/l2-workflow.md` §「PR 作成 Pre-flight」 参照)
+   - **PR 本文の規模別 2 段階規約**: 実質追加行数（テスト・生成物・台帳・計画/アーカイブ文書および削除行を除く）が **150 行未満**で、外部入力境界・metadata スキーマ・CLI オプションの追加・変更を含まず、かつ俯瞰レビュー起動条件に該当しない小規模変更（50 行未満の軽微 doc 修正を含む）は **Fast-Track 定型本文（10〜15 行）**で提出できる（Fast-Track では `destructive write boundary audit` と `俯瞰レビュー` の記載を免除し、`計画・波及収束:`・`収束ゲート:`・`- Refs #...`・`CHANGELOG entry:`、および対象 path 変更時の `実機検証` / `GUI E2E` を記載する）。machine-verified は `[x]`、machine-unverifiable は plain bullet `-` で書き分ける (`docs/l2-workflow.md` §「Self-Test Report 規約」 / §「PR body 規約」 参照)
 
 ## Red Flags (この思考が浮かんだら STOP)
 
@@ -64,7 +63,7 @@
 | 「mock テスト pass = 実機検証不要」 | Iron Law 6 違反。GPU / audio / 長時間動画 / GUI Tauri は mock 不可。該当 path 変更時は `AskUserQuestion` で依頼 |
 | 「mock テスト pass = GUI 評価完了」「GUI は `npm run tauri dev` の目視だけでよい」 | Iron Law 6 違反。GUI 評価は `scripts/wsl-gui-e2e.sh`（実操作は `--workflow`、skill `gui-eval`）で行う。実行不能なら 1 行で未実施理由を記録し `AskUserQuestion` で実機検証依頼 |
 | 「コンフリクト出ないから base 取り込み確認は不要」 | Iron Law 6 Pre-flight 違反。merge 可否と機能 regression は別軸。PR #627 Round 4 の失敗パターン C 再発 |
-| 「並行 worktree PR は計画段階で確認したから PR 作成時は skip」 | Iron Law 6 Pre-flight 違反。計画後に別 worktree が PR 提出するケースあり (#646 / #647)。PR 作成時にも実施 |
+| 「30 ファイル / 1,000 行を超えたが 1 本の PR で出してしまおう」 | Iron Law 3 / Pre-flight 違反。PR 作成前に `scripts/check_scope.py --base` で検知し Phase 分割を検討する |
 | 「(A) PR 内修正は PR が大きくなるから別 issue にしよう」 | レビュー摘出問題は原則 (A) PR 内追加修正 (`docs/l2-workflow.md` §「(A) PR 内修正優先 規約」)。サイズだけで (B) を選ばない |
 
 詳細は `docs/l2-workflow.md` を参照。Iron Law が不明確な場合は先に l2-workflow.md を読むこと。
@@ -381,7 +380,7 @@ Python 依存は 2 層構成 (#916)。`pyproject.toml` = **外部への互換範
 - 既存 skill（repo 内 `.agents/skills/`）: `impact-converge`, `review-pr`, `iterate-review`, `enforce-acceptance-criteria`, `scope-guard`, `create-task`, `close-issue`, `release`, `gui-eval`, `mutator`, `mutation-test-loop`（利用環境の skill tool または手動追従で実行）。`mutator` / `mutation-test-loop` は `@mizchi/mutator` 同梱の skill を配置したもの（`mutator/SKILL.md` のみ `--dir` の 1 文を repo 構成へ調整。詳細は `docs/testing-guide.md` §エージェント skill）。外部基盤 5 スキル（`obra/superpowers` v7.1.0, MIT: `systematic-debugging`, `writing-plans`, `executing-plans`, `test-driven-development`, `verification-before-completion`）は repo に同梱せず、ユーザー環境の `~/.config/opencode/skills/` に配置して利用する（#1236、配置案内: `docs/developer-setup.md`）
 - **変更収束ワークフロー（基本プロセス、#1236）**: 機能追加・リファクタだけでなく**すべてのコード変更・設定変更・バグ修正**で「**影響確認 → 文書化 → 実装・テスト → 波及立ち戻り → 収束**」を標準プロセスとする（詳細 SSoT: [`docs/l2-workflow.md` §変更収束ワークフロー](docs/l2-workflow.md#変更収束ワークフロー-1236)）。小規模変更も**最小 5 行の軽量変更メモ**を必須とし、**純粋な誤字修正のみ** `影響確認: 影響なし（純粋な誤字修正）` の 1 行確認で省略可。発火点は `impact-converge`（`R-W1`〜`R-W4`）・`scope-guard`・`review-pr` Step 5.2（`R-P1`）・`iterate-review` Step 2.4/3.1（`R-I11`）、pin test は `tests/scripts/test_skill_record_verification.py`。完了時は PR 本文へ `計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 0 件)` を 1 行記録する（空欄・無記載は未実施扱い）
 - ユーザー (Idios) が戦略・方針を判断し、主エージェントは選択肢提示と実装を担う
-- skill (`.agents/skills/*/SKILL.md`) 改修 PR は mizchi `empirical-prompt-tuning` protocol に従う。詳細は [`docs/l2-workflow.md` §skill 改修ワークフロー](docs/l2-workflow.md#skill-改修ワークフロー-empirical-prompt-tuning) を参照
+- skill (`.agents/skills/*/SKILL.md`) の新規作成や複雑な構造変更時は、任意で mizchi `empirical-prompt-tuning` protocol を参照できる（必須ゲートではない）。詳細は [`docs/l2-workflow.md` §skill 改修ワークフロー](docs/l2-workflow.md#skill-改修ワークフロー-empirical-prompt-tuning) を参照
 - 規約 / ガード / チェックを**新設**する PR は **3 点セット** (①発火点をファイルと行で指定 ②非実施時の 1 行記録義務 ③発火側の red 実証) を必ず揃える。詳細は [`docs/l2-workflow.md` §規約・ガード導入の 3 点セット](docs/l2-workflow.md) を参照
 - 同じ事実を 2 spot 以上に書く場合は [`docs/declaration-catalog.md`](docs/declaration-catalog.md) に 1 行登録する (SSoT / 複製 spot / mode / gate)。台帳の自己整合は `scripts/check_declarations.py`、id 集合の消失は `tests/scripts/test_check_declarations.py` が検出する (#1079)
 
@@ -413,7 +412,7 @@ PR 作成後は `iterate-review` skill (<PR#>) で review-fix ループを自走
 5. **最終差分の Codex adversarial-review**: 修正群の後、最終 diff に `codex review --base <base>` を回す（差分が大きく複数ファイルに跨る場合は省略しない）。
 6. **最終 HEAD の証拠**: PR 本文の数値・チェックは**最終 HEAD で再計測**する。未実施に `[x]` を付けない。deferred は issue # 必須。全指摘 ID（P3 含む）の対応表を置く。
 
-- **発火点**: `.agents/skills/review-pr/SKILL.md` §Step 5.2「変更の差分検証」 / `.agents/skills/iterate-review/SKILL.md` §Step 2.4 と §Step 3.1「差分検証ゲート」（要求 ID `R-I11`、`tests/scripts/test_skill_record_verification.py` が発火行を pin。living doc の行番号は `check_declarations.py` の line-refs 規約で書けないため Step 名 + pin test で特定する） / ユーザーに見える挙動変更を含む PR の Pre-flight Step 5 後
+- **発火点**: `.agents/skills/review-pr/SKILL.md` §Step 5.2「変更の差分検証」 / `.agents/skills/iterate-review/SKILL.md` §Step 2.4 と §Step 3.1「差分検証ゲート」（要求 ID `R-I11`、`tests/scripts/test_skill_record_verification.py` が発火行を pin。living doc の行番号は `check_declarations.py` の line-refs 規約で書けないため Step 名 + pin test で特定する） / ユーザーに見える挙動変更を含む PR の Pre-flight Step 4 後
 - **非実施時の記録義務**: PR 本文に 1 行 `収束ゲート: 再現 <実測> / 差分検証 <旧vs新・層間一致・OS境界> / docs <更新先> / ID トリアージ <fixed|deferred(#)|won't-fix(理由)>` を置く（空欄・無記載は未実施扱い）
 - **red 実証**: 本節は PR #1229 の 2 巡（Codex 0 件でも R1–R7 残存）と ae-eval3 の再検証（修正が新たな退行を生んだ）を根拠に新設・更新（2026-12-14）。旧手順では R1–R7 の ID 表・差分検証・層間一致が欠けて 2 巡しても収束しなかった（Red）。`tests/scripts/test_skill_record_verification.py` が R-I11 の発火行を要求し、AGENTS.md と skill の両方から発火行を外すと red になる（発火側の pin）。宣言台帳は `docs/declaration-catalog.md` の `convergence-gate` 行。
 
@@ -472,7 +471,7 @@ subprocess / IPC / OS API を介した encoding fix を行うときは、**以�
 
 ### 大規模 refactor の Phase 分割
 
-単一 PR で touched files > 30 file or diff > 1000 line を超えそうな refactor は [`docs/refactor-pattern.md`](docs/refactor-pattern.md) §1 適用条件を確認し、Phase 分割を検討する。AppError migration (#663→#689→#714/716/725/730/733→#745→#746) が reference 実例。
+単一 PR で実質対象ファイル数 > 30 または実質追加行数 > 1,000（テスト・生成物・台帳・計画/アーカイブ文書および削除行を除く）を超えそうな変更は [`docs/refactor-pattern.md`](docs/refactor-pattern.md) §1 適用条件を確認し、Phase 分割を検討する。AppError migration (#663→#689→#714/716/725/730/733→#745→#746) が reference 実例。
 
 ## 用語 sweep 完全性 checklist (#1041/#1042 教訓)
 
@@ -500,7 +499,7 @@ sweep は **「旧用語リスト更新 → sweep 前の実 tree で red を確�
 
 ## destructive write boundary audit checklist (#930 教訓)
 
-**発火条件**: 本 PR が**新設・変更した外部入力境界** (CLI option / metadata field / GUI 自由入力 / 環境変数) と、そこから**到達する不可逆操作** (上書き / 削除 / truncate) がある場合。**既存境界の入力の扱いを変えただけでも発火する** (本節の 4 問は「新しい書込経路を足す / 既存の書込経路の入力を変えるとき」を対象とするため)。[`docs/l2-workflow.md` §Step 5 の focus 導出手順](docs/l2-workflow.md) と**同じトリガー語で発火する対の規約**であり、片方を実施したら他方も実施する。
+**発火条件**: 本 PR が**新設・変更した外部入力境界** (CLI option / metadata field / GUI 自由入力 / 環境変数) と、そこから**到達する不可逆操作** (上書き / 削除 / truncate) がある場合。**既存境界の入力の扱いを変えただけでも発火する** (本節の 4 問は「新しい書込経路を足す / 既存の書込経路の入力を変えるとき」を対象とするため)。[`docs/l2-workflow.md` §Step 4 の focus 導出手順](docs/l2-workflow.md) と**同じトリガー語で発火する対の規約**であり、片方を実施したら他方も実施する。
 
 > **配置の意図**: 本節は §開発ワークフロー §バグ修正時の方針 の**配下ではない**。#930 の欠陥を作り込んだのは feature PR (#787 / #885) であって bug-fix workflow ではないため、その位置では本件に対して一度も発火しない。
 
@@ -511,7 +510,7 @@ sweep は **「旧用語リスト更新 → sweep 前の実 tree で red を確�
 3. **その同一性は書込対象どうしの間でも一意か** — 複数の対象が同じ書込先に解決しうるか (例: 2 つの match が同名ファイルへ落ちる)。一意でないなら衝突時の挙動を示す
 4. **失敗時に不可逆か** — truncate / 上書き / 削除を伴うか。伴うなら、失敗しても原本が残る順序 (temp へ書いてから `os.replace` 等) になっているか
 
-**実装 PR では 4 問の答えを PR 本文に明示する。** 該当なしなら「新設・変更した外部入力境界なし」を 1 行書く (無記載では「検査してゼロだった」と「検査しなかった」が区別できない)。
+**実装 PR（Standard 本文）では 4 問の答えを PR 本文に明示する。** 該当なしなら「新設・変更した外部入力境界なし」を 1 行書く (無記載では「検査してゼロだった」と「検査しなかった」が区別できない。なお Fast-Track PR は外部入力境界の新設・変更を含まないことが適用条件であるため、Fast-Track 宣言自体をもって本 1 行の個別記載は免除される)。
 
 > **根拠 (#930)**: `--name-pattern` の値が `-o` の外へ脱出し、原本 MP4 を **exit 0 + `[OK]` のまま不可逆に破壊しうる**欠陥が、plan → subagent → `review-pr` → Codex adversarial-review → `iterate-review` の 5 層をすべて通過した。当時の skill には「security」「外部入力」という**抽象語の観点は既に存在していた**。それでも検出されなかった。**抽象語の観点は具体的な欠陥クラスへの検出力を持たない。検出力は具体列挙にのみ宿る。**
 
@@ -526,7 +525,7 @@ sweep は **「旧用語リスト更新 → sweep 前の実 tree で red を確�
 - **Verification (`verification-before-completion`)**: 完了・pass を主張する前に最新 HEAD で検証コマンドを実行し実測出力を確認する
 - **Brainstorming**: creative work (新規 feature / 大きな設計変更 / refactor) 前に必ず行う
 - **Code review**: `review-pr` / `iterate-review` と独立レビュー（Codex + [`docs/overview-review-guide.md`](docs/overview-review-guide.md)）で受け入れ条件・収束ゲート・波及収束を検証する
-- **Worktree**: 拠点・トリガー別に住み分け（[`docs/l2-workflow.md`](docs/l2-workflow.md) §二拠点並列開発）
+- **チェックアウト運用**: VS Code（WSL2 + Windows の二拠点併用）で、各拠点とも linked worktree を作らない単一リポジトリのブランチ切替で開発する（[`docs/l2-workflow.md`](docs/l2-workflow.md) §二拠点並列開発）
 
 ## Codex 運用
 
@@ -536,8 +535,8 @@ Codex を Iron Law 3 / 5 と衝突しない形で workflow に統合する。設
 
 - 全 turn 自動の Stop-time review gate は **OFF のまま**保持 (spec O1 (b) 確定)
 - 代わりに `review-pr` (Step 5a) と `iterate-review` 内で**明示 invocation**
-- Iron Law 6 Pre-flight Step 5 として Codex adversarial-review を必ず実行 ([`docs/l2-workflow.md` §PR 作成 Pre-flight](docs/l2-workflow.md#pr-作成-pre-flight-iron-law-6-サブ条))
-- **invocation path は 3-tier** (#795): **tier 1 (default) = `codex` CLI 直接呼び出し** (`codex review`、terminal から Codex を実行) / tier 2 (fallback) = Codex CLI fail 時のみ主エージェントが直接レビュー + Codex fallback notice (C6) / tier 3 (escalation) = Idios が直接 invoke。詳細は [`docs/l2-workflow.md` §Step 5 の invocation path](docs/l2-workflow.md#step-5-の-invocation-path-3-tier795)
+- Iron Law 6 Pre-flight Step 4 として Codex adversarial-review を必ず実行 ([`docs/l2-workflow.md` §PR 作成 Pre-flight](docs/l2-workflow.md#pr-作成-pre-flight-iron-law-6-サブ条))
+- **invocation path は 3-tier** (#795): **tier 1 (default) = `codex` CLI 直接呼び出し** (`codex review`、terminal から Codex を実行) / tier 2 (fallback) = Codex CLI fail 時のみ主エージェントが直接レビュー + Codex fallback notice (C6) / tier 3 (escalation) = Idios が直接 invoke。詳細は [`docs/l2-workflow.md` §Step 4 の invocation path](docs/l2-workflow.md#step-4-の-invocation-path-3-tier795)
 
 ### rescue (C4)
 
@@ -557,7 +556,7 @@ Codex CLI が rate-limit / quota / network / auth 等で fail した場合、**�
 
 ### subagent + Codex 直列構成 (C5)
 
-大規模実装 / 重要 PR では fresh subagent が実装 → controller が reachability 確認 → Codex review (agent 実行は `codex` CLI review = 3-tier の tier 1 と同様) で adversarial pass → 主エージェント + Idios で triage、の **4 stage 直列**で進める。Iron Law 6 Pre-flight Step 5 (C2、PR 作成直前 / 必須) とは別用途で、`review-pr` 段階の **deep-dive** で使う optional flow。
+大規模実装 / 重要 PR では fresh subagent が実装 → controller が reachability 確認 → Codex review (agent 実行は `codex` CLI review = 3-tier の tier 1 と同様) で adversarial pass → 主エージェント + Idios で triage、の **4 stage 直列**で進める。Iron Law 6 Pre-flight Step 4 (C2、PR 作成直前 / 必須) とは別用途で、`review-pr` 段階の **deep-dive** で使う optional flow。
 
 詳細 (Flow 図 / 違い table / 並列ではなく直列にする理由) は [`docs/l2-workflow.md` §subagent + Codex 直列構成](docs/l2-workflow.md#subagent--codex-直列構成-c5) を参照。
 
@@ -581,7 +580,7 @@ Codex CLI が rate-limit / quota / network / auth 等で fail した場合、**�
 - spec / design doc / 計画書 執筆完了後・ユーザーレビュー前
 - brainstorming で選択肢が割れて決めきれないとき
 - 受け入れ条件を新規策定した issue の起票前
-- PR 作成時の CI ゲート起動条件（`#945` / `#1234`: `(a)` doc-only PR / `(b)` `docs/superpowers/{specs,plans}/` への新規追加 / `(c)` doc ファイル過半 / `(d)` doc 変更行数 50 行以上かつ 50% 以上。`CHANGELOG.md` は比率・行数計算から除外）およびリリース Step 0a-2
+- PR 作成時の CI ゲート起動条件（`#945` / `#1234`: `(a)` 50 行以上の doc-only PR / `(b)` `docs/superpowers/{specs,plans}/` への新規追加 / `(c)` 50 行以上かつ doc ファイル過半 / `(d)` doc 変更行数 50 行以上かつ 50% 以上。`CHANGELOG.md` は比率・行数計算から除外）およびリリース Step 0a-2
 
 ### 俯瞰レビューと Codex の棲み分け
 
@@ -617,9 +616,7 @@ Codex は `codex` CLI を terminal から直呼びする（権限・導入が無
 
 ## PR 作成ルール
 
-PR Pre-flight・path 別自動チェック・実機検証 trigger・Self-Test Report 規約・(A) PR 内修正優先・PR 規約 (develop ベース / Closes 禁止 / 1 PR = 1 scope / session-id 等) は [`docs/l2-workflow.md`](docs/l2-workflow.md) 各 § を参照。Iron Law 6 (本ファイル §Iron Law) も参照。
-
-resume task prompt 生成 (skill / session が user に dispatch 用 prompt を提示する場面) は [`docs/l2-workflow.md`](docs/l2-workflow.md) §「resume-plan handoff protocol」 で定義した `EXECUTOR: self|dispatch (origin=..., generated=...)` ディレクティブを遵守する (#722)。
+PR Pre-flight・規模別 2 段階本文（Fast-Track / Standard）・path 別自動チェック・実機検証 trigger・Self-Test Report 規約・PR 規約 (develop ベース / Closes 禁止 / 1 PR = 1 scope / session-id 等) は [`docs/l2-workflow.md`](docs/l2-workflow.md) 各 § を参照。Iron Law 6 (本ファイル §Iron Law) も参照。
 
 ## ユーザー指示の短縮記法
 

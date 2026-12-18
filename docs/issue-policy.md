@@ -88,25 +88,31 @@ issue の優先度を示すラベル。全 issue に必須ではなく、優先�
 | --- | --- | --- |
 | `^allaganeye/` | l1-cli | bug / refactor / task |
 | `^tests/` | l1-cli | test |
+| `^schemas/` | l1-cli | feat / task |
 | `^gui/src/` | l2a-gui | feat(gui) / fix(gui) |
 | `^gui/src-tauri/` | l2a-gui | feat(gui) / refactor(gui) |
 | `^gui/scripts/` | l2a-gui | task |
 | `^gui/[^/]+$` (catch-all、`gui/` 直下の package.json / vite.config.ts / index.html / tsconfig*.json / eslint.config.js / .prettierrc.json / README.md / .gitignore / package-lock.json 等) | l2a-gui | feat(gui) / chore(gui) |
 | `^scripts/` | l2b-installer | feat(installer) / fix(installer) |
 | `^\.github/workflows/` | l2-ci | ci |
+| `^\.github/scripts/` | l2-ci | ci |
+| `^\.github/dependabot\.yml$` | l2-ci | chore(ci) |
 | `^\.github/ISSUE_TEMPLATE/` | l2-workflow | task / doc |
+| `^\.github/pull_request_template\.md$` | l2-workflow | task / doc |
 | `^\.agents/` | l2-workflow | refactor(skill) / chore(skills) |
+| `^\.vscode/` | l2-workflow | chore |
 | `^docs/` | l2-docs | doc |
-| `^AGENTS\.md$` | l2-docs | doc |
-| `^README\.md$` | l2-docs | doc |
-| `^pyproject\.toml$` | l1-cli | chore |
+| `^image/` / `^assets/` / `^_includes/` / `^_layouts/` / `^_config\.yml$` / `^404\.md$` | l2-docs | doc |
+| `^AGENTS\.md$` / `^README\.md$` / `^CHANGELOG\.md$` / `^LICENSE$` | l2-docs | doc |
+| `^pyproject\.toml$` / `^constraints\.txt$` | l1-cli | chore |
 | `^\.markdownlint-cli2\.yaml$` | l2-ci | chore(ci) |
-| `^\.gitignore$` | l2-workflow | chore |
+| `^\.gitignore$` / `^\.gitattributes$` | l2-workflow | chore |
 
 #### 判定規則
 
-- **distinct scope 数 ≥ 2**: multi-scope change。`scripts/check_scope.py` が exit 1 で警告を出し、Iron Law 3 (`scope-guard` / `impact-converge`) に従い (a) 計画文書に記録済みの直接の波及拡大として同 PR 進行 / (b) 無関係な混入の revert または別 issue 分離 / (c) ユーザー承認による scope 拡大 として整理する
-- **unknown path**: 上記表に hit しない path が含まれている。`scripts/check_scope.py` が exit 1 で警告する。本表と `scripts/check_scope.py` に追記するか、不要な変更を除外する
+- **distinct scope 数 ≥ 2**: multi-scope change。`scripts/check_scope.py` が既定で exit 1 を出す。Iron Law 3 (`scope-guard` / `impact-converge`) に従い、計画文書に記録済みの直接の波及拡大またはユーザー承認済みの横断変更であれば `--allow-multi-scope` を指定し PR 本文の `Self-Test Report` に理由を記録する。無関係な混入であれば revert または別 issue へ分離する
+- **unknown path**: 上記表に hit しない path が含まれている。`--allow-multi-scope` 指定時も常に exit 1 で停止する。本表と `scripts/check_scope.py` に追記するか、不要な変更を除外する
+- **Phase 分割基準（変更規模検査）**: テスト・生成物・台帳・計画/アーカイブ文書（`docs/superpowers/**` / `docs/archive/**` / `docs/audits/**`）および純削除ファイルを除いた **実質対象ファイル数 > 30**、または同対象ファイルの **実質追加行数（削除行を含まない追加行合計） > 1,000** で exit 1 を出す。ユーザー承認済みの大規模変更は `--allow-large` を指定し、PR 本文の `Self-Test Report` に承認理由を記録する
 
 #### メンテナンス
 

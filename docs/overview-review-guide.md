@@ -17,11 +17,12 @@
 - spec / design doc / 計画書 執筆完了後・ユーザーレビュー前
 - brainstorming で選択肢が割れて決めきれないとき
 - 受け入れ条件を新規策定した issue の起票前
-- PR 作成時・レビュー時の CI ゲート起動条件（`#945` / `#1234`、`.github/scripts/check-pr-checklist.js`）:
-  - `(a)` doc-only PR（`CHANGELOG.md` を除く全変更ファイルが `docs/**` / `*.md`）
-  - `(b)` `docs/superpowers/specs/**` または `docs/superpowers/plans/**` への新規ファイル追加を含む PR
-  - `(c)` `CHANGELOG.md` を除く変更ファイルのうち doc ファイル数が過半の PR
+- PR 作成時・レビュー時の CI ゲート起動条件（`#945` / `#1234` / Stage 1-1 軽微 doc 除外、`.github/scripts/check-pr-checklist.js`）:
+  - `(a)` 50 行以上の doc-only PR（`CHANGELOG.md` を除く全変更ファイルが `docs/**` / `*.md` かつ doc 変更行数 50 行以上）
+  - `(b)` `docs/superpowers/specs/**` または `docs/superpowers/plans/**` への新規ファイル追加を含む PR（行数不問）
+  - `(c)` `CHANGELOG.md` を除く変更ファイルのうち doc ファイル数が過半かつ doc 変更行数が 50 行以上の PR
   - `(d)` `CHANGELOG.md` を除く doc 変更行数が 50 行以上かつ全変更行数の 50% 以上の PR
+  - ※ `CHANGELOG.md` を除く doc 変更行数（追加＋削除）が **50 行未満** の軽微な文書修正（`(b)` を除く）は起動対象外とし、Fast-Track 定型本文を使用できる
 - リリース手順の Step 0a-2（`.agents/skills/release/SKILL.md`、必須）
 
 ## 非対象（Codex 等の技術 adversarial review へ）

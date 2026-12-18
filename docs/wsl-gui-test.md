@@ -70,12 +70,12 @@ cargo install tauri-driver --locked
 - `x11-utils` は Xvfb 起動確認に使う `xdpyinfo` を提供する。
 - `ffmpeg` は apt 版で動くが、検出精度の byte-exact 比較をする場合は CI と同じ
   BtbN linux64 LGPL を `ALLAGANEYE_FFMPEG` で指定する。
-- `--workflow` は Python CLI (`detect` / `export` / `minimap` / `clips`) を実際に起動するため、WSL2 側に `.venv` が必要。main repo 直下で `uv venv --python 3.11.18 --seed .venv`（または `python3 -m venv .venv`）→ `.venv/bin/pip install -e ".[dev]" -c constraints.txt` を済ませておく。`wsl-gui-e2e.sh` の `resolve_venv_bin` はまず `$REPO_ROOT/.venv/bin/python3` を探し、linked worktree で不在の場合は `git rev-parse --git-common-dir` 経由で main repo の `.venv/bin` へ自動フォールバックして `PATH` 先頭に置く（Rust の `resolve_python_fallback` が Linux で `python3` を使う経路に解決させる）。
+- `--workflow` は Python CLI (`detect` / `export` / `minimap` / `clips`) を実際に起動するため、WSL2 側に `.venv` が必要。リポジトリ直下で `uv venv --python 3.11.18 --seed .venv`（または `python3 -m venv .venv`）→ `.venv/bin/pip install -e ".[dev]" -c constraints.txt` を済ませておく。`wsl-gui-e2e.sh` の `resolve_venv_bin` は `$REPO_ROOT/.venv/bin/python3` を参照して `PATH` 先頭に置く（Rust の `resolve_python_fallback` が Linux で `python3` を使う経路に解決させる）。
 - WSL2 日常開発で併せて導入する `pwsh`（PowerShell 7 Linux 版）・`shellcheck`・Python 3.11.18 (`uv`) の手順は [`docs/developer-setup.md`](developer-setup.md) §1 を参照。
 
 ## 2. WSL 側の作業チェックアウト
 
-WSL2 日常開発では、WSL の ext4（例: `$HOME/projects/allaganeye`）に置いた常設リポジトリ、およびそこから作成した linked worktree 上でそのまま開発・E2E 実行を行う（別 clone への手動同期は不要）。Windows 側の git worktree（`/mnt/e/...`）は `.git` ファイルが `E:/...` を指すため WSL の git から使えず、`/mnt/e` 上の `node_modules` / `target` は速度・プラットフォーム差の面で共有しない。
+WSL2 日常開発では、WSL の ext4（例: `$HOME/projects/allaganeye`）に置いた単一の常設リポジトリ上でそのまま開発・E2E 実行を行う（linked worktree 運用や別 clone への手動同期は不要）。`/mnt/e` 上の Windows 側リポジトリや `node_modules` / `target` は速度・プラットフォーム差の面で共有しない。
 
 > **補足 (Windows 側だけで作業した変更を WSL2 で一時検証したい場合)**: Windows 側の main repo をローカル remote として使い捨ての shared clone（例: `$HOME/allaganeye-wsl`）を作り、ブランチを fetch して検証できる。検証後にこの一時 clone を消す用途が後述の `--workspace` である（常設の WSL2 開発リポジトリには `--workspace` を使わない）。
 >
@@ -87,7 +87,7 @@ WSL2 日常開発では、WSL の ext4（例: `$HOME/projects/allaganeye`）に�
 
 ## 3. 実行
 
-WSL2 のリポジトリ（または linked worktree）ルートで直接実行する:
+WSL2 のリポジトリルートで直接実行する:
 
 ```bash
 bash scripts/wsl-gui-e2e.sh            # スモーク (DropScreen + probe_video)

@@ -664,28 +664,163 @@ test('#936: Self-Test Report だけの本文でも gate が有効 (skip しな�
   assert.equal(result.unchecked, 1);
 });
 
-test('#936 D9: 実テンプレートは 25 box 中 14 box のみが gate 対象', () => {
-  // 実物の `.github/pull_request_template.md` を通した end-to-end の blast radius 固定。
-  // 内訳: 受け入れ条件 2 + Self-Test Report 12 = 14 (required)
-  //       Iron Law 1 が 2 / Iron Law 3 が 2 / Iron Law 4 が 1 / 関連ドキュメント 6 = 11 (非対象)
-  // テンプレートの checkbox を増減したらこの数値を更新すること (意図的な tripwire)。
-  //
-  // 2026-08-11 (#952): 関連ドキュメント へ「CHANGELOG entry の要否を判断した」を
-  // 1 box 追加したため総数 22 -> 23。**gate 対象は 12 のまま**であることが重要で、
-  // これは新 box が counting 対象外の節に入った証拠になる (D9 の範囲を広げていない)。
-  //
-  // 2026-08-20 (#945): Self-Test Report へ「Fable 俯瞰レビュー」を 1 box 追加したため
-  // 総数 23 -> 24、**gate 対象も 12 -> 13** に増えた。#952 の追加とは逆に、
-  // こちらは counting 対象節に入れるのが目的なので gate 対象が増えるのが正しい。
-  //
-  // 2026-11-26 (#1154 / PR #1155): Self-Test Report へ `cd gui && npm run test:mutation:status`
-  // を 1 box 追加したため総数 24 -> 25、**gate 対象も 13 -> 14** に増えた (PR #1155 で未追従だった
-  // 数値を #1236 PR 2 で同期)。
+test('#936 D9: 実テンプレートは 15 box 全件が gate 対象 (儀式用非対象 box ゼロ)', () => {
+  // 実物の `.github/pull_request_template.md` を通した end-to-end の固定。
+  // 内訳: 受け入れ条件 2 + Self-Test Report 13 = 15 (すべて required)
+  // Stage 1-1 で CI が数えない儀式用 checkbox 11 個を撤去し、`check_scope.py` 行を Self-Test Report に追加して全 box を gate 対象に揃えた。
   const template = fs.readFileSync(TEMPLATE_PATH, 'utf8');
   const totalUnchecked = (template.match(/- \[ \]/g) || []).length;
   const result = countAcceptanceCriteriaCheckboxes(template);
-  assert.equal(totalUnchecked, 25, 'テンプレート全体の - [ ] 総数');
-  assert.equal(result.unchecked, 14, 'gate 対象となる - [ ] の数 (受け入れ条件 2 + Self-Test 12)');
+  assert.equal(totalUnchecked, 15, 'テンプレート全体の - [ ] 総数');
+  assert.equal(result.unchecked, 15, 'gate 対象となる - [ ] の数 (受け入れ条件 2 + Self-Test 13)');
+});
+
+test('Stage 1-1 Fast-Track: 実質追加 150 行未満の小規模コード修正および 50 行未満 doc 修正が validate-checklist と元 issue 抽出を通過する', () => {
+  const fastTrackBody = [
+    '## 概要 (Fast-Track)',
+    '- 期待値・現状: ドライブ直下のパス区切り欠落を解消する',
+    '- 修正内容: splitPath でルート区切り文字を保持',
+    '- Refs #1194',
+    '- 計画・波及収束: 軽量変更メモ / 波及 0 件 (未処理 0 件)',
+    '- 収束ゲート: 再現条件=テスト追加 / 副作用=なし / docs 同期=非該当 / ID トリアージ=0 件',
+    '- CHANGELOG entry: `## [Unreleased]` 追記済み',
+    '- 実機検証: 該当なし',
+    '',
+    '#### Self-Test Report (machine-verified)',
+    '- [x] `cd gui && npm test`',
+  ].join('\n');
+  // 製品コード追加 120 行 + テスト追加 200 行 + 削除 300 行 → 実質追加 120 行 (< 150) で pass
+  const r = runCheckerProcess(fastTrackBody, undefined, [
+    { filename: 'gui/src/utils/path.ts', status: 'modified', additions: 120, deletions: 300, changes: 420 },
+    { filename: 'gui/src/utils/path.test.ts', status: 'modified', additions: 200, deletions: 0, changes: 200 },
+  ]);
+  assert.equal(r.status, 0, `stdout:\n${r.stdout}`);
+  // 50 行未満の軽微 doc 修正 (49 行) も俯瞰レビュー免除で Fast-Track を通過する
+  const docMinor = runCheckerProcess(fastTrackBody, undefined, [
+    { filename: 'docs/cli-spec.md', status: 'modified', additions: 30, deletions: 19, changes: 49 },
+  ]);
+  assert.equal(docMinor.status, 0, `stdout:\n${docMinor.stdout}`);
+  // #1235 の行頭 Refs 抽出規則で行頭箇条書き `- Refs #1194` が抽出可能であること
+  assert.match(fastTrackBody, /^ {0,3}(?:[-*+][ \t]+)?Refs?\b.*#1194/m);
+  assert.match(fastTrackBody, /CHANGELOG entry:/);
+});
+
+test('Stage 1-1 Fast-Track & Phase-split CI gates: 実質追加 150 行以上の Fast-Track と無承認の 1,000 行超 PR を fail-closed で拒否する', () => {
+  const fastTrackBody = [
+    '## 概要 (Fast-Track)',
+    '- 期待値・現状: 機能追加',
+    '- Refs #1194',
+    '',
+    '#### Self-Test Report (machine-verified)',
+    '- [x] `pytest`',
+  ].join('\n');
+  // 実質追加 150 行ちょうどは Fast-Track 不可 (< 150 のみ可)
+  const overFastTrack = runCheckerProcess(fastTrackBody, undefined, [
+    { filename: 'allaganeye/cli.py', status: 'modified', additions: 150, deletions: 0, changes: 150 },
+  ]);
+  assert.equal(overFastTrack.status, 1);
+  assert.match(overFastTrack.stdout, /Fast-Track.*150/);
+
+  // Phase 分割基準超過 (実質追加 1,005 行): `--allow-large` 記録なしは red、承認理由付きは green
+  const oversizedFiles = [
+    { filename: 'allaganeye/cli.py', status: 'modified', additions: 1005, deletions: 10, changes: 1015 },
+  ];
+  const noScopeRow = runCheckerProcess(
+    '#### Self-Test Report (machine-verified)\n\n- [x] `pytest`\n',
+    undefined,
+    oversizedFiles
+  );
+  assert.equal(noScopeRow.status, 1);
+  assert.match(noScopeRow.stdout, /Phase 分割基準/);
+
+  const noAllowLarge = runCheckerProcess(
+    '#### Self-Test Report (machine-verified)\n\n- [x] `python3 scripts/check_scope.py --base origin/develop-0.4.0`\n',
+    undefined,
+    oversizedFiles
+  );
+  assert.equal(noAllowLarge.status, 1);
+  assert.match(noAllowLarge.stdout, /--allow-large/);
+
+  const placeholderLeft = runCheckerProcess(
+    '#### Self-Test Report (machine-verified)\n\n- [x] `python3 scripts/check_scope.py --base origin/<base>`\n',
+    undefined,
+    [{ filename: 'allaganeye/cli.py', status: 'modified', additions: 10, deletions: 0, changes: 10 }]
+  );
+  assert.equal(placeholderLeft.status, 1);
+  assert.match(placeholderLeft.stdout, /placeholder/);
+
+  const withAllowLarge = runCheckerProcess(
+    '#### Self-Test Report (machine-verified)\n\n- [x] `python3 scripts/check_scope.py --base origin/develop-0.4.0 --allow-large` (理由: ユーザー承認済み一括移行)\n',
+    undefined,
+    oversizedFiles
+  );
+  assert.equal(withAllowLarge.status, 0, `stdout:\n${withAllowLarge.stdout}`);
+
+  // テスト・台帳・superpowers・削除行で 3,000 行あっても実質追加 80 行なら `--allow-large` 不要で green
+  const excludedHeavyFiles = [
+    { filename: 'allaganeye/legacy.py', status: 'removed', additions: 0, deletions: 1500, changes: 1500 },
+    { filename: 'allaganeye/cli.py', status: 'modified', additions: 80, deletions: 20, changes: 100 },
+    { filename: 'tests/test_cli.py', status: 'modified', additions: 900, deletions: 0, changes: 900 },
+    { filename: 'gui/mutation-baseline.json', status: 'modified', additions: 800, deletions: 800, changes: 1600 },
+    { filename: 'docs/superpowers/plans/p.md', status: 'added', additions: 400, deletions: 0, changes: 400 },
+  ];
+  const excludedGreen = runCheckerProcess(
+    '#### Self-Test Report (machine-verified)\n\n- [x] `python3 scripts/check_scope.py --base origin/develop-0.4.0`\n- [x] 俯瞰レビュー (#945): 実施 (手段/モデル: subagent / finding 0 件 / 消化 0 件 / 残 0 件)\n',
+    undefined,
+    excludedHeavyFiles
+  );
+  assert.equal(excludedGreen.status, 0, `stdout:\n${excludedGreen.stdout}`);
+
+  // F1: 実テンプレート全文（冒頭 HTML コメント内の `## 概要 (Fast-Track)` と fenced code block を保持）で 200 行の Standard PR が誤って Fast-Track 扱いされず pass する
+  const filledRealTemplate =
+    fs
+      .readFileSync(TEMPLATE_PATH, 'utf8')
+      .replace(/origin\/<base>/g, 'origin/develop-0.4.0')
+      .replace(
+        /- \[ \] 俯瞰レビュー \(#945\):.*/,
+        '- [x] 俯瞰レビュー (#945): 非実施 (理由: 起動条件に非該当)'
+      )
+      .replace(/- \[ \]/g, '- [x]') +
+    '\n```markdown\n## 概要 (Fast-Track)\n```\n';
+  const standard200 = runCheckerProcess(filledRealTemplate, undefined, [
+    { filename: 'allaganeye/cli.py', status: 'modified', additions: 200, deletions: 10, changes: 210 },
+  ]);
+  assert.equal(standard200.status, 0, `stdout:\n${standard200.stdout}`);
+
+  // F1: docs/superpowers/specs/ 新規追加 PR (effectiveAddedLines=0 だが俯瞰レビュー起動条件 (b) に該当) は俯瞰レビュー実施行があっても Fast-Track 見出しでは reject される
+  const specFastTrack = runCheckerProcess(
+    [
+      '## 概要 (Fast-Track)',
+      '- Refs #1194',
+      '',
+      '#### Self-Test Report (machine-verified)',
+      '- [x] 俯瞰レビュー (#945): 実施 (手段/モデル: subagent / finding 0 件 / 消化 0 件 / 残 0 件)',
+    ].join('\n'),
+    undefined,
+    [{ filename: 'docs/superpowers/specs/2026-12-18-x.md', status: 'added', additions: 80, deletions: 0, changes: 80 }]
+  );
+  assert.equal(specFastTrack.status, 1);
+  assert.match(specFastTrack.stdout, /俯瞰レビュー起動条件/);
+
+  // F2: `--allow-large` 理由なしバイパス 3 パターンはすべて red、一方 `origin/develop-0.4.0...HEAD` の 3 ドット記法は green
+  for (const bypassRow of [
+    '- [x] `python3 scripts/check_scope.py --allow-large --base origin/develop-0.4.0`',
+    '- [x] `python3 scripts/check_scope.py --base origin/develop-0.4.0 --allow-large` (Pre-flight Step 2)',
+    '- [x] `python3 scripts/check_scope.py --base origin/develop-0.4.0` (大規模変更は `--allow-large` を併記)',
+  ]) {
+    const bypassRes = runCheckerProcess(
+      `#### Self-Test Report (machine-verified)\n\n${bypassRow}\n`,
+      undefined,
+      oversizedFiles
+    );
+    assert.equal(bypassRes.status, 1, `bypass row unexpectedly passed: ${bypassRow}`);
+  }
+  const threeDotGreen = runCheckerProcess(
+    '#### Self-Test Report (machine-verified)\n\n- [x] `python3 scripts/check_scope.py --base origin/develop-0.4.0` (`origin/develop-0.4.0...HEAD`)\n',
+    undefined,
+    [{ filename: 'allaganeye/cli.py', status: 'modified', additions: 20, deletions: 0, changes: 20 }]
+  );
+  assert.equal(threeDotGreen.status, 0, `stdout:\n${threeDotGreen.stdout}`);
 });
 
 test('#936: `*` / `+` / 番号付き list marker の checkbox も数える (false-green 修正)', () => {
@@ -1138,7 +1273,8 @@ const ROW_UNRUN = '- [x] 俯瞰レビュー (#945): 非実施 (理由: 起動条
 const ROW_RUN = '- [x] 俯瞰レビュー (#945): 実施 (finding 2 件 / 消化 2 件 / 残 0 件)';
 const ROW_RUN_WITH_METHOD =
   '- [x] 俯瞰レビュー (#945): 実施 (手段/モデル: 独立セッション / Gemini 4 Neon / finding 2 件 / 消化 2 件 / 残 0 件)';
-const DOC_ONLY_FILES = [{ filename: 'docs/a.md', status: 'modified', additions: 10, deletions: 2, changes: 12 }];
+const DOC_ONLY_FILES = [{ filename: 'docs/a.md', status: 'modified', additions: 40, deletions: 15, changes: 55 }];
+const DOC_MINOR_ONLY_FILES = [{ filename: 'docs/a.md', status: 'modified', additions: 10, deletions: 2, changes: 12 }];
 const CODE_FILES = [
   { filename: 'allaganeye/export/pool.py', status: 'modified', additions: 30, deletions: 10, changes: 40 },
   { filename: 'docs/cli-spec.md', status: 'modified', additions: 5, deletions: 2, changes: 7 },
@@ -1183,10 +1319,14 @@ function bodyWith(rows) {
   return ['#### Self-Test Report (machine-verified)', '', '- [x] `ruff check .`', ...rows, ''].join('\n');
 }
 
-test('#945 semantic: doc-only PR で `非実施` は red', () => {
+test('#945 semantic: 50 行以上の doc-only PR で `非実施` は red、50 行未満の軽微 doc-only PR は免除 (green)', () => {
   const r = validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_UNRUN])), DOC_ONLY_FILES);
   assert.equal(r.ok, false);
   assert.match(r.reason, /doc-only/);
+
+  // 49 行以下の軽微な doc-only 修正は俯瞰レビュー起動対象外 (Fast-Track 適用可能)
+  assert.equal(launchConditionApplies(DOC_MINOR_ONLY_FILES), false);
+  assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_UNRUN])), DOC_MINOR_ONLY_FILES).ok, true);
 });
 
 test('#945 semantic: spec 新規追加 PR で `非実施` は red (code file 混在でも (b) で発火)', () => {
@@ -1231,18 +1371,26 @@ test('#1234: 逆方向 (code 主体 + doc 数行) は起動条件に非該当で
   assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_UNRUN])), CODE_HEAVY_DOC_MINOR_FILES).ok, true);
 });
 
-test('#1234: 条件 (c) doc ファイル過半が条件 (d) 非該当時に単独発火する (50% 同数境界と additions+deletions fallback 含む)', () => {
-  // 2 docs x 5 行 = 10 行 (< 50 なので (d) は false) vs 1 code x 30 行 → (c) 過半のみで発火
-  const majorityOnly = [
+test('#1234: 条件 (c) doc ファイル過半は doc 変更 50 行以上かつ条件 (d) 非該当時に単独発火し、50 行未満の軽微 doc 混在では発火しない', () => {
+  // 2 docs x 25 行 = 50 行 (>= 50) vs 1 code x 80 行 (total 130 行 → doc 比率 38% < 50% で (d) は false) → (c) 過半のみで発火
+  const majorityOver50 = [
+    { filename: 'docs/a.md', status: 'modified', additions: 20, deletions: 5 },
+    { filename: 'docs/b.md', status: 'modified', additions: 20, deletions: 5 },
+    { filename: 'allaganeye/x.py', status: 'modified', additions: 70, deletions: 10 },
+  ];
+  assert.equal(launchConditionApplies(majorityOver50), true);
+  const r = validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_UNRUN])), majorityOver50);
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /過半/);
+  assert.doesNotMatch(r.reason, /50% 以上/);
+
+  // 2 docs x 5 行 = 10 行 (< 50) vs 1 code x 30 行 → 軽微 doc 修正のため非該当
+  const majorityMinorDoc = [
     { filename: 'docs/a.md', status: 'modified', additions: 3, deletions: 2 },
     { filename: 'docs/b.md', status: 'modified', additions: 4, deletions: 1 },
     { filename: 'allaganeye/x.py', status: 'modified', additions: 25, deletions: 5 },
   ];
-  assert.equal(launchConditionApplies(majorityOnly), true);
-  const r = validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_UNRUN])), majorityOnly);
-  assert.equal(r.ok, false);
-  assert.match(r.reason, /過半/);
-  assert.doesNotMatch(r.reason, /50 行以上/);
+  assert.equal(launchConditionApplies(majorityMinorDoc), false);
 
   // 50% 同数境界 (1 doc + 1 code、doc 行数 < 50) は非該当
   assert.equal(
@@ -1301,13 +1449,20 @@ test('#1234: CHANGELOG.md は比率・行数計算から除外する (機能 PR 
   );
   assert.equal(launchConditionApplies(CHANGELOG_ONLY_FILES), false);
   assert.equal(validateOverviewReviewRow(rowsFromBody(bodyWith([ROW_UNRUN])), CHANGELOG_ONLY_FILES).ok, true);
-  // CHANGELOG.md 以外の変更ファイルがすべて doc なら (a) doc-only として発火
+  // CHANGELOG.md 以外の変更ファイルがすべて doc で 50 行以上なら (a) doc-only として発火、49 行以下なら非発火
   assert.equal(
     launchConditionApplies([
-      { filename: 'docs/a.md', status: 'modified', additions: 5, deletions: 1, changes: 6 },
+      { filename: 'docs/a.md', status: 'modified', additions: 40, deletions: 10, changes: 50 },
       { filename: 'CHANGELOG.md', status: 'modified', additions: 5, deletions: 0, changes: 5 },
     ]),
     true
+  );
+  assert.equal(
+    launchConditionApplies([
+      { filename: 'docs/a.md', status: 'modified', additions: 5, deletions: 1, changes: 6 },
+      { filename: 'CHANGELOG.md', status: 'modified', additions: 60, deletions: 0, changes: 60 },
+    ]),
+    false
   );
 });
 
@@ -1398,8 +1553,7 @@ test('#945 corpus: 実テンプレートの未記入行は red (placeholder の�
   assert.match(r.reason, /未記入/);
 });
 
-test('#1234 corpus: release/SKILL.md Step 3-6 テンプレートは Self-Test Report・俯瞰レビュー行・Pre-flight 宣言 2 行を含み実数記入で pass', () => {
-  const { parseDeclaredPrSet } = require('./check-preflight-freshness.js');
+test('#1234 corpus: release/SKILL.md Step 3-6 テンプレートは Self-Test Report・俯瞰レビュー行を含み実数記入で pass', () => {
   const skillPath = path.join(__dirname, '..', '..', '.agents', 'skills', 'release', 'SKILL.md');
   const text = fs.readFileSync(skillPath, 'utf8');
   const m = text.match(/printf '%s\\n' "(## Release[\s\S]*?作成: <session-id>)"/);
@@ -1407,7 +1561,7 @@ test('#1234 corpus: release/SKILL.md Step 3-6 テンプレートは Self-Test Re
   const filled = m[1]
     .replace(/^    /gm, '')
     .replace(/\\`/g, '`')
-    .replace(/<なし または #N, \.\.\.>/g, 'なし')
+    .replace(/<リリース PR の宛先>/g, 'main')
     .replace(/<使用した手段・モデル>/g, '独立セッション / Gemini')
     .replace(/<実数>/g, '0');
   const r = runCheckerProcess(filled, undefined, [
@@ -1416,12 +1570,12 @@ test('#1234 corpus: release/SKILL.md Step 3-6 テンプレートは Self-Test Re
   ]);
   assert.equal(r.status, 0, `stdout:\n${r.stdout}`);
 
-  const sameIssue = parseDeclaredPrSet(filled, 'Pre-flight 時点の同 issue open PR');
-  const sameBase = parseDeclaredPrSet(filled, 'Pre-flight 時点の同 base open PR');
-  assert.equal(sameIssue.found, true, '同 issue open PR 宣言行が認識されること');
-  assert.equal(sameIssue.valid, true, '同 issue open PR 宣言行が valid であること');
-  assert.equal(sameBase.found, true, '同 base open PR 宣言行が認識されること');
-  assert.equal(sameBase.valid, true, '同 base open PR 宣言行が valid であること');
+  // F3: main 宛の minor/major リリース PR (実質追加 1,500 行超) でも Step 3-6 テンプレートがそのまま pass する
+  const minorRelease = runCheckerProcess(filled, undefined, [
+    { filename: 'allaganeye/cli.py', status: 'modified', additions: 1500, deletions: 200, changes: 1700 },
+    { filename: 'CHANGELOG.md', status: 'modified', additions: 120, deletions: 0, changes: 120 },
+  ]);
+  assert.equal(minorRelease.status, 0, `stdout:\n${minorRelease.stdout}`);
 });
 
 // --- fail-closed: files が取れない場合 ----------------------------------------------
@@ -1608,14 +1762,13 @@ test('[runner coverage] glob 変換器が ** の 0 段ネストを取りこぼ�
   assert.ok(!single.test('.github/scripts/sub/a.js'), '* が / を跨いでいます');
 });
 
-test('[runner coverage] pin test ファイルが 2 本以上見つかる (glob が空振りしていない)', () => {
+test('[runner coverage] pin test ファイルが 1 本以上見つかる (glob が空振りしていない)', () => {
   const files = discoverTestFiles();
   assert.ok(
-    files.length >= 2,
-    `.github/scripts/ の test ファイルが ${files.length} 本しか見つかりません: ${files.join(', ')}`
+    files.length >= 1,
+    `.github/scripts/ の test ファイルが見つかりません: ${files.join(', ')}`
   );
   assert.ok(files.includes('.github/scripts/check-pr-checklist.test.js'));
-  assert.ok(files.includes('.github/scripts/check-preflight-freshness.test.js'));
 });
 
 test('[runner coverage] workflow の実行対象 glob が全 test ファイルを覆っている', () => {
@@ -1625,7 +1778,7 @@ test('[runner coverage] workflow の実行対象 glob が全 test ファイル�
   const matchers = patterns.map(globToRegExp);
 
   const files = discoverTestFiles();
-  assert.ok(files.length >= 2, 'test ファイルの発見に失敗しています (検査が空回りします)');
+  assert.ok(files.length >= 1, 'test ファイルの発見に失敗しています (検査が空回りします)');
   for (const file of files) {
     assert.ok(
       matchers.some((re) => re.test(file)),
@@ -1684,7 +1837,7 @@ test('[runner coverage] workflow の paths filter が全 test ファイル / che
   assert.equal(blocks.length, 2, `paths ブロックが ${blocks.length} 個です (pull_request / push)`);
 
   const files = [...discoverTestFiles(), ...discoverCheckerFiles()];
-  assert.ok(files.length >= 4, `対象ファイルが ${files.length} 本しか見つかりません`);
+  assert.ok(files.length >= 2, `対象ファイルが ${files.length} 本しか見つかりません`);
 
   for (const [i, patterns] of blocks.entries()) {
     const where = i === 0 ? 'pull_request' : 'push';

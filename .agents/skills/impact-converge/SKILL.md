@@ -31,7 +31,7 @@ Allagan Eye のコード変更・設定変更・バグ修正に共通する基�
 
 | 本 skill が決めないこと | 扱い |
 | --- | --- |
-| 大規模化（touched > 30 file / diff > 1000 line）や別レイヤー独立設計の分割判断 | `scope-guard` および [`docs/refactor-pattern.md`](../../../docs/refactor-pattern.md) に従い `AskUserQuestion` でユーザー確認する |
+| 大規模化（実質対象ファイル数 > 30 / 実質追加行数 > 1,000）や別レイヤー独立設計の分割判断 | `scope-guard` および [`docs/refactor-pattern.md`](../../../docs/refactor-pattern.md) に従い `AskUserQuestion` でユーザー確認する |
 | PR 作成後のレビュー指摘の (A)/(B)/(C) トリアージ・発散検知 | `review-pr` / `iterate-review` に委譲する（ただし (A) 修正中の波及立ち戻りは本 skill を適用） |
 | 実機検証・GUI E2E の個別シナリオ内容 | `gui-eval` と [`docs/l2-workflow.md`](../../../docs/l2-workflow.md) §実機検証 trigger 表 に従う |
 
@@ -89,7 +89,7 @@ Step 1 の洗い出し結果を `writing-plans`（通常〜大規模）または
 3. 波及の種別を `scope-guard`（Iron Law 3）に照らして判定する:
    - **直接の波及先**（呼び出し元、テスト、CI、機械ガード、関連 doc、同種バグの横展開）→ 計画文書へ追記した正当なスコープ拡大として受け入れ、Step 3 に戻って修正・テストする
    - **無関係な「ついで直し」**（今回の変更と因果関係のない既存不満・別機能改善）→ 受け入れない。`scope-guard` の (a) 別 issue 起票 / (b) revert に回す
-   - **大規模化**（touched > 30 file または diff > 1000 line）や別レイヤーの独立設計が必要 → `AskUserQuestion` でユーザーに Phase 分割 / 別 issue 分離を確認する
+   - **大規模化**（実質対象ファイル数 > 30 または実質追加行数 > 1,000、テスト・生成物・台帳・計画/アーカイブ文書・削除行を除く）や別レイヤーの独立設計が必要 → `AskUserQuestion` でユーザーに Phase 分割 / 別 issue 分離を確認する
 4. 追加修正のテスト結果がさらに別の波及を生んだ場合も、同じループ（Step 1 → Step 2 → Step 3 → Step 4）を繰り返す
 
 **実装・テスト・レビュー中に判明した波及はその場で無記録に直さない。必ず計画文書へ立ち戻り、影響範囲と検証方法を追記してから修正・テストを反復する。本行が発火点** [R-W2]。

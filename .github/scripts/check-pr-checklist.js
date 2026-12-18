@@ -233,6 +233,7 @@ function scanRequiredSections(body) {
   const sectionStack = []; // 対象節の入れ子を保持する ({ level, kind })。入れ子が閉じたら外側へ復帰する
   let found = false;
   let selfTestFound = false; // Self-Test Report 節が存在したか (fail-closed の判定に使う)
+  let fastTrackFound = false; // Fast-Track 見出し (`概要 (Fast-Track)`) が可視の ATX heading として存在したか
   let selfTestItems = 0; // Self-Test Report 節内の checkbox 件数 (0 件も red にする)
   const selfTestRows = []; // Self-Test Report 節内の task 行本文 (#945 の俯瞰レビュー行走査に使う)
   let unchecked = 0;
@@ -354,6 +355,9 @@ function scanRequiredSections(body) {
       while (sectionStack.length && level <= sectionStack[sectionStack.length - 1].level) {
         sectionStack.pop();
       }
+      if (/^概要[ \t]*\(fast-track\)[ \t]*$/i.test(text)) {
+        fastTrackFound = true;
+      }
       const hit = REQUIRED_SECTION_PATTERNS.find((pattern) => pattern.re.test(text));
       if (hit) {
         sectionStack.push({ level, kind: hit.kind });
@@ -390,7 +394,7 @@ function scanRequiredSections(body) {
     if (!inListContext) lastListIndent = null;
   }
 
-  return { unchecked, checked, found, selfTestFound, selfTestItems, selfTestRows };
+  return { unchecked, checked, found, selfTestFound, fastTrackFound, selfTestItems, selfTestRows };
 }
 
 /**
@@ -399,13 +403,14 @@ function scanRequiredSections(body) {
  * 参照があるため #936 の scope 拡大後も維持している。
  */
 function countAcceptanceCriteriaCheckboxes(body) {
-  const { unchecked, checked, found, selfTestFound, selfTestItems, selfTestRows } =
+  const { unchecked, checked, found, selfTestFound, fastTrackFound, selfTestItems, selfTestRows } =
     scanRequiredSections(body);
   return {
     unchecked,
     checked,
     hasAnySection: found,
     hasSelfTestSection: selfTestFound,
+    hasFastTrackSection: fastTrackFound,
     selfTestItems,
     selfTestRows,
   };
@@ -447,11 +452,145 @@ function fileChangedLines(f) {
 
 const OVERVIEW_DOC_LINES_THRESHOLD = 50;
 
+// check_scope.py の _SIZE_EXCLUDED_PATTERNS / MAX_PHASE_FILES / MAX_PHASE_LINES と同一基準 (declaration-catalog: phase-split-thresholds / fast-track-pr-criteria)。
+const MAX_PHASE_FILES = 30;
+const MAX_PHASE_LINES = 1000;
+const MAX_FAST_TRACK_LINES = 150;
+
+const SIZE_EXCLUDED_PATTERNS = [
+  /^tests\//,
+  /^gui\/src\/.*\.(?:test|spec)\.[^/]+$/,
+  /^gui\/src\/test-setup\.ts$/,
+  /^gui\/src-tauri\/tests\//,
+  /^scripts\/tests\//,
+  /^\.github\/scripts\/.*\.test\.[^/]+$/,
+  /^gui\/mutation-baseline\.json$/,
+  /^gui\/mutator\.accepted\.json$/,
+  /^image\/screenshot-manifest\.json$/,
+  /^allaganeye\/metadata_types\.py$/,
+  /^gui\/src\/types\/metadata\.generated\.ts$/,
+  /^docs\/superpowers\//,
+  /^docs\/archive\//,
+  /^docs\/audits\//,
+];
+
+function isExcludedFromSizeCount(filename) {
+  const norm = String(filename || '').replace(/\\/g, '/').replace(/^(?:\.\/)+/, '');
+  return SIZE_EXCLUDED_PATTERNS.some((re) => re.test(norm));
+}
+
+function computeEffectiveSize(files) {
+  let effectiveFiles = 0;
+  let effectiveAddedLines = 0;
+  for (const f of files || []) {
+    if (!f || !f.filename) continue;
+    if (f.status === 'removed' || isExcludedFromSizeCount(f.filename)) continue;
+    effectiveFiles += 1;
+    const add =
+      typeof f.additions === 'number' && Number.isFinite(f.additions) && f.additions >= 0
+        ? f.additions
+        : 0;
+    effectiveAddedLines += add;
+  }
+  return { effectiveFiles, effectiveAddedLines };
+}
+
+const SCOPE_CHECK_ROW_RE = /^(?:[-*+]|\d+[.)])[ \t]+\[[xX\s]\][ \t]+.*check_scope\.py/;
+const SCOPE_PLACEHOLDER_RE =
+  /origin\/<[^>\r\n]+>|<理由>|(?:理由|reason)[ \t]*[:：][ \t]*(?:\.\.\.|…|<[^>\r\n]*>)/i;
+const ALLOW_LARGE_FLAG_RE = /(?:^|[\s`])--allow-large(?=[\s`]|$)/;
+const ALLOW_LARGE_EXPLICIT_REASON_RE =
+  /(?:理由|reason)[ \t]*[:：][ \t]*([^\r\n)`]{3,})/i;
+
 /**
- * 俯瞰レビューの起動条件 (#945 / #1234):
- *   (a) CHANGELOG.md を除く全変更ファイルが doc (非空)
- *   (b) docs/superpowers/{specs,plans}/ への新規ファイル追加
- *   (c) CHANGELOG.md を除く変更ファイルのうち doc ファイル数が過半
+ * 規模・スコープ検査 (Fast-Track 実質追加行数上限・俯瞰レビュー非該当 / Phase 分割閾値 + `--allow-large` 理由記録 / check_scope.py 行の未記入防止)。
+ *
+ * - Fast-Track (`## 概要 (Fast-Track)`) を可視の ATX 見出しとして宣言しているのに、実質追加行数が 150 行以上あるか、
+ *   または俯瞰レビュー起動条件に該当している場合は fail-closed。
+ * - 実質対象ファイル数 > 30 または実質追加行数 > 1,000 の大規模 PR では、Self-Test Report 内に
+ *   `check_scope.py` 行を置き、`--allow-large` と明示的な `理由: <承認理由>` を記載していなければ fail-closed。
+ * - Self-Test Report に `check_scope.py` 行がある場合、テンプレートの placeholder (`origin/<base>`, `<理由>`, `理由: ...`) が
+ *   残っていれば fail-closed (`origin/develop-0.4.0...HEAD` のような Git 差分記法は弾かない)。
+ *
+ * @returns {{ ok: true } | { ok: false, reason: string }}
+ */
+function validateScopeAndSizeGate(hasFastTrackSection, selfTestRows, files) {
+  const { effectiveFiles, effectiveAddedLines } = computeEffectiveSize(files);
+  const scopeRows = (selfTestRows || []).filter((r) => SCOPE_CHECK_ROW_RE.test(r));
+
+  if (scopeRows.length > 1) {
+    return {
+      ok: false,
+      reason: `Self-Test Report 節に \`check_scope.py\` の行が ${scopeRows.length} 本あります。1 本にしてください。`,
+    };
+  }
+  if (scopeRows.length === 1 && SCOPE_PLACEHOLDER_RE.test(scopeRows[0])) {
+    return {
+      ok: false,
+      reason:
+        '`check_scope.py` 行が未記入です (テンプレートの placeholder が残っています)。' +
+        '実際に `python3 scripts/check_scope.py --base origin/<実ブランチ>` を実行し、出力および `--allow-multi-scope` / `--allow-large` 使用時は `理由: <具体理由>` を記入してください。',
+    };
+  }
+
+  if (hasFastTrackSection) {
+    if (effectiveAddedLines >= MAX_FAST_TRACK_LINES) {
+      return {
+        ok: false,
+        reason:
+          `Fast-Track 定型本文 (\`## 概要 (Fast-Track)\`) が使われていますが、実質追加行数が ${effectiveAddedLines} 行 (>= ${MAX_FAST_TRACK_LINES} 行) あります。` +
+          '通常 (Standard) の PR テンプレートへ切り替えてください (`docs/l2-workflow.md` §PR body 規約)。',
+      };
+    }
+    const launch = evaluateLaunchCondition(files);
+    if (launch.applies) {
+      return {
+        ok: false,
+        reason:
+          `Fast-Track 定型本文 (\`## 概要 (Fast-Track)\`) が使われていますが、俯瞰レビュー起動条件 (${launch.reasons.join(' / ')}) に該当する PR は Fast-Track の対象外です。` +
+          '通常 (Standard) の PR テンプレートを使用し、俯瞰レビューを実施してください (`docs/l2-workflow.md` §PR body 規約)。',
+      };
+    }
+  }
+
+  const exceedsFiles = effectiveFiles > MAX_PHASE_FILES;
+  const exceedsLines = effectiveAddedLines > MAX_PHASE_LINES;
+  if (exceedsFiles || exceedsLines) {
+    const exceeded = [
+      exceedsFiles ? `effective files ${effectiveFiles} > ${MAX_PHASE_FILES}` : null,
+      exceedsLines ? `effective added lines ${effectiveAddedLines} > ${MAX_PHASE_LINES}` : null,
+    ]
+      .filter(Boolean)
+      .join(', ');
+    if (scopeRows.length === 0) {
+      return {
+        ok: false,
+        reason:
+          `Phase 分割基準 (${exceeded}) を超えていますが、Self-Test Report 節に \`check_scope.py\` の記録行がありません。` +
+          'Phase 分割を行うか、ユーザー承認済みの場合は `--allow-large` と `理由: <承認理由>` を Self-Test Report の `check_scope.py` 行に記載してください。',
+      };
+    }
+    const row = scopeRows[0];
+    const hasFlag = ALLOW_LARGE_FLAG_RE.test(row);
+    const reasonMatch = row.match(ALLOW_LARGE_EXPLICIT_REASON_RE);
+    if (!hasFlag || !reasonMatch || !reasonMatch[1].trim()) {
+      return {
+        ok: false,
+        reason:
+          `Phase 分割基準 (${exceeded}) を超えていますが、\`check_scope.py\` 行に \`--allow-large\` と \`理由: <ユーザー承認内容>\` が記載されていません。` +
+          'Phase 分割を行うか、`--allow-large (理由: <承認理由>)` を明記してください。',
+      };
+    }
+  }
+
+  return { ok: true };
+}
+
+/**
+ * 俯瞰レビューの起動条件 (#945 / #1234 / Stage 1-1 軽微 doc 除外):
+ *   (a) CHANGELOG.md を除く全変更ファイルが doc かつ doc 変更行数が 50 行以上
+ *   (b) docs/superpowers/{specs,plans}/ への新規ファイル追加 (行数不問)
+ *   (c) CHANGELOG.md を除く変更ファイルのうち doc ファイル数が過半かつ doc 変更行数が 50 行以上
  *   (d) CHANGELOG.md を除く doc 変更行数が 50 行以上かつ全変更行数の 50% 以上
  *
  * @returns {{ applies: boolean, reasons: string[] }}
@@ -469,17 +608,19 @@ function evaluateLaunchCondition(files) {
   let docLineDominant = false;
   if (ratioFiles.length > 0) {
     const docFiles = ratioFiles.filter((f) => isDocPath(f.filename));
-    docOnly = docFiles.length === ratioFiles.length;
-    docMajority = !docOnly && docFiles.length * 2 > ratioFiles.length;
     const docLines = docFiles.reduce((sum, f) => sum + fileChangedLines(f), 0);
     const totalLines = ratioFiles.reduce((sum, f) => sum + fileChangedLines(f), 0);
+    const meetsDocThreshold = docLines >= OVERVIEW_DOC_LINES_THRESHOLD;
+    docOnly = docFiles.length === ratioFiles.length && meetsDocThreshold;
+    docMajority =
+      docFiles.length < ratioFiles.length && docFiles.length * 2 > ratioFiles.length && meetsDocThreshold;
     docLineDominant =
-      !docOnly && docLines >= OVERVIEW_DOC_LINES_THRESHOLD && totalLines > 0 && docLines * 2 >= totalLines;
+      docFiles.length < ratioFiles.length && meetsDocThreshold && totalLines > 0 && docLines * 2 >= totalLines;
   }
 
-  if (docOnly) reasons.push('(a) doc-only PR');
+  if (docOnly) reasons.push(`(a) doc-only PR (${OVERVIEW_DOC_LINES_THRESHOLD} 行以上)`);
   if (addedSpecOrPlan) reasons.push('(b) specs/plans への新規追加');
-  if (docMajority) reasons.push('(c) doc ファイル過半');
+  if (docMajority) reasons.push(`(c) doc ファイル過半 (${OVERVIEW_DOC_LINES_THRESHOLD} 行以上)`);
   if (docLineDominant) reasons.push(`(d) doc 変更行数 ${OVERVIEW_DOC_LINES_THRESHOLD} 行以上かつ 50% 以上`);
 
   return { applies: reasons.length > 0, reasons };
@@ -615,8 +756,14 @@ async function checkPrChecklist({ github, context, core }) {
     );
   }
   const isBot = Boolean(pr.user && pr.user.type === 'Bot');
-  const { unchecked, checked, hasSelfTestSection, selfTestItems, selfTestRows } =
-    countAcceptanceCriteriaCheckboxes(body);
+  const {
+    unchecked,
+    checked,
+    hasSelfTestSection,
+    hasFastTrackSection,
+    selfTestItems,
+    selfTestRows,
+  } = countAcceptanceCriteriaCheckboxes(body);
 
   if (unchecked > 0) {
     core.setFailed(
@@ -698,14 +845,25 @@ async function checkPrChecklist({ github, context, core }) {
     return;
   }
 
+  const scopeAndSize = validateScopeAndSizeGate(hasFastTrackSection, selfTestRows, files);
+  if (!scopeAndSize.ok) {
+    core.setFailed(
+      `${scopeAndSize.reason} 詳細は docs/l2-workflow.md §「PR 作成 Pre-flight」/ §「PR body 規約」を参照。`
+    );
+    return;
+  }
+
   core.info(`All ${checked} required checklist item(s) are checked.`);
 }
 
 module.exports = checkPrChecklist;
 module.exports.countAcceptanceCriteriaCheckboxes = countAcceptanceCriteriaCheckboxes;
 module.exports.validateOverviewReviewRow = validateOverviewReviewRow;
+module.exports.validateScopeAndSizeGate = validateScopeAndSizeGate;
+module.exports.computeEffectiveSize = computeEffectiveSize;
+module.exports.isExcludedFromSizeCount = isExcludedFromSizeCount;
 module.exports.launchConditionApplies = launchConditionApplies;
-// #946: `check-preflight-freshness.js` が「GitHub が隠す範囲」の判定を共有するために使う。
-// 同じ近似を 2 本持つと、片方だけ renderer 実測に追従して乖離する (#967 が潰した乖離 14 件と
-// 同じ構図)。判定は 1 箇所に置く。
 module.exports.stripInlineComments = stripInlineComments;
+module.exports.MAX_PHASE_FILES = MAX_PHASE_FILES;
+module.exports.MAX_PHASE_LINES = MAX_PHASE_LINES;
+module.exports.MAX_FAST_TRACK_LINES = MAX_FAST_TRACK_LINES;
