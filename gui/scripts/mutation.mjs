@@ -156,10 +156,11 @@ const SEMVER_LIKE = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
  * 計測対象ハッシュ用の内容正規化。
  *
  * - TEXT_FILE は CRLF -> LF に正規化し、Windows / Linux 間の改行差で STALE にしない。
- * - `package.json` / `package-lock.json` は、`gui/vite.config.ts` が `__APP_VERSION__` に
- *   埋め込む SemVer の `version` 変更だけで `config.hash` が変わって 40 分超の full run を
- *   強いられないよう、有効な SemVer 文字列のみ `<semver>` へ正規化する。
- *   非 SemVer（空文字・欠損）や不正 JSON は正規化せず生テキストのままハッシュする。
+ * - `package.json` / `package-lock.json` は、`JSON.parse` → `JSON.stringify` による
+ *   再シリアライズで空白・インデント等の整形差を吸収しつつ、`gui/vite.config.ts` が
+ *   `__APP_VERSION__` に埋め込む有効な SemVer の `version`（`package-lock.json` は
+ *   `packages[""].version` も）を `<semver>` へ正規化する。非オブジェクト・不正 JSON・
+ *   非 SemVer（空文字・欠損）は正規化せず生テキストのままハッシュする。
  */
 function normalizeTrackedContent(relPath, bytes) {
   if (!TEXT_FILE.test(relPath)) return bytes;

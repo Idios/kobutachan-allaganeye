@@ -28,8 +28,9 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WRAPPER = REPO_ROOT / "gui" / "scripts" / "mutation.mjs"
 
-# gui/scripts/mutation.mjs の TEXT_FILE と同じ allowlist (CRLF -> LF 正規化の対象)
+# gui/scripts/mutation.mjs の TEXT_FILE / SEMVER_LIKE と同じ正規化定数
 TEXT_FILE = re.compile(r"\.(ts|tsx|js|jsx|mjs|cjs|json|css|html|md|txt|yml|yaml|svg)$")
+SEMVER_LIKE = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
 
 # 台帳と同じ追跡対象（src 配下の全 file + 入力 file）
 INPUT_FILES = ("mutator.accepted.json", "scripts/mutation.mjs")
@@ -52,10 +53,36 @@ def _git(repo: Path, *args: str) -> str:
     return _run(["git", *user, *args], repo).stdout.strip()
 
 
-def _digest(path: Path) -> str:
+def _digest(path: Path, rel_path: str | None = None) -> str:
     raw = path.read_bytes()
     if TEXT_FILE.search(path.name):
-        raw = raw.decode("utf-8").replace("\r\n", "\n").encode("utf-8")
+        text = raw.decode("utf-8").replace("\r\n", "\n")
+        if rel_path in ("package.json", "package-lock.json"):
+            try:
+                parsed = json.loads(text)
+            except json.JSONDecodeError:
+                parsed = None
+            if isinstance(parsed, dict):
+                if isinstance(parsed.get("version"), str) and SEMVER_LIKE.match(
+                    parsed["version"]
+                ):
+                    parsed["version"] = "<semver>"
+                if rel_path == "package-lock.json":
+                    pkgs = parsed.get("packages")
+                    if (
+                        isinstance(pkgs, dict)
+                        and isinstance(pkgs.get(""), dict)
+                        and isinstance(pkgs[""].get("version"), str)
+                        and SEMVER_LIKE.match(pkgs[""]["version"])
+                    ):
+                        pkgs[""]["version"] = "<semver>"
+                raw = json.dumps(
+                    parsed, separators=(",", ":"), ensure_ascii=False
+                ).encode("utf-8")
+            else:
+                raw = text.encode("utf-8")
+        else:
+            raw = text.encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
 
 
@@ -68,18 +95,27 @@ def _entries(gui: Path) -> list[dict[str, str]]:
     entries = []
     for path in sorted(files):
         rel = path.relative_to(gui).as_posix()
-        entries.append({"path": rel, "sha256": _digest(path)})
+        entries.append({"path": rel, "sha256": _digest(path, rel)})
     # CONFIG_FILES 相当の gui 外 path (`../schemas/...`) を再現する (#1179 round3 finding2)。
     # CONFIG_FILES (`metadata.schema.json`) とは別名にして config.hash を変えない
     # (存在するときだけ追加するので既存テストへの影響はない)。
     extra = gui.parent / "schemas" / "extra.json"
     if extra.is_file():
-        entries.append({"path": "../schemas/extra.json", "sha256": _digest(extra)})
+        entries.append(
+            {
+                "path": "../schemas/extra.json",
+                "sha256": _digest(extra, "../schemas/extra.json"),
+            }
+        )
     return entries
 
 
 def _write_state(gui: Path, head: str) -> None:
-    """台帳と marker を、現在の tree を計測済みとして書く。"""
+    """CONFIG_FILES を持たないテスト用の最小台帳と marker を、現在の tree を計測済みとして書く。
+
+    `package.json` 等の `CONFIG_FILES` は `config.hash` に含まれないため、それらを含む
+    テストでは本ヘルパーではなく `_init_package_manifests` のように実ラッパーへ台帳を書かせる。
+    """
     entries = _entries(gui)
     sources = {
         "count": sum(1 for e in entries if e["path"].startswith("src/")),
@@ -1168,3 +1204,14 @@ def test_package_version_semver_bump_works_in_commit_content_matches(
     plan = _plan(gui, repo)
     assert "mode=incremental" in plan
     assert f"since={squash}" in plan
+
+
+def test_package_manifest_digest_matches_wrapper_baseline(gui: Path) -> None:
+    """テスト補助 _digest() が package.json / package-lock.json についてラッパーの計算結果と一致する。"""
+    _init_package_manifests(gui, version="0.3.2")
+    baseline = json.loads((gui / "mutation-baseline.json").read_text(encoding="utf-8"))
+    by_path = {entry["path"]: entry["sha256"] for entry in baseline["entries"]}
+    assert by_path["package.json"] == _digest(gui / "package.json", "package.json")
+    assert by_path["package-lock.json"] == _digest(
+        gui / "package-lock.json", "package-lock.json"
+    )
