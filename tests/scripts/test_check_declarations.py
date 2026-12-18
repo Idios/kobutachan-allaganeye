@@ -71,6 +71,7 @@ EXPECTED_IDS = {
     "win-test-ci-scope",
     "fast-track-pr-criteria",
     "phase-split-thresholds",
+    "review-triage-policy",
 }
 
 

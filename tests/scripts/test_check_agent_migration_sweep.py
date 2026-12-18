@@ -51,7 +51,7 @@ _spec.loader.exec_module(guard)
 _SLASH_POSITIVE: list[tuple[str, str]] = [
     ("backtick", "実行時は `/review-pr` を呼ぶ"),
     ("space-wrapped", "-> /release [patch|minor|major] で bump"),
-    ("leading", "/iterate-review <PR#> で処理"),
+    ("leading", "/close-issue 42 で処理"),
     ("paren", "(/scope-guard を呼ぶ)"),
     ("gui-eval", "(/gui-eval を呼ぶ)"),
     ("impact-converge", "(/impact-converge を呼ぶ)"),

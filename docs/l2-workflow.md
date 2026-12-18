@@ -46,7 +46,6 @@
     │   ├── scope-guard/                   ← スコープ逸脱検知 (Iron Law 3)
     │   ├── create-task/                   ← issue 起票
     │   ├── close-issue/                   ← PR マージ後の実測再検証 + issue クローズ
-    │   ├── iterate-review/                ← PR review-fix ループ自動化
     │   ├── gui-eval/                      ← WSL2 headless GUI E2E 評価
     │   ├── mutator/                       ← GUI mutation testing (@mizchi/mutator, MIT)
     │   ├── mutation-test-loop/            ← mutation survivor 消化 (@mizchi/mutator, MIT)
@@ -94,15 +93,14 @@ main (リリースタグのみ)
 | 計画立案・影響確認 | `writing-plans` + `impact-converge` + AskUserQuestion | 影響範囲の事前確認、リスク・曖昧点の洗い出し、計画文書（または最小 5 行の軽量変更メモ）作成と方針合意 |
 | バグ修正 | `systematic-debugging` + `impact-converge` + `test-driven-development` | 根本原因調査・類似箇所横展開 → 影響確認・文書化 → 再現テスト (RED→GREEN) → 波及立ち戻り → 実測確認 (`verification-before-completion`) |
 | 実装・テスト・収束 | `executing-plans` + `impact-converge` + `test-driven-development` + `verification-before-completion` + `scope-guard` | TDD による実装・unit/integration テスト・GUI E2E / 実機検証 + 波及判明時の計画文書立ち戻り + PR 作成 |
-| PR review-fix loop | `iterate-review` | PR 作成後の review-fix ループ自動化 (Round cap 5、(A) 強優先、握り潰し防止 validation、収束時 summary コメント 1 個投稿) |
-| PR レビュー | `review-pr` | PR レビュー + #367 受け入れ基準チェックリスト検証 + マージ判断 |
+| PR レビュー | `review-pr` | PR レビュー + #367 受け入れ基準チェックリスト検証 + マージ判断（単発。修正は PR 作成セッションが行い、修正後に 1 回再実行する） |
 | issue 起票 | `create-task` | issue 起票 (定型テンプレート適用) |
 | issue クローズ | `close-issue` | マージ後の受け入れ条件実測再検証 + 残タスクトリアージ + `gh issue close` 実行 (Iron Law 4 担保ルート、#594 で `review-pr` から責務分離、#607 で `Refs #N` fallback 対応 / #606 で eval/reports 構造整理) |
 | リリース | `release` | リリースタグ、CHANGELOG、main へのマージ |
 
 権限境界 (close 操作、コード変更操作等) は**人間 = ユーザーが判断**する責任とする。主エージェントは曖昧点を `AskUserQuestion` でユーザーに確認する。
 
-**`iterate-review` の起動経路**: user 手動 (`iterate-review <PR#>`) と agent 自動 (PR 作成セッションが PR 作成後に skill として呼ぶ) の両方をサポート。Iron Law 6 Pre-flight 通過後に呼ぶこと。
+**PR 作成後のレビューと修正の進め方**: PR 作成後のレビューは単発の `review-pr` で行う（多ラウンドの自動ループ skill は Stage 1-2 で廃止。設計・実装時の収束は `impact-converge` が担う）。修正指摘があれば PR 作成セッション（または依頼を受けたセッション）が同ブランチに追加コミットを積み、修正後に `review-pr` を 1 回再実行する。Iron Law 6 Pre-flight 通過後に実行する。
 
 反復利用される手順があれば、実運用でパターンが固まった時点で新規 skill を追加する (事前に空の skill は作らない)。
 
@@ -138,7 +136,7 @@ python3 scripts/check_scope.py --base origin/<base>
 
 #### Step 4 の focus 導出手順 (Refs #935 P2-1)
 
-focus は**固定の例示リストから選ぶのではなく、本 PR の diff から導出する**。過去の失敗例を並べた固定リストは「その数種類だけを見る」検出器になり、新しい欠陥クラスに対しては検出力を持たない。PR #930 の要因分析がこの点を実証している — 「security」「入力境界」という抽象語の観点は既に skill に存在したうえで、`iterate-review` 6 ラウンド (30 findings) を含む 5 層のレビューが不可逆データ損失を 1 件も検出できなかった。**検出力は具体列挙にのみ宿る。**
+focus は**固定の例示リストから選ぶのではなく、本 PR の diff から導出する**。過去の失敗例を並べた固定リストは「その数種類だけを見る」検出器になり、新しい欠陥クラスに対しては検出力を持たない。PR #930 の要因分析がこの点を実証している — 「security」「入力境界」という抽象語の観点は既に skill に存在したうえで、5 層のレビューが不可逆データ損失を 1 件も検出できなかった。**検出力は具体列挙にのみ宿る。**
 
 **focus に必ず含める 1 項目**: 本 PR が新設・変更した**外部入力境界**と、そこから到達する**不可逆操作**の対応ペア。
 
@@ -521,21 +519,40 @@ issue ref がある PR も、期待値 / 現状 は PR 本文に **簡潔に inl
 
 ## (A) PR 内修正優先 規約
 
-> originally from `feedback_pr_internal_fix_policy.md`, absorbed 2026-05-01
+> originally from `feedback_pr_internal_fix_policy.md`, absorbed 2026-05-01 / 5 種分類と常設メンテナンス親 Issue への集約は Stage 1-2 (`docs/superpowers/plans/2026-12-18-workflow-slimming-plan.md` §3.2)
 
-レビューで摘出した課題は、原則として該当 PR 内で全て対策する。`review-pr` のトリアージ表で (B) 新規 issue 起票 / (C) 既存 issue 追記 を選びたくなる場面でも、まず (A) 本 PR 内修正を第一候補にする。
+レビューで摘出した課題は、**必須修正 5 種を該当 PR 内で必ず直し**、5 種外の指摘も黙殺・新規 `deferred` issue 乱立のどちらもせずに次の 2 経路へ振り分ける。
+
+### (A) 必須修正 5 種（本 PR で必ず直す）
+
+次の 5 種のいずれかに該当する指摘は、サイズ・軽微度・スコープを理由に先送りしない:
+
+1. 受け入れ条件未達
+2. 機能バグ・退行
+3. 破壊的書込・セキュリティ境界欠陥
+4. 変更に対するテスト欠落
+5. CI / 機械ガード失敗
+
+### 5 種外の指摘の行き先
+
+既存文書の言い回し改善・リファクタ提案・周辺コメント整理などの非ブロッカー改善は、黙殺も新規 `deferred` issue 起票もせず、次のどちらかへ振り分ける:
+
+- **同 commit 即時吸収**: 削除または SSoT へのポインタ化を中心に、5 分以内で副作用なく直せるものは同 PR 内で直して終える
+- **スコープ別の常設メンテナンス親 Issue へ `(C)` 集約**: それ以外は、スコープ（`docs` / `gui` / `cli`）ごとに 1 本だけ置く常設メンテナンス親 Issue へ `(C)` コメントとして追記し、区切りのよいバッチ PR でまとめて消化する（個別 issue を増やさない）。親 Issue が未作成のスコープは `create-task` で起票する（3 件以上の起票は Iron Law 2 の事前確認対象）
+
+`(A)` に当たらない大規模な別設計が必要な場合は、`scope-guard` と Iron Law 3 に従い、`AskUserQuestion` で「(A) 本 PR 拡大 / (B) 別 issue」の選択肢を提示してユーザーに判断を委ねる（`(B)` 新規 issue 起票はこの経路のみ）。
 
 ### Why
 
-2026-04-27 PR #615 (Tauri bundle 有効化) のレビュー時、ユーザー (Idios) が方針確定。「PR で挙がった問題は原則そのPRですべて対策する」。レビュー側 SKILL のデフォルト判定ロジック (本 PR 受け入れ条件直結でない → (B) 別 issue) では分離する判断になっていたが、ユーザー方針はスコープ拡大による一括対応を優先する。
+2026-04-27 PR #615 (Tauri bundle 有効化) のレビュー時、ユーザー (Idios) が方針確定。「PR で挙がった問題は原則そのPRですべて対策する」。レビュー側 SKILL のデフォルト判定ロジック (本 PR 受け入れ条件直結でない → (B) 別 issue) では分離する判断になっていたが、ユーザー方針はスコープ拡大による一括対応を優先する。Stage 1-2 では 5 種外の指摘で issue 数が増えるのを防ぐため、常設メンテナンス親 Issue への集約へ切り替えた。
 
 ### How to apply
 
-- `review-pr` Step 5b トリアージ表で (B) 新規 issue / (C) 既存 issue 追記 を考えた瞬間、まず「本 PR 内で対応できないか」を検討する
-- 例外: スコープ逸脱が明らかに大きい (別レイヤー実装変更 / GPU 統合等で工数 1 セッション超 / 別担当領域) 場合のみ (B) を提案。その場合も `AskUserQuestion` で「(A) 本 PR 拡大 / (B) 別 issue」の選択肢を提示し、ユーザーに判断を委ねる
+- `review-pr` Step 5b トリアージ表で、まず 5 種該当性を判定する（該当すれば `(A)`）
+- 5 種外は「5 分以内に削除・ポインタ化で直せるか」を判定し、直せるものは同 commit で吸収、直せないものはスコープ別の常設メンテナンス親 Issue へ `(C)` 追記する
 - `AskUserQuestion` で (A) only / (A)+(B) 混合 / 個別調整 の選択肢を提示する場合、(A) only を **「Recommended」** として提示する
-- 例外的に (B) になる典型: 別 issue が既に存在し、まだクローズされていない場合 (重複防止) / scope-guard skill が「同 PR で対応すると Iron Law 3 違反」と判定した場合
-- 指摘の対象が**前ラウンドの修正で新しく書いた文そのもの**である場合、第一候補は reword (言い換え) ではなく **削除 / SSoT へのポインタ化**にする。直した文は次のラウンドで新規の未レビュー文として審査されるため、reword は指摘を再生産する (実例: #1093 の iterate-review で過大記述 → 過少記述 → symbol 名の誤りと 3 ラウンド連続)。この規約に従わず reword を選んだ場合は、その理由を PR 本文の Self-Test Report「実機検証 (machine-unverifiable)」節に plain bullet で 1 行残す
+- `scope-guard` skill が「同 PR で対応すると Iron Law 3 違反」と判定した場合は、5 種該当性を確認したうえで `AskUserQuestion` に回す
+- 指摘の対象が**前ラウンドの修正で新しく書いた文そのもの**である場合、第一候補は reword (言い換え) ではなく **削除 / SSoT へのポインタ化**にする。直した文は次のラウンドで新規の未レビュー文として審査されるため、reword は指摘を再生産する (実例: #1093 のレビューで過大記述 → 過少記述 → symbol 名の誤りと 3 ラウンド連続)。この規約に従わず reword を選んだ場合は、その理由を PR 本文の Self-Test Report「実機検証 (machine-unverifiable)」節に plain bullet で 1 行残す
 
 ## PR 規約 (develop ベース / Closes 禁止 / exit_code 衝突 / 1 PR = 1 scope / session-id)
 
@@ -762,7 +779,7 @@ grep -rnE '(別 ?issue|別途 ?issue|後続 ?issue|follow-?up issue)[^#]*(で|�
 | 2. 文書化 | 変更台帳・波及先・検証方法を計画文書（または最小 5 行の軽量変更メモ）に記録してから編集に入る | `writing-plans` + `impact-converge` |
 | 3. 実装・テスト | 失敗テスト先行 (RED→GREEN→REFACTOR) で最小実装し、最新 HEAD でコマンドを実測実行して確認する | `executing-plans` + `test-driven-development` + `verification-before-completion` |
 | 4. 波及立ち戻り | 実装・テスト・レビュー中に未記載の波及が見つかったら**無記録に直さず計画文書へ立ち戻って追記**してから修正・テストを反復する | `impact-converge` + `scope-guard` |
-| 5. 収束判定 | ① 変更台帳全 ID 完了 ② 未処理波及 0 件 ③ 全チェック最新実測 pass ④ 取りこぼし横断 grep 0 件 のすべてを満たすまで 1〜4 を反復 | `impact-converge` + `verification-before-completion` + `review-pr` / `iterate-review` |
+| 5. 収束判定 | ① 変更台帳全 ID 完了 ② 未処理波及 0 件 ③ 全チェック最新実測 pass ④ 取りこぼし横断 grep 0 件 のすべてを満たすまで 1〜4 を反復 | `impact-converge` + `verification-before-completion` + `review-pr` |
 
 > 上記 5 つの外部基盤スキル（`systematic-debugging`, `writing-plans`, `executing-plans`, `test-driven-development`, `verification-before-completion`）は `obra/superpowers` v7.1.0 (MIT) 由来で、**repo 内（`.agents/skills/`）には登録せずユーザー環境の `~/.config/opencode/skills/` へ配置**して利用する（配置手順は [`docs/developer-setup.md`](developer-setup.md) §外部基盤スキル を参照）。本 repo には固有の収束スキル `.agents/skills/impact-converge/` を置き、波及立ち戻り・収束ループを統括する。
 
@@ -774,9 +791,9 @@ grep -rnE '(別 ?issue|別途 ?issue|後続 ?issue|follow-?up issue)[^#]*(で|�
 
 ### 規約・ガード導入の 3 点セット (G1-1) の充足
 
-1. **発火点**: `.agents/skills/impact-converge/SKILL.md`（要求 ID `R-W1`〜`R-W4`）、`.agents/skills/scope-guard/SKILL.md`、`.agents/skills/review-pr/SKILL.md` Step 5.2（`R-P1`）、`.agents/skills/iterate-review/SKILL.md` Step 2.4 / Step 3.1（`R-I11`）、`AGENTS.md` §Iron Law 3 / §開発ワークフロー / §バグ修正時の方針（living doc の行番号は `line-refs` 規約により書けないため Step 名・要求 ID + pin test で特定）
+1. **発火点**: `.agents/skills/impact-converge/SKILL.md`（要求 ID `R-W1`〜`R-W4`）、`.agents/skills/scope-guard/SKILL.md`、`.agents/skills/review-pr/SKILL.md` Step 5.2（`R-P1`）、`AGENTS.md` §Iron Law 3 / §開発ワークフロー / §バグ修正時の方針（living doc の行番号は `line-refs` 規約により書けないため Step 名・要求 ID + pin test で特定）
 2. **完了時・省略時の 1 行記録義務**: PR 本文（または完了報告）に `計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 0 件)` を残す。純粋な誤字修正で省略した場合は `影響確認: 影響なし（純粋な誤字修正）` を残す（空欄・無記載は未実施扱い）
-3. **発火側の red 実証**: `tests/scripts/test_skill_record_verification.py` が `impact-converge` の要求表（`R-W1`〜`R-W4`）の 1:1 束縛・keyword 削除 red 実証・`review-pr` / `iterate-review` の `計画・波及の収束` 箇条削除 red 実証・`AGENTS.md` / `docs/l2-workflow.md` / `scope-guard` の必須条項削除 red 実証を機械検査する。宣言台帳は `docs/declaration-catalog.md` の `change-convergence-workflow` 行
+3. **発火側の red 実証**: `tests/scripts/test_skill_record_verification.py` が `impact-converge` の要求表（`R-W1`〜`R-W4`）の 1:1 束縛・keyword 削除 red 実証・`review-pr` の `計画・波及の収束` 箇条削除 red 実証・`AGENTS.md` / `docs/l2-workflow.md` / `scope-guard` の必須条項削除 red 実証を機械検査する。宣言台帳は `docs/declaration-catalog.md` の `change-convergence-workflow` 行
 
 ## Issue ラベル運用
 
@@ -907,7 +924,7 @@ node .github/scripts/<gate>.js <fixture>; echo "exit=$?"   # 非ゼロを期待
 | 2 | `impact-converge` + `obra/superpowers` 基盤 5 スキル | 影響確認・計画文書化・TDD・根本原因調査・波及立ち戻り・実測確認の実行 |
 | 3 | `enforce-acceptance-criteria` skill | `review-pr` から呼ばれる Gate Function。受け入れ条件の逐条検証 |
 | 4 | `scope-guard` skill + `scripts/check_scope.py` | 無計画なスコープ逸脱の検知（multi-scope / 未知パス検出）と波及拡大境界の強制 |
-| 5 | `review-pr` / `iterate-review` skill | PR レビューと収束ループのオーケストレーション |
+| 5 | `review-pr` skill | PR レビューと収束ゲートの検証（収束ループは `impact-converge`） |
 | 6 | PR テンプレート (`.github/pull_request_template.md`) + `pr-checklist.yml` | Iron Law 1/3/4/6 の逐条チェックリストと CI 機械ゲート |
 | 7 | ユーザー最終承認 | マージは全て Idios が実行、未達 PR は差し戻し |
 
@@ -968,7 +985,7 @@ orphan 検出の `--no-reflogs` は省略しない: reflog に残る detached co
 **単一セッションが順次タスクを実行**するため、フェーズ間のハンドオフは不要:
 
 ```text
-影響確認・文書化 (writing-plans / impact-converge) → TDD 実装・テスト・波及立ち戻り (executing-plans / systematic-debugging / test-driven-development) → 実測確認 (verification-before-completion) → PR 作成 → review-pr / iterate-review → ユーザー承認 → ユーザーがマージ
+影響確認・文書化 (writing-plans / impact-converge) → TDD 実装・テスト・波及立ち戻り (executing-plans / systematic-debugging / test-driven-development) → 実測確認 (verification-before-completion) → PR 作成 → review-pr → ユーザー承認 → ユーザーがマージ
 ```
 
 各フェーズの完了時点で次フェーズに渡すコンテキストを明示する (PR 番号、テスト結果等)。
@@ -976,7 +993,7 @@ orphan 検出の `--no-reflogs` は省略しない: reflog に残る detached co
 修正が必要な場合の扱いは起動コンテキストで分ける:
 
 - **PR 作成と同一セッションで `review-pr` を呼んだ場合**: 同セッション内で PR ブランチに追加コミットを積み、再度 `review-pr` を呼び出す。
-- **レビュー専用セッション (セッション先頭で `review-pr` のみ実行) の場合**: PR ブランチへの **書き込み系操作 (`Edit` / `commit` / `push` / `gh pr comment`) は一切行わず**、Step 6 のレビュー報告と Step 7 の次アクション提案（`iterate-review <PR番号>` 起動または PR 作成セッションでの修正）をユーザーへ提示する (`git checkout` 自体は read 目的なら可。詳細は `.agents/skills/review-pr/SKILL.md` 冒頭「重要」節および Step 7 参照)。PR 作成セッションが修正 commit & push した後、別セッションまたは `iterate-review` で受け入れ条件を再確認する。
+- **レビュー専用セッション (セッション先頭で `review-pr` のみ実行) の場合**: PR ブランチへの **書き込み系操作 (`Edit` / `commit` / `push` / `gh pr comment`) は一切行わず**、Step 6 のレビュー報告と Step 7 の次アクション提案（PR 作成セッションでの修正）をユーザーへ提示する (`git checkout` 自体は read 目的なら可。詳細は `.agents/skills/review-pr/SKILL.md` 冒頭「重要」節および Step 7 参照)。PR 作成セッションが修正 commit & push した後、受け入れ条件は `review-pr` を再実行して再確認する。
 
 ## ローカルブランチ掃除 (#477)
 
@@ -1075,7 +1092,7 @@ PR #741 (2026-05-13 Lane II-b' Group D 残) で Task 5 docs commit (`cda0f8e`) �
 
 controller (主セッション) が subagent reviewer の判定を受けて AskUserQuestion を組み立てる時、**subagent reviewer が scope 外 ((B) or (A) re-run 推奨) と判定した finding に対して「本 PR 内修正 (scope 拡大)」を選択肢に追加しない**。subagent recommendation を第一の選択肢 (Recommended) に置き、他は subagent が挙げた選択肢のみ提示する。user が `Other` で明示提案するまで scope 拡大は出さない。
 
-詳細は `.agents/skills/iterate-review/SKILL.md` §Step 2.3（scope 拡大誘導の禁止）を参照。
+この規律は `review-pr` Step 5b のトリアージ表でも同じように適用する（[`review-pr`](../.agents/skills/review-pr/SKILL.md) §5b）。
 
 ## skill 改修ワークフロー (empirical-prompt-tuning)
 
@@ -1100,7 +1117,7 @@ skill を**新規作成**または複雑な分岐を持つ形で大幅再設計�
 
 ### 検出 + fallback の擬似コード (skill 内実装イメージ)
 
-`review-pr` Step 5a / `iterate-review` Round 2.1 等で Codex を invoke した後の処理イメージ。agent からの通常実行は `codex` CLI 直接呼び出し (§Step 4 の invocation path (3-tier、#795) の tier 1)。**focus は PROMPT 形式で渡す** (`--base` 併用不可、§Step 4 の invocation path の注記)。
+`review-pr` Step 5a 等で Codex を invoke した後の処理イメージ。agent からの通常実行は `codex` CLI 直接呼び出し (§Step 4 の invocation path (3-tier、#795) の tier 1)。**focus は PROMPT 形式で渡す** (`--base` 併用不可、§Step 4 の invocation path の注記)。
 
 ```text
 run = run_bash('codex review "Review the diff against develop-0.3.1 (run: git diff develop-0.3.1...HEAD). Focus: <focus>"')
@@ -1133,7 +1150,7 @@ if fallback_invoked:
     report.append(format_fallback_notice(fallback_reason, run.stderr[:200]))
 ```
 
-実装は skill prompt 側 (`review-pr` SKILL.md Step 5a / `iterate-review` SKILL.md Step 2.1) で行う。fallback は**レビューを実行している agent 自身**（主エージェント。dispatch 時はその subagent）が直接レビュー、「Codex fallback notice」記載は必須 (§Codex 運用 C6)。
+実装は skill prompt 側 (`review-pr` SKILL.md Step 5a) で行う。fallback は**レビューを実行している agent 自身**（主エージェント。dispatch 時はその subagent）が直接レビュー、「Codex fallback notice」記載は必須 (§Codex 運用 C6)。
 
 ### Fallback 戦略
 
@@ -1144,7 +1161,7 @@ if fallback_invoked:
 
 ### Fallback 実行時の必須記載 (Iron Law 5 整合)
 
-skill report (`review-pr` Step 6 レビュー報告 / `iterate-review` **Final summary comment (Step 4)**) に以下を**必ず明示**:
+skill report (`review-pr` Step 6 レビュー報告) に以下を**必ず明示**:
 
 ```text
 > **Codex fallback notice**: 本 review は Codex CLI が <検出条件> で fail したため、
@@ -1221,7 +1238,7 @@ skill report (`review-pr` Step 6 レビュー報告 / `iterate-review` **Final s
                             ↓ Codex finding (read-only)
 ┌─────────────────────────────────────────────────────────────┐
 │ Stage 4: controller + Idios で triage                         │
-│         review-pr Step 5b の (A) / (B) / (C) 分類            │
+│         review-pr Step 5b の (A) / (C) 分類                 │
 │         Codex finding は 出所 = codex:review として統合        │
 └─────────────────────────────────────────────────────────────┘
 ```

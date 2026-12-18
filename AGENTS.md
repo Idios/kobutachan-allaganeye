@@ -377,20 +377,23 @@ Python 依存は 2 層構成 (#916)。`pyproject.toml` = **外部への互換範
 
 **WSL2 + Windows の二拠点並列開発 + skill ベースディスパッチ**を採用。拠点別の責務分担・運用ルールの正は [`docs/l2-workflow.md` §二拠点並列開発](docs/l2-workflow.md#二拠点並列開発-wsl2--windows) を参照。
 
-- 既存 skill（repo 内 `.agents/skills/`）: `impact-converge`, `review-pr`, `iterate-review`, `enforce-acceptance-criteria`, `scope-guard`, `create-task`, `close-issue`, `release`, `gui-eval`, `mutator`, `mutation-test-loop`（利用環境の skill tool または手動追従で実行）。`mutator` / `mutation-test-loop` は `@mizchi/mutator` 同梱の skill を配置したもの（`mutator/SKILL.md` のみ `--dir` の 1 文を repo 構成へ調整。詳細は `docs/testing-guide.md` §エージェント skill）。外部基盤 5 スキル（`obra/superpowers` v7.1.0, MIT: `systematic-debugging`, `writing-plans`, `executing-plans`, `test-driven-development`, `verification-before-completion`）は repo に同梱せず、ユーザー環境の `~/.config/opencode/skills/` に配置して利用する（#1236、配置案内: `docs/developer-setup.md`）
-- **変更収束ワークフロー（基本プロセス、#1236）**: 機能追加・リファクタだけでなく**すべてのコード変更・設定変更・バグ修正**で「**影響確認 → 文書化 → 実装・テスト → 波及立ち戻り → 収束**」を標準プロセスとする（詳細 SSoT: [`docs/l2-workflow.md` §変更収束ワークフロー](docs/l2-workflow.md#変更収束ワークフロー-1236)）。小規模変更も**最小 5 行の軽量変更メモ**を必須とし、**純粋な誤字修正のみ** `影響確認: 影響なし（純粋な誤字修正）` の 1 行確認で省略可。発火点は `impact-converge`（`R-W1`〜`R-W4`）・`scope-guard`・`review-pr` Step 5.2（`R-P1`）・`iterate-review` Step 2.4/3.1（`R-I11`）、pin test は `tests/scripts/test_skill_record_verification.py`。完了時は PR 本文へ `計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 0 件)` を 1 行記録する（空欄・無記載は未実施扱い）
+- 既存 skill（repo 内 `.agents/skills/`）: `impact-converge`, `review-pr`, `enforce-acceptance-criteria`, `scope-guard`, `create-task`, `close-issue`, `release`, `gui-eval`, `mutator`, `mutation-test-loop`（利用環境の skill tool または手動追従で実行）。`mutator` / `mutation-test-loop` は `@mizchi/mutator` 同梱の skill を配置したもの（`mutator/SKILL.md` のみ `--dir` の 1 文を repo 構成へ調整。詳細は `docs/testing-guide.md` §エージェント skill）。外部基盤 5 スキル（`obra/superpowers` v7.1.0, MIT: `systematic-debugging`, `writing-plans`, `executing-plans`, `test-driven-development`, `verification-before-completion`）は repo に同梱せず、ユーザー環境の `~/.config/opencode/skills/` に配置して利用する（#1236、配置案内: `docs/developer-setup.md`）
+- **変更収束ワークフロー（基本プロセス、#1236）**: 機能追加・リファクタだけでなく**すべてのコード変更・設定変更・バグ修正**で「**影響確認 → 文書化 → 実装・テスト → 波及立ち戻り → 収束**」を標準プロセスとする（詳細 SSoT: [`docs/l2-workflow.md` §変更収束ワークフロー](docs/l2-workflow.md#変更収束ワークフロー-1236)）。小規模変更も**最小 5 行の軽量変更メモ**を必須とし、**純粋な誤字修正のみ** `影響確認: 影響なし（純粋な誤字修正）` の 1 行確認で省略可。発火点は `impact-converge`（`R-W1`〜`R-W4`）・`scope-guard`・`review-pr` Step 5.2（`R-P1`）、pin test は `tests/scripts/test_skill_record_verification.py`。完了時は PR 本文へ `計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 0 件)` を 1 行記録する（空欄・無記載は未実施扱い）
 - ユーザー (Idios) が戦略・方針を判断し、主エージェントは選択肢提示と実装を担う
 - skill (`.agents/skills/*/SKILL.md`) の新規作成や複雑な構造変更時は、任意で mizchi `empirical-prompt-tuning` protocol を参照できる（必須ゲートではない）。詳細は [`docs/l2-workflow.md` §skill 改修ワークフロー](docs/l2-workflow.md#skill-改修ワークフロー-empirical-prompt-tuning) を参照
 - 規約 / ガード / チェックを**新設**する PR は **3 点セット** (①発火点をファイルと行で指定 ②非実施時の 1 行記録義務 ③発火側の red 実証) を必ず揃える。詳細は [`docs/l2-workflow.md` §規約・ガード導入の 3 点セット](docs/l2-workflow.md) を参照
 - 同じ事実を 2 spot 以上に書く場合は [`docs/declaration-catalog.md`](docs/declaration-catalog.md) に 1 行登録する (SSoT / 複製 spot / mode / gate)。台帳の自己整合は `scripts/check_declarations.py`、id 集合の消失は `tests/scripts/test_check_declarations.py` が検出する (#1079)
 
-### `iterate-review` workflow と (A) 強優先方針
+### レビュー指摘のトリアージと (A) 必須修正 5 種
 
-PR 作成後は `iterate-review` skill (<PR#>) で review-fix ループを自走させる (user 手動 or agent 自動)。本 skill は **「指摘は原則すべて PR 内対応」** の (A) 強優先方針 + (B) 厳格 3 条件 AND + 握り潰し防止 validation により、CI failure / latent issue / 隣接 lint 違反 等を当 PR 内で消化し、派生 issue 数を最小化する (issue 数収束)。
+PR 作成後のレビューは単発の `review-pr` で行う（旧 multi-round 自動ループ skill は Stage 1-2 で廃止し、設計・実装時の収束は `impact-converge` が担う）。`review-pr` が摘出した課題は次の規則で振り分ける（詳細 SSoT: [`docs/l2-workflow.md` §(A) PR 内修正優先 規約](docs/l2-workflow.md#a-pr-内修正優先-規約)）。
+
+- **(A) 必須修正（本 PR で必ず直す 5 種）**: ①受け入れ条件未達 ②機能バグ・退行 ③破壊的書込・セキュリティ境界欠陥 ④変更に対するテスト欠落 ⑤CI / 機械ガード失敗。サイズ・軽微度を理由に先送りしない。
+- **5 種外の指摘**（既存文書の言い回し改善・リファクタ提案・周辺コメント整理など）は、黙殺も新規 `deferred` issue 起票もしない。削除または SSoT へのポインタ化を中心に 5 分以内で副作用なく直せるものは同 commit で吸収し、それ以外はスコープ（`docs` / `gui` / `cli`）ごとに 1 本置く常設メンテナンス親 Issue へ (C) コメントとして集約する。
 
 ### レビュー収束の定義（収束しない原因と必須検証手順）
 
-外部レビューの指摘が繰り返し残るのは、**「diff を直した」ことと「元の再現条件で直った」ことが別**だから。PR #1229 (v0.4.0 完了) では、Codex の diff レビューが 0 件 + CI green を「収束」と誤認し、上記 (A) ループを回したのに、再現条件・副作用・docs 同期・指摘 ID の振り分けが漏れて 2 巡した。以下を **収束ゲート** とし、`review-pr` / `iterate-review` の終了条件に含める。
+外部レビューの指摘が繰り返し残るのは、**「diff を直した」ことと「元の再現条件で直った」ことが別**だから。PR #1229 (v0.4.0 完了) では、Codex の diff レビューが 0 件 + CI green を「収束」と誤認し、上記 (A) の修正を回したのに、再現条件・副作用・docs 同期・指摘 ID の振り分けが漏れて 2 巡した。以下を **収束ゲート** とし、`review-pr` の終了条件に含める。
 
 **収束の定義**: レビューの全 finding（**ID 単位**、`1-4b` / `R3` のような番号）が (a) 修正済み、(b) 別 issue へ handoff 済み（issue # 付き）、(c) 対応しない（理由付き）のいずれかに振り分けられ、かつ (a) の各項目が下記 1–4 を満たすこと。「未着手」「検討中」「コメントだけ」を残さない。
 
@@ -412,9 +415,9 @@ PR 作成後は `iterate-review` skill (<PR#>) で review-fix ループを自走
 5. **最終差分の Codex adversarial-review**: 修正群の後、最終 diff に `codex review --base <base>` を回す（差分が大きく複数ファイルに跨る場合は省略しない）。
 6. **最終 HEAD の証拠**: PR 本文の数値・チェックは**最終 HEAD で再計測**する。未実施に `[x]` を付けない。deferred は issue # 必須。全指摘 ID（P3 含む）の対応表を置く。
 
-- **発火点**: `.agents/skills/review-pr/SKILL.md` §Step 5.2「変更の差分検証」 / `.agents/skills/iterate-review/SKILL.md` §Step 2.4 と §Step 3.1「差分検証ゲート」（要求 ID `R-I11`、`tests/scripts/test_skill_record_verification.py` が発火行を pin。living doc の行番号は `check_declarations.py` の line-refs 規約で書けないため Step 名 + pin test で特定する） / ユーザーに見える挙動変更を含む PR の Pre-flight Step 4 後
+- **発火点**: `.agents/skills/review-pr/SKILL.md` §Step 5.2「変更の差分検証」（要求 ID `R-P1`、`tests/scripts/test_skill_record_verification.py` が発火行を pin。living doc の行番号は `check_declarations.py` の line-refs 規約で書けないため Step 名 + pin test で特定する） / ユーザーに見える挙動変更を含む PR の Pre-flight Step 4 後
 - **非実施時の記録義務**: PR 本文に 1 行 `収束ゲート: 再現 <実測> / 差分検証 <旧vs新・層間一致・OS境界> / docs <更新先> / ID トリアージ <fixed|deferred(#)|won't-fix(理由)>` を置く（空欄・無記載は未実施扱い）
-- **red 実証**: 本節は PR #1229 の 2 巡（Codex 0 件でも R1–R7 残存）と ae-eval3 の再検証（修正が新たな退行を生んだ）を根拠に新設・更新（2026-12-14）。旧手順では R1–R7 の ID 表・差分検証・層間一致が欠けて 2 巡しても収束しなかった（Red）。`tests/scripts/test_skill_record_verification.py` が R-I11 の発火行を要求し、AGENTS.md と skill の両方から発火行を外すと red になる（発火側の pin）。宣言台帳は `docs/declaration-catalog.md` の `convergence-gate` 行。
+- **red 実証**: 本節は PR #1229 の 2 巡（Codex 0 件でも R1–R7 残存）と ae-eval3 の再検証（修正が新たな退行を生んだ）を根拠に新設・更新（2026-12-14）。旧手順では R1–R7 の ID 表・差分検証・層間一致が欠けて 2 巡しても収束しなかった（Red）。`tests/scripts/test_skill_record_verification.py` が `R-P1` の発火行を要求し、AGENTS.md と skill の両方から発火行を外すと red になる（発火側の pin）。宣言台帳は `docs/declaration-catalog.md` の `convergence-gate` 行。
 
 #### Red Flags（収束の誤認）
 
@@ -483,8 +486,6 @@ sweep は **「旧用語リスト更新 → sweep 前の実 tree で red を確�
 
 **検出 class を追加する際は positive / negative 両 fixture を必須とする。** ここで **positive = 検出すべき入力**、**negative = 検出してはならない維持対象** を指す (fixture の命名もこの向きに揃える)。片側だけだと誤検出 / 取り逃しのどちらかが pin されず、後続の変更で silent に壊れる。fixture の置き場は [`tests/scripts/test_check_agent_migration_sweep.py`](tests/scripts/test_check_agent_migration_sweep.py)。
 
-> **向きの注記**: [`.agents/skills/iterate-review/SKILL.md`](.agents/skills/iterate-review/SKILL.md) は positive / negative を逆の向き (positive = 正しい literal で緑) で使っている。**本 checklist の向きを正**とし、skill 側の向き統一は #1075 で「範囲外」とされて未着手のまま (現状は差異を許容する)。
->
 > **適用範囲 (機械検査あり)**: #1075 で meta-test が入り、`scripts/check_agent_migration_sweep.py` の各 regex 分岐 (「分岐を外すと検出されなくなること」) と、各 literal list の語 (「positive fixture を持つこと」/「negative fixture を誤検出しないこと」) を [`tests/scripts/test_check_agent_migration_sweep.py`](tests/scripts/test_check_agent_migration_sweep.py) が検査する。**class を追加するときは list に語を足すだけでなく positive / negative fixture も同時に更新する** (positive は「fixture 集合 = list 集合」、negative は「class ごとに 1 件以上」を test が要求するため、どちらかが欠けると red になる)。本ルールは [`docs/l2-workflow.md`](docs/l2-workflow.md) §「規約・ガード導入の 3 点セット」の適用対象である。
 
 ### 検査対象外 (SSoT は実装)
@@ -512,7 +513,7 @@ sweep は **「旧用語リスト更新 → sweep 前の実 tree で red を確�
 
 **実装 PR（Standard 本文）では 4 問の答えを PR 本文に明示する。** 該当なしなら「新設・変更した外部入力境界なし」を 1 行書く (無記載では「検査してゼロだった」と「検査しなかった」が区別できない。なお Fast-Track PR は外部入力境界の新設・変更を含まないことが適用条件であるため、Fast-Track 宣言自体をもって本 1 行の個別記載は免除される)。
 
-> **根拠 (#930)**: `--name-pattern` の値が `-o` の外へ脱出し、原本 MP4 を **exit 0 + `[OK]` のまま不可逆に破壊しうる**欠陥が、plan → subagent → `review-pr` → Codex adversarial-review → `iterate-review` の 5 層をすべて通過した。当時の skill には「security」「外部入力」という**抽象語の観点は既に存在していた**。それでも検出されなかった。**抽象語の観点は具体的な欠陥クラスへの検出力を持たない。検出力は具体列挙にのみ宿る。**
+> **根拠 (#930)**: `--name-pattern` の値が `-o` の外へ脱出し、原本 MP4 を **exit 0 + `[OK]` のまま不可逆に破壊しうる**欠陥が、plan → subagent → `review-pr` → Codex adversarial-review の各層をすべて通過した。当時の skill には「security」「外部入力」という**抽象語の観点は既に存在していた**。それでも検出されなかった。**抽象語の観点は具体的な欠陥クラスへの検出力を持たない。検出力は具体列挙にのみ宿る。**
 
 ## プロセス規律（採用事項）
 
@@ -524,7 +525,7 @@ sweep は **「旧用語リスト更新 → sweep 前の実 tree で red を確�
 - **TDD (`test-driven-development`)**: HARD-GATE を全面採用。Red-Green-Refactor (NO PRODUCTION CODE WITHOUT FAILING TEST FIRST) を遵守する
 - **Verification (`verification-before-completion`)**: 完了・pass を主張する前に最新 HEAD で検証コマンドを実行し実測出力を確認する
 - **Brainstorming**: creative work (新規 feature / 大きな設計変更 / refactor) 前に必ず行う
-- **Code review**: `review-pr` / `iterate-review` と独立レビュー（Codex + [`docs/overview-review-guide.md`](docs/overview-review-guide.md)）で受け入れ条件・収束ゲート・波及収束を検証する
+- **Code review**: `review-pr` と独立レビュー（Codex + [`docs/overview-review-guide.md`](docs/overview-review-guide.md)）で受け入れ条件・収束ゲート・波及収束を検証する
 - **チェックアウト運用**: VS Code（WSL2 + Windows の二拠点併用）で、各拠点とも linked worktree を作らない単一リポジトリのブランチ切替で開発する（[`docs/l2-workflow.md`](docs/l2-workflow.md) §二拠点並列開発）
 
 ## Codex 運用
@@ -534,7 +535,7 @@ Codex を Iron Law 3 / 5 と衝突しない形で workflow に統合する。設
 ### review / adversarial-review (C2 / C3)
 
 - 全 turn 自動の Stop-time review gate は **OFF のまま**保持 (spec O1 (b) 確定)
-- 代わりに `review-pr` (Step 5a) と `iterate-review` 内で**明示 invocation**
+- 代わりに `review-pr` (Step 5a) で**明示 invocation**
 - Iron Law 6 Pre-flight Step 4 として Codex adversarial-review を必ず実行 ([`docs/l2-workflow.md` §PR 作成 Pre-flight](docs/l2-workflow.md#pr-作成-pre-flight-iron-law-6-サブ条))
 - **invocation path は 3-tier** (#795): **tier 1 (default) = `codex` CLI 直接呼び出し** (`codex review`、terminal から Codex を実行) / tier 2 (fallback) = Codex CLI fail 時のみ主エージェントが直接レビュー + Codex fallback notice (C6) / tier 3 (escalation) = Idios が直接 invoke。詳細は [`docs/l2-workflow.md` §Step 4 の invocation path](docs/l2-workflow.md#step-4-の-invocation-path-3-tier795)
 

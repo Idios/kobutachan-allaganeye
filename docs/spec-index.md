@@ -12,7 +12,6 @@
 | --- | --- |
 | [`2026-05-08-l2-appError-migration-completion-design.md`](superpowers/specs/2026-05-08-l2-appError-migration-completion-design.md) | [ui-interaction-spec.md](ui-interaction-spec.md) §1.5 / §1.5.1（AppError `code` 分岐と hint） |
 | [`2026-05-08-l2b-668-integrity-check-design.md`](superpowers/specs/2026-05-08-l2b-668-integrity-check-design.md) | [system-architecture.md](system-architecture.md) / [cli-spec.md](cli-spec.md)（同梱物整合性と exit 7） |
-| [`2026-05-10-iterate-review-and-review-pr-redesign.md`](superpowers/specs/2026-05-10-iterate-review-and-review-pr-redesign.md) | [l2-workflow.md](l2-workflow.md)（`iterate-review` / `review-pr` の責務） |
 | [`2026-05-11-group-c-preview-sample-mode-design.md`](superpowers/specs/2026-05-11-group-c-preview-sample-mode-design.md) | [ui-interaction-spec.md](ui-interaction-spec.md) §1.4 / §2.4（sample mode の read-only 明示） |
 | [`2026-05-15-676-cross-screen-path-display-design.md`](superpowers/specs/2026-05-15-676-cross-screen-path-display-design.md) | [ui-interaction-spec.md](ui-interaction-spec.md) §1.6（パス表示の原則） |
 | [`2026-05-16-security-alerts-response-design.md`](superpowers/specs/2026-05-16-security-alerts-response-design.md) | [ci-security-audit.md](ci-security-audit.md)（security job の役割分担） |

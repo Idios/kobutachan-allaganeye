@@ -12,7 +12,7 @@ description: "PR レビュー時に元 issue の受け入れ条件を一件ず�
 
 ## 元 issue の抽出定義（SSoT、#1235）
 
-本節を **PR から元 issue を特定する唯一の基準（SSoT）** とする。`review-pr` / `iterate-review` / `close-issue` / `docs/l2-workflow.md` は本節を参照し、別の抽出正規表現を独自に持たない。
+本節を **PR から元 issue を特定する唯一の基準（SSoT）** とする。`review-pr` / `close-issue` / `docs/l2-workflow.md` は本節を参照し、別の抽出正規表現を独自に持たない。
 
 ### 抽出規則
 
@@ -34,14 +34,14 @@ gh pr view <PR番号> --json closingIssuesReferences,body | python3 -c 'import j
 
 ### 元 issue が 0 件の PR の扱い（統一文言）
 
-上記抽出の結果が 0 件の場合、`enforce-acceptance-criteria`・`review-pr`・`iterate-review` はすべて同一の判定文言を使う:
+上記抽出の結果が 0 件の場合、`enforce-acceptance-criteria`・`review-pr` はすべて同一の判定文言を使う:
 
 - 判定: **`元 issue なし（孤立 PR）`**（`closingIssuesReferences` および行頭 `Refs` 宣言行がいずれも 0 件）
 - 扱い: 受け入れ条件ゲートをスキップせず、PR 本文の目的記述を代替基準として差分・テスト・ドキュメント整合性を検証する。受け入れ条件チェック表には `ID = —`・`条件 = 該当なし（元 issue なし（孤立 PR））`・`実証 = PR 本文の目的記述に対応する差分・検証結果`・`判定 = n-a` の 1 行を置く。PR 本文の目的に未達や不整合が見つかった場合は、表の `n-a` はそのまま維持しつつ、未達内容を `review-pr` Step 5b / `findings_table` の `(A)` 指摘（`F1` 等）として計上して LGTM を止める。
 
 ## 判定記号（統一 4 値）
 
-レビュー系 skill（`enforce-acceptance-criteria` / `review-pr` / `iterate-review`）の受け入れ条件判定は **`○ / × / partial / n-a`** の 4 値に統一する（`close-issue` のみマージ後手動確認待ちとして `実測必要` を拡張使用する）。
+レビュー系 skill（`enforce-acceptance-criteria` / `review-pr`）の受け入れ条件判定は **`○ / × / partial / n-a`** の 4 値に統一する（`close-issue` のみマージ後手動確認待ちとして `実測必要` を拡張使用する）。
 
 | 記号 | 意味 |
 | --- | --- |
@@ -67,7 +67,7 @@ gh issue view <ISSUE番号> --json body | python3 -c 'import json,sys; b=(json.l
 
 ### Step 2: 対応する diff / test の一件ずつの対応付け
 
-`review-pr` / `iterate-review` と共通の 4 列形式で、各受け入れ条件に対する diff・テスト・実行ログを明示する:
+`review-pr` と共通の 4 列形式で、各受け入れ条件に対する diff・テスト・実行ログを明示する:
 
 | ID | 条件 | 実証 (diff / test / log) | 判定 |
 | --- | --- | --- | --- |

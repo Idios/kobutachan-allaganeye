@@ -438,7 +438,7 @@ Windows は使用中ファイルのロックで上書き・削除を拒否する
 - `~/.config/opencode/skills/test-driven-development/`
 - `~/.config/opencode/skills/verification-before-completion/`
 
-各ディレクトリに `SKILL.md` と上流 MIT `LICENSE` を配置する。本リポジトリ固有のスキル（`impact-converge` / `scope-guard` / `review-pr` / `iterate-review` 等）のみ `.agents/skills/` で管理する。
+各ディレクトリに `SKILL.md` と上流 MIT `LICENSE` を配置する。本リポジトリ固有のスキル（`impact-converge` / `scope-guard` / `review-pr` 等）のみ `.agents/skills/` で管理する。
 
 ## 3. 更新
 

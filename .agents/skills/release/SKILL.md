@@ -148,7 +148,7 @@ Step 0b で取得した各 deferred issue について、AskUserQuestion で以�
 #### Step 0c で block する条件 (release PR 作成前 gate)
 
 - deferred 件数 > 0 かつ Step 0c の確認が完了していない → release PR 作成を block (本 skill が abort)
-- (a) 分類 issue 群が次 release scope に取り込まれる commit / PR plan を持たない → block (`iterate-review` / `create-task` で Track B PR の plan を先に作る)
+- (a) 分類 issue 群が次 release scope に取り込まれる commit / PR plan を持たない → block (`create-task` で Track B PR の plan を先に作る)
 
 F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏れた事例) の根本対策。
 
@@ -391,7 +391,7 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
 
     ### 俯瞰レビュー (Step 0a-2)
     <Step 0a-2 の記録行をそのまま転記。残 K 件があれば 1 件 1 行で列挙し、
-     各行に (A) 本 PR 内対応 / (B) 新規 issue / (C) 既存 issue 追記 の処置を付ける。
+     各行に (A) 本 PR 内対応 / (C) スコープ別の常設メンテナンス親 Issue へ集約 の処置を付ける。
      残ゼロなら「残 0 件」と明記する>
 
     #### ベース同期確認 (Pre-flight)

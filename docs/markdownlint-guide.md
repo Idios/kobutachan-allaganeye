@@ -10,7 +10,6 @@
 - `scripts/check-markdownlint.sh` の lint failure 時 stderr hint
 - `AGENTS.md` §コマンド の markdownlint 行直下
 - `review-pr` skill Step 5b トリアージ（markdownlint 違反は原則 (A) で本 PR 内に修正）
-- `iterate-review` skill Step 2.4（Markdown path の local check 行で本ガイドを参照）
 
 ## ローカル実行
 

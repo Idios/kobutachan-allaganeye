@@ -21,10 +21,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 L2_WORKFLOW = REPO_ROOT / "docs" / "l2-workflow.md"
-SKILLS = (
-    REPO_ROOT / ".agents" / "skills" / "review-pr" / "SKILL.md",
-    REPO_ROOT / ".agents" / "skills" / "iterate-review" / "SKILL.md",
-)
+SKILLS = (REPO_ROOT / ".agents" / "skills" / "review-pr" / "SKILL.md",)
 
 # 規約本文 (SSoT) の判定語。表現を変えるときは l2-workflow 側と同時に更新する。
 RULE_MARKER = "削除 / SSoT へのポインタ化"
