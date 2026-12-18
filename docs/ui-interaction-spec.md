@@ -363,7 +363,7 @@
 | 2 | 実ファイルモード (`filePath !== null`) | 結果は読めるが実行ボタンを disabled にし §1.4 の理由を出す |
 | 3 | 同じファイル向けの走査が走っていない | 自ファイル向けは progress、別ファイル向けは §2.7.11 のブロック |
 
-キャッシュ hit + 既存 metadata に妥当な `indicator_layout` / `events[]` があるときは CLI が走査を省略して再利用する。GUI 側に「再利用した」状態は持たず、開いた直後は `complete` になる。再走査は検知を `--no-cache` で回すか本画面の [再検出] を使う。検出時の ON / OFF は metadata の `indicator_status` に残り、開いた直後の状態はこの値と `events[]` の有無で決まる:
+キャッシュ hit + 既存 metadata に妥当な `indicator_layout` / `events[]` があるときは CLI が走査を省略して再利用する。GUI 側に「再利用した」状態は持たず、開いた直後は `complete` になる。再走査は検知を `--no-cache` で回すか本画面の [再検出] を使う。検出時の ON / OFF は metadata の `indicator_status` に残り、開いた直後の状態はこの値と `events[]` の有無で決まる（値と writer 規則の正は [`docs/metadata-spec.md`](metadata-spec.md) §`indicator_status`）:
 
 | `indicator_status` | `events[]` | 開いた直後 |
 | --- | --- | --- |
