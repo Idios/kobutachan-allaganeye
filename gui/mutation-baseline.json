@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-18T08:07:07.113Z",
-  "head": "a1ba6ebe4cca699d60995900eae8808379a0f4a3",
+  "completedAt": "2026-12-18T09:03:26.311Z",
+  "head": "ac2431808f3af0f869a8de35b89e150988314ef4",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 147,
-    "hash": "1c0a876e3826256b6edab899d1a04be53cee9c2c0f29a993d4df2b14434bc1a0"
+    "hash": "bc65e3a57f9f513bd45cb0593b68bfad0161cb280250acba3160795e4a8dc031"
   },
   "config": {
     "hash": "ac093c1cc322fc8cc81e837d683c66eb74c7ad86c812015a955e654dd08a5161"
@@ -14,7 +14,7 @@
   "entries": [
     {
       "path": "mutator.accepted.json",
-      "sha256": "109e99ccf64c38c4d3b470db42a38a48296272f744b1c9f5e34cdf368bce801b"
+      "sha256": "08ab224b40f90abe2093c894dbd91b76ba16d72633d2abb0e0560de39933c919"
     },
     {
       "path": "mutator.config.ts",
@@ -402,7 +402,7 @@
     },
     {
       "path": "src/screens/ClipsScreen.tsx",
-      "sha256": "ba8695c296fcd405f1dda3c958dc5be17fbd42c584305b010d827fcf92e7c623"
+      "sha256": "9184953fe87135e633da19c0784d746d417854063ed14e2e2a77110ea186a876"
     },
     {
       "path": "src/screens/CompleteScreen.module.css",
@@ -782,10 +782,10 @@
     "Timeout": 13,
     "RuntimeError": 4
   },
-  "carriedFrom": "2026-12-18T07:05:56.227Z",
+  "carriedFrom": "2026-12-18T09:02:52.028Z",
   "gate": {
     "applied": true,
-    "base": "55ce41c117483e334622503ff5a4ac509232eed3",
+    "base": "f0cdba8dd1b8bd285d350d0c32c589d0130c2531",
     "source": "diff",
     "notice": null,
     "skippedReason": null
