@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-18T06:16:10.604Z",
-  "head": "8429ff9745bd118c1eb5ef2a3f053eaec8f33765",
+  "completedAt": "2026-12-18T07:05:56.227Z",
+  "head": "f643d1f6d4711cb152ee590ce3a93ece461dd881",
   "mode": "incremental",
   "status": 0,
   "sources": {
-    "count": 143,
-    "hash": "779a33681f0839e00b6dfdd031861beafdf81f6b6a4f3051fd14e2ad8c4b0408"
+    "count": 145,
+    "hash": "09b28852c1b93037f262b5be5d1b54b5ff5b7afb82f8032b39559bf6d838adb9"
   },
   "config": {
     "hash": "ac093c1cc322fc8cc81e837d683c66eb74c7ad86c812015a955e654dd08a5161"
@@ -14,7 +14,7 @@
   "entries": [
     {
       "path": "mutator.accepted.json",
-      "sha256": "bdaf8780f758b6b214829d07cd84a368c8d8e70fd6deb0b977e7fbcf3a18288c"
+      "sha256": "899c4ef45907058f1099bab0301a106d1b2069cb41d08aba2fda89c00543bddc"
     },
     {
       "path": "mutator.config.ts",
@@ -269,6 +269,14 @@
       "sha256": "4a4fa9f211df61304948515a28c967b9a8ca538a862fdbd1e5515e19b7acb8ac"
     },
     {
+      "path": "src/components/ScreenHeader.test.tsx",
+      "sha256": "f9a9b3a47a5437df9bda68854a7ed9c55b8a1a600c61574cf7a57b55636dee4b"
+    },
+    {
+      "path": "src/components/ScreenHeader.tsx",
+      "sha256": "548ba87654e55cce66ce99e505775f5f820282a944882b32f1b2987c4cace6e7"
+    },
+    {
       "path": "src/components/StateSwitcher.module.css",
       "sha256": "bb022d0a605bb350d596484e98611b0d04ecca92baf38c0fb9fab2c7c60e3965"
     },
@@ -366,7 +374,7 @@
     },
     {
       "path": "src/screens/ClipRangeView.module.css",
-      "sha256": "33de572d7ad376cca8d8150c83f2bed1ab545764d7fc8b778f07287198f2d6fd"
+      "sha256": "c17b7d52e35520874b523e1e8b6592f3b6a0937eee3ac54b52153aa0f22ea546"
     },
     {
       "path": "src/screens/ClipRangeView.test.tsx",
@@ -374,11 +382,11 @@
     },
     {
       "path": "src/screens/ClipRangeView.tsx",
-      "sha256": "ed1752a60f8f124e398e20eb367440eb90674958f1c19a1abc4c20e319c0d87e"
+      "sha256": "5f1c01facbd41c73803478b9c2770b0dd5a2170070b97046f4c35c9b12726b69"
     },
     {
       "path": "src/screens/ClipsScreen.module.css",
-      "sha256": "903a9547ca11f79536209eee0ea09c4de01dfa91c66dafa9f7681f206674585e"
+      "sha256": "b02d676366172e24e6a521dad71fa241bcf2569948630554342bf1c4632bd815"
     },
     {
       "path": "src/screens/ClipsScreen.test.tsx",
@@ -386,7 +394,7 @@
     },
     {
       "path": "src/screens/ClipsScreen.tsx",
-      "sha256": "c0a10c47171ca6c0e986873b58cbd493d9dc90e84a114b8a06ef08fdd5196a7a"
+      "sha256": "dd731abbf00531292814f8046033a3b2bf94d98026c2a2d8041183b02ffb0ec2"
     },
     {
       "path": "src/screens/CompleteScreen.module.css",
@@ -442,7 +450,7 @@
     },
     {
       "path": "src/screens/ExportScreen.module.css",
-      "sha256": "1d1e5dc866df53cb01682972449fe6e41123dee87d0f49e618b549aa3f250f69"
+      "sha256": "066682046e24879dd59f4de48ce887687966d93f79b9fe5dc2e790b5c6e19f49"
     },
     {
       "path": "src/screens/ExportScreen.mutations.test.tsx",
@@ -454,27 +462,27 @@
     },
     {
       "path": "src/screens/ExportScreen.tsx",
-      "sha256": "f0c7112b871ff10621d4d40c30bc5752adc8f91d12ba2c5f67899686cccb4895"
+      "sha256": "72f033268fd87cc96577921c38e301ee01974507a7eca5cba59601122b27d7ba"
     },
     {
       "path": "src/screens/IndicatorsScreen.module.css",
-      "sha256": "cd780b559eafac88ff8eb3262b12d0d046bb5ebf69dfa50933470056fb43b7b1"
+      "sha256": "b1976d2d0eaa92fe2f812bb78e0f6298904b0027b9f21e4029d7ee954c9369d6"
     },
     {
       "path": "src/screens/IndicatorsScreen.test.tsx",
-      "sha256": "675871c375f4b7d0e640ed719ebd0b74788afc8a5712baf1197baa1db26a21af"
+      "sha256": "7cdbb20ecd844906a6e2347029ee9dc9d36f7a88a448d2ac2db28e6cf30aee2c"
     },
     {
       "path": "src/screens/IndicatorsScreen.tsx",
-      "sha256": "9a177be8ebef67221e59a3f2db3042170fc67383b4b5a22f83c0eedab1d80425"
+      "sha256": "e509b0cb9e9f8b2221233f65bdde5cb7a223c4e2735196ecb8f25f23054a1d51"
     },
     {
       "path": "src/screens/MinimapScreen.interactions.mutations.test.tsx",
-      "sha256": "7baaf6c7fc952c3bfc800c8ac53353c3e3d4c6b0186de89ddc82eb188f696e90"
+      "sha256": "674c347a6436785922caef3aeec9c1db8a60534cdcb1a9499aa5efe506fe6788"
     },
     {
       "path": "src/screens/MinimapScreen.module.css",
-      "sha256": "84b137bc4f74e92667bce9a9ae6641d5147ed9bab39f6f1850a6673de7e4e583"
+      "sha256": "860756bdd912080543cdac6bd9d84d419d50bfafe1688bafc126613ee251bc37"
     },
     {
       "path": "src/screens/MinimapScreen.mutations.test.tsx",
@@ -486,11 +494,11 @@
     },
     {
       "path": "src/screens/MinimapScreen.tsx",
-      "sha256": "fd9e6af50193a6dff0744784093d7732d5939152657795cf491e9d7c51d76e61"
+      "sha256": "4de740a530c5e419a0dfd7c75c83c9197be3f1b0ea6a7720c1a34f36cab1e3f7"
     },
     {
       "path": "src/screens/PreviewScreen.module.css",
-      "sha256": "362b61d1fba362aac28845535ab8447d317731f04343a38eb2ac73066f0bf59d"
+      "sha256": "afbf0128ba47ee8dbbe9597990a0928b74e227f453b5b8c06a6a1a997cd4db4e"
     },
     {
       "path": "src/screens/PreviewScreen.mutations.test.tsx",
@@ -502,7 +510,7 @@
     },
     {
       "path": "src/screens/PreviewScreen.tsx",
-      "sha256": "21f445e18f8c4c6f3a7313a8dd3c682c66769c55346f2d38ba47fe4907aff8e7"
+      "sha256": "443ae68d0a8fd6040a8716d9e565d06a0f86f11123879b64e21ffc6936f7f2f8"
     },
     {
       "path": "src/screens/reducers/detecting.test.ts",
@@ -603,6 +611,10 @@
     {
       "path": "src/styles/path-display.module.css",
       "sha256": "b433b2857bc27c8dc6763d3c6597c32b41883bed8de3c2dc03702400f291d4f0"
+    },
+    {
+      "path": "src/styles/screen-layout.module.css",
+      "sha256": "a7754c063a68e0d9e11e714741e34fcf05de6b51ab67d3190ac9e6056b4f50f9"
     },
     {
       "path": "src/styles/tokens.css",
@@ -762,10 +774,10 @@
     "Timeout": 13,
     "RuntimeError": 4
   },
-  "carriedFrom": "2026-12-18T04:55:44.373Z",
+  "carriedFrom": "2026-12-18T06:16:10.604Z",
   "gate": {
     "applied": true,
-    "base": "d9a41647f59a72045a75bccb992a683a094a9a08",
+    "base": "1937ae2f0ae890243feb519ee8019afbe49f28c7",
     "source": "diff",
     "notice": null,
     "skippedReason": null

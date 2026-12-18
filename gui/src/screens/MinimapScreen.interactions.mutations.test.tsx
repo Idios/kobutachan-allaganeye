@@ -35,6 +35,7 @@ import { useMetadataStore } from '../state/metadataStore';
 import type { Match, Metadata } from '../types/metadata';
 
 import { MinimapScreen } from './MinimapScreen';
+import screenLayout from '../styles/screen-layout.module.css';
 import styles from './MinimapScreen.module.css';
 
 /** overlay / video の表示ボックス (960x540)。video は 1920x1080 → scale 0.5。 */
@@ -754,7 +755,7 @@ describe('MinimapScreen header and settings (mutation coverage, #1167 2/2 D)', (
     boot(sampleMetadata(), { videoPath: 'C:/recordings/clip.mkv' });
     render(<MinimapScreen />);
 
-    expect(byClass(styles.headerFileName)?.textContent).toBe('clip.mkv');
+    expect(byClass(screenLayout.headerFileName)?.textContent).toBe('clip.mkv');
     expect(byClass(pathStyles.pathSecondary)?.textContent).toBe('C:/recordings');
   });
 
@@ -763,7 +764,7 @@ describe('MinimapScreen header and settings (mutation coverage, #1167 2/2 D)', (
     boot(sampleMetadata(), { videoPath: 'C:/recordings/' });
     render(<MinimapScreen />);
 
-    expect(byClass(styles.headerFileName)?.textContent).toBe('(video)');
+    expect(byClass(screenLayout.headerFileName)?.textContent).toBe('(video)');
   });
 
   it('omits the parent directory line for a bare file name', async () => {
@@ -771,7 +772,7 @@ describe('MinimapScreen header and settings (mutation coverage, #1167 2/2 D)', (
     boot(sampleMetadata(), { videoPath: 'clip.mkv' });
     render(<MinimapScreen />);
 
-    expect(byClass(styles.headerFileName)?.textContent).toBe('clip.mkv');
+    expect(byClass(screenLayout.headerFileName)?.textContent).toBe('clip.mkv');
     expect(byClass(pathStyles.pathSecondary)).toBeNull();
   });
 

@@ -14,6 +14,7 @@ import { InlineErrorHint } from '../components/InlineErrorHint';
 import { KeyboardHints } from '../components/KeyboardHints';
 import { RestoreButton } from '../components/RestoreButton';
 import { SampleModeBanner } from '../components/SampleModeBanner';
+import { ScreenHeader } from '../components/ScreenHeader';
 import { TimecodePane } from '../components/TimecodePane';
 import { useRegisteredVideo } from '../hooks/useRegisteredVideo';
 import { ClipRangeView } from './ClipRangeView';
@@ -30,9 +31,8 @@ import {
 import type { MatchType, TypeOverride } from '../types/metadata';
 import { DEFAULT_FPS } from '../types/metadata.schema';
 import { buildLocalBrightness } from '../utils/brightness';
-import { splitPath } from '../utils/path';
 import { isBoundaryValid } from '../utils/boundary';
-import pathStyles from '../styles/path-display.module.css';
+import screenLayout from '../styles/screen-layout.module.css';
 import styles from './PreviewScreen.module.css';
 
 /**
@@ -602,7 +602,7 @@ export function PreviewScreen() {
 
   if (!match) {
     return (
-      <div className={styles.screen} data-testid="preview-screen">
+      <div className={screenLayout.screenTopInset} data-testid="preview-screen">
         <div className={styles.emptyNote}>No match selected.</div>
       </div>
     );
@@ -676,92 +676,75 @@ export function PreviewScreen() {
   }
 
   return (
-    <div className={styles.screen} data-testid="preview-screen">
+    <div className={screenLayout.screenTopInset} data-testid="preview-screen">
       <SampleModeBanner />
-      <div className={styles.header}>
-        <button
-          type="button"
-          className={styles.backButton}
-          onClick={handleBack}
-        >
-          ◀ 一覧へ
-        </button>
-        <div className={styles.headerInfo}>
-          {videoSource && (() => {
-            const { fileName, parentDir } = splitPath(videoSource);
-            return (
-              <div
-                className={pathStyles.pathDisplay}
-                title={videoSource}
-                data-testid="preview-path"
+      <ScreenHeader
+        backLabel="◀ 一覧へ"
+        onBack={handleBack}
+        videoPath={videoSource}
+        pathTestId="preview-path"
+        caption="境界調整 ⸱ BOUNDARY CALIBRATION"
+        trailing={
+          <DisabledTooltip disabled={isSample} reason={sampleReason}>
+            {(p) => (
+              <select
+                className={styles.typeSelect}
+                value={matchType}
+                onChange={(e) => {
+                  const v = e.target.value as TypeOverride;
+                  setMatchType(v);
+                  // ui-interaction-spec.md §1.1 example: single-select inputs commit
+                  // immediately rather than going through the 200ms debounce. Flush
+                  // any pending matchName/startT/endT patch first so we don't fire
+                  // two updateMatch calls back-to-back.
+                  flushUpdate();
+                  if (matchIndex !== undefined) {
+                    updateMatch(matchIndex, { type_override: v });
+                  }
+                }}
+                aria-label="match type"
+                disabled={isSample}
+                {...p}
               >
-                <div className={styles.headerFileName}>{fileName || '(video)'}</div>
-                {parentDir && (
-                  <div className={pathStyles.pathSecondary}>{parentDir}</div>
-                )}
-              </div>
-            );
-          })()}
-          <div className={styles.caption}>境界調整 ⸱ BOUNDARY CALIBRATION</div>
-          <div className={styles.nameRow}>
-            <DisabledTooltip disabled={isSample} reason={sampleReason}>
-              {(p) => (
-                <input
-                  className={styles.nameInput}
-                  value={matchName}
-                  onChange={(e) => setMatchName(e.target.value)}
-                  placeholder={matchLabel}
-                  aria-label="match name"
-                  disabled={isSample}
-                  {...p}
-                />
-              )}
-            </DisabledTooltip>
-            <span className={styles.meta}>
-              #{String(match.index).padStart(3, '0')} · of{' '}
-              {metadata!.matches.length}
-            </span>
-            {match.post_match && (
-              <span
-                className={styles.postMatchBadge}
-                data-testid="post-match-badge"
-              >
-                試合後
-              </span>
+                {selectable.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+                <option value="skip">skip</option>
+              </select>
             )}
-          </div>
-        </div>
-        <DisabledTooltip disabled={isSample} reason={sampleReason}>
-          {(p) => (
-            <select
-              className={styles.typeSelect}
-              value={matchType}
-              onChange={(e) => {
-                const v = e.target.value as TypeOverride;
-                setMatchType(v);
-                // ui-interaction-spec.md §1.1 example: single-select inputs commit
-                // immediately rather than going through the 200ms debounce. Flush
-                // any pending matchName/startT/endT patch first so we don't fire
-                // two updateMatch calls back-to-back.
-                flushUpdate();
-                if (matchIndex !== undefined) {
-                  updateMatch(matchIndex, { type_override: v });
-                }
-              }}
-              aria-label="match type"
-              disabled={isSample}
-              {...p}
+          </DisabledTooltip>
+        }
+      >
+        <div className={styles.nameRow}>
+          <DisabledTooltip disabled={isSample} reason={sampleReason}>
+            {(p) => (
+              <input
+                className={styles.nameInput}
+                value={matchName}
+                onChange={(e) => setMatchName(e.target.value)}
+                placeholder={matchLabel}
+                aria-label="match name"
+                disabled={isSample}
+                {...p}
+              />
+            )}
+          </DisabledTooltip>
+          <span className={styles.meta}>
+            #{String(match.index).padStart(3, '0')} · of{' '}
+            {metadata!.matches.length}
+          </span>
+          {match.post_match && (
+            <span
+              className={styles.postMatchBadge}
+              data-testid="post-match-badge"
             >
-              {selectable.map((v) => (
-                <option key={v} value={v}>
-                  {v}
-                </option>
-              ))}
-              <option value="skip">skip</option>
-            </select>
+              試合後
+            </span>
           )}
-        </DisabledTooltip>
-      </div>
+        </div>
+      </ScreenHeader>
 
       <div className={styles.panes}>
         <TimecodePane
@@ -888,7 +871,7 @@ export function PreviewScreen() {
           {(p) => (
             <button
               type="button"
-              className={styles.primaryButton}
+              className={screenLayout.primaryButton}
               onClick={handleApply}
               disabled={applyDisabled}
               aria-label="apply"
@@ -914,7 +897,7 @@ export function PreviewScreen() {
           {(p) => (
             <button
               type="button"
-              className={styles.secondaryButton}
+              className={screenLayout.secondaryButton}
               onClick={handleExport}
               disabled={exportNavDisabled}
               {...p}

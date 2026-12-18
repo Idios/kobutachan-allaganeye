@@ -7,13 +7,14 @@ import { DisabledTooltip } from '../components/DisabledTooltip';
 import { InlineErrorHint } from '../components/InlineErrorHint';
 import { NamePatternWarnings } from '../components/NamePatternWarnings';
 import { SampleModeBanner } from '../components/SampleModeBanner';
+import { ScreenHeader } from '../components/ScreenHeader';
 import { toErrorState, type ErrorState } from '../lib/appError';
 import { useAppStateStore } from '../state/appStateStore';
 import { useMetadataStore } from '../state/metadataStore';
 import { formatMatchFilename } from '../utils/filename';
 import { computeNamePatternIssues } from '../utils/namePatternSandbox';
-import { isAbsoluteOutputPath, splitPath, stripExtendedPathPrefix } from '../utils/path';
-import pathStyles from '../styles/path-display.module.css';
+import { isAbsoluteOutputPath, stripExtendedPathPrefix } from '../utils/path';
+import screenLayout from '../styles/screen-layout.module.css';
 import { fmtMatchDuration, fmtTime } from '../utils/time';
 import { exportReducer } from './reducers/export';
 import type { ExportPhase } from './types';
@@ -488,7 +489,7 @@ export function ExportScreen() {
 
   if (!metadata) {
     return (
-      <div className={styles.screen} data-testid="export-screen">
+      <div className={screenLayout.screen} data-testid="export-screen">
         <div className={styles.emptyNote}>No metadata loaded.</div>
       </div>
     );
@@ -562,53 +563,23 @@ export function ExportScreen() {
       : (elapsedSec / totalProgressUnits) * remainingUnits;
 
   return (
-    <div className={styles.screen} data-testid="export-screen" data-phase={phase}>
+    <div className={screenLayout.screen} data-testid="export-screen" data-phase={phase}>
       <SampleModeBanner />
-      <div className={styles.header}>
-        {/* #587 §2.5.1: explain why [◀ プレビュー] is disabled mid-export. */}
-        <DisabledTooltip
-          disabled={running || cancelling}
-          reason="書き出し中はプレビューに戻れません。先に [中断] してください"
-        >
-          {(p) => (
-            <button
-              type="button"
-              className={styles.backButton}
-              disabled={running || cancelling}
-              onClick={() => {
-                // #1229 review 1-3: 境界エディタを開くので、残っている
-                // clipRange を落として clip editor に化けないようにする。
-                setClipRange(null);
-                navigate('preview');
-              }}
-              {...p}
-            >
-              ◀ プレビュー
-            </button>
-          )}
-        </DisabledTooltip>
-        <div>
-          {videoSource && (() => {
-            const { fileName, parentDir } = splitPath(videoSource);
-            return (
-              <div
-                className={pathStyles.pathDisplay}
-                title={videoSource}
-                data-testid="export-path"
-              >
-                <div className={styles.headerFileName}>{fileName || '(video)'}</div>
-                {parentDir && (
-                  <div className={pathStyles.pathSecondary}>{parentDir}</div>
-                )}
-              </div>
-            );
-          })()}
-          <div className={styles.caption}>エクスポート</div>
-          <div className={styles.title}>
-            {countedMatches.length} 試合を書き出す
-          </div>
-        </div>
-      </div>
+      <ScreenHeader
+        backLabel="◀ プレビュー"
+        onBack={() => {
+          // #1229 review 1-3: 境界エディタを開くので、残っている
+          // clipRange を落として clip editor に化けないようにする。
+          setClipRange(null);
+          navigate('preview');
+        }}
+        backDisabled={running || cancelling}
+        backDisabledReason="書き出し中はプレビューに戻れません。先に [中断] してください"
+        videoPath={videoSource}
+        pathTestId="export-path"
+        caption="エクスポート"
+        title={`${countedMatches.length} 試合を書き出す`}
+      />
 
       <div className={styles.grid}>
         <div className={styles.panel}>
@@ -715,13 +686,13 @@ export function ExportScreen() {
               </div>
             )}
             {startError && startError.code === 'validation.path_not_absolute' && !isAbsoluteOutputPath(outDir) && (
-              <div className={styles.errorMessage} role="alert">
+              <div className={screenLayout.errorMessage} role="alert">
                 {startError.message}
                 <InlineErrorHint hint={startError.hint} />
               </div>
             )}
             {error && (
-              <div className={styles.errorMessage} role="alert">
+              <div className={screenLayout.errorMessage} role="alert">
                 <div>すべての試合の書き出しが失敗しました</div>
                 {startError && <div>{startError.message}</div>}
                 {startError && <InlineErrorHint hint={startError.hint} />}
@@ -792,7 +763,7 @@ export function ExportScreen() {
                   {(p) => (
                     <button
                       type="button"
-                      className={styles.primaryButton}
+                      className={screenLayout.primaryButtonWide}
                       onClick={() => {
                         void handleStartExport();
                       }}
@@ -824,7 +795,7 @@ export function ExportScreen() {
             {completed && (
               <button
                 type="button"
-                className={styles.primaryButton}
+                className={screenLayout.primaryButtonWide}
                 onClick={() => {
                   void handleOpenFolder();
                 }}
@@ -889,7 +860,7 @@ export function ExportScreen() {
             {error && (
               <button
                 type="button"
-                className={styles.primaryButton}
+                className={screenLayout.primaryButtonWide}
                 title={
                   '出力先 / 命名 / コーデック / 試合選択 を変更してから ' +
                   '再度書き出しを試行します。'

@@ -18,17 +18,17 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import pathStyles from '../styles/path-display.module.css';
+import screenLayout from '../styles/screen-layout.module.css';
 
 import { DisabledTooltip } from '../components/DisabledTooltip';
 import { KeyboardHints } from '../components/KeyboardHints';
 import { SampleModeBanner } from '../components/SampleModeBanner';
+import { ScreenHeader } from '../components/ScreenHeader';
 import { TimecodePane } from '../components/TimecodePane';
 import { useRegisteredVideo } from '../hooks/useRegisteredVideo';
 import { useAppStateStore } from '../state/appStateStore';
 import { useMetadataStore } from '../state/metadataStore';
 import { DEFAULT_FPS } from '../types/metadata.schema';
-import { splitPath } from '../utils/path';
 import { signalLabel } from '../utils/signals';
 import { fmtClockTenths, fmtPreciseTime } from '../utils/time';
 import styles from './ClipRangeView.module.css';
@@ -351,11 +351,11 @@ export function ClipRangeView() {
   if (clipRange === null) {
     // 直接この画面に来た (dev switcher 等) 場合は preview に戻す。
     return (
-      <div className={styles.screen} data-testid="clip-range-view">
+      <div className={screenLayout.screenCompact} data-testid="clip-range-view">
         <div className={styles.note}>クリップ範囲が選択されていません。</div>
         <button
           type="button"
-          className={styles.secondaryButton}
+          className={screenLayout.secondaryButtonCompact}
           onClick={() => navigate('clips')}
         >
           ◀ クリップ一覧へ
@@ -364,40 +364,27 @@ export function ClipRangeView() {
     );
   }
 
-  const { fileName, parentDir } = splitPath(source ?? '');
   const kind = event ? (signalLabel(event.signal_id) ?? event.signal_id) : 'クリップ';
   const duration = Math.max(0, endT - startT);
   const baselineDuration =
     baseline === null ? null : Math.max(0, baseline.end - baseline.start);
 
   return (
-    <div className={styles.screen} data-testid="clip-range-view">
+    <div className={screenLayout.screenCompact} data-testid="clip-range-view">
       <SampleModeBanner />
-      <div className={styles.header}>
-        <button
-          type="button"
-          className={styles.backButton}
-          onClick={() => {
-            setClipRange(null);
-            navigate('clips');
-          }}
-        >
-          ◀ クリップ一覧へ
-        </button>
-        <div className={styles.headerInfo}>
-          {source && (
-            <div className={pathStyles.pathDisplay} title={source}>
-              <div className={styles.headerFileName}>{fileName || '(video)'}</div>
-              {parentDir && <div className={pathStyles.pathSecondary}>{parentDir}</div>}
-            </div>
-          )}
-          <div className={styles.caption}>クリップ範囲 ⸱ CLIP RANGE</div>
-          <div className={styles.title}>{kind} の切り抜き範囲</div>
-        </div>
-      </div>
+      <ScreenHeader
+        backLabel="◀ クリップ一覧へ"
+        onBack={() => {
+          setClipRange(null);
+          navigate('clips');
+        }}
+        videoPath={source}
+        caption="クリップ範囲 ⸱ CLIP RANGE"
+        title={`${kind} の切り抜き範囲`}
+      />
 
       {/* #1156 (レイアウト): 説明はヘッダの列から出して全幅 1 行にした。 */}
-      <div className={styles.purpose} data-testid="clip-range-purpose">
+      <div className={screenLayout.purposeFullWidth} data-testid="clip-range-purpose">
         この画面は「この 1 本のクリップ」の開始 / 終了を決める画面です（試合の境界は変わりません）。
         決めた範囲は metadata.json に保存され、
         <code> allaganeye clips </code>
@@ -530,7 +517,7 @@ export function ClipRangeView() {
                 {(p) => (
                   <button
                     type="button"
-                    className={styles.secondaryButton}
+                    className={screenLayout.secondaryButtonCompact}
                     onClick={handleReset}
                     disabled={!canReset}
                     {...p}
@@ -574,7 +561,7 @@ export function ClipRangeView() {
       <div className={styles.actions}>
         <button
           type="button"
-          className={styles.primaryButton}
+          className={screenLayout.primaryButton}
           onClick={() => void handleSave()}
           disabled={!canSave}
           aria-label="この範囲を保存"
@@ -595,7 +582,7 @@ export function ClipRangeView() {
         )}
         <button
           type="button"
-          className={styles.secondaryButton}
+          className={screenLayout.secondaryButtonCompact}
           onClick={() => {
             setClipRange(null);
             navigate('clips');
@@ -606,7 +593,7 @@ export function ClipRangeView() {
       </div>
 
       {applyErrorState && (
-        <div className={styles.errorMessage} role="alert">
+        <div className={screenLayout.errorMessage} role="alert">
           {applyErrorState.message}
           {applyErrorState.hint && <span className={styles.errorHint}>{applyErrorState.hint}</span>}
         </div>
