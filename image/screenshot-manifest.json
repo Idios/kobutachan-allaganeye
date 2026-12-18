@@ -11,42 +11,42 @@
     {
       "file": "01-drop.png",
       "screen": "drop",
-      "sha256": "9e496267552c2514e0a6445042ae0a63952e4b57df8e43570cd259e097a725ad"
+      "sha256": "d7ee31c0b567a71d80eeed5002d34f188a7d2d5f0c9e0d8bb9276acb8b7c878c"
     },
     {
       "file": "02-detecting.png",
       "screen": "detecting",
-      "sha256": "8a305d7a47d80dd86df87920713b4fe3be02b1b9ca2fa246bc8ccb8c7bdc8449"
+      "sha256": "77c0c6a2ba7340b8db72713f49212ef09d1efd5870528b0d70d985f113a175d2"
     },
     {
       "file": "03-complete.png",
       "screen": "complete",
-      "sha256": "8c13692c4b1cdddb30371ee3072154292dc3eef334b0fad3b4e3546bc155f286"
+      "sha256": "75f2ab7339a1ab7a2ef9eb8ab5222dc93cabf3a008c309cae9e0ffae3a78c03d"
     },
     {
       "file": "04-preview.png",
       "screen": "preview",
-      "sha256": "13dfd3d3f6f3bfb11f53cc1a1f9d999e7d12d8539cbc566b805829ab525de9a5"
+      "sha256": "37a546c2e73276822d8c21dbe8183b75f9906243135a8f2ebaf10859d346e377"
     },
     {
       "file": "05-export.png",
       "screen": "export",
-      "sha256": "d36937ead2cb1370ff3bb08e47880b92289c7bcc50f3dd1dc10f402d631ee4ce"
+      "sha256": "35ca2ad548d50efd6c503f5a9a5d327515d3317cf90bb323d5d339e6adb31632"
     },
     {
       "file": "06-minimap.png",
       "screen": "minimap",
-      "sha256": "b5e03af544b45f5d2d1eecb4e18ab7b9d4dd5ec92e5a8379f4b1bfe372c1ca64"
+      "sha256": "aa57fd8738f05a212518901eaede8b9fc1654f94da427b1f09280da452925ac7"
     },
     {
       "file": "07-indicators.png",
       "screen": "indicators",
-      "sha256": "09de190e250163629220d2ff3185934863ed6a75e56e881e7ec614ac0a83ca8b"
+      "sha256": "7de582e63a491fb8bbd1b8c89dfbd09017ee84f6fd592d30b8cb5ba701297179"
     },
     {
       "file": "08-clips.png",
       "screen": "clips",
-      "sha256": "c828cdfe370b1a1689dab1687ca060ddfc25aa1f8093190e879de0de7b0b12f5"
+      "sha256": "465ac72c651b80d1fcc1c836bba38d0601485738d427560715765986da3fcb3c"
     }
   ],
   "sources": [
@@ -66,7 +66,7 @@
     "gui/src/types/metadata.ts",
     "gui/src/utils/**/*"
   ],
-  "sources_sha256": "ef77eeadbd22d29c845d71ca7ea0f86e1f769b2dfcd4164a781a2c7f057d5414",
+  "sources_sha256": "01a332f07108daa566a2cac8e5fcd1b816d4fda37851c92772820a9051081d21",
   "notes": {
     "gui/src/types/metadata.generated.ts": "型定義のみの生成物 (scripts/codegen/generate.py)。TS の型は build で消えるため描画結果に影響しない。schema 変更のたびに撮り直しを要求しないよう exclude する。",
     "gui/src/types/metadata.schema.ts": "zod の検証定義のみ (画面を描画しない)。フィールド集合の追加/変更は表示に影響せず、JSON Schema との整合は zod-schema-integrity.test.ts が見る。schema 変更のたびに撮り直しを要求しないよう exclude する。",
@@ -74,6 +74,7 @@
     "gui/src/**/*.d.ts": "型宣言のみ (vite-env.d.ts / vitest-axe.d.ts)。build で消えるため描画結果に影響しない。",
     "gui/src/test-setup.ts": "vitest のセットアップのみ (アプリのバンドルにも画面にも入らない)。",
     "gui/src/utils/**/*": "描画に直接影響しない純ロジック (文字列・時刻・パス・クリップ範囲の計算等)。ここを変えるたびに撮り直しを要求しない。表示文字列を通じた見た目への波及はこの gate では追わない (撮影は非決定的なため)。",
-    "_rebaseline": "source_exclude を変えると対象集合が変わり sources_sha256 が変わる。画像が変わっていないことを確認したうえで `python3 scripts/check_screenshot_freshness.py --update` を 1 回実行して再 baseline する。"
+    "_rebaseline": "source_exclude を変えると対象集合が変わり sources_sha256 が変わる。画像が変わっていないことを確認したうえで `python3 scripts/check_screenshot_freshness.py --update` を 1 回実行して再 baseline する。",
+    "_capture_env_2026-12-18": "WSL2 (Ubuntu) の Noto CJK フォント環境で 8 枚を一括再撮影した (#1145)。従来の Windows (Meiryo / Yu Gothic UI) 撮影とは日本語フォントの描画が異なる。"
   }
 }
