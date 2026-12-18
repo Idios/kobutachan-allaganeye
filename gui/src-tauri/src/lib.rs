@@ -7631,6 +7631,8 @@ mod tests {
         assert!(!joined.contains("--no-gpu"));
         assert!(!joined.contains("--workers"));
         assert!(!joined.contains("--indicators"));
+        assert!(!joined.contains("--min-blackout-duration"));
+        assert!(!joined.contains("--min-match-duration"));
     }
 
     /// #1141 -- KO / ASSIST 統合。`Some(true)` -> `--indicators`、
@@ -7680,6 +7682,42 @@ mod tests {
             .position(|a| a == "--blackout-threshold")
             .expect("flag missing");
         assert_eq!(args[idx + 1], "20");
+    }
+
+    // -- #1255 / #1256 duration controls ------------------------------
+
+    #[test]
+    fn detect_command_args_emits_duration_controls_when_provided() {
+        let args = detect_command_args(
+            "in.mkv",
+            "out",
+            &DetectParams {
+                min_blackout_duration: Some(0.5),
+                min_match_duration: Some(60.0),
+                ..Default::default()
+            },
+        );
+        let min_blackout = args
+            .iter()
+            .position(|a| a == "--min-blackout-duration")
+            .expect("min-blackout-duration flag missing");
+        assert_eq!(args[min_blackout + 1], "0.5");
+        let min_match = args
+            .iter()
+            .position(|a| a == "--min-match-duration")
+            .expect("min-match-duration flag missing");
+        assert_eq!(args[min_match + 1], "60");
+    }
+
+    #[test]
+    fn detect_params_deserializes_camel_case_duration_controls() {
+        let params: DetectParams = serde_json::from_value(json!({
+            "minBlackoutDuration": 0.5,
+            "minMatchDuration": 60.0,
+        }))
+        .expect("frontend payload should deserialize");
+        assert_eq!(params.min_blackout_duration, Some(0.5));
+        assert_eq!(params.min_match_duration, Some(60.0));
     }
 
     #[test]

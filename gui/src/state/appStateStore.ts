@@ -71,6 +71,18 @@ export type AppScreen =
 export interface DetectionParams {
   /** `--blackout-threshold {x}`. CLI default 15.0, valid range 0-255. */
   blackoutThreshold: number;
+  /**
+   * #1255: `--min-blackout-duration {x}`. CLI default 3.0, valid range >= 0
+   * (`allaganeye/config.py`). Shorter blackouts are ignored. Omitted from
+   * argv when equal to the default.
+   */
+  minBlackoutDuration: number;
+  /**
+   * #1256: `--min-match-duration {x}`. CLI default 300.0, CLI requires > 0
+   * (`allaganeye/config.py`, exit 5 otherwise). Segments shorter than this
+   * are dropped. Omitted from argv when equal to the default.
+   */
+  minMatchDuration: number;
   /** `--workers {n}` when > 0; 0 means "auto" (omit flag, CLI picks). */
   workers: number;
   /**
@@ -107,6 +119,8 @@ export type DetectionPath = 'standard' | 'masked' | 'vtuber';
 
 export const DEFAULT_DETECTION_PARAMS: DetectionParams = {
   blackoutThreshold: 15.0,
+  minBlackoutDuration: 3.0,
+  minMatchDuration: 300.0,
   workers: 0,
   gpu: null,
   detectionPath: 'standard',

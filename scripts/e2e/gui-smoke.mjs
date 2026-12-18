@@ -563,6 +563,34 @@ async function main() {
       );
       await click('[data-testid="browse-button"]');
       await assertSelectedCard('workflow dialog seam');
+
+      // #1255 / #1256: 詳細設定の時間 control を実 Tauri バイナリで操作し、
+      // 変更が入力に反映されリセットで既定値に戻ることを確認する。事前
+      // シードした detection cache は既定パラメータで計算しているため、
+      // 検知を実行する前に必ず既定値へ戻す。
+      await click('[data-testid="detection-params-toggle"]');
+      await setInputValue(
+        '[data-testid="detection-params-min-blackout"]',
+        '4.5',
+      );
+      await setInputValue(
+        '[data-testid="detection-params-min-match"]',
+        '60',
+      );
+      await waitFor('duration controls accept values', async () => {
+        return exec(
+          "const a = document.querySelector('[data-testid=\"detection-params-min-blackout\"]'); const b = document.querySelector('[data-testid=\"detection-params-min-match\"]'); return a?.value === '4.5' && b?.value === '60';",
+        );
+      });
+      await screenshot('01b-detection-params.png');
+      await click('[data-testid="detection-params-reset"]');
+      await waitFor('duration controls reset to defaults', async () => {
+        return exec(
+          "const a = document.querySelector('[data-testid=\"detection-params-min-blackout\"]'); const b = document.querySelector('[data-testid=\"detection-params-min-match\"]'); return a?.value === '3' && b?.value === '300';",
+        );
+      });
+      await click('[data-testid="detection-params-toggle"]');
+
       await click('[data-testid="drop-confirm-button"]');
       await waitFor(
         'CompleteScreen after detect',
