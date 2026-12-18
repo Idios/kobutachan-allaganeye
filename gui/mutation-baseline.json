@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-18T09:41:44.256Z",
-  "head": "4439ddb78e5f250cc6f50027edafca157004e43a",
-  "mode": "incremental",
+  "completedAt": "2026-12-18T12:04:22.219Z",
+  "head": "39572068366bf52b24b04b94e5ba4eff4cbba065",
+  "mode": "full",
   "status": 0,
   "sources": {
     "count": 147,
@@ -14,7 +14,7 @@
   "entries": [
     {
       "path": "mutator.accepted.json",
-      "sha256": "43da52417eaa4e6ec22bd23d62e11fc539d6cca95da73a143fd258816b87ae5e"
+      "sha256": "a68a9d680f4400dabc0098daac4180a4a2b6c428414590fd71a74c767433bfd3"
     },
     {
       "path": "mutator.config.ts",
@@ -770,23 +770,23 @@
     }
   ],
   "fullRun": {
-    "completedAt": "2026-12-18T04:55:44.373Z",
-    "mutants": 10012,
-    "killed": 5006,
-    "survived": 1027,
-    "NoCoverage": 145,
+    "completedAt": "2026-12-18T12:04:22.219Z",
+    "mutants": 10034,
+    "killed": 5112,
+    "survived": 980,
+    "Killed": 5112,
+    "Survived": 980,
+    "NoCoverage": 128,
+    "Timeout": 12,
     "Ignored": 6,
-    "CompileError": 3811,
-    "Survived": 1027,
-    "Killed": 5006,
-    "Timeout": 13,
-    "RuntimeError": 4
+    "RuntimeError": 4,
+    "CompileError": 3792
   },
-  "carriedFrom": "2026-12-18T09:03:26.311Z",
+  "carriedFrom": null,
   "gate": {
     "applied": true,
-    "base": "6092deae5c443702492d6f11b26f5d937c51b17f",
-    "source": "diff",
+    "base": "8c0536b584cde1bf11ea4087f00d1280e8a82746",
+    "source": "squash-ancestor",
     "notice": null,
     "skippedReason": null
   }
