@@ -602,6 +602,7 @@ def test_impact_converge_references_check_tables_and_docs() -> None:
     skill_text = IMPACT_CONVERGE.read_text(encoding="utf-8")
     l2_text = L2_WORKFLOW.read_text(encoding="utf-8")
     agents_text = AGENTS_MD.read_text(encoding="utf-8")
+    sec = chr(0x00A7)  # section sign (avoid literal U+00A7 for test_ascii_guard)
 
     targets: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         (
@@ -636,11 +637,11 @@ def test_impact_converge_references_check_tables_and_docs() -> None:
             ),
             (
                 "[`docs/l2-workflow.md`](../../../docs/l2-workflow.md)",
-                "§PR 作成 path 別自動チェック",
-                "§実機検証 trigger 表",
+                f"{sec}PR 作成 path 別自動チェック",
+                f"{sec}実機検証 trigger 表",
                 "[`.agents/skills/gui-eval/SKILL.md`](../gui-eval/SKILL.md)",
                 "[`docs/testing-guide.md`](../../../docs/testing-guide.md)",
-                "§GUI mutation testing",
+                f"{sec}GUI mutation testing",
             ),
         ),
         (
