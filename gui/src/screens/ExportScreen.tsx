@@ -763,7 +763,7 @@ export function ExportScreen() {
                   {(p) => (
                     <button
                       type="button"
-                      className={`${screenLayout.primaryButton} ${screenLayout.primaryButtonWide}`}
+                      className={screenLayout.primaryButtonWide}
                       onClick={() => {
                         void handleStartExport();
                       }}
@@ -795,7 +795,7 @@ export function ExportScreen() {
             {completed && (
               <button
                 type="button"
-                className={`${screenLayout.primaryButton} ${screenLayout.primaryButtonWide}`}
+                className={screenLayout.primaryButtonWide}
                 onClick={() => {
                   void handleOpenFolder();
                 }}
@@ -860,7 +860,7 @@ export function ExportScreen() {
             {error && (
               <button
                 type="button"
-                className={`${screenLayout.primaryButton} ${screenLayout.primaryButtonWide}`}
+                className={screenLayout.primaryButtonWide}
                 title={
                   '出力先 / 命名 / コーデック / 試合選択 を変更してから ' +
                   '再度書き出しを試行します。'

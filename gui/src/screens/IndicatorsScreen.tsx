@@ -421,7 +421,7 @@ export function IndicatorsScreen() {
 
   if (!metadata) {
     return (
-      <div className={`${screenLayout.screen} ${screenLayout.screenScroll}`} data-testid="indicators-screen" data-status={displayedStatus}>
+      <div className={screenLayout.screenScroll} data-testid="indicators-screen" data-status={displayedStatus}>
         <div className={styles.emptyNote} role="status" data-testid="indicators-metadata-missing">
           metadata.json が読み込まれていません。先に検出を実行してください。
         </div>
@@ -437,7 +437,7 @@ export function IndicatorsScreen() {
   }
 
   return (
-    <div className={`${screenLayout.screen} ${screenLayout.screenScroll}`} data-testid="indicators-screen" data-status={displayedStatus}>
+    <div className={screenLayout.screenScroll} data-testid="indicators-screen" data-status={displayedStatus}>
       <SampleModeBanner />
 
       <ScreenHeader
@@ -478,7 +478,7 @@ export function IndicatorsScreen() {
               {(p) => (
                 <button
                   type="button"
-                  className={`${screenLayout.primaryButton} ${screenLayout.primaryButtonWide}`}
+                  className={screenLayout.primaryButtonWide}
                   onClick={() => void runIndicators()}
                   disabled={runDisabled}
                   aria-label="検出を開始"
@@ -694,7 +694,7 @@ export function IndicatorsScreen() {
                 {(p) => (
                   <button
                     type="button"
-                    className={`${screenLayout.primaryButton} ${screenLayout.primaryButtonWide}`}
+                    className={screenLayout.primaryButtonWide}
                     onClick={() => void runIndicators()}
                     disabled={runDisabled}
                     aria-label="検出を開始"
@@ -789,7 +789,7 @@ export function IndicatorsScreen() {
                   )}
                   <button
                     type="button"
-                    className={`${screenLayout.primaryButton} ${screenLayout.primaryButtonWide}`}
+                    className={screenLayout.primaryButtonWide}
                     onClick={handleRegionRetry}
                     aria-label="この領域で再実行"
                   >

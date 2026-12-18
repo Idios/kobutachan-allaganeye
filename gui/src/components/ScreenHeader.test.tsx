@@ -108,6 +108,14 @@ describe('ScreenHeader', () => {
     expect(container.querySelector(`.${layout.purpose}`)).toBeNull();
   });
 
+  it('omits the caption when it is not supplied', () => {
+    const { container } = render(
+      <ScreenHeader backLabel="◀ 一覧へ" onBack={() => {}} />,
+    );
+    expect(container.querySelector(`.${layout.caption}`)).toBeNull();
+    expect(container.querySelector(`.${layout.headerInfo}`)).not.toBeNull();
+  });
+
   it('has no axe violations', async () => {
     const { container } = render(
       <ScreenHeader

@@ -910,7 +910,7 @@ export function MinimapScreen() {
             {(p) => (
               <button
                 type="button"
-                className={`${screenLayout.primaryButton} ${screenLayout.primaryButtonWide}`}
+                className={screenLayout.primaryButtonWide}
                 onClick={() => {
                   // #1224: disabled 属性だとクリック自体が発火せず、理由が
                   // hover / focus しない利用者に伝わらない。aria-disabled で
@@ -944,7 +944,7 @@ export function MinimapScreen() {
         {completed && (
           <button
             type="button"
-            className={`${screenLayout.primaryButton} ${screenLayout.primaryButtonWide}`}
+            className={screenLayout.primaryButtonWide}
             onClick={() => { void handleOpenFolder(); }}
           >
             ✓ 完了 — フォルダを開く
@@ -974,7 +974,7 @@ export function MinimapScreen() {
         {error && (
           <button
             type="button"
-            className={`${screenLayout.primaryButton} ${screenLayout.primaryButtonWide}`}
+            className={screenLayout.primaryButtonWide}
             onClick={() => {
               setMatchStates({});
               dispatch({ type: 'RESTART' });

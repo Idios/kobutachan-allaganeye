@@ -200,6 +200,13 @@ describe('IndicatorsScreen idle', () => {
     expect(useAppStateStore.getState().screen).toBe('complete');
   });
 
+  it('header の ◀ 一覧へ navigates back to complete', async () => {
+    const user = userEvent.setup();
+    renderIndicators();
+    await user.click(screen.getByRole('button', { name: '◀ 一覧へ' }));
+    expect(useAppStateStore.getState().screen).toBe('complete');
+  });
+
   it('disables 検出を開始 in sample mode with a visible reason', () => {
     useMetadataStore.getState().loadSample(); // filePath === null
     useAppStateStore.getState().navigate('indicators');
@@ -817,7 +824,8 @@ describe('IndicatorsScreen persisted results (#1141)', () => {
     render(<IndicatorsScreen />);
   }
 
-  it('shows the events that detect already wrote', () => {
+  it('shows the events that detect already wrote', async () => {
+    const user = userEvent.setup();
     renderWithMetadata({ events: EVENTS, indicator_layout: LAYOUT });
 
     expect(screen.getByTestId('indicators-screen')).toHaveAttribute('data-status', 'complete');
@@ -828,6 +836,9 @@ describe('IndicatorsScreen persisted results (#1141)', () => {
     expect(screen.getByTestId('indicators-layout-source')).toHaveTextContent('自動解決 (anchor)');
     expect(screen.getByTestId('indicators-group-1')).toBeInTheDocument();
     expect(screen.getByTestId('indicators-group-outside')).toBeInTheDocument();
+    const toClips = screen.getByRole('button', { name: 'クリップを切り抜く' });
+    await user.click(toClips);
+    expect(useAppStateStore.getState().screen).toBe('clips');
   });
 
   it('treats an empty events array as a finished scan (0 件)', () => {
@@ -836,6 +847,7 @@ describe('IndicatorsScreen persisted results (#1141)', () => {
     expect(screen.getByTestId('indicators-screen')).toHaveAttribute('data-status', 'complete');
     expect(screen.getByTestId('indicators-empty')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '検出を開始' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'クリップを切り抜く' })).not.toBeInTheDocument();
   });
 
   it('stays idle when metadata has no events key at all', () => {

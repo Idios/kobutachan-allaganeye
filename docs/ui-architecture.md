@@ -585,12 +585,12 @@ lib/
 
 | クラス | 用途 |
 | --- | --- |
-| `.screen` | 画面 root。`.screenScroll`（root が scroll する画面）/ `.screenCompact`（`ClipRangeView` の詰めた padding・gap）/ `.screenTopInset`（`PreviewScreen` の StateSwitcher 回避 padding）を修飾子として併用する |
+| `.screen` | 画面 root。`.screenScroll`（root が scroll する画面）/ `.screenCompact`（`ClipRangeView` の詰めた padding・gap）/ `.screenTopInset`（`PreviewScreen` の StateSwitcher 回避 padding）は `composes` で `.screen` を取り込むので、TSX は修飾子クラスだけを指定する |
 | `.header` / `.headerInfo` | header 行と、その中の情報列。JSX は `<ScreenHeader>`（`gui/src/components/ScreenHeader.tsx`）が組み立てる |
 | `.backButton` | Group B 標準（`padding: 6px 12px`、hover で bright gold、`white-space: nowrap`、`:disabled` で 0.4 の opacity） |
-| `.headerFileName` / `.caption` / `.title` / `.purpose` | header の文字要素。`.purpose` は `max-width: 70ch`、header の外に置く画面は `.purposeFullWidth` を併用する |
-| `.primaryButton` / `.primaryButtonWide` | アクションボタン。フル幅の主アクションは `Wide` を併用する（`:disabled` / `[aria-disabled='true']` で暗い gold） |
-| `.secondaryButton` / `.secondaryButtonCompact` | 副次ボタン。行内の小さい操作は `Compact` を併用する |
+| `.headerFileName` / `.caption` / `.title` / `.purpose` | header の文字要素。`.purpose` は `max-width: 70ch`、header の外に置く画面は `.purposeFullWidth`（`composes: purpose`）を使う |
+| `.primaryButton` / `.primaryButtonWide` | アクションボタン。フル幅の主アクションは `Wide`（`composes: primaryButton`、`:disabled` / `[aria-disabled='true']` で暗い gold）を使う |
+| `.secondaryButton` / `.secondaryButtonCompact` | 副次ボタン。行内の小さい操作は `Compact`（`composes: secondaryButton`）を使う |
 | `.errorMessage` | エラー表示（flex column / 4px gap / `rgba(var(--ae-danger-rgb), 0.1)` 背景） |
 
 `<ScreenHeader>` の props: `backLabel` / `onBack` / 任意の `backDisabled` + `backDisabledReason`（`DisabledTooltip` で理由を出す）/ `videoPath` + `pathTestId`（`splitPath` + `path-display.module.css`）/ `caption` / `title` / `purpose` + `purposeTestId` / `children`（headerInfo 内の追加行）/ `trailing`（header 行の右端）。

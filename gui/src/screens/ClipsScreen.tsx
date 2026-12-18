@@ -804,7 +804,7 @@ export function ClipsScreen() {
 
   if (!metadata) {
     return (
-      <div className={`${screenLayout.screen} ${screenLayout.screenScroll}`} data-testid="clips-screen" data-status="idle">
+      <div className={screenLayout.screenScroll} data-testid="clips-screen" data-status="idle">
         <div className={styles.emptyNote} role="status" data-testid="clips-metadata-missing">
           metadata.json が読み込まれていません。先に検出を実行してください。
         </div>
@@ -820,7 +820,7 @@ export function ClipsScreen() {
   }
 
   return (
-    <div className={`${screenLayout.screen} ${screenLayout.screenScroll}`} data-testid="clips-screen" data-status={displayedStatus}>
+    <div className={screenLayout.screenScroll} data-testid="clips-screen" data-status={displayedStatus}>
       <SampleModeBanner />
 
       <ScreenHeader
@@ -935,7 +935,7 @@ export function ClipsScreen() {
           <div className={styles.bulkRow}>
             <button
               type="button"
-              className={`${screenLayout.secondaryButton} ${screenLayout.secondaryButtonCompact}`}
+              className={screenLayout.secondaryButtonCompact}
               onClick={() => void cutTop()}
               disabled={runDisabled || runningHere || topCount === null}
               data-testid="clips-cut-top"
@@ -1046,7 +1046,7 @@ export function ClipsScreen() {
                 </span>
                 <button
                   type="button"
-                  className={`${screenLayout.secondaryButton} ${screenLayout.secondaryButtonCompact}`}
+                  className={screenLayout.secondaryButtonCompact}
                   onClick={() => {
                     setFolderOpenError(null);
                     void invoke('open_folder_in_explorer', {
@@ -1108,7 +1108,7 @@ export function ClipsScreen() {
                 {canOverwriteRetry && lastAction !== null && (
                   <button
                     type="button"
-                    className={`${screenLayout.secondaryButton} ${screenLayout.secondaryButtonCompact}`}
+                    className={screenLayout.secondaryButtonCompact}
                     onClick={() => void executeCut(lastAction, true)}
                     disabled={runDisabled}
                     data-testid="clips-overwrite-retry"
@@ -1138,7 +1138,7 @@ export function ClipsScreen() {
             {!isSample && (
               <button
                 type="button"
-                className={`${screenLayout.secondaryButton} ${screenLayout.secondaryButtonCompact}`}
+                className={screenLayout.secondaryButtonCompact}
                 onClick={() => navigate('indicators')}
               >
                 {emptyState.actionLabel}
@@ -1244,7 +1244,7 @@ export function ClipsScreen() {
                         )}
                         <button
                           type="button"
-                          className={`${screenLayout.secondaryButton} ${screenLayout.secondaryButtonCompact}`}
+                          className={screenLayout.secondaryButtonCompact}
                           onClick={() => confirmRange(candidate)}
                           disabled={range === null}
                           aria-label={`${kindLabel} ${fmtClockTime(event.timestamp)} の範囲をプレビューで確認`}

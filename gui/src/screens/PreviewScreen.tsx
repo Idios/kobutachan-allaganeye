@@ -602,7 +602,7 @@ export function PreviewScreen() {
 
   if (!match) {
     return (
-      <div className={`${screenLayout.screen} ${screenLayout.screenScroll} ${screenLayout.screenTopInset}`} data-testid="preview-screen">
+      <div className={screenLayout.screenTopInset} data-testid="preview-screen">
         <div className={styles.emptyNote}>No match selected.</div>
       </div>
     );
@@ -676,7 +676,7 @@ export function PreviewScreen() {
   }
 
   return (
-    <div className={`${screenLayout.screen} ${screenLayout.screenScroll} ${screenLayout.screenTopInset}`} data-testid="preview-screen">
+    <div className={screenLayout.screenTopInset} data-testid="preview-screen">
       <SampleModeBanner />
       <ScreenHeader
         backLabel="◀ 一覧へ"

@@ -351,11 +351,11 @@ export function ClipRangeView() {
   if (clipRange === null) {
     // 直接この画面に来た (dev switcher 等) 場合は preview に戻す。
     return (
-      <div className={`${screenLayout.screen} ${screenLayout.screenScroll} ${screenLayout.screenCompact}`} data-testid="clip-range-view">
+      <div className={screenLayout.screenCompact} data-testid="clip-range-view">
         <div className={styles.note}>クリップ範囲が選択されていません。</div>
         <button
           type="button"
-          className={`${screenLayout.secondaryButton} ${screenLayout.secondaryButtonCompact}`}
+          className={screenLayout.secondaryButtonCompact}
           onClick={() => navigate('clips')}
         >
           ◀ クリップ一覧へ
@@ -370,7 +370,7 @@ export function ClipRangeView() {
     baseline === null ? null : Math.max(0, baseline.end - baseline.start);
 
   return (
-    <div className={`${screenLayout.screen} ${screenLayout.screenScroll} ${screenLayout.screenCompact}`} data-testid="clip-range-view">
+    <div className={screenLayout.screenCompact} data-testid="clip-range-view">
       <SampleModeBanner />
       <ScreenHeader
         backLabel="◀ クリップ一覧へ"
@@ -384,7 +384,7 @@ export function ClipRangeView() {
       />
 
       {/* #1156 (レイアウト): 説明はヘッダの列から出して全幅 1 行にした。 */}
-      <div className={`${screenLayout.purpose} ${screenLayout.purposeFullWidth}`} data-testid="clip-range-purpose">
+      <div className={screenLayout.purposeFullWidth} data-testid="clip-range-purpose">
         この画面は「この 1 本のクリップ」の開始 / 終了を決める画面です（試合の境界は変わりません）。
         決めた範囲は metadata.json に保存され、
         <code> allaganeye clips </code>
@@ -517,7 +517,7 @@ export function ClipRangeView() {
                 {(p) => (
                   <button
                     type="button"
-                    className={`${screenLayout.secondaryButton} ${screenLayout.secondaryButtonCompact}`}
+                    className={screenLayout.secondaryButtonCompact}
                     onClick={handleReset}
                     disabled={!canReset}
                     {...p}
@@ -582,7 +582,7 @@ export function ClipRangeView() {
         )}
         <button
           type="button"
-          className={`${screenLayout.secondaryButton} ${screenLayout.secondaryButtonCompact}`}
+          className={screenLayout.secondaryButtonCompact}
           onClick={() => {
             setClipRange(null);
             navigate('clips');
