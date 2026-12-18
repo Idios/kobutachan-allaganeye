@@ -543,7 +543,81 @@ _CONVERGENCE_WORKFLOW_SECTIONS: tuple[
             "- **同 PR で波及収束する目安**",
         ),
     ),
+    (
+        "impact-converge:step2-ledger-templates",
+        IMPACT_CONVERGE,
+        "### Step 2: 文書化（Plan / Change Note）",
+        "### Step 3: 実装・テスト（Execute & Verify）",
+        (
+            "| ID | 対象ファイル | 変更内容 | 検証方法 | 状態 |",
+            "| # | 発見時点 | 内容 | 区分 | 対応 | 状態 |",
+        ),
+    ),
+    (
+        "impact-converge:step4-active-trigger",
+        IMPACT_CONVERGE,
+        "### Step 4: 波及立ち戻り（Ripple-Back）",
+        "### Step 5: 収束判定（Convergence Check）",
+        ("**能動トリガー**",),
+    ),
+    (
+        "impact-converge:step5-convergence-and-gate",
+        IMPACT_CONVERGE,
+        "### Step 5: 収束判定（Convergence Check）",
+        "## 記録義務",
+        (
+            "- **作業ツリー段階（未 commit の中間報告）**",
+            "- **最終収束段階（commit 後・PR 作成直前）**",
+            "git grep -nE",
+            "- **報告直前ゲート（Pre-Report Gate）**",
+        ),
+    ),
+    (
+        "impact-converge:record-formats",
+        IMPACT_CONVERGE,
+        "## 記録義務",
+        "## Red Flags",
+        (
+            "- **収束時（4 条件すべて充足）**",
+            "- **未収束・中間報告時（commit 待ち・外部ブロック等が残る場合）**",
+            "- **誤字修正による省略時**",
+        ),
+    ),
 )
+
+
+def test_impact_converge_references_check_tables_and_docs() -> None:
+    """impact-converge の Step 1 確認先と Step 5 チェック表接続を pin する。"""
+    text = IMPACT_CONVERGE.read_text(encoding="utf-8")
+    step1 = _section(
+        text,
+        "### Step 1: 影響確認（Impact Check）",
+        "### Step 2: 文書化（Plan / Change Note）",
+    )
+    for doc_ref in (
+        "README.md",
+        "docs/quickstart.md",
+        "docs/tuning-guide.md",
+        "docs/system-architecture.md",
+        "scripts/e2e/gui-smoke.mjs",
+    ):
+        assert doc_ref in step1, (
+            f"impact-converge Step 1 の影響確認先に {doc_ref!r} が無い"
+        )
+
+    step5 = _section(
+        text,
+        "### Step 5: 収束判定（Convergence Check）",
+        "## 記録義務",
+    )
+    for check_ref in (
+        "docs/l2-workflow.md",
+        "gui-eval",
+        "docs/testing-guide.md",
+    ):
+        assert check_ref in step5, (
+            f"impact-converge Step 5 のチェック対象参照に {check_ref!r} が無い"
+        )
 
 
 def test_impact_converge_requirements_are_pinned() -> None:

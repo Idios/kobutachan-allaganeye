@@ -204,7 +204,7 @@ MP4/MKV入力 → probe.py（ffprobe でメタデータ取得）
 **WSL2 + Windows の二拠点並列開発 + skill ベースディスパッチ**を採用する。拠点別の責務分担・運用ルールの正は [`docs/l2-workflow.md` §二拠点並列開発](docs/l2-workflow.md#二拠点並列開発-wsl2--windows) を参照する。
 
 - 既存 skill（repo 内 `.agents/skills/`）: `impact-converge`, `review-pr`, `enforce-acceptance-criteria`, `scope-guard`, `create-task`, `close-issue`, `release`, `gui-eval`, `mutator`, `mutation-test-loop`（利用環境の skill tool または手動追従で実行）。外部基盤 5 スキル（`obra/superpowers` v7.1.0, MIT: `systematic-debugging`, `writing-plans`, `executing-plans`, `test-driven-development`, `verification-before-completion`）は repo に同梱せず、ユーザー環境の `~/.config/opencode/skills/` に配置して利用する（配置案内: `docs/developer-setup.md`）
-- **変更収束ワークフロー（基本プロセス、#1236）**: すべてのコード変更・設定変更・バグ修正で「**影響確認 → 文書化 → 実装・テスト → 波及立ち戻り → 収束**」を標準プロセスとする（詳細 SSoT: [`docs/l2-workflow.md` §変更収束ワークフロー](docs/l2-workflow.md#変更収束ワークフロー-1236)）。小規模変更も**最小 5 行の軽量変更メモ**を必須とし、**純粋な誤字修正のみ** 1 行確認で省略可。発火点は `impact-converge`（`R-W1`〜`R-W4`）・`scope-guard`・`review-pr` Step 5.2（`R-P1`）、pin test は `tests/scripts/test_skill_record_verification.py`。完了時は PR 本文へ `計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 0 件)` を 1 行記録する
+- **変更収束ワークフロー（基本プロセス、#1236）**: すべてのコード変更・設定変更・バグ修正で「**影響確認 → 文書化 → 実装・テスト → 波及立ち戻り → 収束**」を標準プロセスとする（詳細 SSoT: [`docs/l2-workflow.md` §変更収束ワークフロー](docs/l2-workflow.md#変更収束ワークフロー-1236)）。小規模変更も**最小 5 行の軽量変更メモ**を必須とし、**純粋な誤字修正のみ** 1 行確認で省略可。発火点は `impact-converge`（`R-W1`〜`R-W4`）・`scope-guard`・`review-pr` Step 5.2（`R-P1`）、pin test は `tests/scripts/test_skill_record_verification.py`。収束時は PR 本文へ `計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 0 件)` を 1 行記録し、未収束・中間報告時は `(未処理 <M> 件: <項目と理由>)` として完了主張・PR 作成を禁止する
 - ユーザー (Idios) が戦略・方針を判断し、主エージェントは選択肢提示と実装を担う
 - skill (`.agents/skills/*/SKILL.md`) の新規作成や複雑な構造変更時は、任意で mizchi `empirical-prompt-tuning` protocol を参照できる（必須ゲートではない）
 - 規約 / ガード / チェックを**新設**する PR は **3 点セット**（①発火点をファイルと行で指定 ②非実施時の 1 行記録義務 ③発火側の red 実証）を必ず揃える（詳細は [`docs/l2-workflow.md` §規約・ガード導入の 3 点セット](docs/l2-workflow.md)）
@@ -319,7 +319,7 @@ sweep の完全性は [`scripts/check_agent_migration_sweep.py`](scripts/check_a
 - **Systematic Debugging (`systematic-debugging`)**: バグ・テスト失敗時は Phase 1 根本原因調査を完了するまで修正案を書かない（3 回失敗で設計再考）
 - **Plan & Execute (`writing-plans` / `executing-plans`)**: 変更前にファイル・インタフェース・テスト・波及ログを計画文書化し、段階実行する
 - **TDD (`test-driven-development`)**: HARD-GATE を全面採用。Red-Green-Refactor (NO PRODUCTION CODE WITHOUT FAILING TEST FIRST) を遵守する
-- **Verification (`verification-before-completion`)**: 完了・pass を主張する前に最新 HEAD で検証コマンドを実行し実測出力を確認する
+- **Verification (`verification-before-completion`)**: 完了・pass を主張する前に最新の作業ツリー（PR 作成時は最新 HEAD）で検証コマンドを実行し実測出力を確認する
 - **Brainstorming**: creative work (新規 feature / 大きな設計変更 / refactor) 前に必ず行う
 - **Code review**: `review-pr` と独立レビュー（Codex + [`docs/overview-review-guide.md`](docs/overview-review-guide.md)）で受け入れ条件・収束ゲート・波及収束を検証する
 - **チェックアウト運用**: VS Code（WSL2 + Windows の二拠点併用）で各拠点とも linked worktree を作らず単一リポジトリのブランチ切替で開発する

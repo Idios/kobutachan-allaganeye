@@ -426,9 +426,9 @@ grep -rnE '(別 ?issue|別途 ?issue|後続 ?issue|follow-?up issue)[^#]*(で|�
 | --- | --- | --- |
 | 1. 影響確認 | コード・呼び出し元・同種箇所・テスト・CI・ドキュメント・機械ガードへの波及を事前列挙。バグ修正は Phase 1–2 の根本原因調査＋類似箇所横展開をここで完了 | `impact-converge` + `systematic-debugging` |
 | 2. 文書化 | 変更台帳・波及先・検証方法を計画文書（または最小 5 行の軽量変更メモ）に記録してから編集に入る | `writing-plans` + `impact-converge` |
-| 3. 実装・テスト | 失敗テスト先行 (RED→GREEN→REFACTOR) で最小実装し、最新 HEAD でコマンドを実測実行して確認する | `executing-plans` + `test-driven-development` + `verification-before-completion` |
+| 3. 実装・テスト | 失敗テスト先行 (RED→GREEN→REFACTOR) で最小実装し、最新の作業ツリー（PR 作成時は最新 HEAD）でコマンドを実測実行して確認する | `executing-plans` + `test-driven-development` + `verification-before-completion` |
 | 4. 波及立ち戻り | 実装・テスト・レビュー中に未記載の波及が見つかったら**無記録に直さず計画文書へ立ち戻って追記**してから修正・テストを反復する | `impact-converge` + `scope-guard` |
-| 5. 収束判定 | ① 変更台帳全 ID 完了 ② 未処理波及 0 件 ③ 全チェック最新実測 pass ④ 取りこぼし横断 grep 0 件 のすべてを満たすまで 1〜4 を反復 | `impact-converge` + `verification-before-completion` + `review-pr` |
+| 5. 収束判定 | ① 変更台帳全 ID 完了 ② 未処理波及 0 件 ③ §PR 作成 path 別自動チェック・§実機検証 trigger 表（`gui-eval` を含む）の最新実測 pass（commit 必須チェックは commit 後の最終収束で確定） ④ 取りこぼし横断 grep 0 件 のすべてを報告直前ゲートで確認するまで 1〜4 を反復 | `impact-converge` + `verification-before-completion` + `review-pr` |
 
 > 上記 5 つの外部基盤スキルは `obra/superpowers` v7.1.0 (MIT) 由来で、**repo 内には登録せず `~/.config/opencode/skills/` へ配置**して利用する（配置手順は [`docs/developer-setup.md`](developer-setup.md) §外部基盤スキル）。本 repo には固有の収束スキル `.agents/skills/impact-converge/` を置く。
 
@@ -441,7 +441,7 @@ grep -rnE '(別 ?issue|別途 ?issue|後続 ?issue|follow-?up issue)[^#]*(で|�
 ### 規約・ガード導入の 3 点セット (G1-1) の充足
 
 1. **発火点**: `.agents/skills/impact-converge/SKILL.md`（要求 ID `R-W1`〜`R-W4`）、`.agents/skills/scope-guard/SKILL.md`、`.agents/skills/review-pr/SKILL.md` Step 5.2（`R-P1`）、`AGENTS.md` §Iron Law 3 / §開発ワークフロー / §バグ修正時の方針（living doc の行番号は `line-refs` 規約により書けないため Step 名・要求 ID + pin test で特定）
-2. **完了時・省略時の 1 行記録義務**: PR 本文（または完了報告）に `計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 0 件)` を残す。純粋な誤字修正で省略した場合は `影響確認: 影響なし（純粋な誤字修正）` を残す（空欄・無記載は未実施扱い）
+2. **完了時・省略時の 1 行記録義務**: PR 本文（または報告）に次のいずれか 1 行を残す（空欄・無記載は未実施扱い）。収束時は `計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 0 件)`、未収束・中間報告時（commit 待ち・外部ブロック等が残る場合）は `計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 <M> 件: <項目と理由>)` とし完了主張・PR 作成を禁止する。純粋な誤字修正で省略した場合は `影響確認: 影響なし（純粋な誤字修正）` を残す
 3. **発火側の red 実証**: `tests/scripts/test_skill_record_verification.py` が `impact-converge` の要求表（`R-W1`〜`R-W4`）の 1:1 束縛・keyword 削除 red 実証・`review-pr` の `計画・波及の収束` 箇条削除 red 実証・必須条項削除 red 実証を機械検査する。宣言台帳は `docs/declaration-catalog.md` の `change-convergence-workflow` 行
 
 ## Issue ラベル運用

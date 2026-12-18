@@ -24,8 +24,8 @@ Allagan Eye のコード変更・設定変更・バグ修正に共通する基�
 | --- | --- | --- |
 | R-W1 | 着手前に影響確認と文書化（計画文書または最小 5 行の軽量変更メモ、純粋な誤字修正のみ 1 行省略可）を行う | `影響確認` / `軽量変更メモ` / `純粋な誤字修正` |
 | R-W2 | 実装・テスト・レビューで波及が判明したら、無記録に直さず計画文書へ立ち戻って追記してから修正・テストする | `波及` / `計画文書へ立ち戻り` / `無記録に直さない` |
-| R-W3 | 変更台帳の全 ID 完了・未処理波及 0 件・全チェック実測 pass・横断 grep 0 件の 4 条件を満たすまで収束させない | `変更台帳` / `未処理波及 0 件` / `実測 pass` / `横断 grep 0 件` |
-| R-W4 | 完了時または省略時に PR 本文（または完了報告）へ 1 行記録を残す | `計画・波及収束:` / `影響なし（純粋な誤字修正）` / `空欄・無記載は未実施扱い` |
+| R-W3 | 変更台帳の全 ID 完了・未処理波及 0 件・対象チェック実測 pass・横断 grep 0 件の 4 条件を報告直前ゲートで確認し、1 つでも未達なら収束させない | `変更台帳` / `未処理波及 0 件` / `実測 pass` / `横断 grep 0 件` / `報告直前ゲート` |
+| R-W4 | 収束時・未収束時・省略時に PR 本文（または報告）へ 1 行記録を残し、未収束のまま完了主張しない | `計画・波及収束:` / `未処理 <M> 件` / `影響なし（純粋な誤字修正）` / `空欄・無記載は未実施扱い` |
 
 ### 保証しないこと (本 skill が決めないもの)
 
@@ -33,7 +33,7 @@ Allagan Eye のコード変更・設定変更・バグ修正に共通する基�
 | --- | --- |
 | 大規模化（実質対象ファイル数 > 30 / 実質追加行数 > 1,000）や別レイヤー独立設計の分割判断 | `scope-guard` および [`docs/refactor-pattern.md`](../../../docs/refactor-pattern.md) に従い `AskUserQuestion` でユーザー確認する |
 | PR 作成後のレビュー指摘の (A)/(C) トリアージ・発散検知 | 単発の `review-pr` に委譲する（ただし (A) 修正中の波及立ち戻りは本 skill を適用） |
-| 実機検証・GUI E2E の個別シナリオ内容 | `gui-eval` と [`docs/l2-workflow.md`](../../../docs/l2-workflow.md) §実機検証 trigger 表 に従う |
+| 実機検証・GUI E2E の個別シナリオ内容 | `gui-eval` と [`docs/l2-workflow.md`](../../../docs/l2-workflow.md) §実機検証 trigger 表 に従う（実施要否・未実施の判定自体は Step 5 条件 3 の収束判定に含む） |
 
 ## 適用境界 (S2)
 
@@ -59,7 +59,8 @@ Allagan Eye のコード変更・設定変更・バグ修正に共通する基�
    - **バグ修正の場合**: 必ず `systematic-debugging` の Phase 1–2（根本原因調査・パターン分析・類似箇所横展開）をここで完了する。原因不明のまま修正案を書かない
 2. **テスト**: 既存の単体テスト・結合テスト・回帰テスト、および新規に追加すべき失敗再現テスト
 3. **CI / ビルド / 設定**: `.github/workflows/*.yml`, `pyproject.toml`, `gui/package.json`, `Cargo.toml`, `.markdownlint-cli2.yaml` 等
-4. **ドキュメント / ヘルプ / CHANGELOG**: `--help`, `docs/cli-spec.md`, `docs/output-spec.md`, `docs/ui-interaction-spec.md`, `docs/l2-workflow.md`, `AGENTS.md`, `CHANGELOG.md` 等
+4. **ドキュメント / ヘルプ / CHANGELOG**: `--help`, `README.md`, `docs/quickstart.md`, `docs/cli-spec.md`, `docs/output-spec.md`, `docs/tuning-guide.md`, `docs/ui-interaction-spec.md`, `docs/system-architecture.md`, `docs/tauri-commands.md`, `docs/gui-development.md`, `docs/l2-workflow.md`, `AGENTS.md`, `CHANGELOG.md` 等
+   - **CLI オプション・GUI 設定の追加 / 公開 / 変更時**: `docs/ui-interaction-spec.md` §CLI オプションと GUI 到達性の対応表、`docs/quickstart.md` の症状表、`docs/tuning-guide.md` のパラメータ表・対処節、`docs/system-architecture.md` の呼び出し一覧、および `scripts/e2e/gui-smoke.mjs` の操作シナリオ有無を必ず確認する
 5. **機械ガード**:
    - `scripts/check_declarations.py` / `docs/declaration-catalog.md` / `tests/scripts/test_check_declarations.py`
    - `scripts/check_agent_migration_sweep.py` / `tests/scripts/test_check_agent_migration_sweep.py`
@@ -71,8 +72,17 @@ Allagan Eye のコード変更・設定変更・バグ修正に共通する基�
 
 Step 1 の洗い出し結果を `writing-plans`（通常〜大規模）または上記 **最小 5 行の軽量変更メモ**（小規模）へ記録してから、初めてコード・設定の編集に入る。
 
-- 変更台帳の各項目に「ID / 対象ファイル / 変更内容 / 検証方法 / 状態」を持たせる
-- 計画文書に「波及・追加修正ログ」セクションを用意する
+通常〜大規模変更の計画文書では、以下の 2 表を **`状態` 列を省略せず** 記載する（許容値: `todo` / `in-progress` / `done` / `blocked (<理由>)` / `deferred (#issue)` / `won't-fix (<理由>)`）:
+
+```markdown
+| ID | 対象ファイル | 変更内容 | 検証方法 | 状態 |
+| --- | --- | --- | --- | --- |
+| P-1 | `<path>` | `<変更の要約>` | `<コマンドまたは確認方法>` | `todo` |
+
+| # | 発見時点 | 内容 | 区分 | 対応 | 状態 |
+| --- | --- | --- | --- | --- | --- |
+| R-1 | `<Step/チェック名>` | `<判明した波及>` | `直接の波及` / `検証ブロック` | `<修正内容または対処>` | `open` |
+```
 
 ### Step 3: 実装・テスト（Execute & Verify）
 
@@ -81,6 +91,8 @@ Step 1 の洗い出し結果を `writing-plans`（通常〜大規模）または
 3. 各検証は `verification-before-completion` に従い、最新状態のコマンドを実際に実行して終了コードと出力を確認する
 
 ### Step 4: 波及立ち戻り（Ripple-Back）
+
+**能動トリガー**: Step 3 の実装・テストが一通り通ったら、完了報告へ進む前に **必ず Step 5 条件 4 の repo 横断 grep を 1 回実行する**。未更新の残存が 1 件でも見つかった場合は、この Step 4 へ立ち戻って波及ログへ追記してから修正・テストを反復する。
 
 実装・テスト・レビュー中に、当初の計画文書（または軽量変更メモ）に記載していないファイル・テスト・CI・ドキュメント・機械ガードへの波及が判明した場合:
 
@@ -98,28 +110,42 @@ Step 1 の洗い出し結果を `writing-plans`（通常〜大規模）または
 
 以下の 4 条件を **すべて** 満たすまで Step 1〜4 を反復する:
 
-1. **変更台帳の全 ID が完了**: 全項目が `done`（または合意済みの `deferred (#issue)` / `won't-fix (理由)`）である
-2. **未処理波及 0 件**: 波及・追加修正ログに `in-progress` / `open` / 未処置の項目が残っていない
-3. **全チェックが最新 HEAD で実測 pass**: 変更パスに応じた自動チェック・機械ガード・回帰テストが最新状態で exit 0 である（`verification-before-completion`）
-4. **取りこぼし横断 grep 0 件**: 変更した識別子・旧表記・節参照・設定キーを repo 横断 grep し、未更新の残存が 0 件である
+1. **変更台帳の全 ID が完了**: 全行の `状態` 列が `done`（または合意済みの `deferred (#issue)` / `won't-fix (<理由>)`）である
+2. **未処理波及 0 件**: 波及・追加修正ログに `open` / `todo` / `in-progress` / `blocked` / 未処置の行が残っていない
+3. **対象チェックが最新状態で実測 pass**: 対象チェックの正は [`docs/l2-workflow.md`](../../../docs/l2-workflow.md) §PR 作成 path 別自動チェック・§実機検証 trigger 表・[`.agents/skills/gui-eval/SKILL.md`](../gui-eval/SKILL.md)・[`docs/testing-guide.md`](../../../docs/testing-guide.md) §GUI mutation testing とする（`verification-before-completion`）
+   - **作業ツリー段階（未 commit の中間報告）**: 変更 path に該当する静的検査・単体テスト・ビルド・機械ガードを最新の作業ツリーで実測する。GUI 変更時の `scripts/wsl-gui-e2e.sh --workflow` は未 commit でも実行でき、変更操作が既存 workflow に無ければ `gui-eval` に従い同 PR でシナリオを拡張する（「既存シナリオに無い」は未実施理由にならない。WSL2 環境不能時のみ可否確認コマンド出力を添えて `blocked` 記録し実機検証へフォールバックする）。commit 必須のチェック（`gui/scripts/mutation.mjs` の certify 2 pass 台帳更新・README スクショ鮮度確定）は未 commit では実行できないため波及ログに `blocked (commit 待ち)` と記録する（変更ソースの事前確認が必要なら `cd gui && npm run test:mutation -- --include '<file>'` で部分実行する）
+   - **最終収束段階（commit 後・PR 作成直前）**: 上記の commit 必須チェックを含め、最新 HEAD で全チェックが exit 0（`npm run test:mutation:status` は `FRESH`）であること
+4. **取りこぼし横断 grep 0 件**: 変更・新設した識別子、対になる CLI オプション名・GUI 項目名、旧表記（「CLI のみ」「未対応」「非公開」「追加予定」等）、変更した節見出し・設定キーを対象に、履歴文書を除いた repo 横断 grep を実行し、未更新の残存が 0 件であることを確認する（確認した検索語と残存 0 件の結果を計画書または報告へ記録する）:
 
-**変更台帳の全 ID 完了・未処理波及 0 件・全チェックの最新実測 pass・取りこぼし横断 grep 0 件の 4 条件をすべて満たすまで収束とみなさない。本行が発火点** [R-W3]。
+   ```bash
+   git grep -nE "<変更識別子|対になるCLIオプション|旧表記|設定キー>" -- \
+     . ':!docs/superpowers/**' ':!docs/archive/**' ':!docs/audits/**' ':!CHANGELOG.md'
+   ```
 
-## 記録義務（完了時 / 省略時とも 1 行必須）
+- **報告直前ゲート（Pre-Report Gate）**: ユーザーへ完了報告または PR 本文を出力する直前に、条件 1〜4 を 1 件ずつ照合する。1 条件でも未達・`blocked`（commit 待ちの mutation testing・未拡張の GUI E2E を含む）が残る場合、**完了主張および `(未処理 0 件)` の記載を禁止**し、次節の「未収束・中間報告時」形式で未処理件数と理由をそのまま報告する。
 
-PR 本文（Self-Test Report の実機検証欄または収束ゲート行の直下）または作業完了報告に、以下のいずれか 1 行を必ず残す:
+**変更台帳の全 ID 完了・未処理波及 0 件・対象チェックの最新実測 pass・取りこぼし横断 grep 0 件の 4 条件を報告直前ゲートですべて確認するまで収束とみなさない。本行が発火点** [R-W3]。
 
-- **通常実施時**: `計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 0 件)`
+## 記録義務（収束時 / 未収束時 / 省略時とも 1 行必須）
+
+PR 本文（Self-Test Report の実機検証欄または収束ゲート行の直下）または作業報告に、以下のいずれか 1 行を必ず残す:
+
+- **収束時（4 条件すべて充足）**: `計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 0 件)`
+- **未収束・中間報告時（commit 待ち・外部ブロック等が残る場合）**: `計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 <M> 件: <項目と理由>)`（この状態では完了主張・PR 作成を禁止する）
 - **誤字修正による省略時**: `影響確認: 影響なし（純粋な誤字修正）`
 
-**完了時は `計画・波及収束:` 行、純粋な誤字修正による省略時は `影響なし（純粋な誤字修正）` の 1 行記録を必ず残す（空欄・無記載は未実施扱い）。本行が発火点** [R-W4]。
+**収束時は `計画・波及収束:` 行（未収束時は `未処理 <M> 件` を明記し完了主張しない）、純粋な誤字修正による省略時は `影響なし（純粋な誤字修正）` の 1 行記録を必ず残す（空欄・無記載は未実施扱い）。本行が発火点** [R-W4]。
 
 ## Red Flags（この思考が浮かんだら STOP）
 
 | 浮かんだ思考 | 現実 | 取るべき行動 |
 | --- | --- | --- |
 | 「小さいバグ修正だからメモを書かずに直そう」 | S2 違反。小さいバグほど波及・類似箇所を見落とす | 最小 5 行の軽量変更メモを書いてから `systematic-debugging` → TDD |
+| 「変更台帳や波及ログに状態列を入れずに作った」 | Step 5 条件 1・2 の未処理判定が空文化する | Step 2 のテンプレート通り `状態` 列を必須で付ける |
 | 「テストが落ちた別ファイルもついでに直しておこう（記録は後で）」 | 無記録修正は波及の追跡を壊す | 手を止めて計画文書（波及ログ）へ追記してから修正 |
 | 「前から気になっていた別箇所も一緒に綺麗にしておこう」 | 波及ではなく無計画な「ついで直し」（Iron Law 3 違反） | `scope-guard` で別 issue 起票または revert |
 | 「変更したファイルのテストが通ったから収束」 | 隣接テスト・機械ガード・横断 grep の確認が抜けている | Step 5 の 4 条件すべてを実測確認する |
+| 「横断 grep は覚えている 1〜2 ファイルだけ見れば十分」 | `quickstart.md` / `system-architecture.md` / パラメータ表の取りこぼしが起きる | Step 5 条件 4 の `git grep` で履歴以外の repo 全域を走査する |
+| 「既存 E2E シナリオに操作が無いから未実施として PR 本文に書いておこう」 | Iron Law 6 GUI 条 / `gui-eval` 違反（未実施理由は WSL2 環境不能のみ） | `scripts/e2e/gui-smoke.mjs` に操作シナリオを拡張して実行する |
+| 「未 commit で mutation testing が止まったが他のテストは通ったので完了報告しよう」 | 報告直前ゲート違反。未実施チェックを隠した完了主張になる | 波及ログへ `blocked (commit 待ち)` を記録し、未収束形式 (`未処理 <M> 件`) で報告する |
 | 「誤字修正のついでに説明文の仕様も少し書き換えた」 | 仕様変更が入ったら純粋な誤字修正ではない | 軽量変更メモに切り替えて影響確認を行う |
