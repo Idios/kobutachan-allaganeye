@@ -2,9 +2,9 @@
 
 GT の正: `docs/superpowers/specs/2026-11-12-l4-ko-assist-indicator-appearance.md`
 
-  - `20260116_1.mp4` 493.2 秒 KO / 206.4 秒 ASSIST (参照レイアウト)
-  - `20260116_5.mp4` 788.4 秒 KO (2 桁)
-  - 他プレイヤー VOD 762.4 秒 KO / 670 秒 ASSIST / 357 秒 BOOSTED (別 HUD 配置)
+  - `obs-20260116_1.mp4` 493.2 秒 KO / 206.4 秒 ASSIST (参照レイアウト)
+  - `obs-20260116_5.mp4` 788.4 秒 KO (2 桁)
+  - 他プレイヤー VOD (`vtuber-gyawa.mp4`) 762.4 秒 KO / 670 秒 ASSIST / 357 秒 BOOSTED (別 HUD 配置)
 
 GT は「申告時刻の前後 0.1 秒刻みの目視」なので許容は +/-0.5 秒。検出区間の開始が
 その範囲に入っていることを要求する。BOOSTED は既知テンプレートに一致しないので
@@ -15,7 +15,6 @@ Missing-video policy: サンプル動画ディレクトリが無い環境では 
 
 from __future__ import annotations
 
-import os
 import subprocess
 from pathlib import Path
 
@@ -30,6 +29,7 @@ from allaganeye.video.indicators import (
     resolve_layout,
     scan_indicators,
 )
+from tests.sample_paths import sample_dir
 
 pytestmark = pytest.mark.slow
 
@@ -46,26 +46,22 @@ OTHER_HUD_SCALE = 0.80
 
 
 def _sample_root() -> Path:
-    env = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR")
-    if not env:
-        pytest.skip("ALLAGANEYE_SAMPLE_VIDEO_DIR not set")
-    root = Path(env)
+    root = sample_dir("ALLAGANEYE_SAMPLE_VIDEO_DIR")
     if not root.is_dir():
         pytest.skip(f"sample video directory not found: {root}")
     return root
 
 
 def _other_hud_vod() -> Path:
-    env = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER", "E:/allaganeye-samples")
-    root = Path(env)
-    video = root / "2772549129-151803977-da21c691-9ed6-4068-9a8b-4726a8a519a8.mp4"
+    root = sample_dir("ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER")
+    video = root / "vtuber-gyawa.mp4"
     if not video.is_file():
         pytest.skip(f"other-HUD sample VOD not found: {video}")
     return video
 
 
 def _video(name: str) -> Path:
-    path = _sample_root() / "20260116" / name
+    path = _sample_root() / name
     if not path.is_file():
         pytest.skip(f"sample video not found: {path}")
     return path
@@ -155,7 +151,7 @@ def _assert_event(events: list[IndicatorEvent], kind: str, centre: float) -> Non
 
 def test_calibrate_reference_layout() -> None:
     """参照動画では スケール 1.0 / アンカー (618, 614) が復元される。"""
-    layout = _layout(_video("20260116_1.mp4"), "ref1")
+    layout = _layout(_video("obs-20260116_1.mp4"), "ref1")
     assert layout.scale == pytest.approx(1.0, abs=0.08)
     assert layout.x == pytest.approx(REFERENCE_ORIGIN[0], abs=12)
     assert layout.y == pytest.approx(REFERENCE_ORIGIN[1], abs=12)
@@ -180,9 +176,9 @@ def test_calibrate_other_hud_layout() -> None:
 @pytest.mark.parametrize(
     ("video_name", "cache_key", "kind", "centre"),
     [
-        ("20260116_1.mp4", "ref1", "ko", 493.2),
-        ("20260116_1.mp4", "ref1", "assist", 206.4),
-        ("20260116_5.mp4", "ref5", "ko", 788.4),
+        ("obs-20260116_1.mp4", "ref1", "ko", 493.2),
+        ("obs-20260116_1.mp4", "ref1", "assist", 206.4),
+        ("obs-20260116_5.mp4", "ref5", "ko", 788.4),
     ],
 )
 def test_reference_video_events(
@@ -212,7 +208,7 @@ def test_boosted_is_ignored() -> None:
 
 def test_quiet_window_has_no_events() -> None:
     """インジケータが出ていない区間では何も返さない。"""
-    video = _video("20260116_1.mp4")
+    video = _video("obs-20260116_1.mp4")
     layout = _layout(video, "ref1")
     assert _events_around(video, layout, 400.0) == []
 
@@ -224,7 +220,7 @@ def test_user_region_matches_auto_calibration() -> None:
     153x13) は参照レイアウトの実測値で、ここからアンカー (618, 614) と
     scale 1.0 が逆算される。
     """
-    video = _video("20260116_1.mp4")
+    video = _video("obs-20260116_1.mp4")
     layout = layout_from_bar_region(626.0, 618.0, 153.0, 13.0)
     assert layout.scale == pytest.approx(1.0)
     assert layout.source == "user"
@@ -240,7 +236,7 @@ def test_iter_gray_frames_feeds_the_detector() -> None:
     from allaganeye.video.frames import iter_gray_frames
     from allaganeye.video.indicators import detect_indicator
 
-    video = _video("20260116_1.mp4")
+    video = _video("obs-20260116_1.mp4")
     layout = _layout(video, "ref1")
     hits = []
     for timestamp, frame in iter_gray_frames(
@@ -270,7 +266,7 @@ def test_hwaccel_decode_matches_cpu() -> None:
     if hwaccel is None:
         pytest.skip("no supported GPU / codec on this machine")
 
-    video = _video("20260116_1.mp4")
+    video = _video("obs-20260116_1.mp4")
     band = (550, 623, 252, 54)
 
     def frames(hw):

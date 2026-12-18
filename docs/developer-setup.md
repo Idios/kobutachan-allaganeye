@@ -521,19 +521,20 @@ Invoke-Pester -Path scripts/tests/ -Output Detailed
 
 ## 5. サンプル動画データ
 
-`slow` マーカー付きテストや実動画での動作確認は **Windows 側担当** です（[`docs/l2-workflow.md` §二拠点並列開発](l2-workflow.md#二拠点並列開発-wsl2--windows)）。環境変数 `ALLAGANEYE_SAMPLE_VIDEO_DIR` で録画データの場所を指定します（WSL2 側から `/mnt/e` 経由で長時間動画テストを回さないでください）。
+`slow` マーカー付きテストや実動画での動作確認は **Windows 側担当** です（[`docs/l2-workflow.md` §二拠点並列開発](l2-workflow.md#二拠点並列開発-wsl2--windows)）。使用する動画は Windows 側 clone のリポジトリ直下 `test-data/` に集約してあり（`.gitignore` 済み）、テストは未設定でも `test-data/` を既定のルートとして使います。環境変数 `ALLAGANEYE_SAMPLE_VIDEO_DIR` で上書きできます（WSL2 側から `/mnt/e` 経由で長時間動画テストを回さないでください）。
 
 ```bash
-# Windows
-set ALLAGANEYE_SAMPLE_VIDEO_DIR=E:\path\to\videos
+# Windows（既定のまま test-data/ を使うなら設定不要）
+set ALLAGANEYE_SAMPLE_VIDEO_DIR=test-data
 
 # Linux / macOS
-export ALLAGANEYE_SAMPLE_VIDEO_DIR=/path/to/videos
+export ALLAGANEYE_SAMPLE_VIDEO_DIR=test-data
 ```
 
-- MKV: OBS 等で録画した長時間動画（複数試合を含む）
-- サブディレクトリ（`20260116/` 等）: 手動で試合分割済みの MP4（`YYYYMMDD_N.mp4`）
-- 未設定の場合、`sample_video_dir` fixture を使うテスト（`slow` マーカー）は自動スキップ
+- `test-data/` は Windows 側 clone にのみ置きます（WSL2 側 clone には無いため、WSL2 エージェントは slow テストをスキップさせます）
+- ファイル名: `obs-YYYYMMDD.mkv`（OBS 長時間録画）/ `obs-YYYYMMDD_N.mp4`（手動で試合分割済み）/ `vtuber-*.mp4` / `masked-*.mkv` / `audio-20260408.mkv`
+- 未配置の場合、`sample_video_dir` fixture を使うテスト（`slow` マーカー）は自動スキップ
+- ファイル名と元の録画の対応は [`docs/testing-guide.md`](testing-guide.md) §サンプル動画データの設定 を参照
 
 ## 6. CLI コマンドリファレンス
 

@@ -1,12 +1,13 @@
 """Regression tests for issue #330 Match 6 boundary accuracy (#361).
 
 Verifies that detect_match_boundaries places the end of the 6th match near
-2:15:37 in the 2026-04-08 21-14-05 recording, rather than the 2:16:12 value
-observed before the #361 Prong A3/A4 fix.
+2:15:37 in the 2026-04-08 recording (``test-data/audio-20260408.mkv``),
+rather than the 2:16:12 value observed before the #361 Prong A3/A4 fix.
 
 Requires:
-- ``ALLAGANEYE_AUDIO_TEST_VIDEO`` pointing to the 2026-04-08 21-14-05 primary
-  recording (same env var used by ``tests/test_audio_integration.py``).
+- ``ALLAGANEYE_AUDIO_TEST_VIDEO`` pointing to the primary recording (same env
+  var used by ``tests/test_audio_integration.py``; default
+  ``test-data/audio-20260408.mkv``).
 - ffmpeg/ffprobe in PATH.
 - For the GPU variant, a GPU with hardware acceleration available.
 
@@ -27,6 +28,7 @@ from allaganeye.video.detector import (
     detect_match_boundaries,
 )
 from allaganeye.video.probe import ProbeResult, probe_video
+from tests.sample_paths import TEST_DATA_DIR
 
 pytestmark = pytest.mark.slow
 
@@ -39,9 +41,7 @@ _BOUNDARY_TOLERANCE_SECONDS = 10.0
 
 def _video_from_env() -> Path | None:
     env = os.environ.get("ALLAGANEYE_AUDIO_TEST_VIDEO")
-    if not env:
-        return None
-    path = Path(env)
+    path = Path(env) if env else TEST_DATA_DIR / "audio-20260408.mkv"
     return path if path.is_file() else None
 
 
@@ -67,7 +67,7 @@ def primary_video() -> Path:
     if video is None:
         pytest.skip(
             "ALLAGANEYE_AUDIO_TEST_VIDEO not set or file missing; "
-            "expected the 2026-04-08 21-14-05.mkv primary recording"
+            "expected the primary recording test-data/audio-20260408.mkv"
         )
     return video
 

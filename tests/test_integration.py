@@ -6,9 +6,10 @@ All tests require:
 
 Run with: pytest -m slow
 
-Design: The ``split_subdir`` fixture is parameterized over every
-subdirectory that contains both a source MKV and manual splits.
-The full pipeline (probe -> detect -> split) runs once per subdirectory
+Design: The ``split_target`` fixture is parameterized over every
+``obs-<YYYYMMDD>.mkv`` that has manual split MP4s
+(``obs-<YYYYMMDD>_<N>.mp4``) in the local ``test-data/`` directory.
+The full pipeline (probe -> detect -> split) runs once per recording
 via the ``pipeline_result`` fixture.  Individual tests verify different
 aspects of that single run to avoid repeated detection passes.
 """
@@ -23,6 +24,7 @@ import pytest
 
 from allaganeye.ffmpeg_path import find_ffmpeg
 from allaganeye.video.probe import ProbeResult, probe_video
+from tests.sample_paths import TEST_DATA_DIR, sample_dir
 
 pytestmark = pytest.mark.slow
 
@@ -30,41 +32,34 @@ pytestmark = pytest.mark.slow
 # --- Helpers ---
 
 
-def _find_source_mkv(subdir: Path) -> Path | None:
-    """Find the source MKV in a subdirectory (the long recording)."""
-    mkvs = sorted(subdir.glob("*.mkv"))
-    if not mkvs:
-        return None
-    # The source recording is the largest MKV
-    return max(mkvs, key=lambda p: p.stat().st_size)
-
-
-def _find_manual_splits(subdir: Path) -> list[Path]:
-    """Find manually split MP4 files matching YYYYMMDD_N.mp4 pattern."""
-    pattern = re.compile(r"^\d{8}_\d+\.mp4$")
-    return sorted(f for f in subdir.iterdir() if pattern.match(f.name))
-
-
-def _discover_split_subdirs() -> list[Path]:
-    """Discover all subdirectories with source MKV and manual splits.
-
-    Called at import time so that pytest can parameterize fixtures.
-    Returns an empty list when the environment variable is unset.
-    """
-    env_path = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR")
-    if not env_path:
-        return []
-    base = Path(env_path)
+def _manual_split_paths(base: Path, date: str) -> list[Path]:
+    """Manual split MP4s for *date* (``obs-<date>_<n>.mp4``) under *base*."""
+    pattern = re.compile(rf"^obs-{re.escape(date)}_\d+\.mp4$")
     if not base.is_dir():
         return []
-    return [
-        subdir
-        for subdir in sorted(base.iterdir())
-        if subdir.is_dir() and _find_source_mkv(subdir) and _find_manual_splits(subdir)
-    ]
+    return sorted(f for f in base.iterdir() if pattern.match(f.name))
 
 
-_SPLIT_SUBDIRS = _discover_split_subdirs()
+def _discover_split_targets() -> list[tuple[str, Path, list[Path]]]:
+    """Discover every ``obs-<date>.mkv`` that has manual splits.
+
+    Called at import time so that pytest can parameterize fixtures.
+    Returns an empty list when the sample directory is missing.
+    """
+    env_path = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR")
+    base = Path(env_path) if env_path else TEST_DATA_DIR
+    if not base.is_dir():
+        return []
+    targets: list[tuple[str, Path, list[Path]]] = []
+    for mkv in sorted(base.glob("obs-*.mkv")):
+        date = mkv.stem.removeprefix("obs-")
+        splits = _manual_split_paths(base, date)
+        if splits:
+            targets.append((date, mkv, splits))
+    return targets
+
+
+_SPLIT_TARGETS = _discover_split_targets()
 
 
 def _gpu_available() -> bool:
@@ -90,10 +85,7 @@ def _gpu_available() -> bool:
 @pytest.fixture(scope="session")
 def _sample_video_dir_session() -> Path:
     """Session-scoped sample_video_dir (avoids per-test skip)."""
-    env_path = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR")
-    if not env_path:
-        pytest.skip("ALLAGANEYE_SAMPLE_VIDEO_DIR not set")
-    path = Path(env_path)
+    path = sample_dir("ALLAGANEYE_SAMPLE_VIDEO_DIR")
     if not path.is_dir():
         pytest.skip(f"Sample video directory not found: {path}")
     return path
@@ -101,22 +93,22 @@ def _sample_video_dir_session() -> Path:
 
 @pytest.fixture(
     scope="session",
-    params=_SPLIT_SUBDIRS or [None],
-    ids=lambda p: p.name if p else "no-data",
+    params=_SPLIT_TARGETS or [None],
+    ids=lambda t: t[0] if t else "no-data",
 )
-def split_subdir(request: pytest.FixtureRequest) -> Path:
-    """Parameterized over every subdirectory with source MKV + manual splits."""
+def split_target(
+    request: pytest.FixtureRequest,
+) -> tuple[str, Path, list[Path]]:
+    """Parameterized over every recording (date, MKV, manual splits)."""
     if request.param is None:
-        pytest.skip("No subdirectory with source MKV and manual splits found")
+        pytest.skip("No obs-<date>.mkv with manual splits found")
     return request.param
 
 
 @pytest.fixture(scope="session")
-def source_mkv(split_subdir: Path) -> Path:
-    """Source MKV from a subdirectory with manual splits."""
-    mkv = _find_source_mkv(split_subdir)
-    assert mkv is not None
-    return mkv
+def source_mkv(split_target: tuple[str, Path, list[Path]]) -> Path:
+    """Source MKV from a recording with manual splits."""
+    return split_target[1]
 
 
 @pytest.fixture(scope="session")
@@ -126,9 +118,9 @@ def source_metadata(source_mkv: Path) -> ProbeResult:
 
 
 @pytest.fixture(scope="session")
-def manual_splits(split_subdir: Path) -> list[Path]:
+def manual_splits(split_target: tuple[str, Path, list[Path]]) -> list[Path]:
     """List of manually split MP4 files."""
-    splits = _find_manual_splits(split_subdir)
+    splits = split_target[2]
     assert len(splits) > 0
     return splits
 
@@ -176,7 +168,7 @@ def pipeline_result(
         )
 
     if cached is not None:
-        name = source_mkv.parent.name
+        name = source_mkv.stem
         print(f"\n[cache] HIT pipeline_result for {name}")
         boundaries = cached["boundaries"]
         # Run split only (skip detection)
@@ -203,7 +195,7 @@ def pipeline_result(
             },
         )
     else:
-        name = source_mkv.parent.name
+        name = source_mkv.stem
         print(f"\n[cache] MISS pipeline_result for {name}")
         config = SplitConfig(
             output_dir=output_dir,
@@ -248,16 +240,11 @@ def pipeline_result(
 
 @pytest.fixture
 def any_video(_sample_video_dir_session: Path) -> Path:
-    """Find any video file (MKV or MP4) for basic tests."""
-    for ext in ("*.mkv", "*.mp4"):
-        files = list(_sample_video_dir_session.glob(ext))
+    """Find any OBS video file (MKV or MP4) for basic tests."""
+    for pattern in ("obs-*.mkv", "obs-*.mp4"):
+        files = list(_sample_video_dir_session.glob(pattern))
         if files:
             return min(files, key=lambda p: p.stat().st_size)
-    for subdir in _sample_video_dir_session.iterdir():
-        if subdir.is_dir():
-            files = list(subdir.glob("*.mp4"))
-            if files:
-                return min(files, key=lambda p: p.stat().st_size)
     pytest.skip("No video files found in sample directory")
 
 
@@ -488,10 +475,10 @@ def gpu_cpu_results(
             source_hashes,
         )
         if cached is not None:
-            name = source_mkv.parent.name
+            name = source_mkv.stem
             print(f"\n[cache] HIT gpu_cpu_results for {name}")
             return {"cpu": cached["cpu"], "gpu": cached["gpu"]}
-        name = source_mkv.parent.name
+        name = source_mkv.stem
         print(f"\n[cache] MISS gpu_cpu_results for {name}")
 
     cpu = detect_match_boundaries(

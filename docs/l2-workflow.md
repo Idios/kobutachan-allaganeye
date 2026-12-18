@@ -19,7 +19,7 @@
 | 拠点 | 担当領域 |
 | --- | --- |
 | **WSL2 (Ubuntu / ext4)** | 日常の Python / GUI (React + TS + Rust Linux) 開発、unit test / lint / format / typecheck、GUI E2E (`scripts/wsl-gui-e2e.sh --workflow`)、GUI mutation testing (`npm run test:mutation`)、docs / skills / CI / シェルスクリプト改修 |
-| **Windows (NTFS)** | 重い実動画テスト (`pytest -m slow` / `slow_detect` / `slow_pipeline` / `slow_gpu` / `tests/test_indicators_gt.py` / `tests/test_vtuber_gt_regression.py` / `tests/test_masked_baseline_regression.py` / `tests/test_audio_integration.py` / baseline 再生成)、サンプル動画 (`E:\` ~632 GiB) 保全・チェックサム照合、`allaganeye-guard verify`、L5 OBS プラグイン開発・OBS 実機検証、Windows 固有確認（WebView2 / `explorer.exe` / NTFS ロック / D3D11VA・QSV・AMF / `scripts/build-portable-zip.ps1`・Pester） |
+| **Windows (NTFS)** | 重い実動画テスト (`pytest -m slow` / `slow_detect` / `slow_pipeline` / `slow_gpu` / `tests/test_indicators_gt.py` / `tests/test_vtuber_gt_regression.py` / `tests/test_masked_baseline_regression.py` / `tests/test_audio_integration.py` / baseline 再生成)、テスト動画 (`test-data/`、Windows 側 clone、約 622 GB) の管理・チェックサム照合、`allaganeye-guard verify`、L5 OBS プラグイン開発・OBS 実機検証、Windows 固有確認（WebView2 / `explorer.exe` / NTFS ロック / D3D11VA・QSV・AMF / `scripts/build-portable-zip.ps1`・Pester） |
 | **CI (`ubuntu-latest` / `windows-latest`)** | WSL2 側 PR に対する Windows 固有検証の自動ゲート (`python-windows-path-sandbox` / `gui-rust` / `installer-pester`) と全 Linux 品質ゲート |
 
 ### 拠点運用ルール
@@ -27,6 +27,7 @@
 - **リポジトリ配置**: WSL2 は ext4（例: `$HOME/projects/allaganeye`）に常設 clone と linked worktree を置き、Windows は NTFS 側に別 clone を持つ。`/mnt/e` 越しに WSL2 からビルド・E2E・git 操作を行わない（速度・権限・`.git` パス不整合の原因になる）
 - **`.venv` 共有**: 各拠点の main repo 直下に `.venv` を 1 つ作り、linked worktree からは `git rev-parse --git-common-dir` 経由で参照する（`pyright --pythonpath` および `scripts/wsl-gui-e2e.sh` の `resolve_venv_bin` が自動解決する）
 - **改行コード**: `.gitattributes` で `.sh` / `.py` / `.ts` / `.rs` / `.md` 等を `eol=lf`、`.bat` を `eol=crlf` に固定する（`.ps1` は UTF-8 BOM 保護のため未指定を維持）
+- **テスト動画 (`test-data/`)**: テスト用動画は `.gitignore` 済みのコピーとして **Windows 側 clone のリポジトリ直下 `test-data/`** に置く（[`docs/testing-guide.md`](testing-guide.md) §テストデータの集約）。WSL2 側 clone には存在しないため、WSL2 エージェントは動画を WSL2 へ複製せず slow テストをスキップさせる
 - **ツール前提**: WSL2 側は Python 3.11.18 (`uv`) / FFmpeg 8.1 / Node.js 24+ / `pwsh` (PowerShell 7 Linux 版) / `shellcheck` を揃える（手順は [`docs/developer-setup.md`](developer-setup.md) §1 および [`docs/wsl-gui-test.md`](wsl-gui-test.md) §1）
 
 ## アーキテクチャ
@@ -427,8 +428,8 @@ GUI 変更の評価は WSL2 + Xvfb + WebDriver で実 Tauri バイナリを操�
 | 変更パス / 内容 | 実施拠点 | 必要な実機検証 | 根拠 / mock 不可理由 |
 | --- | --- | --- | --- |
 | `allaganeye/video/gpu_detector.py`, `system_info.py` | Windows 実機 | `pytest -m slow_gpu` (NVIDIA GPU 必須環境) | GPU 初期化 / hwaccel が mock 不可。CI・WSL2 側には実機 GPU なし |
-| `allaganeye/audio/scan.py`, `audio/matcher.py`, `audio/features.py` | Windows 実機 | `pytest -m slow tests/test_audio_integration.py` (`ALLAGANEYE_AUDIO_TEST_VIDEO` 必須) | Fanfare 検出は 39GB 録画ファイル (`E:\`) が必要 |
-| `allaganeye/video/detector.py` Pass 1 / scorebar 関連 | Windows 実機 | `pytest -m slow_detect` または `pytest -m "slow or baseline_regen"` | 実動画 baseline 検証 (`E:\` サンプル動画群) |
+| `allaganeye/audio/scan.py`, `audio/matcher.py`, `audio/features.py` | Windows 実機 | `pytest -m slow tests/test_audio_integration.py` (`ALLAGANEYE_AUDIO_TEST_VIDEO` は既定 `test-data/audio-20260408.mkv`) | Fanfare 検出は 39GB 録画ファイル (`test-data/audio-20260408.mkv`) が必要 |
+| `allaganeye/video/detector.py` Pass 1 / scorebar 関連 | Windows 実機 | `pytest -m slow_detect` または `pytest -m "slow or baseline_regen"` | 実動画 baseline 検証 (`test-data/` のサンプル動画群) |
 | `allaganeye/commands/split_matches.py` パイプライン変更 | Windows 実機 | `pytest -m slow_pipeline` | 全パイプライン統合動作 |
 | `gui/src-tauri/**` Tauri command 追加・変更 | WSL2 (標準 E2E) + Windows 実機 (Windows 固有のみ) | `bash scripts/wsl-gui-e2e.sh --workflow`（WSL2 の実 Tauri バイナリを WebDriver で操作。変更 command を workflow に追加して実行。WebView2 / `explorer.exe` / NTFS ロック等の Windows 固有分のみ Idios に Windows 実機依頼） | GUI 評価の標準機構は [`docs/wsl-gui-test.md`](wsl-gui-test.md) / skill [`gui-eval`](../.agents/skills/gui-eval/SKILL.md) |
 | `gui/src/screens/**` UI 変更 | WSL2 (標準 E2E) + Windows 実機 (WebView2 固有のみ) | `bash scripts/wsl-gui-e2e.sh --workflow`（該当画面の操作とスクリーンショット・出力検証を workflow に追加して実行） | 同上。`enforce-acceptance-criteria/SKILL.md` Step 3 と整合 |

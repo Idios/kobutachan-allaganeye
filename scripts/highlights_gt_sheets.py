@@ -9,10 +9,10 @@ picked.
 
 Usage::
 
-    # roots default to the ALLAGANEYE_SAMPLE_VIDEO_DIR[*] env vars
+    # roots default to the repo-local test-data/ (ALLAGANEYE_SAMPLE_VIDEO_DIR[*] override)
     python scripts/highlights_gt_sheets.py \
-        --ref-root E:/royalstraightflesh/videos \
-        --vtuber-root E:/allaganeye-samples
+        --ref-root test-data \
+        --vtuber-root test-data
 
     # one case only
     python scripts/highlights_gt_sheets.py --case ref5
@@ -99,14 +99,15 @@ def parse_args() -> argparse.Namespace:
         "--ref-root",
         type=Path,
         default=None,
-        help="Video root for ALLAGANEYE_SAMPLE_VIDEO_DIR cases (default: the env var)",
+        help="Video root for ALLAGANEYE_SAMPLE_VIDEO_DIR cases "
+        "(default: the env var or test-data/)",
     )
     parser.add_argument(
         "--vtuber-root",
         type=Path,
         default=None,
         help="Video root for ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER cases "
-        "(default: the env var)",
+        "(default: the env var or test-data/)",
     )
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--case", action="append", help="Limit to these case labels")
@@ -125,9 +126,8 @@ def _video_roots(args: argparse.Namespace) -> dict[str, Path]:
         ("ALLAGANEYE_SAMPLE_VIDEO_DIR", args.ref_root),
         ("ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER", args.vtuber_root),
     ):
-        value = explicit or os.environ.get(name)
-        if value:
-            roots[name] = Path(value)
+        value = explicit or os.environ.get(name) or (ROOT / "test-data")
+        roots[name] = Path(value)
     return roots
 
 

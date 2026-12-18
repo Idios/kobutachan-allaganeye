@@ -16,8 +16,8 @@
       "env": null
     }
   },
-  "total_files": 48,
-  "total_size_bytes": 678726872998,
+  "total_files": 49,
+  "total_size_bytes": 683855820747,
   "entries": [
     {
       "root": "allaganeye-samples",
@@ -354,6 +354,13 @@
       "category": "vtuber-primary",
       "size_bytes": 7554775607,
       "sha256": "60843f90a6a0ac3e2c688132784bc673a98da54fdc1916af22199c1839012ba5"
+    },
+    {
+      "root": "allaganeye-samples",
+      "path": "masked-20260529-m001.mp4",
+      "category": "masked-gt-clip",
+      "size_bytes": 5128984749,
+      "sha256": "a16a41a6473bd9737524abaa2cef1fa3c1f01778b67040fa8e9506e46cdddffd"
     }
   ]
 }

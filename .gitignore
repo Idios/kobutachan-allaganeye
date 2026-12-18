@@ -28,6 +28,8 @@ Desktop.ini
 tests/.detection_cache/
 .coverage
 htmlcov/
+# Local test video set (Windows-side copy, see docs/testing-guide.md)
+test-data/
 
 # Type checking
 .pyright/

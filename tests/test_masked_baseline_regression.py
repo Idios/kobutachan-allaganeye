@@ -2,7 +2,7 @@
 
 slow + slow_detect マーカー: 実動画必須。`pytest -m slow` / `-m slow_detect` で実行し、
 bare pytest からは addopts (`-m 'not slow and not baseline_regen'`) により除外される。
-source は `ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER` (既定 `E:/allaganeye-samples`) 配下の
+source は `ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER`（既定 `test-data/`）配下の
 masked-obs-source (台帳 `tests/baselines/source-videos.sha256.json` 参照)。
 
 v0.3.0 時点の masked 検出の根拠は PR #915 の 3 サンプル**不変性確認** (segment 数が
@@ -20,26 +20,27 @@ from pathlib import Path
 
 import pytest
 
+from tests.sample_paths import sample_dir
+
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _BASELINE_DIR = _REPO_ROOT / "tests" / "baselines" / "v0.3.0"
 _COMPARE_SCRIPT = _REPO_ROOT / "scripts" / "compare-baseline.py"
 
 _SOURCE_DIR_ENV = "ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER"
-_DEFAULT_SOURCE_DIR = "E:/allaganeye-samples"
 
 pytestmark = [pytest.mark.slow, pytest.mark.slow_detect]
 
-# (label, source 相対 path, baseline metadata ファイル名)。
+# (label, source file name, baseline metadata ファイル名)。
 # source は tests/baselines/source-videos.sha256.json の masked-obs-source カテゴリ。
 _MASKED_BASELINES = [
     (
         "masked-20260527",
-        "20250527-29/20250527-29/2026-05-27 21-27-57.mkv",
+        "masked-20260527.mkv",
         "masked-20260527.metadata.json",
     ),
     (
         "masked-20260529",
-        "20250527-29/20250527-29/2026-05-29 20-58-34.mkv",
+        "masked-20260529.mkv",
         "masked-20260529.metadata.json",
     ),
 ]
@@ -50,9 +51,7 @@ _MASKED_BASELINES = [
 
 def _masked_source_dir() -> Path:
     """masked source dir を解決する。無ければ skip (release gate 環境でのみ実行)。"""
-    import os
-
-    env_path = Path(os.environ.get(_SOURCE_DIR_ENV) or _DEFAULT_SOURCE_DIR)
+    env_path = sample_dir(_SOURCE_DIR_ENV)
     if not env_path.is_dir():
         pytest.skip(f"sample video directory not found: {env_path}")
     return env_path

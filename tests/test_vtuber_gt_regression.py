@@ -29,13 +29,16 @@ from typing import Any
 
 import pytest
 
+from tests.sample_paths import TEST_DATA_DIR
+
 _GT_DIR = Path(__file__).parent / "baselines" / "v0.3.0" / "vtuber-gt"
 
 # source_dir_label -> (env var, default dir)。
 # gyawa も他 5 source と同じく env var で切替可能にする (F18)。
+# 既定はどちらも repo 直下の `test-data/`（平坦化したコピーを共有）。
 _SOURCE_ROOTS: dict[str, tuple[str, str]] = {
-    "vtuber-samples": ("ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER", "E:/allaganeye-samples"),
-    "gyawa_vatos": ("ALLAGANEYE_SAMPLE_VIDEO_DIR_GYAWA", "E:/videos/gyawa_vatos"),
+    "vtuber-samples": ("ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER", str(TEST_DATA_DIR)),
+    "gyawa_vatos": ("ALLAGANEYE_SAMPLE_VIDEO_DIR_GYAWA", str(TEST_DATA_DIR)),
 }
 
 # 受け入れ条件「6 source」の SSoT。GT が消えた / rename された場合に
@@ -635,13 +638,13 @@ class TestResolveSourceDir:
             "source_dir_label": "gyawa_vatos",
             "source_env_var": "ALLAGANEYE_SAMPLE_VIDEO_DIR_GYAWA",
         }
-        assert resolve_source_dir(gt, {}) == Path("E:/videos/gyawa_vatos")
+        assert resolve_source_dir(gt, {}) == TEST_DATA_DIR
 
     def test_gyawa_honours_env_var(self):
         """gyawa も env var で切替できる (絶対 path 直書きの再発防止、F18)。
 
         この green が見逃さないもの: harness が label を見て
-        Path("E:/videos/gyawa_vatos") を直書きする実装は override を
+        既定 dir (`TEST_DATA_DIR`) を直書きする実装は override を
         無視するため本 pin が赤になる。
         """
         gt = {

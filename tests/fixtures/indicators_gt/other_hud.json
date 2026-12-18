@@ -1,7 +1,7 @@
 {
   "label": "other_hud",
   "video_env": "ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER",
-  "video_rel": "2772549129-151803977-da21c691-9ed6-4068-9a8b-4726a8a519a8.mp4",
+  "video_rel": "vtuber-gyawa.mp4",
   "duration": 9771.87,
   "provenance": "2 時間 43 分の VOD のため全区間走査はせず、GT のある窓だけを走査する。窓内のイベントは低閾値候補の目視裁定で確定 (2026-11-14/15)。",
   "windows": [

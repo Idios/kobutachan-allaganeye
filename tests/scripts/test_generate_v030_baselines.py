@@ -24,7 +24,7 @@ def _valid_payload() -> dict:
     return {
         "schema_version": "1",
         "label": "obs-20260116",
-        "source_file": "20260116/2026-01-16 22-12-57.mkv",
+        "source_file": "obs-20260116.mkv",
         "source_size_bytes": 39721920176,
         "source_dir_label": "20260116",
         "generated_at": "2026-05-18T12:00:00Z",

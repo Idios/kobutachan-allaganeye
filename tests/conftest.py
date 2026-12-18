@@ -1,6 +1,5 @@
 """Shared test fixtures for Allagan Eye."""
 
-import os
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -12,6 +11,7 @@ from tests.detection_cache import (
     compute_source_file_hashes,
     get_cache_dir,
 )
+from tests.sample_paths import sample_dir
 
 _TESTS_ROOT = Path(__file__).parent
 _REPO_ROOT = _TESTS_ROOT.parent
@@ -97,13 +97,12 @@ def _cache_context(request: pytest.FixtureRequest) -> dict:
 def sample_video_dir() -> Path:
     """Path to sample video data directory.
 
-    Reads from ALLAGANEYE_SAMPLE_VIDEO_DIR environment variable.
-    Skips the test if the variable is not set or the directory does not exist.
+    Reads from ALLAGANEYE_SAMPLE_VIDEO_DIR environment variable. When the
+    variable is unset or empty, falls back to the repo-local ``test-data/``
+    directory (gitignored copies of the test video set; see
+    docs/testing-guide.md). Skips the test if the directory does not exist.
     """
-    env_path = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR")
-    if not env_path:
-        pytest.skip("ALLAGANEYE_SAMPLE_VIDEO_DIR not set")
-    path = Path(env_path)
+    path = sample_dir("ALLAGANEYE_SAMPLE_VIDEO_DIR")
     if not path.is_dir():
         pytest.skip(f"Sample video directory not found: {path}")
     return path

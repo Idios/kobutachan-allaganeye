@@ -16,7 +16,7 @@ GT の作り方（循環参照を避けるための手順）:
 
 1. 既定しきい値より低い 0.40 で全編を走査し、**取りこぼし候補**を列挙する
 2. 候補と検出済みイベントの差分を目視裁定して GT に追加 / 棄却する
-3. KO は `K.O.` カウンタの連番を併用して全数を確認する（`20260116_5` は録画側に
+3. KO は `K.O.` カウンタの連番を併用して全数を確認する（`obs-20260116_5` は録画側に
    10 K.O. の表示が無いことを Idios が目視確認済み）
 
 GT は「人間が裁定した表示の一覧」であり、検出器の出力そのものではない。ただし
@@ -42,6 +42,7 @@ from allaganeye.video.indicators import (
     scan_indicators,
 )
 from allaganeye.video.probe import probe_video
+from tests.sample_paths import TEST_DATA_DIR
 
 pytestmark = pytest.mark.slow
 
@@ -75,9 +76,8 @@ class GtCase:
 
     def video(self) -> Path:
         root = os.environ.get(self.video_env)
-        if not root:
-            pytest.skip(f"{self.video_env} not set")
-        path = Path(root) / self.video_rel
+        base = Path(root) if root else TEST_DATA_DIR
+        path = base / self.video_rel
         if not path.is_file():
             pytest.skip(f"sample video not found: {path}")
         return path

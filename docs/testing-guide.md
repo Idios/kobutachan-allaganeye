@@ -69,7 +69,8 @@ GT は `tests/fixtures/indicators_gt/*.json` に人間が裁定した表示の�
 
 ```bash
 # 全ケース (2 本は全区間 0.1 秒走査、他 HUD 1 本は窓のみ) = 約 8 分
-ALLAGANEYE_SAMPLE_VIDEO_DIR=... ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER=... pytest -m slow tests/test_indicators_gt.py
+# 環境変数は未設定でよい (既定の test-data/ を使う)
+pytest -m slow tests/test_indicators_gt.py
 # 実測値 (recall / precision / missed / extra) を表示する
 pytest -m slow tests/test_indicators_gt.py -s
 ```
@@ -99,42 +100,66 @@ GT に case を足すときは、同じ変更で `_OBS_POSITIVE_GT_CASES` / `_MA
 
 ## サンプル動画データの設定
 
-実動画を使うテスト（`slow` マーカー付き）およびサンプル動画の保全は **Windows 側担当** です（[`docs/l2-workflow.md` §二拠点並列開発](l2-workflow.md#二拠点並列開発-wsl2--windows)）。環境変数 `ALLAGANEYE_SAMPLE_VIDEO_DIR` で録画データのパスを指定してください（WSL2 側から `/mnt/e` 経由で長時間動画を処理しない）。
+実動画を使うテスト（`slow` マーカー付き）は、リポジトリ直下の `test-data/` に置いたテスト用動画を使う（`.gitignore` 済み、コミットしない）。実動画テストと原本の保全は **Windows 側担当** です（[`docs/l2-workflow.md` §二拠点並列開発](l2-workflow.md#二拠点並列開発-wsl2--windows)）。環境変数 `ALLAGANEYE_SAMPLE_VIDEO_DIR` を設定した場合だけ `test-data/` の代わりにそのディレクトリを使う。
 
 ```bash
-# Windows
-set ALLAGANEYE_SAMPLE_VIDEO_DIR=E:\path\to\videos
+# Windows（既定のまま test-data/ を使うなら設定不要）
+set ALLAGANEYE_SAMPLE_VIDEO_DIR=test-data
 
 # Linux / macOS
-export ALLAGANEYE_SAMPLE_VIDEO_DIR=/path/to/videos
+export ALLAGANEYE_SAMPLE_VIDEO_DIR=test-data
 ```
 
-- 未設定の場合、`sample_video_dir` fixture を使うテストは自動的にスキップされる（テスト失敗にはならない）
-- MKV: OBS の長時間録画（30-80GB、複数試合を含む）
-- サブディレクトリ（`20260116/` 等）: 手動で試合分割済みの MP4（`YYYYMMDD_N.mp4`）
+- `test-data/` が無い場合（WSL2 側 clone / CI）、`sample_video_dir` fixture を使うテストは自動的にスキップされる（テスト失敗にはならない）
+- OBS 長時間録画: `test-data/obs-YYYYMMDD.mkv`（30-80GB、複数試合を含む）
+- 手動で試合分割済みの MP4: `test-data/obs-YYYYMMDD_N.mp4`
+
+### テストデータの集約（`test-data/`）
+
+2026-12-18 に、E: / F: ドライブに散在していた使用動画 40 ファイル（約 622 GB）を Windows 側 clone の `test-data/` に集約し、ASCII 名へ改名した。コピーはリポジトリに登録しない（`.gitignore` の `test-data/`）。
+
+| 用途 | 新しい名前（`test-data/` 相対） | 元の場所 |
+| --- | --- | --- |
+| OBS baseline（5 本） | `obs-20260116.mkv` / `obs-20260118.mkv` / `obs-20260119.mkv` / `obs-20260127.mkv` / `obs-20260209.mkv` | `E:/royalstraightflesh/videos`（`20260116/…` 等のサブディレクトリ配下） |
+| OBS 手動分割 | `obs-20260116_1..7.mp4` / `obs-20260118_1..6.mp4` / `obs-20260119_1..9.mp4` / `obs-20260127_1..3.mp4` | `E:/royalstraightflesh/videos/<日付>/YYYYMMDD_N.mp4` |
+| 音声 primary | `audio-20260408.mkv` | `E:/videos/2026-04-08 21-14-05.mkv` |
+| masked 録画 | `masked-20260527.mkv` / `masked-20260529.mkv` | `E:/allaganeye-samples/20250527-29/20250527-29/` |
+| VTuber VOD | `vtuber-gyawa.mp4` / `vtuber-kyuma.mp4` / `vtuber-shirurori.mp4` / `vtuber-meteor.mp4` / `vtuber-shinryu.mp4` / `vtuber-shikke.mp4` | `E:/allaganeye-samples` 直下（gyawa は `E:/videos/gyawa_vatos` にも重複） |
+| areamap GT クリップ | `masked-20260529-m001.mp4`（`masked-20260529.mkv` の match 1 を split） | 再生成 (#1248) |
+
+- `masked-20260529-m001.mp4` は `tests/baselines/v0.3.0/areamap-gt.json` の masked-a29-m001 用に `masked-20260529.mkv` から再生成した (#1248)。match 1 の境界は committed baseline `tests/baselines/v0.3.0/masked-20260529.metadata.json`（`python -m allaganeye detect test-data\masked-20260529.mkv -o <out> --no-cache` と同コマンド・allaganeye 0.3.2 / commit db7f5d48 の出力、432.5-1247.5 秒）を使い、`python -m allaganeye split --from-metadata <match 1 のみに絞った metadata> -o <clips>` で `match_001.mp4` を切り出した。t=200 / t=400 のフレームは GT bbox `[0.0, 0.171, 0.151, 0.429]` に一致する
+- 原本・バックアップの同一性台帳は `tests/baselines/source-videos.sha256.json`（root `allaganeye-samples` の `masked-20260529-m001.mp4` を追加済み。`test-data/` の新しい名前は台帳の旧パスと対応する）
+
+#### WSL2 エージェント向けの注意
+
+`test-data/` は **Windows 側の clone にのみ存在する**（`E:\projects\kobutachan-tools\kobutachan-allaganeye\test-data\`）。WSL2 側 clone は ext4 にあり、`test-data/` を git で取得できない（gitignore 済み）。
+
+- WSL2 のエージェントは `test-data/` を探したり作成したりせず、`pytest -m slow` 系のテストをスキップさせる（`test-data/` が無いので fixture が自動 skip する）
+- 数 100 GB の動画を WSL2 ext4 にコピーしない。実動画テストが必要なら Windows 側で実行する（[`docs/l2-workflow.md`](l2-workflow.md#二拠点並列開発-wsl2--windows)）
+- WSL2 から中身を確認したい場合だけ `/mnt/e/projects/kobutachan-tools/kobutachan-allaganeye/test-data/` を read-only で参照する（そこをビルド・テストの作業ディレクトリにしない）
 
 ### VTuber 検証用 VOD (`ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER`)
 
-L3 の VTuber/masked 系 slow テスト（`tests/test_l3_phase2_parity.py` / `tests/test_vtuber_region_e2e.py` / `tests/test_vtuber_ground_truth.py` / `tests/test_vtuber_gt_regression.py` / `tests/test_areamap_slow.py` の masked ケース）は、`ALLAGANEYE_SAMPLE_VIDEO_DIR` とは別の VOD 置き場を `ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER` で参照する（未設定時の既定: `E:/allaganeye-samples`）。
+L3 の VTuber/masked 系 slow テスト（`tests/test_l3_phase2_parity.py` / `tests/test_vtuber_region_e2e.py` / `tests/test_vtuber_ground_truth.py` / `tests/test_vtuber_gt_regression.py` / `tests/test_areamap_slow.py` の masked ケース）は、`ALLAGANEYE_SAMPLE_VIDEO_DIR` とは別の VOD 置き場を `ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER` で参照する（未設定時の既定: `test-data/`）。
 
-- 配置: 配信者別の FF14 FL VOD（mp4）。未配置・未設定の場合、該当テストは skip される
-- 空文字で設定した場合も未設定と同様に既定 path へフォールバックする（`os.environ.get(...) or` 規約で統一）
-- `tests/test_vtuber_gt_regression.py` は release gate **G3** ([`docs/release-process.md`](release-process.md) §レイヤーリリース受け入れゲート) の実体 (#895 P3 / PR #915)。6 source GT のうち gyawa のみ別 root を使い、`ALLAGANEYE_SAMPLE_VIDEO_DIR_GYAWA`（既定 `E:/videos/gyawa_vatos`）で解決する (#915 F18 で絶対 path 直書きを廃止)
+- 配置: `test-data/vtuber-*.mp4`（配信者別の FF14 FL VOD）と `test-data/masked-*.mkv`（masked 録画）。未配置の場合、該当テストは skip される
+- 空文字で設定した場合も未設定と同様に既定 path (`test-data/`) へフォールバックする（`os.environ.get(...) or` 規約で統一）
+- `tests/test_vtuber_gt_regression.py` は release gate **G3** ([`docs/release-process.md`](release-process.md) §レイヤーリリース受け入れゲート) の実体 (#895 P3 / PR #915)。6 source GT のうち gyawa のみ別 root を使い、`ALLAGANEYE_SAMPLE_VIDEO_DIR_GYAWA`（既定 `test-data/`）で解決する (#915 F18 で絶対 path 直書きを廃止)
 - `ALLAGANEYE_VTUBER_GT_REQUIRE_ALL=1` を設定すると、VOD 不在による skip を fail に格上げできる。「6 source gate が silent に 5 source へ縮退」する事故の検出用 (#915 F18)
 
 ### 音声統合テスト primary 録画 (`ALLAGANEYE_AUDIO_TEST_VIDEO`)
 
-`tests/test_audio_integration.py::test_primary_recording_fanfare_coverage` は、`audio/refs/fanfare.npz` を生成する際に使用した**そのままの**録画を必要とする。`ALLAGANEYE_SAMPLE_VIDEO_DIR` とは別管理。
+`tests/test_audio_integration.py::test_primary_recording_fanfare_coverage` は、`audio/refs/fanfare.npz` を生成する際に使用した**そのままの**録画を必要とする。`ALLAGANEYE_SAMPLE_VIDEO_DIR` とは別名（`audio-20260408.mkv`）で `test-data/` に置く。
 
-- **指定変数**: `ALLAGANEYE_AUDIO_TEST_VIDEO`
-- **対象ファイル**: `E:\videos\2026-04-08 21-14-05.mkv` (39 GB、full OBS 録画、8 fanfare starts を含む)
-- **理由**: `fanfare.npz::metadata.source_filename` が指す特定ファイル。`ALLAGANEYE_SAMPLE_VIDEO_DIR` (`E:/royalstraightflesh/videos`) 配下ではないため、別 env で設定する
+- **指定変数**: `ALLAGANEYE_AUDIO_TEST_VIDEO`（未設定時の既定: `test-data/audio-20260408.mkv`）
+- **対象ファイル**: `test-data/audio-20260408.mkv` (39 GB、full OBS 録画、8 fanfare starts を含む。元は `E:\videos\2026-04-08 21-14-05.mkv`)
+- **理由**: `fanfare.npz::metadata.source_filename` が指す特定ファイル。OBS baseline とは別の録画のため、専用名で置く
 
 実行例:
 
 ```bash
-ALLAGANEYE_AUDIO_TEST_VIDEO="E:/videos/2026-04-08 21-14-05.mkv" \
-ALLAGANEYE_SAMPLE_VIDEO_DIR="E:/royalstraightflesh/videos" \
+ALLAGANEYE_AUDIO_TEST_VIDEO="test-data/audio-20260408.mkv" \
+ALLAGANEYE_SAMPLE_VIDEO_DIR="test-data" \
 python -m pytest -m slow tests/test_audio_integration.py -v
 ```
 
@@ -142,7 +167,7 @@ primary 8/8 で ~30s。cumulative sample-dir tests (~90s) と合わせて音声�
 
 ## サンプル動画/GT データの保全 ([#869](https://github.com/Idios/kobutachan-allaganeye/issues/869))
 
-前 § までの実動画データは再入手不能な録画を含み、E: 単一コピーの喪失 = 実動画 baseline gate / GT 突合の恒久不能化となる (bus factor 1)。2026-07-07 に以下の保全方針を決定した。
+前 § までの実動画データは再入手不能な録画を含み、E: 単一コピーの喪失 = 実動画 baseline gate / GT 突合の恒久不能化となる (bus factor 1)。2026-07-07 に以下の保全方針を決定した。テスト実行で使う動画は 2026-12-18 に `test-data/` へ集約済みで、本節はその**原本** (E: / F:) の保全と同一性台帳を扱う。
 
 ### 方針 (対象・先・周期)
 
@@ -180,19 +205,20 @@ primary 8/8 で ~30s。cumulative sample-dir tests (~90s) と合わせて音声�
 
 ### 検証依存セット (対象一覧)
 
-| category | 場所 | 内容 | 参照する検証 |
+| category | 場所 (元の置き場 → `test-data/` の名前) | 内容 | 参照する検証 |
 | --- | --- | --- | --- |
-| `obs-baseline-source` / `obs-baseline-manual-split` | `$ALLAGANEYE_SAMPLE_VIDEO_DIR` (`2026-02-09 23-12-24.mkv` + subdir `20260116` / `20260118` / `20260119` / `20260127` 丸ごと) | v0.3.0 baseline 5 本の source MKV + 手動分割 MP4 | bit-exact baseline gate (§v0.3.0 L3 work 用 regression baseline、#778/#779) |
-| `masked-obs-source` | `$ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER/20250527-29/20250527-29/` | masked 検証用 OBS MKV 3 本 | masked GT 検証 (L3 Phase 2) |
-| `vtuber-vod` / `vtuber-mask` | `$ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER` 直下 | 配信者 VOD 5 本 (mp4) + mask PNG 3 枚。**Twitch archive 消滅後は再入手不能** | L3 位置独立検証 (multi-source) |
-| `vtuber-primary` | `$ALLAGANEYE_SAMPLE_VIDEO_DIR_GYAWA`（既定 `E:\videos\gyawa_vatos\`） | primary GT の source VOD (gyawa 提供 2026-05-18、7.5 GB) | `vtuber-primary-ground-truth.json` (±10s 突合) / VTuber timeline GT gate G3 の gyawa source (#915) |
-| `game-dvr-4k` | `E:\videos\M1wa_zeromus\` 直下 | 4K Game DVR source 5 本 (mp4)。`split_*/` 配下は allaganeye 出力 = 再生成可能なため対象外 | scorebar V2 Rescue path (#522) の HUD スケール差異検証 |
-| `audio-primary` | `E:\videos\2026-04-08 21-14-05.mkv` | `fanfare.npz` source (§音声統合テスト primary 録画) | 音声統合 baseline (`ALLAGANEYE_AUDIO_TEST_VIDEO`) |
+| `obs-baseline-source` / `obs-baseline-manual-split` | 元 `E:\royalstraightflesh\videos` の `2026-02-09 23-12-24.mkv` + subdir `20260116` / `20260118` / `20260119` / `20260127` → `test-data/obs-20260209.mkv` + `obs-20260116*` / `obs-20260118*` / `obs-20260119*` / `obs-20260127*` | v0.3.0 baseline 5 本の source MKV + 手動分割 MP4 | bit-exact baseline gate (§v0.3.0 L3 work 用 regression baseline、#778/#779) |
+| `masked-obs-source` | 元 `E:\allaganeye-samples\20250527-29\20250527-29\` → `test-data/masked-20260527.mkv` / `masked-20260529.mkv` | masked 検証用 OBS MKV 3 本（テストが参照する 2 本を `test-data/` に置く） | masked GT 検証 (L3 Phase 2) |
+| `vtuber-vod` / `vtuber-mask` | 元 `E:\allaganeye-samples` 直下 → `test-data/vtuber-*.mp4` | 配信者 VOD 5 本 (mp4) + mask PNG 3 枚。**Twitch archive 消滅後は再入手不能** | L3 位置独立検証 (multi-source) |
+| `vtuber-primary` | 元 `E:\videos\gyawa_vatos\` → `test-data/vtuber-gyawa.mp4`（`ALLAGANEYE_SAMPLE_VIDEO_DIR_GYAWA` の既定は `test-data/`） | primary GT の source VOD (gyawa 提供 2026-05-18、7.5 GB) | `vtuber-primary-ground-truth.json` (±10s 突合) / VTuber timeline GT gate G3 の gyawa source (#915) |
+| `game-dvr-4k` | `E:\videos\M1wa_zeromus\` 直下（`test-data/` 対象外） | 4K Game DVR source 5 本 (mp4)。`split_*/` 配下は allaganeye 出力 = 再生成可能なため対象外 | scorebar V2 Rescue path (#522) の HUD スケール差異検証 |
+| `audio-primary` | 元 `E:\videos\2026-04-08 21-14-05.mkv` → `test-data/audio-20260408.mkv` | `fanfare.npz` source (§音声統合テスト primary 録画) | 音声統合 baseline (`ALLAGANEYE_AUDIO_TEST_VIDEO`) |
 
 対象外 (バックアップ不要):
 
+- `test-data/` にはテストが参照する 40 本だけを置く（集約 39 本 + areamap GT クリップ 1 本。台帳のみの Game DVR 5 本・`2026-05-28`・`2026-01-17` / `2026-01-28` MKV、mask PNG 3 枚は置かない）
 - `$ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER/20250527-29.zip` (270 GB): 展開済み MKV と重複
-- `_masked_a_out/` / `_p2_vtuber_out/` / `M1wa_zeromus/split_*/` 等の検知・分割出力: source から再生成可能
+- `_masked_a_out/` / `_p2_vtuber_out/` / `M1wa_zeromus/split_*/` 等の検知・分割出力: source から再生成可能（GT が参照する `masked-20260529-m001.mp4` は再生成して `test-data/`・台帳・F: に登録済み、#1248）
 - 台帳外の OBS 録画 (`E:\royalstraightflesh\videos` の残り MKV / `E:\videos` の 2026-04 以降録画、~1.3 TB): 検証台帳が参照しないため本方針の対象外。保全価値は録画者判断
 
 ### コピー手順 (Idios 手動実行)
@@ -278,7 +304,7 @@ def _ffmpeg_interval(request: pytest.FixtureRequest) -> None:
 
 ### 測定条件 (2026-11-18)
 
-- 動画: `20260116_1.mp4` (944.1 秒 / 9441 フレーム @ 0.1 秒)
+- 動画: `obs-20260116_1.mp4` (944.1 秒 / 9441 フレーム @ 0.1 秒)
 - バンド: `(x=550, y=623, w=252, h=54)` (fps 1.0 レイアウト、1080p)
 - 機械: 32 論理コア / Windows / venv の Python 3.12
 
@@ -319,8 +345,8 @@ def _ffmpeg_interval(request: pytest.FixtureRequest) -> None:
 
 | 動画 | layout scale | 7 段 | ±5% (3 段) | 1 点 (1.00) |
 | --- | --- | --- | --- | --- |
-| `20260116_1.mp4` (944 秒) | 1.0 | 57.5 秒 / recall 0.968 / precision 1.0 | **28.0 秒** / recall 0.968 / イベント 30/30 一致 | 14.8 秒 / 同左 |
-| `20260116_5.mp4` (880 秒) | 1.0 | 54.1 秒 / recall 1.0 | **27.8 秒** / イベント 51/51 一致 | 14.3 秒 / 同左 |
+| `obs-20260116_1.mp4` (944 秒) | 1.0 | 57.5 秒 / recall 0.968 / precision 1.0 | **28.0 秒** / recall 0.968 / イベント 30/30 一致 | 14.8 秒 / 同左 |
+| `obs-20260116_5.mp4` (880 秒) | 1.0 | 54.1 秒 / recall 1.0 | **27.8 秒** / イベント 51/51 一致 | 14.3 秒 / 同左 |
 | `other_hud` (2 時間 43 分・GT 窓のみ) | **0.8** | 19.7 秒 / recall 1.0 | **9.8 秒** / イベント 5/5 一致 | 4.7 秒 / **recall 0.2 (4 件取り逃し)** |
 
 **1 点に絞ると他 HUD で取り逃す** (アンカー由来の scale 0.8 は実際の表示より
@@ -330,8 +356,8 @@ def _ffmpeg_interval(request: pytest.FixtureRequest) -> None:
 
 | 動画 | 1.00 | 1.05 | それ以外 (0.90 / 0.95 / 1.10 / 1.15 / 1.20) |
 | --- | --- | --- | --- |
-| `20260116_1.mp4` | 439 | 0 | 0 |
-| `20260116_5.mp4` | 643 | 0 | 0 |
+| `obs-20260116_1.mp4` | 439 | 0 | 0 |
+| `obs-20260116_5.mp4` | 643 | 0 | 0 |
 | `other_hud` | 0 | 67 | 0 |
 
 ±10% 以上は 3 本で一度も使われていない。±5% は観測値を含みつつ、未見の HUD に
@@ -356,7 +382,7 @@ def _ffmpeg_interval(request: pytest.FixtureRequest) -> None:
 **実際に照合するテンプレート**から毎回導出する (カスタムテンプレートでも同じ保証を保つ。
 SSoT は `allaganeye/video/indicators.py` の `_prefilter_threshold_for()`)。
 
-#### 実測 (2026-11-18、`20260116_1.mp4`、8 ワーカー + ±5% 3 段)
+#### 実測 (2026-11-18、`obs-20260116_1.mp4`、8 ワーカー + ±5% 3 段)
 
 | 項目 | 値 |
 | --- | --- |
@@ -385,7 +411,7 @@ SSoT は `allaganeye/video/indicators.py` の `_prefilter_threshold_for()`)。
 GPU に持つ vendor (D3D11VA / QSV) は filter 先頭に `hwdownload,format=nv12,` を
 挿入する。失敗時は CPU で 1 回だけ自動再実行する。
 
-#### 実測 (2026-11-18、`20260116_1.mp4`、NVIDIA + AMD 機)
+#### 実測 (2026-11-18、`obs-20260116_1.mp4`、NVIDIA + AMD 機)
 
 1 ストリーム 300 秒のデコードのみ (crop あり):
 
@@ -925,8 +951,8 @@ v0.3.0 (= 新 L3) の Pillar 3 (perf 改善) と Phase 2b (scorebar ROI 適応) 
 
 | 系統 | 動画 | 役割 |
 | --- | --- | --- |
-| OBS baseline | ALLAGANEYE_SAMPLE_VIDEO_DIR 配下の代表 OBS 録画 (Phase 1 child issue で N 本選定) | 正常検知可能な録画で改修後 regression なし保証 |
-| VTuber primary benchmark | `E:\videos\gyawa_vatos\2772549129-...mp4` (7.5 GB, gyawa 提供 2026-05-18) | Phase 2 input adapt の primary test target + Pillar 3 robustness 検証 |
+| OBS baseline | `test-data/obs-*.mkv`（代表 OBS 録画 5 本、Phase 1 child issue で選定） | 正常検知可能な録画で改修後 regression なし保証 |
+| VTuber primary benchmark | `test-data/vtuber-gyawa.mp4` (7.5 GB, gyawa 提供 2026-05-18。元 `E:\videos\gyawa_vatos\2772549129-...mp4`) | Phase 2 input adapt の primary test target + Pillar 3 robustness 検証 |
 
 ### baseline 定義
 
@@ -962,7 +988,7 @@ python scripts/compare-baseline.py tests/baselines/v0.3.0/<video>.metadata.json 
 
 ### Windows（重量級実動画テスト・Windows 固有確認の担当拠点）
 
-- 重い実動画テスト（`pytest -m slow` / `slow_detect` / `slow_pipeline` / `slow_gpu` / `tests/test_indicators_gt.py` / `tests/test_vtuber_gt_regression.py` / `tests/test_masked_baseline_regression.py` / `tests/test_audio_integration.py` / baseline 再生成）、サンプル動画 (`E:\`) の保全・checksum 照合、`scripts/build-portable-zip.ps1` の Pester テストおよび実ビルドは Windows 側で実施する
+- 重い実動画テスト（`pytest -m slow` / `slow_detect` / `slow_pipeline` / `slow_gpu` / `tests/test_indicators_gt.py` / `tests/test_vtuber_gt_regression.py` / `tests/test_masked_baseline_regression.py` / `tests/test_audio_integration.py` / baseline 再生成）、テスト動画 (`test-data/`、Windows 側 clone) の保全・checksum 照合、`scripts/build-portable-zip.ps1` の Pester テストおよび実ビルドは Windows 側で実施する
 - ffmpeg のパス自動検索: `ALLAGANEYE_FFMPEG` 環境変数で BtbN LGPLv3 shared (配布物と同一、libdav1d 入り) を指定する運用を推奨 (#508)。既存 winget (`Gyan.FFmpeg`, GPL) のインストール先も後方互換で自動検索される
 - GPU テスト: NVIDIA GPU + 最新ドライバが必要。GPU がない環境では自動的に CPU モードにフォールバックする
 

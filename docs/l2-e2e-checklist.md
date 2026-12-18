@@ -29,14 +29,14 @@ L2 (v0.2.0) の 2 スコープ (`l2a-gui` / `l2b-installer`) が合流したリ�
 | 項目 | 値 |
 | --- | --- |
 | OS | Windows 10/11 |
-| サンプル動画 | `$ALLAGANEYE_SAMPLE_VIDEO_DIR/2026-04-08 21-14-05.mkv` (9 試合含む録画を default 推奨) |
+| サンプル動画 | `test-data/audio-20260408.mkv` (9 試合含む録画を default 推奨) |
 | Portable ZIP | `allaganeye-v0.2.0-windows.zip` 展開済 |
 | 同梱バイナリ健全性 | [#668](https://github.com/Idios/kobutachan-allaganeye/issues/668) のチェックが PASS していること (前提) |
 | ffmpeg | 同梱 BtbN LGPL ビルドを使用、PATH に追加されていなくてもよい |
 
 ### 環境 variable
 
-- `ALLAGANEYE_SAMPLE_VIDEO_DIR`: ローカル録画ディレクトリの絶対 path
+- `ALLAGANEYE_SAMPLE_VIDEO_DIR`: テスト動画ディレクトリ（既定 `test-data/`、Windows 側 clone）
 - 未設定なら `[参照...]` ボタンで個別動画を選択 (T1.3 操作の代替経路)
 
 ### 出力先
@@ -92,7 +92,7 @@ L2 (v0.2.0) の 2 スコープ (`l2a-gui` / `l2b-installer`) が合流したリ�
 
 **操作:**
 
-1. GUI ウィンドウに `$ALLAGANEYE_SAMPLE_VIDEO_DIR/2026-04-08 21-14-05.mkv` を drag & drop (または `[参照...]` ボタンで選択)
+1. GUI ウィンドウに `test-data/audio-20260408.mkv` を drag & drop (または `[参照...]` ボタンで選択)
 
 **Expected:**
 
