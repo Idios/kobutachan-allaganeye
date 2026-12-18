@@ -95,7 +95,7 @@ cd gui && find src -name '*.test.ts' -o -name '*.test.tsx' | wc -l
 | ジョブ | OS | 役割 |
 | --- | --- | --- |
 | `python` | ubuntu-latest | ruff / pyright / pytest |
-| `python-windows-path-sandbox` | windows-latest | Windows path sandbox / metadata contracts / doc-code-refs / Windows 専用 export・minimap ケース衝突テスト |
+| `python-windows-path-sandbox` | windows-latest | Windows path sandbox / metadata contracts / doc-code-refs / Windows 専用の non-slow テスト全件（export・minimap のケース衝突、ffmpeg 未検出時の Windows 向け案内文、Git Bash 解決。#32） |
 | `hook-test` | ubuntu-latest | `tests/hooks/`（ブランチ掃除スクリプト）・`schemas/cleanup-output.schema.json`・`tests/scripts/test_*.sh`（shell harness）検証 |
 | `gui-frontend` | ubuntu-latest | npm ci → lint → typecheck → build → `gui/dist/` をアーティファクト保存 |
 | `mutation-baseline` | ubuntu-latest | mutation baseline が現行 GUI source をカバーしているか検査 |
@@ -113,6 +113,8 @@ cd gui && find src -name '*.test.ts' -o -name '*.test.tsx' | wc -l
 | `installer-pester` | windows-latest | `scripts/build-portable-zip.ps1` の Pester テスト |
 
 `gui-rust` が Windows runner なのは **L2 の Windows 専用ターゲット (#451) に合わせるため**。`gui-frontend` を ubuntu 分離しているのはコスト最適化 (Windows runner は低速)。
+
+`python-windows-path-sandbox` は Windows 専用の non-slow テストを全件実行する（対象の一覧と範囲は [`docs/testing-guide.md`](testing-guide.md) §「クロスプラットフォームテストの実行範囲」を参照）。macOS の CI と、Windows で ffmpeg / GPU を使うテストの CI は現行の対象外である。
 
 Linux 向けのビルド・単体テストは `gui-rust-linux` が ubuntu-latest で検証する。WSL2 + Xvfb + WebDriver で実バイナリを操作する GUI E2E (`scripts/wsl-gui-e2e.sh --workflow`) が **GUI 変更の評価の標準機構** で、
 [`docs/wsl-gui-test.md`](wsl-gui-test.md) と skill `gui-eval` を参照 (CI ではなくローカル開発者向け)。mock / unit test や `npm run tauri dev` の目視だけで GUI 評価を完了扱いにしない (`AGENTS.md` §Iron Law 6)。

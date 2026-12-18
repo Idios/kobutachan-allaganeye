@@ -968,7 +968,7 @@ python scripts/compare-baseline.py tests/baselines/v0.3.0/<video>.metadata.json 
 
 ### Linux / WSL2（日常開発・GUI E2E・mutation testing の担当拠点）
 
-- 日常の Python unit test (`pytest`、slow 除外)・`ruff`・`pyright`・Linux `pwsh` による `tests/scripts/test_check_feature_announcement.py`・GUI unit test / mutation testing・`shellcheck`・docs ガードは WSL2 で完結させる（`win32` 専用 unit test は Windows CI `python-windows-path-sandbox` で補完）
+- 日常の Python unit test (`pytest`、slow 除外)・`ruff`・`pyright`・Linux `pwsh` による `tests/scripts/test_check_feature_announcement.py`・GUI unit test / mutation testing・`shellcheck`・docs ガードは WSL2 で完結させる（`win32` / `os.name == "nt"` 専用の non-slow テストは Windows CI `python-windows-path-sandbox` で補完する。範囲は下の「クロスプラットフォームテストの実行範囲」を参照）
 - GitHub Actions の `python` / `gui-frontend` に加え、`gui-rust-linux` が Linux の WebKitGTK 依存を入れて `cargo test --lib --no-default-features` を実行する
 - WSL2 (Ubuntu 24.04) + Xvfb + WebKitWebDriver で実 Tauri バイナリの GUI E2E（スモーク / `--workflow`）を回せる。これは GUI 評価の標準機構であり、手順・ルール・クリーンアップは [`docs/wsl-gui-test.md`](wsl-gui-test.md) と skill [`gui-eval`](../.agents/skills/gui-eval/SKILL.md) を参照
 - 実動画での長時間処理・GPU テストは Windows 側担当（CI は GPU なし、WSL はソフトウェア描画）
@@ -977,3 +977,9 @@ python scripts/compare-baseline.py tests/baselines/v0.3.0/<video>.metadata.json 
 
 - Homebrew (`/opt/homebrew/bin`, `/usr/local/bin`) から ffmpeg を自動検索するコードはあるが動作確認なし
 - CI 未構築
+
+### クロスプラットフォームテストの実行範囲（#32）
+
+- **Windows 専用の non-slow テスト**（`sys.platform != "win32"` または `os.name != "nt"` で Linux では skip されるテスト）は、CI job `python-windows-path-sandbox`（`windows-latest`）が全件実行する。選択元は `.github/workflows/ci.yml` にある 2 行の pytest で、対象は次のとおりである: `tests/test_export_pool.py`・`tests/test_export_ffmpeg_runner.py`・`tests/test_clips_cli.py`・`tests/test_path_schema_contracts.py`・`tests/scripts/test_check_doc_code_refs.py` の 5 ファイルに含まれる Windows 専用テスト、および `tests/test_export_cli.py::test_export_rejects_case_only_identity_collision`・`tests/test_minimap_command.py::test_minimap_rejects_case_only_identity_collision`・`tests/test_ffmpeg_path.py::TestErrorMessage::test_windows_recommends_btbn_lgpl_and_keeps_winget_fallback`・`tests/hooks/test_scaffold.py::test_resolver_derives_git_bash_from_git_exe` の 4 nodeid
+- 第 1 行の `-k "not export_cli"` は、`tests/test_path_schema_contracts.py` の `export_cli` 名の 4 nodeid が encoder 列挙で ffmpeg を要求するための除外である。この 4 件は Windows 専用テストではない（ubuntu-latest の `python` job が実行する）
+- **対象外**: macOS（`sys.platform == "darwin"` 専用テストと macOS ランナー）、Windows での ffmpeg / GPU を要するテスト（この job は ffmpeg を入れない）、`slow` マーカー付きテスト（Windows 実機で手動実行する）

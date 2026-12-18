@@ -114,4 +114,9 @@ def test_resolver_derives_git_bash_from_git_exe(monkeypatch, tmp_path) -> None:
         "which",
         lambda cmd: str(git_exe) if cmd == "git" else None,
     )
-    assert hooks_conftest._resolve_bash() == str(derived_bash)
+    # `_resolve_bash()` returns a resolved path (`Path(git).resolve()` 起点) so the
+    # expected value must be resolved too; otherwise a short name / junction in
+    # `tmp_path` (8.3 names, symlinked temp dirs) makes the two strings differ.
+    resolved = hooks_conftest._resolve_bash()
+    assert resolved is not None
+    assert Path(resolved).resolve() == derived_bash.resolve()

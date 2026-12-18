@@ -68,6 +68,7 @@ EXPECTED_IDS = {
     "overview-review-launch-condition",
     "source-issue-extraction",
     "root-dotfiles-guard",
+    "win-test-ci-scope",
 }
 
 
