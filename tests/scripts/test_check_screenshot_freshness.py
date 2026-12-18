@@ -559,6 +559,93 @@ def test_uncovered_gui_source_file_is_structural(tmp_path: Path) -> None:
 
 
 # --------------------------------------------------------------------------
+# 描画に直接影響しない source の除外 (#S1-3)
+# --------------------------------------------------------------------------
+
+
+def test_non_rendering_source_change_keeps_digest(tmp_path: Path) -> None:
+    """描画に直接影響しない source の変更では撮り直しを要求しない。
+
+    `gui/src/utils/**` のような非描画ロジックを `source_exclude` で除いたとき、
+    その変更が digest (再撮影の要否) に現れないことを固定する。
+    """
+    root = _build_repo(
+        tmp_path,
+        sources={
+            "gui/src/screens/Screen.tsx": "export const Screen = () => null;\n",
+            "gui/src/utils/helper.ts": "export const helper = () => 1;\n",
+        },
+        source_globs=["gui/src/**/*.ts", "gui/src/**/*.tsx"],
+        exclude_globs=["gui/src/utils/**/*"],
+    )
+    resolved = guard.resolve_sources(root, guard.load_manifest(root))
+    before = guard.compute_digest(root, resolved)
+    (root / "gui/src/utils/helper.ts").write_text(
+        "export const helper = () => 2;\n", encoding="utf-8"
+    )
+    assert guard.compute_digest(root, resolved) == before
+    assert _run(root).returncode == 0
+
+
+def test_rendering_source_change_still_turns_guard_red_with_exclusions(
+    tmp_path: Path,
+) -> None:
+    """除外を入れても描画 source の変更は従来どおり再撮影を要求する (対照)。"""
+    root = _build_repo(
+        tmp_path,
+        sources={
+            "gui/src/screens/Screen.tsx": "export const Screen = () => null;\n",
+            "gui/src/utils/helper.ts": "export const helper = () => 1;\n",
+        },
+        source_globs=["gui/src/**/*.ts", "gui/src/**/*.tsx"],
+        exclude_globs=["gui/src/utils/**/*"],
+    )
+    (root / "gui/src/screens/Screen.tsx").write_text(
+        "export const Screen = () => 'changed';\n", encoding="utf-8"
+    )
+    assert _run(root).returncode == 1
+
+
+# 実 manifest が除外しているべき非描画 source。追加・削除は manifest とこの表を同時に更新する。
+NON_RENDERING_SOURCES = (
+    "gui/src/utils/clipWindow.ts",
+    "gui/src/test-setup.ts",
+    "gui/src/vite-env.d.ts",
+    "gui/src/vitest-axe.d.ts",
+    "gui/src/types/metadata.ts",
+)
+
+
+def test_real_manifest_excludes_non_rendering_sources() -> None:
+    """実 manifest の source_exclude が非描画 source を撮影対象から外している。"""
+    manifest = guard.load_manifest(REPO_ROOT)
+    resolved = {
+        p.relative_to(REPO_ROOT).as_posix()
+        for p in guard.resolve_sources(REPO_ROOT, manifest)
+    }
+    for rel in NON_RENDERING_SOURCES:
+        assert (REPO_ROOT / rel).is_file(), f"前提の file が無い: {rel}"
+        assert rel not in resolved, f"{rel} は描画に影響しないので除外する"
+    assert "gui/src/screens/ExportScreen.tsx" in resolved
+
+
+def test_real_manifest_keeps_rendering_sources() -> None:
+    """除外しても画面・コンポーネント・CSS は撮影対象に残る (対照)。"""
+    manifest = guard.load_manifest(REPO_ROOT)
+    resolved = {
+        p.relative_to(REPO_ROOT).as_posix()
+        for p in guard.resolve_sources(REPO_ROOT, manifest)
+    }
+    for rel in (
+        "gui/src/App.tsx",
+        "gui/src/App.module.css",
+        "gui/src/screens/ExportScreen.tsx",
+        "gui/src/components/FrameStrip.tsx",
+    ):
+        assert rel in resolved, f"描画 source が除外されている: {rel}"
+
+
+# --------------------------------------------------------------------------
 # 実 repo に対する end-to-end
 # --------------------------------------------------------------------------
 

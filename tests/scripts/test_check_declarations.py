@@ -72,6 +72,8 @@ EXPECTED_IDS = {
     "fast-track-pr-criteria",
     "phase-split-thresholds",
     "review-triage-policy",
+    "gui-artifact-finalize-once",
+    "mutation-accept-reason-no-line-refs",
 }
 
 

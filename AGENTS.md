@@ -31,9 +31,9 @@
    - PR 作成前に変更ファイル path に応じた自動チェック (Python: `ruff check .` / `ruff format --check .` / `pyright --pythonpath <venv python>` / `pytest`、GUI: `npm run lint` / `typecheck` / `test` / `build` / `cargo check` / **`npm run test:mutation:status`**) を全 pass させる。「軽微だから skip」「Python のみだから GUI 側不要」は Red Flag (失敗パターン A 再発)
    - **`gui/src/**` / `gui/mutator.config.ts` 等を変えたときの mutation フロー** (順序厳守。CI job `mutation-baseline` が hard gate):
      1. `cd gui && npm run test:mutation` — **差分のみ 2 pass**（① `--since <前回計測時点の commit> --fail-on-survived` = 変更ソースのゲート / ② `--since … --include-test-changes` = テスト変更分も計測）を完走させる。**① で survivor が残ると exit 2 で止まり、台帳も更新されない**。**計測対象は commit 済みであること**（未コミットだと台帳は書かれない。台帳自身は未コミットで良い）
-     2. ①で止まったら、その mutant を **1 件ずつトリアージ**する: (a) テストを追加して殺す / (b) デッドコードなら削除する (`--reporter simplify`) / (c) equivalent なら `npx mutator accept <key> --reason "..."` で理由付き記録。**未トリアージのまま放置しない**
-     3. ②まで通って更新された `gui/mutation-baseline.json` を commit する
-     4. `npm run test:mutation:status` が `FRESH` であることを確認する
+     2. ①で止まったら、その mutant を **1 件ずつトリアージ**する: (a) テストを追加して殺す / (b) デッドコードなら削除する (`--reporter simplify`) / (c) equivalent なら `npx mutator accept <key> --reason "..."` で理由付き記録（`reason` にはソース行番号を書かず関数名・条件式で書く。`gui/mutator.accepted.json` の `reason` にソース行番号が無いことは `tests/scripts/test_mutator_accepted_reasons.py` が検査する）。**未トリアージのまま放置しない**
+     3. **台帳の更新は実装・修正が終わった PR マージ直前の最終コミット前に 1 回だけ行う**。修正途中は `--reporter` 付きの run（台帳を更新しない）で差分と gap を確認する。`--reporter` なしの run を ②まで通したら、更新された `gui/mutation-baseline.json` を最終コミットに含め、`npm run test:mutation:status` が `FRESH` であることを確認する
+     4. **README スクリーンショットの再撮影も PR マージ直前の最終コミット前に 1 回だけ行う**。`scripts/check_screenshot_freshness.py` の対象 source に触れた PR は、修正途中では撮り直さず、最終盤で再撮影して `python3 scripts/check_screenshot_freshness.py --update` を実行する（詳細は [docs/testing-guide.md](docs/testing-guide.md) §README スクリーンショットの鮮度）
 
      **squash merge 後の新しいブランチでも、最初の変更より前に計測する必要はない** (#1179 / #1204): 前回計測の tree と `merge-base(HEAD, DEFAULT_SINCE)`（最新の `origin/develop-*` を自動解決、`MUTATION_BASE_REF` で上書き可）の内容が一致する祖先（調べるのはこの 1 点だけ）があれば、変更を commit してからで差分モードになる。条件は、この worktree の marker（`.mutator/full-run.json`）が有効・設定が一致・`DEFAULT_SINCE` の ref を fetch 済みであること（いずれかを欠くと full。未コミットのままだと `--plan` / `--reporter` は full になるので、`--reporter` で gaps を見るのも最初の commit の後に行う）
 

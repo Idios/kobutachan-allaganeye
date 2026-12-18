@@ -485,12 +485,22 @@ npx mutator accept <key> --reason "<理由>"       # equivalent mutant を理由
 | `.mutator/full-run.json` | ローカルのみ（gitignore） | この端末の cache が全ソース分揃っているかの印。**差分の基準**（`--since`）を決める |
 | **`gui/mutation-baseline.json`** | **コミットする** | 計測結果の台帳。**CI はこれだけを見る** |
 
+**台帳更新のタイミング（PR マージ直前の最終コミット前に 1 回だけ）**:
+
+実装・修正の途中では `gui/mutation-baseline.json` を更新しない。途中の確認は `--reporter` を付けた run
+（差分・full モードとも台帳を更新しない）で行い、最後に **PR マージ直前の最終コミット前** に
+`--reporter` なしの `npm run test:mutation` を 1 回完走させて台帳を更新し、その台帳を最終コミットに含める。
+README スクリーンショットの再撮影も同じタイミングで 1 回だけ行う（§README スクリーンショットの鮮度）。
+
 **日常の手順（GUI のソース / 設定を変えたとき）**:
 
 1. **変更を commit してから** `cd gui && npm run test:mutation` — 差分だけ計測する（2 回目以降は数秒〜数分。judgment は関数単位でキャッシュ）
 2. 完走すると **`gui/mutation-baseline.json` が自動で書き換わる** → そのまま commit する
 3. `npm run test:mutation:status` で `FRESH` を確認する
 4. CI の `mutation-baseline` job が同じ判定を行う（**STALE なら red**）
+
+> 手順 1〜3 は最終コミット前の 1 回にまとめる。修正のたびに台帳を書き換える必要はない
+> （1 修正あたり台帳更新・accept・スクショ再取得で 3〜4 コミットを積む運用をやめた）。
 
 **squash merge 後の新しいブランチでも、最初の変更より前に計測する必要はない** (#1179 / #1204): 前回計測の
 tree と、`merge-base(HEAD, DEFAULT_SINCE)` の内容が一致する祖先（調べるのはこの 1 点だけ）があれば、
@@ -752,6 +762,11 @@ full run は **1 時間規模**（2026-11-26 に `--concurrency 32` で typechec
 2. コードを消す（`--reporter simplify` の削除系候補）
 3. `npx mutator accept <key> --reason "<理由>"` で `mutator.accepted.json` に記録する（コミットする）
 
+**`reason` にはソース行番号を書かない** (#1199): 行番号は行の増減で必ずずれる。関数名・条件式・
+シンボル名で書く（`where` は mutator が自動生成する位置情報なので対象外）。
+`tests/scripts/test_mutator_accepted_reasons.py` が `gui/mutator.accepted.json` の `reason` に
+ソース行番号が無いことを検査する。
+
 **accept を外す前に確認する** (#1167 の後始末 / #1185 の教訓): 台帳を書く計測が
 `accepted, but detected now` を出しても、Timeout / RuntimeError を「検出」として数えただけのことがある
 （kill を意味しない）。accept を外す前に、対象ファイルを 1 ファイル計測で取り直す
@@ -826,8 +841,10 @@ batch 化で漏れの範囲は狭まるが無くならず、mutator の挙動変
 ### 変更したときのチェックリスト（テスト状況を完了させる）
 
 `gui/src/**` または `gui/mutator.config.ts` 等を変えた PR は、以下を満たしてから出す。
+**台帳の更新は PR マージ直前の最終コミット前に 1 回だけ行う。** 実装・修正の途中は
+`--reporter` を付けた run で差分と gap を確認する（台帳は更新しない）。
 
-- [ ] `cd gui && npm run test:mutation` を**完走**させた（`--time-budget` で切ったままにしない）
+- [ ] **PR マージ直前の最終コミット前に** `cd gui && npm run test:mutation` を**完走**させた（`--time-budget` で切ったままにしない）
 - [ ] **計測対象を commit してから**計測した（未コミットのままでは台帳が書かれない）
 - [ ] **変更したソース**に Survived が残っていない
       （`--fail-on-survived` が効く。残っていると exit 2 で止まり台帳が更新されない）
@@ -898,6 +915,22 @@ skill 本文は upstream のまま（`--dir` の 1 文だけ修正）なので�
 （wrapper の完走時だけ書く）。skill のループで作業した後は、最後に
 `cd gui && npm run test:mutation` を 1 回完走させて台帳を更新する。
 `--only` / `--include` は部分実行なので台帳を書かない（未完了のまま green にできない設計）。
+
+## README スクリーンショットの鮮度 (#944)
+
+README のギャラリー画像 (`image/NN-*.png`) が現行の GUI source から撮られていることを
+`scripts/check_screenshot_freshness.py` が内容ハッシュで検査する（CI job `screenshot-freshness`）。
+契約の SSoT は `image/screenshot-manifest.json` と checker の docstring、撮影手順の SSoT は
+`scripts/capture-readme-screens.mjs` の docstring。
+
+- **再撮影は PR マージ直前の最終コミット前に 1 回だけ行う**。実装・修正の途中では
+  `python3 scripts/check_screenshot_freshness.py` で drift の有無だけを確認し、画像と
+  `sources_sha256` は確定させない。
+- `source_exclude` は描画に直接影響しない source（テスト、型定義のみ、`gui/src/utils/**`、
+  `gui/src/test-setup.ts`）だけを外す。画面・コンポーネント・CSS とそれらが読む状態・データは
+  対象に残す。除外を変えたときは画像が変わっていないことを確認し、`--update` を 1 回実行して
+  再 baseline する（記録済み PNG の sha256 は変わらない）。
+- 撮影手順と `--update` の順序は `scripts/capture-readme-screens.mjs` の docstring が正。
 
 ## baseline drift の判定
 
