@@ -152,7 +152,7 @@ jobs:
       # Python 3.12 を指したままになり、別の版をテストしてしまう (実測: 最初の実装で
       # それが起きた)。venv の Scripts/bin を PATH 先頭に置いて python / pip /
       # console script を揃える。
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           version: "0.13.8"
 
