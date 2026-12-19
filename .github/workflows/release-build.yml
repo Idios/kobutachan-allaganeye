@@ -166,7 +166,7 @@ jobs:
       # アセットが無いため uv で入れる。build-portable-zip.ps1 は PATH 上の `python` から
       # build venv を作るので、venv の python を PATH 先頭に置けばそのまま 3.11.18 が
       # 同梱物になる (#1119)。
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           version: "0.13.8"
 
