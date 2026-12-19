@@ -1,0 +1,340 @@
+# v0.5.0 リリース開発計画（Rust コア・CLI 一本化 + L5 OBS 統合 + OSS 刷新）
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use `impact-converge` and `executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. When implementation or testing reveals ripples, return to this plan's Ripple Log and update the task ledger before editing affected files.
+
+**Goal:** `v0.5.0` までに、製品 Python 層および PyInstaller を廃止してコア処理と CLI を Rust へ一本化し（`#1277`）、その Rust コア上に L5 OBS プラグイン統合（`#1107`、別配布・録画並行・自動 E2E・導入ドキュメント付き）を構築し、ハイライト拡張（`#1228`）・外部レビュー繰り越し（`#1230`）・OSS 刷新・Python Oracle 無退行テスト移行・ドキュメント保守を完了して出荷する。
+
+**Architecture:** `develop-0.5.0`（基準 commit: `35dbd6b`）上で開発基盤とテスト/Oracle ハーネスを先行整備し、移行期間中は `allaganeye/` を仕様凍結した Oracle（正解参照実装）として保持しながら `crates/allaganeye-core`・`crates/allaganeye-cli` へ段階的に移植する。Rust 一本化と製品 Python 廃止（PR 3-8）を完了させた後に、L5 OBS プラグインおよび `#1230`・`#1228` を単一実装で仕上げる。
+
+**Tech Stack:** Rust (`rustc 1.100.1` / `cargo`), Tauri `2.13.1`, React `19.3.1`, TypeScript `7.1.2`, Vite `8.4.4`, Zustand `5.1.0`, Zod `4.6.7`, Oxlint `1.98.0` / Oxfmt `0.83.0`, `@mizchi/mutator 0.5.9`, `tauri-specta =2.0.0-rc.30`, `cargo-mutants 27.1.0`, `proptest 1.12.0`, `assert_cmd 2.2.2`, `insta 1.49.0`, `cargo-nextest 0.9.154`, `rumdl v0.4.2`, Astral `ty 1.5.0`, Ruff `0.17.8`, FFmpeg `9.1` vs `8.1.x`（段階実機評価）, OBS Studio `33.0.3` 相当。
+
+**Base Commit:** `35dbd6b726820298174401973aa6c90a465b31a2` (`origin/develop-0.5.0`, `v0.4.1` 同期済み)
+
+## Global Constraints
+
+- **Iron Law 1（受け入れ条件全件検証）**: 各 PR・issue クローズ時に受け入れ条件と対応 diff / test を一件ずつ突合する。
+- **Iron Law 2（3 件以上の bulk 操作事前確認）**: 3 件以上の issue 作成・編集・ラベル変更・クローズ等は、サンプル 1 件提示と 3 択（「全件 OK / 個別調整 / やめる」）で事前承認を得る（P0-2 と P0-3 の新規起票合計 4 件および既存 issue 操作を含む）。
+- **Iron Law 3（無記録な変更拡大禁止）**: 直接の波及は本計画書の Ripple Log へ記録してから修正し、無関係な改善は別 issue へ分ける。
+- **Iron Law 4（自動クローズキーワード禁止）**: PR 本文・コミットメッセージでは `Refs #N` のみを使い、`Closes` / `Fixes` / `Resolves` を書かない。
+- **Iron Law 5（曖昧点の独断禁止）**: 方針が割れる判断点（Cargo Workspace 配置・`pyproject.toml` 残置形・`Portable ZIP 哲学` の扱い等）は推奨付きの多肢選択で確認する。
+- **Iron Law 6（検証後 PR 作成）**: 変更 path に応じた自動チェック・Pre-flight Step 1〜4・実機検証（WSL2 GUI E2E / Windows 実動画・実 OBS）を実施してから PR を作成する。`gui/src/**` や `mutator.config.ts` を変更する各 PR は、マージ直前の最終コミット前に 1 回だけ mutation 台帳更新とスクショ再撮影を完了させる（`gui-artifact-finalize-once`）。
+- **PR 規模基準（Stage 1）**: テスト・生成物・台帳・計画/アーカイブ/監査文書および削除行を除いた実質対象ファイル数 `<= 30`、実質追加行数 `<= 1,000` を各 PR の目安とし、超過時は sub-PR 分割または `--allow-large` の承認理由を記録する（横断変更は `--allow-multi-scope`）。
+- **二拠点分担（WSL2 + Windows）**: 日常実装・unit test・GUI E2E・mutation testing は WSL2、実動画 GT・GPU・OBS 実機・Portable ZIP ビルド / Pester は Windows で実施する（`docs/l2-workflow.md` §二拠点並列開発）。
+- **ブランチ保護 ruleset 変更順序**: `required-status-checks` の必須ジョブを変更するときは、先に workflow 側を更新して対象ブランチへ反映し、その後に ruleset を更新する。
+- **OBS 録画フレームドロップ 0 最優先**: 録画並行処理では OBS のレンダースレッドとエンコーダ帯域を保護し、満杯時即 drop および外部プロセス隔離（または案 3b の録画終了直後切り抜き）で録画破綻を防ぐ。
+- **一次レジストリ実測必須**: 依存バージョン調査では Web 検索要約だけで確定せず、公式 API / レジストリ（`gh api`・`npm view`・`crates.io` API・`pypi.org` JSON・公式ページ）で実測確認する。`PR 0-4`・`PR 2-0a` 着手直前に最新安定版と互換性を再確認する。
+- **日本語文章ルール**: 利用者行為は能動態・自動処理は受動態で書き、箇条書き・表セル・見出し以外で体言止めを使わず、`AGENTS.md` §文章の書き方の禁止語・抽象語を避ける。
+
+## Review Focus
+
+- **OpenCV 12 演算・HSV `S/V` 丸め・`Sobel`・`INTER_AREA`・`BORDER_REFLECT` の数値差**: `detector.py` は `hsv[:, :, 1]`（S）と `hsv[:, :, 2]`（V）のみを読み（H チャンネルは未使用）、`BGR2GRAY` / `RGB2GRAY` 輝度係数と `Sobel(CV_64F, ksize=3)` を使う。`indicators.py` は `INTER_AREA` と `BORDER_REFLECT` を使う。PR 1-1 PoC・Layer 1・Layer 3 で数値差と実動画精度を固定する。
+- **製品 Python 廃止時の ruleset・CI・コード生成・ガード破損**: `ci.yml` の `python` ジョブ名を先に消すと全 PR がマージ不能になり、`security-audit.yml`・`release-build.yml`・`check_declarations.py`・`check_feature_announcement.py`・`scripts/codegen/generate.py` も Python 前提で壊れる。PR 2-3 で Workspace 配置を確定し、PR 3-8 で §6.1 の全対象を同時更新する。
+- **OBS 録画との GPU / NVENC 競合・録画中ファイルロック**: 録画中に MP4 の `moov` 未確定や NVENC 上限競合が起きると録画ドロップまたは切り抜き失敗を招く。PR 4-1 で案 3 / 案 2 を実測比較し、安全側フォールバック案 3b を同一設計へ組み込む。
+- **FFmpeg 9.1 の NVIDIA ドライバ要件（610+）と baseline 変動**: 旧ドライバ環境で NVENC が動作しなくなるため、PR 3-7b で Windows 実機の G1〜G7 再現性と `libx264` フォールバックを比較し、採用版を確定する。
+- **`lib.rs` 分割と `tauri-specta` 導入による doc-drift / 除外リスト破損**: `doc-tauri-commands-drift` と `check_doc_code_refs.py` C3 は `lib.rs` 単一ファイルに固定されており、`check_phase_split_thresholds` は `check_scope.py` と `check-pr-checklist.js` の除外配列一致を強制する。PR 2-1 と PR 2-1b で関連ガードを同一 PR で更新する。
+
+## Ripple Log (波及・追加修正ログ)
+
+| Date | Origin | Discovered Ripple | Ledger Update / Action | Status |
+| --- | --- | --- | --- | --- |
+| 2026-12-20 | Pre-flight | `docs/declaration-catalog.md` の 5 行と `scripts/check_feature_announcement.py` が `allaganeye/*.py` / `typer` に依存している | §6.1・PR 3-6・PR 3-8 へ改修計画を組み込み済み | `open` |
+| 2026-12-20 | Pre-flight | `ci.yml` の `doc-tauri-commands-drift` が `lib.rs` 単一ファイル走査のため分割で壊れる | §6.1・PR 2-1 へ全 `.rs` 走査化を組み込み済み | `open` |
+| 2026-12-20 | Pre-flight | `crates/` や OBS プラグイン用ディレクトリ追加時に `scripts/check_scope.py` と `docs/issue-policy.md` の未更新で `unknown path` exit 1 が発生する | PR 2-3・PR 4-2 へ同時更新を組み込み済み | `open` |
+| 2026-12-20 | 俯瞰レビュー (`F1`–`F3`) | `G1〜G9`/`M1〜M9` の既存番号衝突と未定義、Cargo Workspace / `release-build.yml` / `security-audit.yml` / `dependabot.yml` / `metadata-schema` / `pyproject.toml` / `check_declarations.py` 内部依存の記載漏れ、ベースライン実測誤記（30 Tauri command / 8 CLI subcommand / 12 OpenCV 演算 / HSV S・V / 22,548 行 / 2,862 関数 / 72 非テスト TS ファイル）が判明した | §2.1・§4.2・§5.1・§6.1・§8（PR 2-3 / 3-6 / 3-8）・§9（v0.5.0 ゲート定義表 `G8–G12` / `M8–M11`）へ反映済み | `done` |
+| 2026-12-20 | 俯瞰レビュー (`F4`–`F9`) | Phase 6 の mutation 1 回化記述と毎 PR `mutation-baseline` の矛盾、`check-pr-checklist.js` 同期漏れ、`PR 0-4`/`2-0b`/`2-1`/`3-7b`/`4-4` の周辺更新漏れ、新規ガード 3 点セット・台帳登録漏れ、`AGENTS.md`（400/400）・`l2-workflow.md`（748/750）の行数余白ゼロ、大規模 PR の境界監査・分割方針、`triage 入力 4 系統`・`release` Step 0a-2 / 0c-2・`Portable ZIP 哲学` 整合、`tauri-specta` RC とメジャー更新束ねリスクが判明した | Global Constraints・§2.2・§4.2–4.3・§6.1–6.2・§7・§8・§9 へ反映済み | `done` |
+| 2026-12-20 | 俯瞰レビュー (`F10`–`F14`) | `D3` の `#951` 記載漏れ、`constraints.txt`（`black`/`isort`）と `real_audio_scan` マーカー整理漏れ、`actions/checkout` タグ形式明記、`indicators.npz` 記述精密化、重複説明の圧縮が判明した | `D3`・§2.1・§4.1・§6.2・§8 へ反映済み | `done` |
+
+---
+
+## 1. 確定した判断事項（D1〜D7）
+
+| ID | 論点 | 確定内容 |
+| --- | --- | --- |
+| D1 | `0.5.0` の主テーマと順序 | `#1277`（Rust 化本実装: `lib.rs` 分割・コア/CLI 一本化・製品 Python/PyInstaller 廃止）を先行完遂し、続けて `#1107`（L5 OBS 統合）を実装して両方を `0.5.0` に含める |
+| D2 | ハイライト拡張と繰り越し | 現役の `#1228`（ダイジェスト結合・出力プリセット・MoviePy 不採用で FFmpeg 一本化）と `#1230`（PR #1229 外部レビュー繰り越し、`deferred` 解除対象）を `0.5.0` に含め、`#1162`・`#136`・`#137` は `deferred` を維持する |
+| D3 | Phase 0 キックオフ整備 | 陳腐化 L3 旧案（`#480`/`#809`/`#866`/`#867`/`#753`）整理、`#1230` active 化、`#957`/`#951`/`#975` ラベル・状態整合、常設メンテナンス親 issue 3 本（`docs`/`gui`/`cli`）の起票、残余 `deferred` 26 件の鮮度一覧化を Iron Law 2 事前確認を経て実施する |
+| D4 | OSS 最新化・代替採用 | §4 の一次実測値に基づき、Phase 0・Phase 2・Phase 3 で更新と代替移行を実施する（着手直前にレジストリを再確認する） |
+| D5 | Python = Oracle テスト移行 | Phase 1〜PR 3-7 は `allaganeye/` を仕様凍結した Oracle として保持し、§5 の 4 層無退行ゲートと Rust テスト堅牢化クレート群で退行を遮断する |
+| D6 | ドキュメント保守・機械ガード | §6 のガード改修・新設・Phase 別更新マトリクスを適用し、Stage 1 行数上限の超過前に退避・圧縮を先行させる |
+| D7 | OBS 別配布・録画並行・E2E・文書 | §7 の別アセット配布・録画並行（案 3 / 案 2 / 案 3b）・Tier 1〜3 自動テスト・3 層導入ドキュメント設計を適用する |
+
+---
+
+## 2. 現状ベースラインと open issue 全 38 件分類
+
+### 2.1 コードベース実測（`develop-0.5.0` / `35dbd6b`）
+
+| 対象 | 実測規模（計測範囲） | `v0.5.0` での扱い |
+| --- | --- | --- |
+| `allaganeye/`（製品 Python 層） | 63 ファイル（`.py` 60 本・22,548 行 + `.npz` 3 件）、CLI サブコマンド 8 本（公開 7: `split` / `detect` / `debug-brightness` / `export` / `minimap` / `indicators` / `clips`、隠し 1: `encoder-slots`。※`--version` はグローバルオプション） | Phase 1〜PR 3-7 は Oracle として凍結保持し、PR 3-8 で製品パッケージと PyInstaller を廃止する |
+| `allaganeye/audio/` | 8 ファイル（`fanfare.npz` / `war_room.npz` 含む）。`scipy` 唯一の依存元（`#865` 期限なし凍結中） | Phase 1 の論点 6 で廃止合意を取得し、Rust 移植から外す |
+| OpenCV (`cv2`) 利用箇所 | 4 ファイル（`detector.py` / `capture_region.py` / `areamap.py` / `indicators.py`）の 12 関数（`cvtColor` / `Sobel` / `morphologyEx` / `connectedComponentsWithStats` / `Canny` / `blur` / `addWeighted` / `resize` / `dilate` / `filter2D` / `matchTemplate` / `minMaxLoc`） | Phase 1 PoC で純 Rust 実装の数値精度と速度を Windows 実動画 GT で実測する |
+| `allaganeye/video/refs/indicators.npz` | 3 配列（`anchor` 20x42 / `ko` 18x81 / `assist` 15x154、すべて `uint8`、raw payload 計 4,608 bytes / 非圧縮 `.npy` 合計 4,992 bytes） | 固定バイナリまたは `include_bytes!` 埋め込み資産として Rust クレートへ取り込む |
+| `gui/src-tauri/src/` | 7 ファイル・11,653 行（`lib.rs` 単独 9,359 行、`#[tauri::command]` 属性 30 件・`generate_handler![]` 30 件・`docs/tauri-commands.md` 30 行、CLI spawn 7 箇所） | PR 2-1 で責務別モジュールへ分割し、PR 3-7 で Rust コア / CLI へ切り替える |
+| `gui/src/`（非テスト `.ts`/`.tsx`） | 全体 72 ファイル・16,520 行（うち `screens/` 15 + `state/` 6 + `utils/` 11 + `lib/` 5 の計 37 ファイル・13,083 行、1,000 行超 4 画面: `ClipsScreen` / `MinimapScreen` / `ExportScreen` / `DetectingScreen`） | PR 2-2 で純粋ロジックを `gui/src/utils/` へ抽出し、Phase 5 で `#1230`・`#1228` を反映する |
+| `tests/`（pytest 資産） | 105 ファイル・`def test_` / `async def test_` 2,862 箇所（parametrize 展開後は約 3,173 件実行）+ `tests/baselines/v0.3.0/` 実動画 GT 群 | 4 分類（29 / 15 / 51 / 10）の移行台帳で管理し、PR 3-8 までに未分類・理由なし削除 0 件にする |
+| Stage 1 行数上限の残余 | `AGENTS.md` 400/400 行・`docs/l2-workflow.md` 748/750 行・`docs/ui-interaction-spec.md` 590/900 行 | `AGENTS.md` と `docs/l2-workflow.md` は追記余白が無いため、改訂前に詳細の専用 doc 移設・圧縮を先行させる |
+| Portable ZIP（`v0.4.1` 実測） | 約 176.7 MB（PyInstaller `--onedir` + FFmpeg LGPLv3 shared + Tauri GUI） | PyInstaller を廃止し、ネイティブ `allaganeye.exe` + `allaganeye-gui.exe` + FFmpeg 構成へ刷新する |
+
+### 2.2 open issue 全 38 件分類と `triage 入力 4 系統`（`#870`）
+
+| 区分 | 件数 | 対象 issue | `v0.5.0` での処置 |
+| --- | --- | --- | --- |
+| `0.5.0` 主対象（設計・実装） | 4 | `#1277`（Rust 化）、`#1107`（L5 OBS 統合）、`#1228`（ダイジェスト結合・出力プリセット・MoviePy 比較）、`#1230`（PR #1229 外部レビュー繰り越し、`deferred` 解除対象） | Phase 1〜5 で設計承認・実装・実機検証まで完了させる |
+| Phase 0 整理・連動対象 | 8 | `#480`・`#809`・`#866`・`#867`・`#753`（L3 旧案）、`#957`（typer 0.26+）・`#951`（cv2 5.x）、`#975`（checker 乖離 8 形） | Phase 0 で Iron Law 2 確認を経て整理する。`#957`・`#951` は PR 3-8 完了時に手動 `close-issue` 候補となる |
+| `deferred` 維持（`0.6.0` / 継続監視） | 26 | `#1162`・`#136`・`#137`・`#1170`・`#968`・`#953`・`#670`・`#921`・`#861`・`#63`・`#28`・`#479`・`#518`・`#125`・`#126`・`#128`〜`#134`・`#139`・`#140`・`#150`・`#152` | Phase 0 で鮮度一覧を親 issue へ記録し、Phase 6（`release` Step 0c）で L8（`0.6.0`）スコープと合わせて再評価する |
+
+**triage 入力 4 系統（`docs/l2-workflow.md`、Refs `#870`）の記録:**
+
+- `triage 入力 (1) open issues`: 実施済み（全 38 件を本表へ分類済み）。
+- `triage 入力 (2) 監査 spec の未起票表・棚卸し表`: 未実施（理由: 本計画は Phase 0 立ち上げ計画であり、PR 1-1 / `release` Step 0c 実施時に `docs/audits/` 棚卸し表と突合する）。
+- `triage 入力 (3) 直近 close issue の後継実在確認`: 未実施（理由: `#1227` 完了記録のみ確認済み、全区間 `not_planned` マーカー探索は Phase 6 の `release` Step 0c-2 で実施する）。
+- `triage 入力 (4) docs の先送り宣言`: 未実施（理由: PR 3-8 の `check_python_retirement_sweep.py` および Phase 6 棚卸し時に全件突合する）。
+
+---
+
+## 3. 全体依存関係
+
+```mermaid
+flowchart TD
+    P0["Phase 0: キックオフ整備・バックログ整理・開発/CIツール刷新"]
+    P1A["Phase 1A: #1277 設計spec + 純Rust画像処理PoC + テスト移行台帳"]
+    P1B["Phase 1B: #1228 MoviePy比較決着 (FFmpeg一本化)"]
+    G1{"承認ゲート 1: #1277 spec & PoC 承認"}
+    P2A["Phase 2 前半: OSS基盤刷新 (Tauri 2.13.1 / npm更新 / Oxlint+Oxfmt / TS 7.1.2 / React Compiler)"]
+    P2B["Phase 2 後半: lib.rs分割 / tauri-specta / GUI抽出 / Workspace + Oracle基盤"]
+    P3["Phase 3: Rust移植 (PR 3-1〜3-7) + FFmpeg 9.1評価 (3-7b) + Python廃止 (3-8)"]
+    P4A["Phase 4A: #1107 方式比較 + 録画並行PoC + 実OBS E2E実証"]
+    G2{"承認ゲート 2: #1107 方式・MVP・E2E境界承認"}
+    P4B["Phase 4B: L5 MVP + Tier 1〜3自動テスト + 別配布ZIP + 導入文書"]
+    P5["Phase 5: #1230 繰り越し改善 + #1228 ダイジェスト/プリセット実装"]
+    P6["Phase 6: v0.5.0 最終確認 + ゲート G8〜G12 / M8〜M11 + 出荷"]
+
+    P0 --> P1A
+    P0 --> P1B
+    P0 --> P2A
+    P1A --> G1
+    P1B --> P5
+    P2A --> P2B
+    G1 -->|"承認"| P2B
+    P2B --> P3
+    P3 --> P4A
+    P3 --> P5
+    P4A --> G2
+    G2 -->|"承認"| P4B
+    P4B --> P6
+    P5 --> P6
+```
+
+---
+
+## 4. 一次実測済み OSS 最新化・代替採用一覧（2026-12-19 実測）
+
+### 4.1 開発 / CI ツール・外部バイナリ
+
+| OSS | 現行版 | 一次実測最新版 | 配置 PR / 処置 |
+| --- | --- | --- | --- |
+| `markdownlint-cli2` → `rvben/rumdl` | `0.22.1` | `rumdl v0.4.2`（`markdownlint-cli2 0.25.0`） | PR 0-4 で置換する（required check 名 `markdownlint` 維持、exact pin / バイナリ検証 URL を設定、既存 `.md` 差分確認付き） |
+| `pyright` → Astral `ty` | `1.1.414` | `ty 1.5.0`（`pyright 1.1.414` が最新） | PR 0-4 で置換する（exact pin、Node 依存・wrapper 版ズレ・`--pythonpath` 問題を解消） |
+| Astral `ruff` | `0.16.5` | `0.17.8` | PR 0-4 で `pyproject.toml` pin を更新する |
+| `actions/checkout` | `v4`（`security-audit.yml` は `v5`） | `v7`（`v7.0.1`） | PR 0-4 で全ワークフローを既存規約（`setup-python@v7` 等の moving major tag）に合わせ `@v7` へ統一する |
+| `FFmpeg` (`BtbN/FFmpeg-Builds`) | `8.1` (`autobuild-2026-04-30`) | `9.1`（`n9.1-7-gb19b76de55`） / `8.1.4`（`n8.1.3-1018-g945159fc5b` 相当、`autobuild-2026-11-30-12-45`） | PR 3-7b で Windows 実機比較し、NVENC ドライバ 610+ 要件と G1〜G7 再実行結果を踏まえて 9.1 採用か 8.1.x 最新版かを確定する |
+| `obra/superpowers` | `v7.1.0` | `v7.1.0` | 現行が最新のため据え置く |
+
+### 4.2 Rust / Tauri クレート・新規採用候補（`crates.io` API 実測）
+
+| クレート | 現行版 | 一次実測最新安定版 | 配置 PR / 補足 |
+| --- | --- | --- | --- |
+| `tauri` / `tauri-build` | `2.11.1` / `2.6.1` | `2.13.1` / `2.8.1` | PR 2-0a（`#1170` の `RUSTSEC-2024-0429` 解消確認を含む） |
+| `tauri-plugin-dialog` / `tauri-plugin-fs` | `2.7.1` / `2.5.1` | `2.9.0` / `2.8.0` | PR 2-0a |
+| `serde` / `futures` / `uuid` / `libc` | `1.0.228` / `0.3.32` / `1.23.1` / `0.2.185` | `1.0.230` / `0.3.34` / `1.29.3` / `0.2.191` | PR 2-0a |
+| `sha2` / `sysinfo` / `tower-http` | `0.10.9` / `0.39.1` / `0.6.8` | `0.11.3` / `0.40.5` / `0.7.1` | PR 2-0a（API 差分を確認して適用する） |
+| `windows` / `windows-sys` | `windows 0.61.3`（`Cargo.lock` に `0.62.2` も混在） | `0.101.0` / `0.101.0` | PR 2-0a 着手時に `tauri 2.13.1`（`tao` → `windows-core`）と `sysinfo 0.40.5` が解決するメジャー版を実測し、二重依存を増やさない版へ統一する（`0.101.0` が非互換なら整合する最新系へ揃える） |
+| `tokio` / `axum` / `serde_json` / `tempfile` | `1.54.2` / `0.8.9` / `1.0.157` / `3.27.0` | 同左（現行が最新） | 維持する |
+| `tauri-specta` / `specta` | 未導入 | `=2.0.0-rc.30` / `=2.0.0-rc.29` | PR 2-1b（RC pre-release のため `tauri 2.13.1` または TS `7.1.2` と非互換が判明した場合は安定版 `ts-rs 12.0.1` へ切り替える） |
+| `cargo-mutants` | 未導入 | `27.1.0` | PR 2-3（`--in-diff` + baseline 運用） |
+| `proptest` / `assert_cmd` / `predicates` / `insta` / `cargo-nextest` | 未導入 | `1.12.0` / `2.2.2` / `3.1.4` / `1.49.0` / `0.9.154` | PR 2-3（Rust テスト堅牢化・高速並列実行） |
+| `fast_image_resize` / `image` / `imageproc` / `clap` / `schemars` / `obws` / `libobs-wrapper` | 未導入 | `6.2.0` / `0.25.10` / `0.27.0` / `4.6.10` / `1.2.3` / `0.15.0` / 各最新 | Phase 1 PoC・Phase 3・Phase 4 で採用可否と版を固定する |
+
+### 4.3 GUI npm パッケージ（`npm view` 実測）
+
+| パッケージ | 現行版 | 一次実測最新版 | 配置 PR / 補足 |
+| --- | --- | --- | --- |
+| `@tauri-apps/api` / `cli` / `plugin-dialog` | `^2.11.0` / `^2.13.1` / `^2.7.2` | `2.13.0` / `2.13.1` / `2.9.0` | PR 2-0a（npm 側更新。Rust 側 Tauri `2.13.1` と揃える） |
+| `react` / `react-dom` / `@types/react` / `@types/react-dom` | `19.2.5` / `19.2.5` / `19.2.14` / `19.2.3` | `19.3.1` / `19.3.1` / `19.3.4` / `19.3.0` | PR 2-0a（npm 側 PR へ分離可） |
+| `zustand` / `zod` / `vitest` / `@vitejs/plugin-react` / `@mizchi/mutator` | `5.0.12` / `4.6.6` / `5.1.1` / `6.0.1` / `0.4.2` | `5.1.0` / `4.6.7` / `5.1.2` / `6.3.1` / `0.5.9` | PR 2-0a（`@mizchi/mutator 0.5.9` 初回は cold run 再計測・同 PR 最終コミット前台帳更新を実施する） |
+| `ESLint` + `Prettier` → `oxlint` + `oxfmt` | `10.2.1` + `3.9.6` | `oxlint 1.98.0` + `oxfmt 0.83.0` | PR 2-0b（lint/format 切替を先行し、TS `7.1.2` / React Compiler 検証と sub-PR 分離可） |
+| `typescript` | `6.0.3` | `7.1.2` | PR 2-0b（`Oxlint` 移行と合わせて型チェックを高速化する） |
+| `@vitejs/plugin-react` React Compiler | 無効 | 有効化試験 | PR 2-0b（Vitest・mutator・WSL GUI E2E への影響を実測して採否を決める） |
+| `jsdom` / `jest-axe` / `@testing-library/jest-dom` | `29.0.2` / `10.0.0` / `6.9.1` | `31.3.0` / `11.0.0` / `8.0.0` | PR 2-0a で破壊的変更と `jest-axe` 互換を確認し、非互換があれば据え置く |
+
+### 4.4 再評価のうえ現行継続する OSS
+
+- **Tauri 2 + React 19**: 既存 `gui/src/` 非テスト 72 ファイル（16,520 行）・Vitest テスト・a11y 資産と Portable ZIP 哲学を維持する。
+- **`axum` + `tower-http` 局所 HTTP 動画サーバ**: 大容量録画のランダムシークと WebKitGTK（WSL2 E2E）Range 安定性の面で Tauri custom protocol より有利である。
+- **FFmpeg subprocess 実行**: LGPLv3 差し替え性・クラッシュ隔離・3-tier フォールバックの保守性を維持する。
+- **`jsdom`**: `happy-dom` は `axe-core` / `jest-axe` の `Node.prototype.isConnected` と衝突するため継続する。
+
+---
+
+## 5. Python = Oracle 無退行テスト移植・堅牢化・保守プロセス
+
+### 5.1 Oracle 凍結と 4 層無退行ゲート
+
+Phase 1〜PR 3-7 の移行期間中は製品 Python パッケージ `allaganeye/` の仕様変更を凍結し、正解参照実装（Oracle）として保持する。機能追加（`#1107`・`#1228`・`#1230`）は PR 3-8 完了後に着手する。
+
+```mermaid
+flowchart TB
+    L4["Layer 4: pytest 105 ファイル移行台帳 + 機械ゲート (未分類・理由なし削除 = 0 件)"]
+    L3["Layer 3: Windows 実動画 GT Oracle (G1〜G7 を ALLAGANEYE_CLI_BIN=python|rust で対照検証)"]
+    L2["Layer 2: 全 8 サブコマンド CLI Differential Oracle (exit 0〜7, 130 / JSON / wire)"]
+    L1["Layer 1: ドメイン黄金フィクスチャ (OpenCV 12演算 / 検知 / export / highlights)"]
+
+    L1 --> L2 --> L3 --> L4
+```
+
+| 層 | 仕組みと予定成果物 | 合格条件 |
+| --- | --- | --- |
+| Layer 1 | 既存の `scripts/generate_clip_plan_parity.py` と同方式で、`scripts/oracle/generate_*.py` からドメイン別フィクスチャ（`tests/fixtures/oracle/`）を生成する | 整数・分類・境界区間・exit code は完全一致とし、浮動小数点中間値のみ Phase 1 spec の許容誤差以内であること |
+| Layer 2 | `scripts/oracle/diff_cli.py` で全 8 サブコマンド（公開 7 + 隠し `encoder-slots`）と `--version`・異常系（exit 2〜7, 130・CAS 衝突・排他・integrity 欠損）を Python CLI と Rust CLI で並走比較する | 終了コード・決定論的 `metadata.json` 項目・JSON Lines wire の種別/順序/型・生成ファイル集合が一致すること |
+| Layer 3 | 既存 slow / GT テスト 15 ファイルに実行バイナリ切替（`ALLAGANEYE_CLI_BIN=python\|rust`）を追加し、Windows 実動画で対照実行する | v0.3.0 / v0.4.0 の `G1〜G7`（OBS 5 本・masked 2 本・areamap 9 件 SKIP 0・VTuber 67 試合・KO/ASSIST・L6 スコア・clips 実書き出し）が全通過すること |
+| Layer 4 | pytest 105 ファイル移行台帳（PR 1-1 spec 付属）と機械検査 `scripts/check_test_migration_ledger.py`（3 点セット + `declaration-catalog.md` 登録付き）を PR 2-3 で導入する | `port-to-rust` 全件 pass・`keep-blackbox-gt` 全件 pass・未分類および理由なし削除 0 件でなければ PR 3-8 に進めない |
+
+### 5.2 pytest 105 ファイルの 4 分類（実測）
+
+| 分類 | ファイル数 | 主な対象 | 処置 |
+| --- | --- | --- | --- |
+| `keep-repo-guard` | 29 | `tests/scripts/` (22)・`tests/hooks/` (2)・`test_dependabot_config.py`・`test_ascii_guard.py`・`test_marker_conventions.py` 等（`PR 2-1`/`2-3`/`3-8` で `test_check_declarations.py` 等の pin test も更新する） | Python のまま維持し、CI `python` ジョブで継続実行する |
+| `keep-blackbox-gt` | 15 | `test_v030_baseline_regression.py`・`test_masked_baseline_regression.py`・`test_areamap_slow.py`・`test_vtuber_gt_regression.py`・`test_indicators_gt.py`・`test_highlight_scoring_gt.py`・`test_clips_slow.py` 等 | ハーネスを維持し、呼び出し対象を Rust `allaganeye.exe` へ切り替えて継続運用する |
+| `port-to-rust` | 51 | 基盤 12・検知/分割 17・export/CLI 11・ハイライト/clips 11 | テストケース単位で Rust `#[test]` へ移植し、Layer 1 / Layer 2 Oracle で検証する |
+| `retire-with-reason` | 10 | `test_audio_*.py` (5、`#865` 廃止連動)・`test_subprocess_encoding*.py` (2)・`test_detector_fps_kwarg_guard.py`・`test_lazy_gpu_probe_guard.py`・`test_validate_fps_retirement.py` | 1 ファイルずつ廃止理由と代替保証先を台帳へ記録し、PR 3-8 で計画廃止する |
+
+### 5.3 テスト堅牢化・継続保守
+
+- **Property-based testing（`proptest 1.12.0`）**: 区間マージ・クリップ分割・時刻変換・Windows 長パス正規化・`metadata.json` ラウンドトリップ・scorebar 座標計算へ導入する。
+- **CLI 契約・スナップショット固定（`assert_cmd 2.2.2` / `predicates 3.1.4` / `insta 1.49.0`）**: 全 8 サブコマンドと `--version` の exit code・エラーメッセージ・JSON Lines wire を固定する。
+- **両輪の差分 mutation testing**: Rust コアは `cargo-mutants 27.1.0`（`--in-diff` + baseline）、GUI TS は `@mizchi/mutator 0.5.9`（各 PR で最終コミット前 1 回台帳更新）でテスト抜けを継続検知する。
+- **高速実行と 0 件実行防止**: `cargo-nextest 0.9.154` と `collect > 0` ガードを運用し、黄金フィクスチャ（`tests/fixtures/oracle/`）を Python 廃止後も恒久資産として保持する。
+- **GUI E2E 拡充**: `scripts/wsl-gui-e2e.sh --workflow` に Rust 切替後フロー・`#1230` 中断後始末・`#1228` ダイジェスト/プリセットのシナリオを追加する。
+
+---
+
+## 6. ドキュメント更新・保守プロセス
+
+### 6.1 既存機械ガード改修と新設ガード
+
+| 対象ガード・台帳 | 破損理由 / 要件 | 改修タイミングと内容 |
+| --- | --- | --- |
+| `doc-tauri-commands-drift`（`.github/workflows/ci.yml`） | `gui/src-tauri/src/lib.rs` 単一ファイルのみ走査し、属性と `fn` の間にコメント/属性が挟まると壊れる | PR 2-1 で `gui/src-tauri/src/**/*.rs` 全走査＋頑健抽出へ改修し、PR 2-1b で `tauri-specta` 生成物との整合検査へ強化する |
+| `scripts/check_doc_code_refs.py` | C3 が `gui/src-tauri/src/lib.rs` をハードコードし、`known_fns` も `lib.rs` のみから集めている | PR 2-1 で分割先全 `.rs` 走査と C2 リンク同期へ改修し、PR 3-7 / 3-8 で C3 検査を新構成へ更新する |
+| `scripts/check_scope.py` + `.github/scripts/check-pr-checklist.js` + `docs/issue-policy.md` | `crates/`・ルート `Cargo.{toml,lock}`・`obs-plugin/` 等が未登録。`check_phase_split_thresholds` が Python/JS 除外配列の一致を強制する | PR 0-4（`.rumdl.toml` 等）・PR 2-1b（`tauri-specta` 生成物）・PR 2-3（`crates/`）・PR 3-8（`allaganeye/metadata_types.py` 廃止）・PR 4-2（OBS ディレクトリ）で 3 ファイルを同時更新する |
+| `docs/declaration-catalog.md` / `scripts/check_declarations.py` | 5 行（`exit-codes` / `cli-options` / `metadata-schema` / `shipped-commands` / `detection-modules`）および内部の `_produced_exit_codes()`（`allaganeye/*.py` 走査）・`check_cli_options()`（`allaganeye.cli` import）が Python 依存 | PR 2-3 で `test-migration-ledger` 等の新行を登録し、PR 3-8 で上記 5 行と内部関数を `crates/` 参照へ移設する（ID 変更時のみ `tests/scripts/test_check_declarations.py` の `EXPECTED_IDS` を同期する） |
+| `scripts/check_feature_announcement.py` | `typer.main.get_command(app)` を直接 import している | PR 3-6 / PR 3-8 で Rust CLI の構造化サブコマンド一覧出力を読む方式へ切り替える |
+| `scripts/codegen/generate.py` & `metadata-schema` | `datamodel-code-generator`（`pyproject.toml`）・`black`/`isort`（`constraints.txt`）・`ci:python:Verify generated metadata_types.py`・`tests/test_metadata_types.py` が Python 型生成前提 | PR 3-8 で `--py` 廃止と `schemars` / `Zod 4` / `tauri-specta` 契約への置換方針を確定し、関連テスト・CI・`docs/l2-workflow.md` §schema 編集ワークフローを同時更新する |
+| 新設: `scripts/check_test_migration_ledger.py`（PR 2-3）・`scripts/check_python_retirement_sweep.py`（PR 3-8） | 未移行削除と旧記述残存の防止。規約・ガード導入の 3 点セット（発火点・非実施時 1 行記録・red 実証 + pin test）と台帳登録が必須 | それぞれ CI ジョブ登録・非実施記録ルール・red 実証 pin test・`declaration-catalog.md` + `EXPECTED_IDS` 登録を同 PR で揃える |
+
+### 6.2 Phase × ドキュメント・設定更新マトリクス
+
+- **Phase 0（P0-1 / PR 0-4）**: 本計画書、`AGENTS.md`（超過前に詳細退避）・`docs/l2-workflow.md`（超過前に詳細退避）・`docs/developer-setup.md`・`docs/markdownlint-guide.md`・`docs/coding-conventions.md`・`docs/release-process.md`（`required-checks` の `python`/`markdownlint` 説明）・`docs/testing-guide.md`・`docs/gui-development.md`・`.github/pull_request_template.md`・`.agents/skills/{release,impact-converge,close-issue}/SKILL.md`・`scripts/check_root_dotfiles.py`（設定ファイル名変更時）
+- **Phase 1（PR 1-1）**: `docs/superpowers/specs/YYYY-MM-DD-rust-core-cli-unification-design.md`・pytest 移行台帳（新規）、`docs/release-process.md`（`0.5.0` 割当・`Portable ZIP 哲学` の整合注記）・`AGENTS.md`・`docs/design-overview.md`・`docs/spec-index.md`
+- **Phase 2（PR 2-0a〜2-3）**: `docs/ci-security-audit.md`・`docs/gui-development.md`・`docs/testing-guide.md`・`docs/axum-video-server.md`・`docs/tauri-commands.md`・`docs/l2-workflow.md`（`gui/eslint.config.js` 記述・§path 分類表・§実機検証 trigger 表）・`docs/release-process.md`（`gui-frontend` 説明）・`docs/issue-policy.md`・`docs/versioning.md`・`docs/declaration-catalog.md`・`.agents/skills/review-pr/SKILL.md`（§core 変更対象ファイル）
+- **Phase 3（PR 3-7〜3-8）**: `docs/system-architecture.md`・`docs/developer-setup.md`（FFmpeg 更新手順）・`docs/testing-guide.md`（`win-test-ci-scope` 改訂）・`docs/cli-spec.md`・`docs/video-processing.md`・`AGENTS.md`・`README.md`・`docs/quickstart.md`・同梱 `README.txt`・GitHub Pages・`docs/l2-workflow.md`（WSL2 FFmpeg 前提・schema 編集手順）
+- **Phase 4（PR 4-1〜4-4）**: `docs/superpowers/specs/YYYY-MM-DD-l5-obs-integration-design.md`（新規）、同梱 `README-obs-plugin.txt`（新規）、公開 `docs/obs-plugin-guide.md`（新規・実機スクショ付き）、`docs/obs-e2e-test.md`（新規）、`README.md`・`docs/quickstart.md`・`docs/system-architecture.md`・`docs/release-process.md`・`docs/l2-e2e-checklist.md`・`docs/spec-index.md`・`docs/versioning.md`・GitHub Pages
+- **Phase 5（PR 5-1〜5-2）**: `docs/superpowers/specs/YYYY-MM-DD-highlight-digest-presets-design.md`（新規）、`docs/cli-spec.md`・`docs/output-spec.md`・`docs/ui-interaction-spec.md`・`docs/l2-e2e-checklist.md`・`docs/tuning-guide.md`
+- **Phase 6（リリース）**: `CHANGELOG.md`・`docs/release-process.md`（§`v0.5.0 (L5) 固有項目` 恒久化）・`docs/spec-index.md`・常設メンテナンス親 issue (`docs`) 棚卸し・README スクショ確認
+
+---
+
+## 7. L5 OBS 統合・別配布・録画並行・自動 E2E・導入ドキュメント設計
+
+- **Phase 1 への先行反映**: `crates/allaganeye-core` の検知ロジックを入力アダプタ（`FfmpegFrameSource` / `ObsFrameSource` / `SyntheticFrameSource`）とステートフルオンライン検知器（`OnlineMatchDetector` / `OnlineIndicatorDetector` / `AreamapEstimator` / `HighlightScorer`）へ分離し、CLI へ録画並行向け負荷抑制（優先度引き下げ・NVENC 予約枠回避・`-c copy` 優先・確定済み時間区間指定切り抜き）を組み込める構造にする。
+- **録画並行アーキテクチャ**: **案 3（ハイブリッド: OBS 内非ブロッキング生フレーム検知 + 外部 Allagan Eye 本体ワーカー隔離切り抜き）** を第一候補とし、PR 4-1 PoC で **案 2（薄型プラグイン + MKV/fMP4 追記追従ワーカー）** と録画フレームドロップ率・並行切り抜き遅延・配布サイズ・導入手間を Windows 実機 OBS で比較実測する。併用が難しい環境向けの安全側フォールバック **案 3b（録画中はリアルタイム検知と `metadata.json` 記録のみを行い、録画停止直後に検知待ちゼロで即切り抜き開始）** を切替モードとして統合する。
+- **別配布パッケージング**: 同一 monorepo で管理し、同一 GitHub Release に本体 ZIP とは別の独立アセット `allaganeye-obs-plugin-v<version>-windows.zip` を公開する。バージョンは `scripts/check_version_consistency.py` の `VERSION_LOCATIONS` と `docs/versioning.md` へ登録して同期し、通常版 OBS（`%ProgramData%\obs-studio\plugins\`）と Portable 版 OBS（`<OBS>\plugins\`）の両方へ展開コピーできる構成にする。`.github/workflows/release-build.yml` への独立ジョブ `build-obs-plugin-windows`（`pwsh` / `powershell` マトリクス要否を PR 4-4 で確定）・`.github/workflows/release-publish.yml` での添付・`.github/workflows/release.yml` の `pull_request.paths` 更新・Pester・`integrity-manifest.json` を揃える。なお `docs/release-process.md` の `Portable ZIP 哲学は評価軸であり合否条件にはしない` という方針と `%ProgramData%` 配置の整合は PR 1-1 / PR 4-1 で明文化する。
+- **3 層自動テスト（Tier 1〜3）**:
+  - Tier 1（WSL2 / CI 毎 PR）: OBS 非依存の設定・互換判定・状態機械・UI 単体テスト。
+  - Tier 2（WSL2 / CI 毎 PR）: `ObsHost` trait モック + 実 `allaganeye.exe` + 合成 MP4 によるイベント連動・中断・異常系統合テスト（`cargo-mutants --in-diff` 対象）。
+  - Tier 3（PR 4-1 でフィージビリティ実証）: 使い捨て Portable OBS + 合成 FF14 動画 Media Source + `obs-websocket` v5 実録画 + UI ドライバ（CEF Browser Dock + `--remote-debugging-port` + CDP/Playwright vs Qt + Vendor Request / 限定 UIA）を WSL2（`Xvfb` + `llvmpipe` + PulseAudio dummy）と Windows Portable OBS 双方で実測し、CI / ローカル必須ゲートの実行境界を確定する。
+- **実 OBS PoC 反映の 3 層導入ドキュメント**: ①同梱 `README-obs-plugin.txt`、②公開 `docs/obs-plugin-guide.md`（実機スクショ付き導入・設定・録画並行/案 3b 操作・アンインストール・OBS ログ確認・トラブルシュート）と `README.md` / `docs/quickstart.md` / GitHub Pages 導線、③開発・検証文書（L5 spec・`docs/obs-e2e-test.md`・`docs/release-process.md`・`docs/l2-e2e-checklist.md`）。
+
+---
+
+## 8. Phase 別実行チェックリスト（PR 単位）
+
+規模超過や横断変更が予想される PR には sub-PR 分割または `--allow-large` / `--allow-multi-scope` 確認予定を明記し、不可逆操作・文字コード境界に触れる PR には監査必須を添える。
+
+### Phase 0: キックオフ整備・バックログ整理・開発 / CI ツール刷新（WSL2）
+
+- [ ] **P0-1**: 本計画書を `docs/superpowers/plans/2026-12-20-v050-release-plan.md` へ保存し、俯瞰レビューと機械ガード通過後に `develop-0.5.0` 宛の PR を作成する。
+- [ ] **P0-2**: `0.5.0` トラッキング親 issue（`[task] v0.5.0 リリース準備（Rust 一本化 + L5 OBS 統合）`、`P1-high, task`）を起票し、P0-1 PR と相互参照させる（Iron Law 2 確認対象: P0-3 新規 3 件と合わせて 4 件）。
+- [ ] **P0-3**: Iron Law 2 事前確認を経てバックログ一括整理（L3 旧案 `#480`/`#809`/`#866`/`#867`/`#753`、常設メンテナンス親 issue 3 本 `docs`/`gui`/`cli`、`#1230` active 化、`#957`/`#951`/`#975` ラベル・状態整合、残余 `deferred` 26 件鮮度一覧記録）を実行する。
+- [ ] **PR 0-4（`--allow-multi-scope` 予定）**: §4.1 の `rumdl v0.4.2`・`ty 1.5.0`・`ruff 0.17.8`・`actions/checkout@v7` を適用し、§6.2 の関連 doc・`check_root_dotfiles.py`・`check_scope.py`・`docs/issue-policy.md`・pin test を同期する（`AGENTS.md` / `docs/l2-workflow.md` の行数上限に注意）。
+
+### Phase 1: `#1277` 設計・純 Rust 画像処理 PoC と `#1228` 早期決着（WSL2 + Windows）
+
+- [ ] **PR 1-1（承認ゲート 1）**: 独立ブランチで OpenCV 12 演算（`detector.py` の `hsv[:, :, 1..2]` / `BGR2GRAY` / `Sobel(CV_64F, ksize=3)` を含む）と `indicators.npz`（raw payload 4,608 bytes）の純 Rust PoC を Windows 実動画（`G1〜G4`）で実測し、6 論点・オンライン検知器分離・**Cargo Workspace 配置選択**（A: ルート統合 Workspace vs B: `crates/Cargo.toml` 分離 Workspace）・**`pyproject.toml` 残置形**（guard 専用化）・pytest 105 ファイル移行台帳・Oracle 許容誤差・`Portable ZIP 哲学` の整合を設計 spec（`docs/superpowers/specs/`）へまとめて Idios 承認を得る。承認と同時に `docs/release-process.md`・`AGENTS.md`・`docs/design-overview.md` を同期する（PoC 未達時は L5 先行案へ再協議）。
+- [ ] **Phase 1B**: `#1228` の MoviePy vs FFmpeg 比較（FFmpeg 一本化）を `#1228` へ記録する。
+
+### Phase 2: OSS 基盤刷新・Rust 基盤再編・Oracle / テスト堅牢化基盤（WSL2 + CI）
+
+- [ ] **PR 2-0a（必要に応じ Rust / npm の 2 PR に分割）**: §4.2–4.3 の `tauri 2.13.1` 系・`#1170` `audit.toml` 再計測・`windows` 整合整理・npm 安定版・`@mizchi/mutator 0.5.9`（同 PR 最終コミット前に台帳更新して `FRESH` 化）を適用する。
+- [ ] **PR 2-0b（必要に応じ lint/format と TS 7 / React Compiler の 2 PR に分割）**: `oxlint 1.98.0` + `oxfmt 0.83.0`（WebView2 禁止ルール red テスト付き）、`typescript 7.1.2`、React Compiler 試験検証と §6.2 関連 doc 更新を実施する。
+- [ ] **PR 2-1（複数 sub-PR 分割検討 / `--allow-large` 確認予定）**: `gui/src-tauri/src/lib.rs` を責務別モジュール（`metadata` / `recent` / `video_server` / `thumbnails` / `process_tracker` / `cli_runner` / `environment`）へ分割し、§6.1 の `doc-tauri-commands-drift`・`check_doc_code_refs.py` 同期を行う。
+- [ ] **PR 2-1b**: `tauri-specta =2.0.0-rc.30`（`specta =2.0.0-rc.29`、非互換時は `ts-rs 12.0.1` へ切替）を導入し、CI `git diff --exit-code`・`check_scope.py`・`.github/scripts/check-pr-checklist.js`（+ test + `docs/l2-workflow.md`）・`mutator.config.ts`・`oxlint` ignore へ生成物を登録する。
+- [ ] **PR 2-2**: GUI 肥大 4 画面から純粋計算・整形関数を `gui/src/utils/` へ抽出する（同 PR 最終コミット前に mutation 台帳とスクショ鮮度を更新）。
+- [ ] **PR 2-3（sub-PR 分割予定 / `--allow-multi-scope`）**: PR 1-1 で承認した Cargo Workspace 配置を構築し、§6.1 の `check_scope.py`・`check-pr-checklist.js`・`docs/issue-policy.md`・`security-audit.yml`（ルート `.cargo/audit.toml` 禁止ルールとの整合）・`dependabot.yml`（`cargo` 追加）・`check_version_consistency.py`・`docs/versioning.md`・§6.2 の workflow 表を同期する。同時に `proptest`・`assert_cmd`・`predicates`・`insta`・`cargo-mutants`・`cargo-nextest` と `scripts/oracle/`・`scripts/check_test_migration_ledger.py`（3 点セット + 台帳登録）・`G1〜G7` バイナリ切替ハーネスを整備する。
+
+### Phase 3: Python = Oracle 無退行 Rust 移植・FFmpeg 9.1 評価・製品 Python 廃止（WSL2 + Windows）
+
+- [ ] **PR 3-1（boundary audit 必須: 長パス・CAS・atomic write / CP932・UTF-8・`OsString`）**: 共通基盤移植 + Layer 1 Oracle + `proptest`。
+- [ ] **PR 3-2（sub-PR 分割検討 / `--allow-large` 確認予定）**: 検知・分割コア移植 + Windows `G1` parity。
+- [ ] **PR 3-3**: 配信レイアウト・minimap 移植 + Windows masked / `G2` / `G3` parity。
+- [ ] **PR 3-4（boundary audit 必須: `.allaganeye-part.*` atomic write・encoding）**: 並列 export・エンコーダ移植 + Windows NVENC / libx264 spot check。
+- [ ] **PR 3-5**: ハイライト・clips 移植 + Windows `G4` / `G5` / `G6` parity。
+- [ ] **PR 3-6（encoding boundary audit 必須）**: `crates/allaganeye-cli`（`clap 4.6.10`、全 8 サブコマンド + `--version`・exit 0〜7, 130）完成 + Layer 2 CLI Differential Oracle 全通過 + `check_feature_announcement.py` 切替準備。
+- [ ] **PR 3-7**: Tauri GUI を Rust 実装へ切替（WSL GUI E2E + Windows 実機確認）。
+- [ ] **PR 3-7b**: BtbN 最新 monthly の FFmpeg `9.1` と `8.1.x` を Windows 実機で比較検証（`G1〜G7` 再実行・Layer 1 影響確認・NVIDIA ドライバ 610+ フォールバック確認）し、3 ファイル 4 箇所の SHA256（`ci.yml` x2・`release-build.yml` x1・`build-portable-zip.ps1` x1）・`build-portable-zip.Tests.ps1`・`docs/developer-setup.md`・`docs/l2-workflow.md`（WSL2 前提）を同期して Pester を通す。
+- [ ] **PR 3-8（sub-PR 分割予定 / `--allow-large`・`--allow-multi-scope` / destructive write audit + Codex レビュー必須）**: 移行台帳未消化 0 件を機械確認したうえで、①`allaganeye/`・PyInstaller・`scripts/installer/requirements-pyinstaller.txt`・`datamodel-code-generator`・`constraints.txt` の `black`/`isort`・`pyproject.toml` の `real_audio_scan` マーカーを廃止・整理し、②`pyproject.toml` の guard 専用化・`scripts/codegen/generate.py --py` 廃止・`allaganeye/metadata_types.py` 除外撤去（`check_scope.py` + `check-pr-checklist.js`）・`release-build.yml`（`fanfare.npz` victim・PyInstaller・version 取得元）・`release.yml`（`pull_request.paths`）・`security-audit.yml`（`pip-audit`）・`ci.yml`（`doc-declaration-catalog` / `feature-announcement` の `pip install -e .` 削除、`python-windows-path-sandbox` / `win-test-ci-scope` 改訂）・§6.1 の `declaration-catalog.md` 5 行と `check_declarations.py` 内部関数・`check_feature_announcement.py`・`check_python_retirement_sweep.py`（3 点セット + 台帳登録）・`scripts/build-portable-zip.ps1`・公開 doc / GitHub Pages を更新する。ruleset 変更順序を厳守し、マージ後に `#957`・`#951` を `close-issue` で手動クローズ判断し、`#865` 音声廃止を反映する。
+
+### Phase 4: L5 OBS プラグイン統合（`#1107`）（Windows 実 OBS 主体 + WSL2）
+
+- [ ] **PR 4-1（承認ゲート 2）**: §7 の方式比較・案 3 vs 案 2 比較・案 3b 設計・`Portable ZIP 哲学` 整合・UI 自動化フィージビリティ実証（WSL2 `Xvfb` + `llvmpipe` / Windows Portable OBS）を設計 spec へ記録し、Idios 承認を得る。
+- [ ] **PR 4-2（`--allow-multi-scope` / encoding boundary audit 必須）**: L5 プラグイン本体 MVP と Tier 1・Tier 2 自動テストを実装する（新規ディレクトリ追加時は `docs/issue-policy.md`・`scripts/check_scope.py`・`docs/l2-workflow.md`・`review-pr/SKILL.md` を同時更新）。
+- [ ] **PR 4-3**: Tier 3 実 OBS E2E 自動テスト基盤と `docs/obs-e2e-test.md` を整備する。
+- [ ] **PR 4-4**: §7 の別配布ビルド（`allaganeye-obs-plugin-v<version>-windows.zip`・`release-build.yml`・`release-publish.yml`・`release.yml`・Pester・`integrity-manifest.json`・`check_version_consistency.py` / `docs/versioning.md`）と 3 層導入ドキュメントを整備する。
+
+### Phase 5: `#1230` 繰り越し改善 + `#1228` ダイジェスト結合・出力プリセット（WSL2 + Windows）
+
+- [ ] **PR 5-1（`#1230`、destructive write boundary audit 必須: 即時削除）**: 中断時 `.allaganeye-part.*` 即時削除（Windows 共有違反保護テスト付き）、一括/個別切り抜き重複防止、失敗一覧の行対応と日本語理由/hint、旧評価残件棚卸しを実装・検証する。
+- [ ] **PR 5-2（`#1228`）**: 設計 spec 承認後、Rust CLI + GUI `ClipsScreen` へダイジェスト結合・投稿先出力プリセットを実装し、WSL GUI E2E シナリオ追加・doc 同期・Windows 実動画目視確認を実施する（同 PR 最終コミット前に mutation 台帳とスクショ更新）。
+
+### Phase 6: `v0.5.0` 統合検証・リリース出荷（WSL2 + Windows、`release` skill 準拠）
+
+- [ ] `gui/` の `npm run test:mutation:status` が `FRESH` であり、`python3 scripts/check_screenshot_freshness.py` が exit 0 であることを確認する（未確定差分がある場合のみ 1 回最終実行する）。
+- [ ] §9 の自動ゲート（`G1〜G7` Rust 版再実行 + 新設 `G8〜G12`）を HEAD 固定状態で全通過させ（`collect > 0` / SKIP 0）、確定内容を `docs/release-process.md` §`v0.5.0 (L5) 固有項目` へ追記して恒久化する。
+- [ ] §9 の手動検証（`M1〜M7` 相当回帰 + 新設 `M8〜M11`）を Windows 実機で確認する。
+- [ ] `release` skill（minor = hop 数 1: `develop-0.5.0` → `release/v0.5.0` → `main`）を実行する: Step 0a → **Step 0a-2（独立モデル俯瞰レビュー・数値記録）** → Step 0b → **Step 0c-2（`deferred` 本文鮮度 + `not_planned` 残タスク探索）** → Step 0c（分類結果の記録先をリリース PR 本文または v0.5.0 準備 spec へ保存、L8 `0.6.0` 確定）→ Step 2〜3（`check_version_consistency.py --tag v0.5.0`・`check_changelog_style.py`）→ Step 4〜5（当日 JST 日付確定・`security-audit.yml` 全緑・Dependabot 0 件）→ `main` マージ → annotated tag `v0.5.0` push → `release-publish.yml` 完了・本番 ZIP 二段 smoke → 完了 issue の `close-issue` 手動クローズ → `develop-0.6.0` 初期化。
+
+---
+
+## 9. `v0.5.0 (L5) 固有項目` 受け入れゲート定義（`docs/release-process.md` 番号非衝突）
+
+### 9.1 自動ゲート（既存 `G1–G7` Rust 版継続 + 新設 `G8–G12`）
+
+| ID | 対象・検証内容 | 実行コマンド / 手段 | 合格条件 | 拠点 |
+| --- | --- | --- | --- | --- |
+| `G1–G7`（再実行） | 既存 v0.3.0 / v0.4.0 実動画回帰（OBS 5 本・masked 2 本・areamap 9 件・VTuber 67 試合・KO/ASSIST GT・L6 スコア・clips 実書き出し）を Rust `allaganeye.exe` で実行する | `ALLAGANEYE_CLI_BIN=rust pytest -m ...`（各テストの詳細は `docs/release-process.md` 既存節） | 全 PASS、`collect > 0`、SKIP 0（KO/ASSIST recall/precision >= 0.8） | Windows |
+| `G8` | Rust ワークスペース全テスト・差分 mutation・Oracle 移行台帳ゲート | `cargo nextest run --workspace` + `python3 scripts/check_test_migration_ledger.py` + `cargo mutants --in-diff` | exit 0、移行台帳の未分類/未消化 0 件 | WSL2 / CI |
+| `G9` | Python / PyInstaller 不在と配布整合（本体 ZIP・OBS 別配布 ZIP 双方） | `build-portable-zip.ps1` + `build-obs-plugin-zip.ps1` + Pester 全件 + integrity exit 7 E2E | ZIP 内に製品 Python / PyInstaller が不在、Pester 全 pass、integrity exit 7 成立 | Windows CI |
+| `G10` | Python 製品残存掃討・doc-drift・機能告知検査 | `check_python_retirement_sweep.py` + `check_doc_code_refs.py` + `check_declarations.py` + `check_feature_announcement.py` | 全 exit 0 | WSL2 / CI |
+| `G11` | ヘッドレス GUI E2E（Rust 切替後・`#1230`・`#1228` シナリオ込み） | `bash scripts/wsl-gui-e2e.sh --workflow` | exit 0、全ワークフロー成果物の `ffprobe` 検証通過 | WSL2 |
+| `G12` | L5 OBS 連携 Tier 2（`ObsHost` モック + 実 `allaganeye.exe`）および PR 4-1 で CI 化可能と判定された Tier 3 実 OBS E2E | `cargo test`（Tier 2）+ `scripts/obs-e2e.*`（Tier 3） | exit 0、GUI/CLI と `metadata.json`・MP4 出力が一致 | WSL2 / Windows |
+
+### 9.2 手動検証（既存 `M1–M7` 相当継続 + 新設 `M8–M11`、Windows 実機）
+
+| ID | 検証内容 | 合格条件 |
+| --- | --- | --- |
+| `M1–M7`（再実行） | 本体 Portable ZIP 二段 smoke（CI artifact / Release 本番 ZIP、`allaganeye.bat` 引数なし GUI・`--version` CLI）・export 並列・minimap crop・Indicators/Clips 目視・pre-0.5.0 `metadata.json` 後方互換 | `docs/l2-e2e-checklist.md` 該当手順で全 PASS、映像/音声/尺に破綻なし |
+| `M8` | 別配布 OBS プラグイン ZIP 二段 smoke（通常版 `%ProgramData%\obs-studio\plugins\`・Portable 版 `<OBS>\plugins\` 両方での導入・起動・フォルダ削除アンインストール） | `docs/obs-plugin-guide.md` の手順どおりに導入・削除できる |
+| `M9` | 実機 OBS Studio（バージョン明記）での通し検証（録画並行モードまたは案 3b で「録画 → 試合分割 / minimap / KO・ASSIST 切り抜き」） | 録画フレームドロップ 0（または PoC 合意閾値内）、GUI/CLI と設定・出力が同一 |
+| `M10` | `#1230` 中断後始末実機確認（`copy` / `h264` NVENC 書き出し中の中断） | `.allaganeye-part.*` が即時削除され、完了済み MP4 が無傷 |
+| `M11` | `#1228` ダイジェスト結合と各出力プリセットの実動画目視確認 | 再生・音声同期・解像度・ビットレート・尺に破綻なし |
