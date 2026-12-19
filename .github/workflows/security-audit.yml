@@ -165,7 +165,7 @@ jobs:
       # 同じ patch を監査するのが狙い (#1119)。venv にするのは、uv の管理下の
       # base 環境が PEP 668 (externally-managed) で `pip install` を拒否するため。
       # 代償として setup-python の `cache: pip` が使えなくなり、この job は毎回 install する。
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           version: "0.13.8"
 
