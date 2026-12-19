@@ -26,7 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   録画を選んだあとの「詳細設定」に「最小暗転時間 (秒)」と「最小試合時間 (秒)」を追加しました。
   短い試合が出力されないときは最小試合時間を変更します（CLI の `--min-match-duration` 相当。
   最小暗転時間は `--min-blackout-duration` 相当で、精密計測後の判定は 1.5 秒が上限です）。
-  既定値のままなら CLI には渡しません。
+  既定値のままなら CLI には渡しません。詳細は [CLI 仕様](docs/cli-spec.md) を
+  参照してください。
 
 - **各画面の設定項目の意味が画面上で読めるようになりました**
   ([#1137](https://github.com/Idios/kobutachan-allaganeye/issues/1137)):
@@ -35,7 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   その値の意味・既定値・変更したときの効果が出ます。切り抜き画面の「束ね (秒)」など
   一部の項目にマウスを乗せたときだけ出ていた説明も、キーボードから読める同じ形に
   揃えました。画面の右端にある `?` の説明は、画面の外にはみ出さないよう左側へ
-  開くようにしました。
+  開くようにしました。各値の調整目安は [パラメータ調整ガイド](docs/tuning-guide.md)
+  を参照してください。
 
 - **マスク録画・配信レイアウト録画の検知経路を GUI から選べるようになりました**
   ([#1136](https://github.com/Idios/kobutachan-allaganeye/issues/1136)):
@@ -45,7 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--vtuber` 相当）です。これまではこの 2 つを指定する手段が CLI しかなく、GUI だけで
   検知を完結できませんでした。2 つは同時に選べません（CLI でも排他エラーになります）。
   あわせて、検知に失敗したときの案内と完了画面の通知を、CLI ではなく詳細設定の
-  検知経路を指す文言に変えました。
+  検知経路を指す文言に変えました。詳細は [CLI 仕様](docs/cli-spec.md) を
+  参照してください。
 
 - **検知設定の意味が画面上で読めるようになりました**
   ([#1135](https://github.com/Idios/kobutachan-allaganeye/issues/1135)):
@@ -59,39 +62,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([#1106](https://github.com/Idios/kobutachan-allaganeye/issues/1106)):
   `allaganeye indicators` で、戦意値ゲージの下に出る `K.O.!!` / `ASSISTED!` の表示を
   0.1 秒刻みで検出し、metadata.json の `events[]` に時刻を残します。`detect` / `split`
-  でも既定で一緒に走ります。GUI の「KO / ASSIST」画面から一覧と該当時刻のプレビューを
-  確認できます。検出できない録画では、詳細設定の「検知経路」を確認してください。
+  でも既定で一緒に走り（`--no-indicators` で省略できます）、走査中は推定残り時間を
+  表示します。ハードウェアデコード（`--gpu`、失敗時は CPU に自動フォールバック）や
+  想定外レイアウト向けの手動指定（`--region X,Y,W,H`）にも対応しました。GUI の
+  「KO / ASSIST」画面から一覧と該当時刻のプレビューを確認できます。検出できない録画では、
+  詳細設定の「検知経路」を確認してください。詳細は [CLI 仕様](docs/cli-spec.md) および
+  [イベント出力形式設計](docs/superpowers/specs/2026-11-16-l4-event-output-format-design.md)
+  を参照してください。
 
 - **KO / ASSIST の前後を指定してクリップに切り出せるようになりました**
   ([#135](https://github.com/Idios/kobutachan-allaganeye/issues/135)):
-  `allaganeye clips` で、イベントの前後秒数（既定 10 秒）を指定して、無劣化（copy）
-  または H.264 で切り抜けます。前後マージンを付けた範囲が重なるイベントは自動で
-  1 本にまとまります（束ね幅は `max(gap, pre + post)`、既定 20 秒。`--gap` はそれより
-  広くまとめたいときだけ指定します）。`--rank` は 1 ハイライト = 1 クリップで計画し
-  （`--gap` は使わず、手動範囲はそのハイライトのクリップを包絡（最初の開始〜最後の
-  終了）に置き換え、包絡の外のイベントは書かず件数と時刻を注記します。重なる
-  クリップは守る区間（イベント区間 / 手動範囲）の順に並べ、他のクリップに
-  丸ごと包含されるクリップを除いた隣り合う組を対象に、双方の守る区間を保てる
-  境界（重なる部分の中点を守る区間の端で挟んだ秒数）で、分割前後の和集合が
-  変わらない（映像が失われない）ときだけ分けます。和集合が減る厳密な包含
-  （内側が外側の途中で終わる）と守る区間の重なりは分けずに重なったまま残しますが、
-  映像は失われません（端が揃う包含・同一区間は和集合が変わらないため分けます）。
-  守る区間が 0 幅の組は境界を 1 センチ秒ずらすか分けません（イベント時刻の
-  映像を落とさないため）。手動範囲がなく守る区間が離れていれば重なりは
-  残りません）、スコア順に並べます。`--top N` は重なりを
-  分ける前に上位 N 本を選び、選んだ中だけで分けるので、選ばないクリップのせいで
-  上位クリップが削られません。Windows の長いパス（260 文字超）にも対応し、
-  ファイル名が 255 文字を超える場合や `--name-pattern` の成分が末尾のドット / 空白で
-  終わる場合、一時ファイルの命名規則（`.allaganeye-part.<名前>.<12桁hex>.part<suffix>`）
-  に一致する最終名は書き出し前に理由付きで止めます。既存の
-  クリップは長いパスでも `--overwrite` なしでは置き換えません。GUI の「クリップ」画面では範囲をプレビューで確認して
-  切り抜けるほか、上位 N 件は見せ場（1 ハイライト = 1 クリップ）ごとにまとめて
-  切り抜け、上位 N 表示の各行からも一括と同じクリップを切り抜けます。GUI の範囲表示も
-  CLI と同じ 0.01 秒丸めで計算されます。中断したときは
-  出力フォルダに `.part.mp4`（書きかけ）が残ることがあります。完成品ではないので
-  削除して構いません。古い残骸（`.allaganeye-part.<名前>.<12桁hex>.part.mp4`）は同じ
-  フォルダで次回の書き出し時に（1 時間より古いものを）自動で掃除します。
-  入力動画と書き出し先そのものは消しません。
+  `allaganeye clips` で、イベントの前後秒数（既定 10 秒）を指定して無劣化（copy）
+  または H.264 で切り抜けます。範囲が重なる近いイベントは自動で 1 本にまとまり、
+  `--rank --top N` でスコア上位を映像の欠落なく切り抜けます。Windows の長いパス
+  （260 文字超）と既存ファイル保護（`--overwrite` なしでは上書きしません）に対応し、
+  GUI の「クリップ」画面でも範囲プレビュー、上位 N 件の一括切り抜き、各行からの個別
+  切り抜きが使えます。中断時に出力フォルダへ残る一時ファイル
+  （`.allaganeye-part.<名前>.<12桁hex>.part<suffix>`）は完成品ではないため削除して
+  構いませんが、次回同じフォルダで書き出す際に 1 時間より古いものは自動で掃除されます
+  （入力動画と書き出し先そのものは消しません）。詳細は [CLI 仕様](docs/cli-spec.md) および
+  [ハイライト選択設計](docs/superpowers/specs/2026-12-12-l7-scored-highlight-selection-design.md)
+  を参照してください。
 
 - **活躍の多い場面をスコア順に選べるようになりました**
   ([#1049](https://github.com/Idios/kobutachan-allaganeye/issues/1049)):
@@ -99,8 +90,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   metadata.json の `highlights[]` に記録します。`allaganeye clips --rank --top 5` で
   上位 5 件だけを切り抜け、GUI のクリップ画面でもスコア順 / 発生順の切替と
   「上位 N 件」の絞り込みができます。スコアは並び替えの目安で、精度には限界があります。
+  詳細は [信号モデル設計](docs/superpowers/specs/2026-09-10-l4l6-highlight-signal-model-design.md)
+  を参照してください。
 
-### Known limitations
+### Known Issues
 
 - **戦闘 UI に隠れた ASSIST 表示は取りこぼすことがあります**
   ([#1122](https://github.com/Idios/kobutachan-allaganeye/issues/1122)):
@@ -110,17 +103,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **書き出しを中断したとき、書きかけの MP4 が最終ファイル名で残らないようにしました**
+- **書き出し・切り抜きを中断したとき、書きかけの MP4 が最終ファイル名で残らないようにしました**
   ([#1132](https://github.com/Idios/kobutachan-allaganeye/issues/1132)):
-  書き出し中に中断すると、その時点で書いていた試合の MP4 が最終名（`match_001.mp4`
-  など）のまま残り、再生できないファイルとして見えていました。書き出しは出力先と
-  同じフォルダの一時ファイルへ行い、**成功したときだけ** 最終名へ置き換えるように
-  しました。中断・失敗時は最終名のファイルが作られず、完了済みの MP4 はそのまま
-  残ります。一時ファイル名は既存ファイルと衝突しない一意な名前
-  （`.allaganeye-part.<名前>.<12桁hex>.part<suffix>`）にしています。中断で残った
-  一時ファイルは完成品ではないので削除してよいです。同じフォルダで次に書き出すと、
-  1 時間より古い同接頭辞の一時ファイルは自動で掃除されます（入力動画と書き出し先
-  そのものは消しません）。
+  書き出しやクリップ切り抜きを中断すると、書きかけの MP4 が最終名（`match_001.mp4`
+  やクリップ名）のまま残り、再生できないファイルが見えたり既存ファイル保護に
+  引っかかったりしていました。書き出しは出力先と同じフォルダの一時ファイルへ行い、
+  **成功したときだけ** 最終名へ置き換えるようにしました。中断・失敗時は最終名の
+  ファイルが作られず、完了済みの MP4 はそのまま残ります。一時ファイルの命名規則と
+  自動掃除の条件は上記の `#135` の項目と同じです。詳細は
+  [CLI 仕様](docs/cli-spec.md) を参照してください。
 
 - **ミニマップの「切り抜きを開始」が押せない理由と、自動検出に失敗した理由が画面に出るようになりました**
   ([#1224](https://github.com/Idios/kobutachan-allaganeye/issues/1224) /
@@ -178,6 +169,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   出ず、理由がどこにも表示されていませんでした。開始処理が返した失敗理由と
   対処のヒントを、その固定文言の下に表示するようにしました。[再試行] /
   [設定変更して再試行] を押すと理由は消えます。
+
+### Security
+
+- **`tokio` の advisory `RUSTSEC-2026-0386` を解消しました**
+  ([#1170](https://github.com/Idios/kobutachan-allaganeye/issues/1170)):
+  GUI（Tauri）が直接依存する `tokio` を `=1.52.1` から `=1.54.2` へ更新し、
+  unsound advisory `RUSTSEC-2026-0386`（patched `>= 1.53.3`）を解消しました。
+  対象 API の `AsyncFd` は未使用であり、ignore 台帳は 11 件から 10 件へ減りました。
+  残る 10 件は `tauri` 2.11.1 の推移依存で、上流更新を `#1170` で追跡しています。
+  詳細は [セキュリティ監査ガイド](docs/ci-security-audit.md) を参照してください。
 
 ## [0.3.2] - 2026-09-03
 
