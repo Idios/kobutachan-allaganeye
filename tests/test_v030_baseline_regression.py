@@ -130,9 +130,9 @@ def test_vendor_golden_brightness(vendor, timestamps, sample_video_dir, tmp_outp
     if not video.exists():
         pytest.skip(f"video not found: {video}")
 
-    # Skip if vendor not available (CI fallback)
-    if vendor == "nvidia" and platform.system() != "Windows":
-        pytest.skip("NVIDIA GPU only validated on Windows Idios env")
+    # Skip if Windows-only GPU vendor is not available (CI fallback)
+    if vendor in ("nvidia", "amd") and platform.system() != "Windows":
+        pytest.skip(f"{vendor.upper()} GPU only validated on Windows Idios env")
 
     chunks_csv = ",".join(str(t) for t in timestamps)
     cmd = [
@@ -147,7 +147,8 @@ def test_vendor_golden_brightness(vendor, timestamps, sample_video_dir, tmp_outp
         "--codec",
         "av1",
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    # 4 chunks * (_CHUNK_TIMEOUT_S=120s + _probe_single_frame=30s) = 600s worst case.
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=720)
     # exit 0 = all PASS, exit 1 = FAIL, exit 2 = script error.
     if result.returncode == 2:
         pytest.skip(f"validate script error for vendor={vendor}: {result.stderr}")

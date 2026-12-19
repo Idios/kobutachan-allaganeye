@@ -177,15 +177,14 @@ def test_scan_presence_grid_and_order():
     samples = scan_presence(
         Path("dummy.mkv"), duration=600.0, stride=100.0, workers=2, sample_fn=sample_fn
     )
-    # times must be sorted and cover 0,100,...,600
-    assert [s.time for s in samples] == [0.0, 100.0, 200.0, 300.0, 400.0, 500.0, 600.0]
+    # times must be sorted and cover [0, 600) -> 0,100,...,500 (excludes exact EOF)
+    assert [s.time for s in samples] == [0.0, 100.0, 200.0, 300.0, 400.0, 500.0]
     assert [s.state for s in samples] == [
         PresenceState.ABSENT,
         PresenceState.ABSENT,
         PresenceState.PRESENT,
         PresenceState.PRESENT,
         PresenceState.PRESENT,
-        PresenceState.ABSENT,
         PresenceState.ABSENT,
     ]
 
@@ -259,7 +258,7 @@ def test_scan_presence_isolates_single_probe_failure():
             raise VideoProcessingError("probe failed")
         return PresenceSample(time=t, state=PresenceState.PRESENT, confidence=1.0)
 
-    samples = scan_presence(Path("v.mp4"), 4.0, stride=2.0, workers=2, sample_fn=fn)
+    samples = scan_presence(Path("v.mp4"), 6.0, stride=2.0, workers=2, sample_fn=fn)
 
     assert [s.time for s in samples] == [0.0, 2.0, 4.0]
     assert samples[0].state is PresenceState.PRESENT
@@ -281,8 +280,8 @@ def test_scan_presence_all_probe_failures_raise():
     with pytest.raises(
         VideoProcessingError, match="systemic probe failure"
     ) as exc_info:
-        scan_presence(Path("v.mp4"), 4.0, stride=2.0, workers=2, sample_fn=fn)
-    assert "3" in str(exc_info.value)  # 3 probes at stride=2.0 over duration=4.0
+        scan_presence(Path("v.mp4"), 6.0, stride=2.0, workers=2, sample_fn=fn)
+    assert "3" in str(exc_info.value)  # 3 probes at stride=2.0 over [0, 6.0)
     # __cause__ must be set so systemic failure is diagnosable (codex finding)
     assert exc_info.value.__cause__ is not None
     assert "ffmpeg not found" in str(exc_info.value.__cause__)
@@ -344,7 +343,7 @@ def test_scan_presence_default_sampler_mixed_probe_none_stays_absent(monkeypatch
     monkeypatch.setattr(
         presence, "localize_from_rgb_bytes", lambda raw, *, height, width: loc
     )
-    samples = scan_presence(Path("v.mp4"), 4.0, stride=2.0, workers=2)
+    samples = scan_presence(Path("v.mp4"), 6.0, stride=2.0, workers=2)
     assert [s.state for s in samples] == [
         PresenceState.PRESENT,
         PresenceState.UNKNOWN,
@@ -366,7 +365,7 @@ def test_scan_presence_partial_unknown_logged(caplog):
 
     with caplog.at_level(logging.WARNING, logger="allaganeye.video.presence"):
         samples = scan_presence(
-            Path("dummy.mkv"), 10.0, stride=5.0, workers=2, sample_fn=fn
+            Path("dummy.mkv"), 15.0, stride=5.0, workers=2, sample_fn=fn
         )
     assert any(s.state is PresenceState.UNKNOWN for s in samples)
     assert any(
@@ -387,8 +386,8 @@ def test_scan_presence_all_unknown_fails_loud():
     with pytest.raises(
         VideoProcessingError, match="systemic probe failure"
     ) as exc_info:
-        scan_presence(Path("dummy.mkv"), 10.0, stride=5.0, workers=2, sample_fn=fn)
-    # stride=5.0 over duration=10.0 -> 3 probes (0.0, 5.0, 10.0)
+        scan_presence(Path("dummy.mkv"), 15.0, stride=5.0, workers=2, sample_fn=fn)
+    # stride=5.0 over [0, 15.0) -> 3 probes (0.0, 5.0, 10.0)
     assert "3" in str(exc_info.value)
 
 
@@ -509,3 +508,16 @@ def test_scan_presence_explicit_times():
         times=[10.0, 20.0, 30.0],
     )
     assert sorted(seen) == [10.0, 20.0, 30.0]
+
+
+def test_grid_timestamps_excludes_exact_eof():
+    """Grid samples stay strictly within [0, duration) so exact EOF is not probed."""
+    from allaganeye.video.presence import _grid_timestamps
+
+    assert _grid_timestamps(10.0, 5.0) == [0.0, 5.0]
+    non_mult = _grid_timestamps(7303.488, 4.0)
+    assert non_mult[0] == 0.0
+    assert non_mult[-1] == 7300.0
+    assert all(t < 7303.488 for t in non_mult)
+    assert _grid_timestamps(0.5, 4.0) == [0.0]
+    assert _grid_timestamps(0.0, 4.0) == []
