@@ -18,6 +18,7 @@ from allaganeye.video.detector import (
     SEEK_LEAD_SECONDS,
     _SAMPLE_HEIGHT,
     _SAMPLE_WIDTH,
+    _WatchdogState,
     _generate_timestamps,
     _proc_deadline_watchdog,
     _resolve_fps_rational,
@@ -534,8 +535,9 @@ def _decode_chunk_v2(
             stderr=stderr_buf,
         ) as proc:
             deadline = max(300, int(chunk_duration * 2))
+            watchdog: _WatchdogState | None = None
             try:
-                with _proc_deadline_watchdog(proc, deadline):
+                with _proc_deadline_watchdog(proc, deadline) as watchdog:
                     results = _sample_chunk_frames(
                         stream=proc.stdout,
                         chunk_start=chunk_start,
@@ -552,8 +554,18 @@ def _decode_chunk_v2(
                 # Read stderr from temp file (no pipe backpressure issue)
                 stderr_buf.seek(0)
                 stderr_text = stderr_buf.read().decode(errors="replace")
-            except VideoProcessingError:
+            except VideoProcessingError as e:
                 proc.kill()
+                if watchdog is not None and watchdog.fired:
+                    logger.warning(
+                        "GPU chunk v2 decode watchdog fired [%.1f-%.1f] (deadline=%ds)",
+                        chunk_start,
+                        chunk_end,
+                        deadline,
+                    )
+                    raise VideoProcessingError(
+                        f"GPU decode v2 watchdog timed out for chunk {chunk_start}"
+                    ) from e
                 raise
             except subprocess.TimeoutExpired as e:
                 proc.kill()
@@ -566,6 +578,17 @@ def _decode_chunk_v2(
         ) from e
     finally:
         stderr_buf.close()
+
+    if watchdog is not None and watchdog.fired:
+        logger.warning(
+            "GPU chunk v2 decode watchdog fired [%.1f-%.1f] (deadline=%ds)",
+            chunk_start,
+            chunk_end,
+            deadline,
+        )
+        raise VideoProcessingError(
+            f"GPU decode v2 watchdog timed out for chunk {chunk_start}"
+        )
 
     if proc.returncode != 0:
         raise VideoProcessingError(
