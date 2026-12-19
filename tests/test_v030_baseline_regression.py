@@ -130,9 +130,9 @@ def test_vendor_golden_brightness(vendor, timestamps, sample_video_dir, tmp_outp
     if not video.exists():
         pytest.skip(f"video not found: {video}")
 
-    # Skip if vendor not available (CI fallback)
-    if vendor == "nvidia" and platform.system() != "Windows":
-        pytest.skip("NVIDIA GPU only validated on Windows Idios env")
+    # Skip if Windows-only GPU vendor is not available (CI fallback)
+    if vendor in ("nvidia", "amd") and platform.system() != "Windows":
+        pytest.skip(f"{vendor.upper()} GPU only validated on Windows Idios env")
 
     chunks_csv = ",".join(str(t) for t in timestamps)
     cmd = [

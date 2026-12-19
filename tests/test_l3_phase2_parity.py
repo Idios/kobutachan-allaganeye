@@ -60,12 +60,12 @@ def _obs_sample() -> Path | None:
 
 @pytest.mark.skipif(_obs_sample() is None, reason="OBS sample not available")
 def test_obs_v2_vs_localize_presence_parity(caplog):
-    """v2 (authoritative) と localize の scorebar-present を時間グリッドで突合。
+    """v2 (authoritative) と at-anchor localize (#822) の scorebar-present を突合。
 
-    production には入れない harness 専用計測 (spec section 8.1 P2-b)。一様グリッドで
-    v2-present と localize-present を比較し、不一致を per-sample ログ化する。long
-    非試合区間 (lobby/result) を含む全域で v2/localize の FP/FN 差を可観測にする
-    (Codex #3)。assert は緩く「不一致が極端でない」のみ (閾値校正は Phase 3)。
+    production には入れない harness 専用計測 (spec section 8.1 P2-b)。
+    アンカー制約なしの localize はロビー下部 HUD (y~504..582) を誤検出するため、
+    本番の masked / VTuber と同じ `_resolve_scorebar_anchor` +
+    `_presence_at_anchor_from_raw` で一様グリッド上の v2-present と比較する。
     """
     import logging
 
@@ -79,6 +79,9 @@ def test_obs_v2_vs_localize_presence_parity(caplog):
     meta = probe_video(video)
     duration = meta["duration"]
 
+    anchor = det._resolve_scorebar_anchor(video, duration)
+    assert anchor is not None, f"scorebar anchor failed to resolve for {video.name}"
+
     # Uniform interior grid (avoid the very edges).
     n = 40
     times = [duration * (i + 1) / (n + 1) for i in range(n)]
@@ -89,7 +92,7 @@ def test_obs_v2_vs_localize_presence_parity(caplog):
         for t in times:
             raw = det._probe_frame_rgb_hires(video, t)
             v2 = det._has_scorebar_v2(raw)
-            loc = sb._localize_present_from_raw(raw)
+            loc = sb._presence_at_anchor_from_raw(raw, anchor)
             # v2=None means opencv absent; loc=UNKNOWN means probe failure
             if v2 is None or loc is PresenceState.UNKNOWN:
                 continue
@@ -107,7 +110,6 @@ def test_obs_v2_vs_localize_presence_parity(caplog):
         )
 
     assert total > 0, "no valid probes -- check sample video / opencv"
-    # localize should broadly agree with v2 on OBS (the position-independent
-    # localizer finds the same full-screen scorebar). A wildly low agreement
-    # signals a regression worth Idios investigating; calibration is Phase 3.
+    # at-anchor localize should broadly agree with v2 on OBS (same full-screen
+    # scorebar without lobby lower-HUD false positives).
     assert agree / total >= 0.6, f"v2/localize parity too low: {agree}/{total}"

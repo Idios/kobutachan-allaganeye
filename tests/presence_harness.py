@@ -3,8 +3,8 @@
 Compares presence-detected match segments against ground-truth annotations
 (OBS baselines + VTuber manual GT) and reports matched / missed / spurious
 counts and boundary errors.  Pure comparison logic lives here so it can be
-unit-tested without video; the slow end-to-end runs live in
-``tests/test_presence_validation.py``.
+unit-tested without video (``tests/test_presence_harness.py``).  CLI invocation
+is preserved for offline diagnostics and calibration experiments.
 """
 
 from __future__ import annotations

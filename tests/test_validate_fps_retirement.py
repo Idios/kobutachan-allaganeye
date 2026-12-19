@@ -138,8 +138,44 @@ class TestParsePtsTime:
         assert mod._parse_first_emitted_pts_time(stderr, 0.0) == pytest.approx(0.021)
 
 
+class TestBuildFfmpegCmdDualSeek:
+    """Dual seek layout matches detector.py / gpu_detector.py (#576 Option 1)."""
+
+    def test_large_chunk_start_uses_dual_seek_and_nostdin(self):
+        mod = _load_module()
+        cmd = mod._build_ffmpeg_cmd(Path("obs.mkv"), 1200.0, "cpu", "av1")
+        i_idx = cmd.index("-i")
+        assert "-nostdin" in cmd[:i_idx]
+        # input seek BEFORE -i
+        before_i = cmd[:i_idx]
+        assert "-ss" in before_i
+        assert before_i[before_i.index("-ss") + 1] == "1195.0"
+        # output seek AFTER -i
+        after_i = cmd[i_idx + 2 :]
+        assert "-ss" in after_i
+        assert after_i[after_i.index("-ss") + 1] == "5.0"
+
+    def test_small_chunk_start_clamps_input_seek_to_zero(self):
+        mod = _load_module()
+        cmd = mod._build_ffmpeg_cmd(Path("obs.mkv"), 4.0, "cpu", "av1")
+        i_idx = cmd.index("-i")
+        before_i = cmd[:i_idx]
+        after_i = cmd[i_idx + 2 :]
+        assert before_i[before_i.index("-ss") + 1] == "0.0"
+        assert after_i[after_i.index("-ss") + 1] == "4.0"
+
+    @pytest.mark.parametrize("vendor", ["nvidia", "amd"])
+    def test_hwaccel_args_stay_before_input(self, vendor):
+        mod = _load_module()
+        cmd = mod._build_ffmpeg_cmd(Path("obs.mkv"), 1200.0, vendor, "av1")
+        i_idx = cmd.index("-i")
+        assert "-hwaccel" in cmd[:i_idx]
+        assert cmd[cmd[:i_idx].index("-ss") + 1] == "1195.0"
+        assert cmd[i_idx + 2 :][cmd[i_idx + 2 :].index("-ss") + 1] == "5.0"
+
+
 class TestRunChunkTimeout:
-    """long chunk_start decode-from-0 timeout handling (codex #804)."""
+    """Dual seek bounded timeout & absolute PTS reconstruction."""
 
     def _fake_completed(self, mod, stderr_text: str):
         import subprocess
@@ -169,18 +205,22 @@ class TestRunChunkTimeout:
         assert emit_brightness is None
         assert probe_brightness == 42.0
 
-    def test_timeout_scales_with_chunk_start(self, monkeypatch):
-        """decode-from-0 needs ~chunk_start seconds of decode budget, not fixed 60s."""
+    def test_timeout_is_bounded_for_dual_seek(self, monkeypatch):
+        """4 chunks * _CHUNK_TIMEOUT_S must stay below outer pytest timeout (600s)."""
         mod = _load_module()
         captured: dict = {}
 
         def _capture(cmd, **kwargs):
             captured.update(kwargs)
             return self._fake_completed(
-                mod, "[Parsed_showinfo_0 @ 0x1] n: 0 pts: 0 pts_time:7200 ...\n"
+                mod, "[Parsed_showinfo_0 @ 0x1] n: 0 pts: 0 pts_time:5.004 ...\n"
             )
 
         monkeypatch.setattr(mod.subprocess, "run", _capture)
         monkeypatch.setattr(mod, "_probe_single_frame", lambda *a, **k: 42.0)
-        mod._run_chunk(Path("dummy.mkv"), 7200.0, "cpu", "h264", 60.0)
-        assert captured["timeout"] >= 7200.0
+        emit_pts, _emit_brightness, _probe_brightness = mod._run_chunk(
+            Path("dummy.mkv"), 1200.0, "cpu", "h264", 60.0
+        )
+        assert captured["timeout"] == mod._CHUNK_TIMEOUT_S
+        assert 4 * mod._CHUNK_TIMEOUT_S < 600.0
+        assert emit_pts == pytest.approx(1200.004)
