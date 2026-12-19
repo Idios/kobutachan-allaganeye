@@ -36,7 +36,7 @@ version: 2
 updates:
   # GitHub Actions の version pin は「外部依存の版固定規約」で手動 bump が原則
   # だが、追従忘れが起きやすい (dependency-review-action@v5.0.0 のように moving
-  # major tag を持たない action は特に気づけない)。3 ecosystem のうち最も
+  # major tag を持たない action は特に気づけない)。4 ecosystem のうち最も
   # 費用対効果が高い。
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -68,3 +68,13 @@ updates:
     open-pull-requests-limit: 3
     commit-message:
       prefix: "chore(py-deps)"
+
+  # Cargo Workspace 導入後は `crates/` 等も追従対象に追加する。
+  - package-ecosystem: "cargo"
+    directory: "/gui/src-tauri"
+    target-branch: "develop-0.5.0"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(rust-deps)"

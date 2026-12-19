@@ -11,13 +11,13 @@ PR を `develop-x.x.x` や `main` にマージする前に、cargo audit + npm a
 ## 発火条件
 
 - `pull_request` trigger
-- paths: `gui/src-tauri/Cargo.lock`, `gui/src-tauri/Cargo.toml`, `gui/src-tauri/.cargo/audit.toml`, `gui/package-lock.json`, `gui/package.json`, `pyproject.toml`, `constraints.txt`, `scripts/installer/requirements-pyinstaller.txt`, `.github/workflows/security-audit.yml`, `.github/dependabot.yml`
+- paths: `gui/src-tauri/Cargo.lock`, `gui/src-tauri/Cargo.toml`, `gui/src-tauri/.cargo/audit.toml`, `gui/src-tauri/osv-scanner.toml`, `gui/package-lock.json`, `gui/package.json`, `pyproject.toml`, `constraints.txt`, `scripts/installer/requirements-pyinstaller.txt`, `.github/workflows/security-audit.yml`, `.github/dependabot.yml`
 - `schedule: cron` (daily `17 3 * * *` UTC、#950)
 - `workflow_dispatch` で手動実行も可能
 
 Python manifest は #868 で追加した。それ以前は Python 依存だけを変更する PR で本 workflow 自体が起動せず、pip の advisory が PR 段階でまったく検査されていなかった。
 
-`schedule` は #950 で追加した。PR が 1 本も来ない期間でも既定ブランチの依存状態を時間軸で監視するため。**`schedule` は既定ブランチ (`main`) 上の workflow ファイルでしか有効にならない** (GitHub の仕様) ので、`develop-*` へ merge しただけでは定期実行は始まらない。
+`schedule` は #950 で追加した。PR が 1 本も来ない期間でも依存状態を時間軸で監視するため、毎日 `matrix.target_ref` で `main` と開発ブランチ（現行 `develop-0.5.0`）の両方を検査する。開発ブランチを切り替えたときは `.github/dependabot.yml` と本 workflow の両方を更新する（`tests/test_dependabot_config.py` が同期を検査する）。**`schedule` は既定ブランチ (`main`) 上の workflow ファイルでしか有効にならない** (GitHub の仕様) ので、`develop-*` へ merge しただけでは定期実行は始まらない。
 
 ## ジョブ
 
@@ -25,7 +25,8 @@ Python manifest は #868 で追加した。それ以前は Python 依存だけ�
 | --- | --- | --- |
 | cargo-audit | `cargo audit --file gui/src-tauri/Cargo.lock` → `cargo audit --deny warnings` (2 pass) | vulnerability を **ignore 台帳の外** で検査したうえで、`gui/src-tauri/.cargo/audit.toml` で理由 + 追跡 issue 付きで ignore した既知の 10 件を除く warning で fail (#1163 / #1170) |
 | pip-audit | `pip-audit` (install 済み環境を監査) | **severity を問わず advisory に 1 件でも当たれば fail** (#868) |
-| npm-audit | `npm audit --audit-level=high` | high 以上の advisory 検出。dev-only の moderate/low は warning として通過 |
+| npm-audit | `npm audit --audit-level=moderate` | moderate 以上の advisory 検出（#933 以降の現行設定。経緯は §minimatch 対応を参照） |
+| osv-scanner | `osv-scanner v2.8.0 scan source` (`gui/package-lock.json` / `gui/src-tauri/Cargo.lock`) | SHA256 検証済みバイナリで OSV / GHSA / RustSec / npm を横断検査。`Cargo.lock` のみ `gui/src-tauri/osv-scanner.toml`（#1170 の既知 10 件）を適用 |
 | dependency-review | `actions/dependency-review-action@v5.0.0` (`fail-on-severity: moderate`) | **base→head で追加された**依存が moderate 以上の GitHub Advisory に該当したら fail (Refs #862) |
 
 ### pip-audit を追加した理由と、manifest を静的に読まない理由 (#868)
@@ -267,6 +268,7 @@ tauri 2.10.3 → 2.11.1 bump (PR #760) を実施したが、以下の transitive
 | `cargo audit` | [RustSec advisory-db](https://github.com/rustsec/advisory-db) | RustSec に登録された crate のみ |
 | `npm audit` | npm registry advisory (GitHub Advisory Database 由来) | 閾値 `--audit-level` 以上のみ |
 | `pip-audit` | [PyPI Advisory DB (OSV)](https://github.com/pypa/advisory-database) | install 済み Python 環境全体、severity 問わず全件 |
+| `osv-scanner` | [OSV](https://osv.dev/) (GHSA / RustSec / npm 等を集約) | `gui/package-lock.json` と `gui/src-tauri/Cargo.lock` を全件検査（`Cargo.lock` は `gui/src-tauri/osv-scanner.toml` の 10 件のみ許容）。`develop-0.5.0` の `main` マージ前にも low / GHSA 単独 advisory を検出できる |
 | `dependency-review` | [GitHub Advisory Database](https://github.com/advisories) | Rust / npm 双方、moderate 以上。ただし**当該 PR が追加・変更した依存のみ**。**pip は resolved version が無いため実質対象外** (§pip-audit を追加した理由) |
 | Dependabot | [GitHub Advisory Database](https://github.com/advisories) | Rust / npm 双方、severity 問わず全件。ただし**既定ブランチのみ**。**pip は同上の理由で実質対象外** |
 
@@ -276,13 +278,13 @@ tauri 2.10.3 → 2.11.1 bump (PR #760) を実施したが、以下の transitive
 | --- | --- | --- |
 | Dependabot alerts | 有効 (`gh api repos/.../vulnerability-alerts` が 204) | repo 設定 (repo 外) |
 | Dependabot security updates (脆弱性修復 PR の自動作成) | 有効 (`gh api repos/.../automated-security-fixes` が `{"enabled":true,"paused":false}`) | repo 設定 (repo 外) |
-| Dependabot version updates (定期 bump PR) | 有効 (npm / pip / github-actions の 3 ecosystem) | [`.github/dependabot.yml`](../.github/dependabot.yml) |
+| Dependabot version updates (定期 bump PR) | 有効 (npm / pip / cargo / github-actions の 4 ecosystem) | [`.github/dependabot.yml`](../.github/dependabot.yml) |
 
-**`dependabot.yml` が担うのは 3 行目だけ**である。alert と security updates は repo 設定側にあり、`dependabot.yml` の有無とは独立に動く。
+**`dependabot.yml` が担うのは 3 行目だけ**である。alert と security updates は repo 設定側にあり、`dependabot.yml` の有無とは独立に動く。`target-branch` で向き先を変えられるのは version updates だけで、alert と security updates は常に既定ブランチ (`main`) だけを対象にするため、`develop-0.5.0` 側は `security-audit.yml` の `schedule` と `osv-scanner` で補う。
 
 > **`dependabot.yml` は既定ブランチ (`main`) からしか読まれない。** `schedule: cron` と同じ制約で、`develop-*` へ merge しただけでは version updates は 1 度も起動しない (GitHub の仕様)。2026-08-20 時点で `gh api repos/.../contents/.github/dependabot.yml?ref=main` は **404**、`?ref=develop-0.3.1` は 200 を返す = **まだ有効になっていない**。
 >
-> 有効化の確認は v0.3.1 のリリース PR が `main` へ渡った後に行う。`gh api repos/Idios/kobutachan-allaganeye/contents/.github/dependabot.yml?ref=main` が 200 を返し、かつ Insights > Dependency graph > Dependabot に 3 ecosystem が並べば有効。**「ファイルを追加したので効いている」と読まないこと。**
+> 有効化の確認は v0.3.1 のリリース PR が `main` へ渡った後に行う。`gh api repos/Idios/kobutachan-allaganeye/contents/.github/dependabot.yml?ref=main` が 200 を返し、かつ Insights > Dependency graph > Dependabot に 4 ecosystem が並べば有効。**「ファイルを追加したので効いている」と読まないこと。**
 
 `dependabot.yml` に `ignore` 条件を 1 つも書いていないのは意図的である。`ignore` は version updates だけでなく **security updates にも効く**ため、「semver-minor を一律 ignore」のような書き方をすると、v0.3.0 で実際に踏んだ undici 7.28.0 → 7.29.0 (minor bump) のような**脆弱性修正 PR まで黙って抑止される**。ノイズは `open-pull-requests-limit: 3` で量的に抑え、採否は PR ごとに人間が判断する。
 
