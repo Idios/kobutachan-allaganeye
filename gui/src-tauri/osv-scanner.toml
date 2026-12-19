@@ -1,0 +1,47 @@
+# osv-scanner の ignore 台帳（gui/src-tauri/Cargo.lock 用）。
+#
+# gui/src-tauri/.cargo/audit.toml (#1163 / #1170) と同じ既知の tauri 推移依存
+# 10 件（unmaintained 8 件 + unsound 2 件）だけを許容する。
+# - 新規の advisory が出たときは必ず fail する
+# - upstream 更新で解消した ID は削除する（追跡先: #1170）
+# - gui/package-lock.json のスキャンには本ファイルを適用しない
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+reason = "chrono 0.4.44 (unmaintained): tauri-utils -> serde_with 経由の推移依存。tauri 側の差し替え待ち (#1170)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2025-0057"
+reason = "fxhash 0.2.1 (unmaintained): tauri-utils -> kuchikiki -> selectors 経由の推移依存 (#1170)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0370"
+reason = "proc-macro-error 1.0.4 (unmaintained): tauri -> gtk/glib -> glib-macros / gtk3-macros (Linux ビルド専用、Windows 出荷物に含まれない) (#1170)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2025-0081"
+reason = "unic-char-property 0.9.0 (unmaintained): tauri-utils -> urlpattern -> unic-ucd-ident 経由の推移依存 (#1170)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2025-0075"
+reason = "unic-char-range 0.9.0 (unmaintained): tauri-utils -> urlpattern -> unic-ucd-ident 経由の推移依存 (#1170)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2025-0080"
+reason = "unic-common 0.9.0 (unmaintained): tauri-utils -> urlpattern -> unic-ucd-ident 経由の推移依存 (#1170)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2025-0100"
+reason = "unic-ucd-ident 0.9.0 (unmaintained): tauri-utils -> urlpattern 経由の推移依存 (#1170)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2025-0098"
+reason = "unic-ucd-version 0.9.0 (unmaintained): tauri-utils -> urlpattern -> unic-ucd-ident 経由の推移依存 (#1170)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0429"
+reason = "glib 0.18.5 (unsound, GHSA-wrw7-89jp-8q8g): gtk-rs の VariantStrIter。Linux ビルド専用で Windows 出荷物に含まれない (#1170)"
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0097"
+reason = "rand 0.7.3 (unsound, GHSA-cq8v-f236-94qc): tauri-utils -> kuchikiki -> selectors -> phf_codegen -> phf_generator (build-dep)。カスタム logger 未使用で到達不能 (#1170)"
