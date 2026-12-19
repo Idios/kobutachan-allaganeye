@@ -57,7 +57,7 @@ windows = { version = "=0.61.3", features = ["Win32_Foundation", "Win32_Security
 # `kill(-pgid, SIGKILL)` so ffmpeg descendants are not orphaned. `libc` is
 # pinned to the version already resolved transitively in Cargo.lock.
 [target.'cfg(unix)'.dependencies]
-libc = "=0.2.185"
+libc = "=0.2.191"
 
 [dev-dependencies]
 tempfile = "=3.27.0"
