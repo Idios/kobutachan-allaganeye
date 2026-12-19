@@ -106,7 +106,7 @@ dev = [
     # importlib.metadata は 1.1.411)。CI はこれらを設定しないため、ローカル
     # だけ緑という状態が起きうる。詳細は docs/developer-setup.md 参照。
     "ruff==0.16.5",
-    "pyright==1.1.411",
+    "pyright==1.1.414",
     "datamodel-code-generator>=0.25",
     "jsonschema>=4",
 ]
