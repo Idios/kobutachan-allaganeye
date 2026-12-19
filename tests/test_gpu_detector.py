@@ -511,6 +511,44 @@ class TestDecodeChunk:
         assert any("watchdog fired" in r.message for r in caplog.records)
 
     @patch("allaganeye.video.gpu_detector.subprocess.Popen")
+    def test_watchdog_fired_tail_chunk_raises_watchdog_timeout_error(
+        self, mock_popen, caplog
+    ):
+        """tail chunk でも watchdog 発火時は汎用 failed ではなくタイムアウトとする。"""
+        import logging
+        from contextlib import contextmanager
+        from allaganeye.video.detector import _WatchdogState
+
+        @contextmanager
+        def _fake_watchdog(proc, deadline):
+            state = _WatchdogState()
+            state.fired = True
+            yield state
+
+        _popen_mock(mock_popen, b"", returncode=-9)
+        with (
+            patch(
+                "allaganeye.video.gpu_detector._proc_deadline_watchdog",
+                _fake_watchdog,
+            ),
+            caplog.at_level(logging.WARNING, logger="allaganeye.video.gpu_detector"),
+            pytest.raises(
+                VideoProcessingError, match="GPU decode v2 watchdog timed out"
+            ),
+        ):
+            _decode_chunk(
+                Path("test.mp4"),
+                0.0,
+                100.0,
+                1.0,
+                chunk_timestamps=[float(i) for i in range(100)],
+                source_fps_num=60,
+                source_fps_den=1,
+                is_tail_chunk=True,
+            )
+        assert any("watchdog fired" in r.message for r in caplog.records)
+
+    @patch("allaganeye.video.gpu_detector.subprocess.Popen")
     def test_timestamps_respect_chunk_start(self, mock_popen):
         """Timestamps start from chunk_start, not 0."""
         _popen_mock(mock_popen, _make_frames([100, 100]))

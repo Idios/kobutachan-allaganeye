@@ -579,6 +579,17 @@ def _decode_chunk_v2(
     finally:
         stderr_buf.close()
 
+    if watchdog is not None and watchdog.fired:
+        logger.warning(
+            "GPU chunk v2 decode watchdog fired [%.1f-%.1f] (deadline=%ds)",
+            chunk_start,
+            chunk_end,
+            deadline,
+        )
+        raise VideoProcessingError(
+            f"GPU decode v2 watchdog timed out for chunk {chunk_start}"
+        )
+
     if proc.returncode != 0:
         raise VideoProcessingError(
             "GPU decode v2 failed",

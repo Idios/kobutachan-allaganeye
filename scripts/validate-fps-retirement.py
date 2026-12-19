@@ -57,9 +57,9 @@ import numpy as np  # noqa: E402
 # Pattern: n: <int> pts: <int> pts_time:<float>
 _PTS_RE = re.compile(r"n:\s*\d+\s+pts:\s*-?\d+\s+pts_time:(-?[\d.]+)")
 
-# Dual seek bounds pre-roll decode to ~SEEK_LEAD_SECONDS (5s) + 0.5s window, so
-# a fixed 120s per-chunk timeout is generous while keeping 4 chunks (480s) safely
-# below the outer pytest subprocess timeout (600s).
+# Dual seek bounds pre-roll decode to ~SEEK_LEAD_SECONDS (5s) + 0.5s window.
+# Including _probe_single_frame's 30s timeout, worst case per chunk is 150s and
+# 4 chunks = 600s, safely below the outer pytest subprocess timeout (720s).
 _CHUNK_TIMEOUT_S = 120.0
 
 
@@ -99,23 +99,22 @@ def _validate_duration_against_chunks(duration: float, chunks: list[float]) -> N
         sys.exit(2)
 
 
-def _parse_first_emitted_pts_time(stderr_text: str, chunk_start: float) -> float | None:
-    """Extract pts_time of the first *emitted* showinfo frame. None if absent.
+def _parse_first_emitted_pts_time(stderr_text: str, output_seek: float) -> float | None:
+    """Extract relative pts_time of the first *emitted* showinfo frame. None if absent.
 
-    Output seek (``-ss`` after ``-i``) trims at the muxer stage AFTER the
-    filter graph, so showinfo logs every decoded frame from t=0 and the
-    ``n: 0`` line is always the video's first frame (= container start_time,
-    the constant 0.021 that #804 reported).  The first frame the muxer
-    actually emits is the first showinfo line with
-    ``pts_time >= chunk_start`` (strict: no negative tolerance -- a printed
-    value just below chunk_start belongs to a frame the muxer dropped, and
-    selecting it would pair its PTS with the brightness of the NEXT frame,
-    forging PASS evidence; showinfo's %.6g rounding never prints a >=
-    chunk_start frame below it at these magnitudes).
+    Under dual seek (``-ss <input_seek> -i <video> -ss <output_seek>`` without
+    ``-copyts``), ffmpeg's default accurate seek resets the timeline to 0 at
+    ``input_seek``, so showinfo logs frames starting at ``pts_time:0`` relative
+    to ``input_seek`` (absorbing any non-zero container ``start_time``).  The
+    first frame the muxer emits after the output seek is the first showinfo
+    line with ``pts_time >= output_seek`` (strict: no negative tolerance, so a
+    dropped frame just below ``output_seek`` is never paired with the next
+    frame's brightness).  The caller reconstructs the absolute timestamp via
+    ``input_seek + rel_pts``.
     """
     for m in _PTS_RE.finditer(stderr_text):
         pts = float(m.group(1))
-        if pts >= chunk_start:
+        if pts >= output_seek:
             return pts
     return None
 

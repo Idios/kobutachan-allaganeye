@@ -71,71 +71,61 @@ class TestEdgeCaseShortClip:
 
 
 class TestParsePtsTime:
-    """ffmpeg showinfo stderr first *emitted* frame pts_time extraction (#804).
+    """ffmpeg showinfo stderr first *emitted* relative pts_time extraction.
 
-    Output seek (``-ss`` after ``-i``) trims at the muxer stage AFTER the
-    filter graph, so showinfo logs every decoded frame from t=0.  The first
-    emitted frame is therefore the first showinfo line with
-    ``pts_time >= chunk_start``, NOT the ``n: 0`` line (which is always the
-    video's first frame = container start_time, e.g. the constant 0.021 of
-    OBS MKV recordings that #804 reported).
+    Under dual seek (``-ss <input_seek> -i <video> -ss <output_seek>``), ffmpeg
+    resets the timeline to 0 at ``input_seek``, so showinfo logs frames starting
+    at ``pts_time:0`` relative to ``input_seek``.  The first emitted frame is
+    the first showinfo line with ``pts_time >= output_seek``.
     """
 
     def test_parse_first_emitted_pts_skips_pre_seek_frames(self):
-        """#804 regression: n:0 is the video head (0.021), not the emitted frame."""
+        """Dual seek pre-roll frames (0.0..4.967) are skipped before output_seek=5.0."""
         mod = _load_module()
         stderr = (
-            "[Parsed_showinfo_0 @ 0x1234] n:   0 pts:     21 pts_time:0.021 "
-            "duration: 0 duration_time: 0 ...\n"
-            "[Parsed_showinfo_0 @ 0x1234] n:   1 pts:    533 pts_time:0.0543333 ...\n"
-            "[Parsed_showinfo_0 @ 0x1234] n: 899 pts: 460288 pts_time:29.966667 ...\n"
-            "[Parsed_showinfo_0 @ 0x1234] n: 900 pts: 460800 pts_time:30 ...\n"
-            "[Parsed_showinfo_0 @ 0x1234] n: 901 pts: 461312 pts_time:30.033333 ...\n"
+            "[Parsed_showinfo_0 @ 0x1234] n:   0 pts:     0 pts_time:0 "
+            "duration: 16 duration_time: 0.016 ...\n"
+            "[Parsed_showinfo_0 @ 0x1234] n:   1 pts:    17 pts_time:0.017 ...\n"
+            "[Parsed_showinfo_0 @ 0x1234] n: 298 pts:  4967 pts_time:4.967 ...\n"
+            "[Parsed_showinfo_0 @ 0x1234] n: 300 pts:  5000 pts_time:5 ...\n"
+            "[Parsed_showinfo_0 @ 0x1234] n: 301 pts:  5017 pts_time:5.017 ...\n"
         )
-        assert mod._parse_first_emitted_pts_time(stderr, 30.0) == pytest.approx(30.0)
+        assert mod._parse_first_emitted_pts_time(stderr, 5.0) == pytest.approx(5.0)
 
     def test_no_match_returns_none(self):
         mod = _load_module()
-        assert (
-            mod._parse_first_emitted_pts_time("no showinfo output here", 30.0) is None
-        )
+        assert mod._parse_first_emitted_pts_time("no showinfo output here", 5.0) is None
 
-    def test_all_frames_before_chunk_start_returns_none(self):
-        """Stream that ends before chunk_start (e.g. ffmpeg died early) -> None."""
+    def test_all_frames_before_output_seek_returns_none(self):
+        """Stream that ends before output_seek (e.g. ffmpeg died early) -> None."""
         mod = _load_module()
         stderr = (
-            "[Parsed_showinfo_0 @ 0x5678] n: 0 pts: 21 pts_time:0.021 ...\n"
-            "[Parsed_showinfo_0 @ 0x5678] n: 1 pts: 533 pts_time:0.0543333 ...\n"
+            "[Parsed_showinfo_0 @ 0x5678] n: 0 pts: 0 pts_time:0 ...\n"
+            "[Parsed_showinfo_0 @ 0x5678] n: 1 pts: 17 pts_time:0.017 ...\n"
         )
-        assert mod._parse_first_emitted_pts_time(stderr, 30.0) is None
+        assert mod._parse_first_emitted_pts_time(stderr, 5.0) is None
 
     def test_just_below_boundary_frame_is_not_selected(self):
-        """codex #804: a dropped frame printed a hair below chunk_start must be
-        skipped -- selecting it would pair its PTS with the brightness of the
-        NEXT frame (the actually emitted one) and forge PASS evidence."""
+        """A dropped frame printed a hair below output_seek must be skipped."""
         mod = _load_module()
         stderr = (
             "[Parsed_showinfo_0 @ 0x9abc] n: 0 pts: 0 pts_time:0 ...\n"
-            "[Parsed_showinfo_0 @ 0x9abc] n: 900 pts: 460799 pts_time:29.99995 ...\n"
-            "[Parsed_showinfo_0 @ 0x9abc] n: 901 pts: 461312 pts_time:30.016667 ...\n"
+            "[Parsed_showinfo_0 @ 0x9abc] n: 299 pts: 4999 pts_time:4.99995 ...\n"
+            "[Parsed_showinfo_0 @ 0x9abc] n: 300 pts: 5017 pts_time:5.016667 ...\n"
         )
-        assert mod._parse_first_emitted_pts_time(stderr, 30.0) == pytest.approx(
-            30.016667
-        )
+        assert mod._parse_first_emitted_pts_time(stderr, 5.0) == pytest.approx(5.016667)
 
     def test_stream_ending_just_below_boundary_returns_none(self):
         """Strict >= boundary: only pre-boundary frames -> None (no forged PTS)."""
         mod = _load_module()
-        stderr = (
-            "[Parsed_showinfo_0 @ 0x9abc] n: 900 pts: 460799 pts_time:29.99995 ...\n"
-        )
-        assert mod._parse_first_emitted_pts_time(stderr, 30.0) is None
+        stderr = "[Parsed_showinfo_0 @ 0x9abc] n: 299 pts: 4999 pts_time:4.99995 ...\n"
+        assert mod._parse_first_emitted_pts_time(stderr, 5.0) is None
 
-    def test_chunk_start_zero_returns_first_frame(self):
-        """chunk_start=0: the video's first frame IS the emitted frame."""
+    def test_output_seek_zero_returns_first_frame(self):
+        """output_seek=0 (chunk_start=0): the seek-reset first frame is emitted."""
         mod = _load_module()
-        stderr = "[Parsed_showinfo_0 @ 0x1234] n: 0 pts: 21 pts_time:0.021 ...\n"
-        assert mod._parse_first_emitted_pts_time(stderr, 0.0) == pytest.approx(0.021)
+        stderr = "[Parsed_showinfo_0 @ 0x1234] n: 0 pts: 0 pts_time:0 ...\n"
+        assert mod._parse_first_emitted_pts_time(stderr, 0.0) == pytest.approx(0.0)
 
 
 class TestBuildFfmpegCmdDualSeek:
@@ -206,7 +196,7 @@ class TestRunChunkTimeout:
         assert probe_brightness == 42.0
 
     def test_timeout_is_bounded_for_dual_seek(self, monkeypatch):
-        """4 chunks * _CHUNK_TIMEOUT_S must stay below outer pytest timeout (600s)."""
+        """4 * (_CHUNK_TIMEOUT_S + 30s probe) must stay below outer timeout (720s)."""
         mod = _load_module()
         captured: dict = {}
 
@@ -222,5 +212,5 @@ class TestRunChunkTimeout:
             Path("dummy.mkv"), 1200.0, "cpu", "h264", 60.0
         )
         assert captured["timeout"] == mod._CHUNK_TIMEOUT_S
-        assert 4 * mod._CHUNK_TIMEOUT_S < 600.0
+        assert 4 * (mod._CHUNK_TIMEOUT_S + 30.0) < 720.0
         assert emit_pts == pytest.approx(1200.004)
