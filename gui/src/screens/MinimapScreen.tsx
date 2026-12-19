@@ -15,20 +15,29 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
-import pathStyles from '../styles/path-display.module.css';
+import screenLayout from '../styles/screen-layout.module.css';
 
 import { DisabledTooltip } from '../components/DisabledTooltip';
+import { HelpTip } from '../components/HelpTip';
+import { InlineErrorHint } from '../components/InlineErrorHint';
 import { SampleModeBanner } from '../components/SampleModeBanner';
+import { ScreenHeader } from '../components/ScreenHeader';
+import {
+  NAME_PATTERN_HELP,
+  OUTPUT_DIR_HELP,
+  REGION_XYWH_HELP,
+} from '../constants/helpText';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useFocusTrap } from '../hooks/useFocusTrap';
-import { isAppError } from '../lib/appError';
+import { useRegisteredVideo } from '../hooks/useRegisteredVideo';
+import { isAppError, toErrorState, type ErrorState } from '../lib/appError';
 import { useAppStateStore } from '../state/appStateStore';
 import { useMetadataStore } from '../state/metadataStore';
 import { NamePatternWarnings } from '../components/NamePatternWarnings';
 import { fmtMatchDuration, fmtTime } from '../utils/time';
 import { formatMatchFilename } from '../utils/filename';
 import { computeNamePatternIssues } from '../utils/namePatternSandbox';
-import { splitPath, stripExtendedPathPrefix } from '../utils/path';
+import { isAbsoluteOutputPath, stripExtendedPathPrefix } from '../utils/path';
 import { elementRectToSourcePx, validateRegionPx, type RegionPx } from '../utils/region';
 import { deriveDefaultOutDir } from './ExportScreen';
 import { minimapReducer } from './reducers/minimap';
@@ -55,6 +64,14 @@ interface MinimapProgressPayload {
   fallback_from?: string;
 }
 
+/**
+ * #1137 -- プレビューする試合 select の help 本文 (§1.7)。
+ * 領域 X / Y / W / H と出力先 / 命名規則は複数画面で共有するため
+ * `constants/helpText.ts` に置く。
+ */
+const MINIMAP_MATCH_HELP =
+  'プレビューに表示する試合です。領域を確認したい試合を選ぶと、その試合の中間時刻へ移動します。切り抜く試合は下の一覧のチェックボックスで選びます。';
+
 // ── Component ────────────────────────────────────────────────────────────────
 
 export function MinimapScreen() {
@@ -77,7 +94,9 @@ export function MinimapScreen() {
   const [frameMatchIndex, setFrameMatchIndex] = useState<number | null>(
     eligible[0]?.index ?? null,
   );
-  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  // Register the video source with the Tauri backend (#465。`useRegisteredVideo` に
+  // 集約 — PreviewScreen / ClipRangeView と共通の呼び出し、#1139)。
+  const { videoUrl } = useRegisteredVideo(videoSource);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   // Region state
@@ -128,6 +147,12 @@ export function MinimapScreen() {
 
   // Open-folder error
   const [openFolderError, setOpenFolderError] = useState<string | null>(null);
+
+  // #1182: 開始失敗 (reject) の理由。summary 経路の失敗は per-match の
+  // listError に出るのでここには持たない。
+  const [startError, setStartError] = useState<ErrorState | null>(null);
+  /** 中断時に .part.mp4 の後始末を案内する (CLI は消さないと掃除しない)。 */
+  const [cancelNotice, setCancelNotice] = useState(false);
 
   const running = phase === 'running';
   const completed = phase === 'completed';
@@ -211,25 +236,6 @@ export function MinimapScreen() {
     };
   }, []);
 
-  // Register the video source with the Tauri backend (same pattern as PreviewScreen:266-293)
-  useEffect(() => {
-    if (!videoSource) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const reg = await invoke<{ url: string; token: string }>('register_video', {
-          path: videoSource,
-        });
-        if (!cancelled) setVideoUrl(reg.url);
-      } catch {
-        if (!cancelled) setVideoUrl(null);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [videoSource]);
-
   // Seek to the midpoint of the selected match whenever it or the URL changes
   useEffect(() => {
     const v = videoRef.current;
@@ -289,18 +295,23 @@ export function MinimapScreen() {
       setDragRect(null);
       return;
     }
-    const rect = v.getBoundingClientRect();
-    const sel = {
-      x: Math.min(dragStart.x, dragCur.x) - rect.left,
-      y: Math.min(dragStart.y, dragCur.y) - rect.top,
-      w: Math.abs(dragCur.x - dragStart.x),
-      h: Math.abs(dragCur.y - dragStart.y),
-    };
-    const px = elementRectToSourcePx(sel, { width: rect.width, height: rect.height }, v.videoWidth, v.videoHeight);
     const { frameW, frameH } = getFrameDims();
-    setRegion(px);
     if (frameW > 0 && frameH > 0) {
+      const rect = v.getBoundingClientRect();
+      const sel = {
+        x: Math.min(dragStart.x, dragCur.x) - rect.left,
+        y: Math.min(dragStart.y, dragCur.y) - rect.top,
+        w: Math.abs(dragCur.x - dragStart.x),
+        h: Math.abs(dragCur.y - dragStart.y),
+      };
+      const px = elementRectToSourcePx(sel, { width: rect.width, height: rect.height }, v.videoWidth, v.videoHeight);
+      setRegion(px);
       setRegionError(validateRegionPx(px, frameW, frameH));
+      setDetectNotice(null);
+    } else {
+      // #1173: メタデータ未ロード (videoWidth/Height が 0) の間は変換が NaN になるため、
+      // region を更新せずに読み込み後の指定を案内する。
+      setDetectNotice('動画の読み込みが終わってから範囲を指定してください');
     }
     setDragStart(null);
     setDragCur(null);
@@ -309,6 +320,8 @@ export function MinimapScreen() {
 
   /** Update a single numeric field from the inputs */
   const onFieldChange = (field: keyof RegionPx, rawValue: string) => {
+    // #1229 review 1-5: 領域を直したら「開始できません」の案内は解消済みなので消す。
+    setDetectNotice(null);
     const num = parseInt(rawValue, 10);
     const value = Number.isFinite(num) ? num : 0;
     const next: RegionPx = { ...(region ?? { x: 0, y: 0, w: 0, h: 0 }), [field]: value };
@@ -358,8 +371,15 @@ export function MinimapScreen() {
       } else {
         setDetectNotice('自動検出できませんでした。動画を見ながら手動で範囲を指定してください。');
       }
-    } catch {
-      setDetectNotice('自動検出に失敗しました。手動で範囲を指定してください。');
+    } catch (e) {
+      // #1200: 失敗理由と hint を捨てない。自動検出は補助操作なので
+      // role="status" の非 assertive 通知のまま（§2.6.3）。
+      const state = toErrorState(e);
+      setDetectNotice(
+        state.hint
+          ? `自動検出に失敗しました: ${state.message}（参考: ${state.hint}）`
+          : `自動検出に失敗しました: ${state.message}`,
+      );
     } finally {
       setDetecting(false);
     }
@@ -379,6 +399,7 @@ export function MinimapScreen() {
   }
 
   function toggleMatchExclusion(matchIndex: number) {
+    setDetectNotice(null);
     setExcluded((prev) => {
       const next = new Set(prev);
       if (next.has(matchIndex)) {
@@ -392,6 +413,7 @@ export function MinimapScreen() {
 
   function toggleSelectAll(selectAll: boolean) {
     if (!metadata) return;
+    setDetectNotice(null);
     setExcluded((prev) => {
       const next = new Set(prev);
       for (const m of metadata.matches) {
@@ -420,6 +442,8 @@ export function MinimapScreen() {
    * reject, because write-back precedes encode in the Python subprocess.
    */
   async function handleStartCrop(overwrite = false) {
+    // #1229 review 1-5: 前回の「開始できません」/ 検出失敗の案内は持ち越さない。
+    setDetectNotice(null);
     // Dirty guard: unsaved preview edits would be silently lost after
     // minimap write-back reloads metadata. Force user to apply/discard first.
     if (useMetadataStore.getState().dirty) {
@@ -428,6 +452,22 @@ export function MinimapScreen() {
     }
     if (!filePath || !region || regionError) return;
 
+    setStartError(null);
+
+    // #1193: 手入力の `E:` / 相対パスは開始時に拒否する。これらは spawn された
+    // CLI のプロセス cwd 基準で解決され、`ffmpeg -y` が意図しない場所を
+    // 上書きしうる。理由を idle のまま表示し、start_minimap は呼ばない。
+    if (!outDir || !isAbsoluteOutputPath(outDir)) {
+      setStartError({
+        message: '出力先は絶対パスで指定してください。',
+        hint:
+          '「参照…」でフォルダを選ぶか、絶対パス（Windows は `E:\\videos`、Linux は `/home/user/videos` のような形）を入力してください（相対パスや `E:` は実行時にアプリの作業フォルダ基準で解決されます）。',
+        code: 'validation.path_not_absolute',
+      });
+      return;
+    }
+
+    setCancelNotice(false);
     dispatch({ type: 'START_CLICKED' });
 
     // Initialize per-match states
@@ -467,6 +507,7 @@ export function MinimapScreen() {
         },
       );
       if (summary.cancelled) {
+        setCancelNotice(true);
         dispatch({ type: 'CANCEL_CONFIRMED' });
       } else if (summary.success === 0 && summary.failure > 0) {
         dispatch({ type: 'EXPORT_ERROR' });
@@ -484,6 +525,10 @@ export function MinimapScreen() {
         // cancelling), so we use the dedicated CONFLICT_RESOLVED action.
         dispatch({ type: 'CONFLICT_RESOLVED' });
       } else {
+        // #1182: Rust の AppError.message は CLI stderr の末尾を含む。
+        // 開始前の失敗では進捗イベントが 1 件も来ないため、ここで保持する
+        // 理由が画面に出す唯一の情報になる。
+        setStartError(toErrorState(e));
         dispatch({ type: 'EXPORT_ERROR' });
       }
     } finally {
@@ -503,7 +548,14 @@ export function MinimapScreen() {
     try {
       await invoke('open_folder_in_explorer', { path: outDir });
     } catch (e) {
-      setOpenFolderError(isAppError(e) ? e.message : String(e));
+      const state = toErrorState(e);
+      setOpenFolderError(
+        isAppError(e)
+          ? state.hint
+            ? `${state.message}（${state.hint}）`
+            : state.message
+          : String(e),
+      );
     }
   }
 
@@ -573,7 +625,7 @@ export function MinimapScreen() {
   const r = region ?? { x: 0, y: 0, w: 0, h: 0 };
 
   return (
-    <div className={styles.screen} data-testid="minimap-screen" data-phase={phase}>
+    <div className={screenLayout.screen} data-testid="minimap-screen" data-phase={phase}>
       <SampleModeBanner />
 
       {/* ── ConflictModal (minimap-local) ────────────────────────────────── */}
@@ -613,44 +665,18 @@ export function MinimapScreen() {
         </div>
       )}
 
-      {/* #944 §D: 他 5 画面は冒頭に画面名を出すが、本画面だけ無かったため
+      {/* #944 §D: 他画面は冒頭に画面名を出すが、本画面だけ無かったため
           [⬦ ミニマップ切抜き] を押したユーザーが何をする画面か知れなかった。
-          入力ファイル path の表示 (他 5 画面にはある) も同時に追加する。 */}
-      <div className={styles.header}>
-        <button
-          type="button"
-          className={styles.backButton}
-          onClick={() => navigate('complete')}
-        >
-          ◀ 一覧へ
-        </button>
-        <div>
-          {videoSource &&
-            (() => {
-              const { fileName, parentDir } = splitPath(videoSource);
-              return (
-                <div
-                  className={pathStyles.pathDisplay}
-                  title={videoSource}
-                  data-testid="minimap-path"
-                >
-                  <div className={styles.headerFileName}>
-                    {fileName || '(video)'}
-                  </div>
-                  {parentDir && (
-                    <div className={pathStyles.pathSecondary}>{parentDir}</div>
-                  )}
-                </div>
-              );
-            })()}
-          <div className={styles.caption}>ミニマップ切抜き</div>
-          <div className={styles.title}>エリアマップの領域を切り出す</div>
-          <div className={styles.purpose}>
-            試合映像からエリアマップ（ミニマップ）部分だけを切り抜き、H.264
-            で保存します。領域は自動検出するか、映像上をドラッグして指定できます。
-          </div>
-        </div>
-      </div>
+          入力ファイル path の表示 (他の画面にはある) も同時に追加する。 */}
+      <ScreenHeader
+        backLabel="◀ 一覧へ"
+        onBack={() => navigate('complete')}
+        videoPath={videoSource}
+        pathTestId="minimap-path"
+        caption="ミニマップ切抜き"
+        title="エリアマップの領域を切り出す"
+        purpose="試合映像からエリアマップ（ミニマップ）部分だけを切り抜き、H.264 で保存します。領域は自動検出するか、映像上をドラッグして指定できます。"
+      />
 
       <div className={styles.videoPane}>
         {videoUrl ? (
@@ -689,19 +715,33 @@ export function MinimapScreen() {
         )}
       </div>
 
-      <select
-        aria-label="frame match"
-        value={frameMatchIndex ?? ''}
-        onChange={(e) => setFrameMatchIndex(Number(e.target.value))}
-      >
-        {eligible.map((m) => (
-          <option key={m.index} value={m.index}>
-            {`match ${String(m.index).padStart(3, '0')}`}
-          </option>
-        ))}
-      </select>
+      <div>
+        <div className={styles.labelRow}>
+          <span className={styles.settingsLabel}>プレビューする試合</span>
+          <HelpTip label="プレビューする試合の説明" testId="minimap-match-help">
+            {MINIMAP_MATCH_HELP}
+          </HelpTip>
+        </div>
+        <select
+          aria-label="frame match"
+          value={frameMatchIndex ?? ''}
+          onChange={(e) => setFrameMatchIndex(Number(e.target.value))}
+        >
+          {eligible.map((m) => (
+            <option key={m.index} value={m.index}>
+              {`match ${String(m.index).padStart(3, '0')}`}
+            </option>
+          ))}
+        </select>
+      </div>
 
       {/* Numeric region inputs */}
+      <div className={styles.labelRow}>
+        <span className={styles.settingsLabel}>領域 (X / Y / W / H)</span>
+        <HelpTip label="領域 X / Y / W / H の説明" testId="minimap-region-help">
+          {REGION_XYWH_HELP}
+        </HelpTip>
+      </div>
       <div className={styles.regionInputs}>
         <label className={styles.regionField}>
           <span>X</span>
@@ -783,7 +823,12 @@ export function MinimapScreen() {
         <div className={styles.settingsCaption}>切り抜き設定</div>
 
         <div>
-          <div className={styles.settingsLabel}>出力先</div>
+          <div className={styles.labelRow}>
+            <div className={styles.settingsLabel}>出力先</div>
+            <HelpTip label="出力先の説明" testId="minimap-outdir-help">
+              {OUTPUT_DIR_HELP}
+            </HelpTip>
+          </div>
           <div className={styles.outDirRow}>
             <DisabledTooltip disabled={isSample} reason={sampleReason} inlineHint>
               {(p) => (
@@ -817,7 +862,12 @@ export function MinimapScreen() {
         </div>
 
         <div>
-          <div className={styles.settingsLabel}>命名規則</div>
+          <div className={styles.labelRow}>
+            <div className={styles.settingsLabel}>命名規則</div>
+            <HelpTip label="命名規則の説明" testId="minimap-name-pattern-help">
+              {NAME_PATTERN_HELP}
+            </HelpTip>
+          </div>
           <DisabledTooltip disabled={isSample} reason={sampleReason} inlineHint>
             {(p) => (
               <input
@@ -843,9 +893,22 @@ export function MinimapScreen() {
 
       {/* ── Execute + progress ───────────────────────────────────────────── */}
       <div className={styles.executeSection}>
+        {cancelNotice && (
+          <div className={styles.cancelNote} role="status" data-testid="minimap-cancel-note">
+            {'切り抜きを中断しました。出力フォルダに .part.mp4（書きかけ）が残っている場合は削除して構いません。同じフォルダで次回書き出すと、1 時間より古い残骸は自動で掃除されます。'}
+          </div>
+        )}
+        {startError && startError.code === 'validation.path_not_absolute' && !isAbsoluteOutputPath(outDir) && (
+          <div className={screenLayout.errorMessage} role="alert">
+            {startError.message}
+            <InlineErrorHint hint={startError.hint} />
+          </div>
+        )}
         {error && (
-          <div className={styles.errorMessage} role="alert">
-            切り抜きが失敗しました
+          <div className={screenLayout.errorMessage} role="alert">
+            <div>切り抜きが失敗しました</div>
+            {startError && <div>{startError.message}</div>}
+            {startError && <InlineErrorHint hint={startError.hint} />}
           </div>
         )}
 
@@ -885,9 +948,18 @@ export function MinimapScreen() {
             {(p) => (
               <button
                 type="button"
-                className={styles.primaryButton}
-                onClick={() => { void handleStartCrop(); }}
-                disabled={startDisabled}
+                className={screenLayout.primaryButtonWide}
+                onClick={() => {
+                  // #1224: disabled 属性だとクリック自体が発火せず、理由が
+                  // hover / focus しない利用者に伝わらない。aria-disabled で
+                  // 見た目と意味を揃え、押下時は理由を detectNotice に出す。
+                  if (startDisabled) {
+                    setDetectNotice(`切り抜きを開始できません: ${startReason}`);
+                    return;
+                  }
+                  void handleStartCrop();
+                }}
+                aria-disabled={startDisabled || undefined}
                 aria-label="切抜き開始"
                 {...p}
               >
@@ -910,7 +982,7 @@ export function MinimapScreen() {
         {completed && (
           <button
             type="button"
-            className={styles.primaryButton}
+            className={screenLayout.primaryButtonWide}
             onClick={() => { void handleOpenFolder(); }}
           >
             ✓ 完了 — フォルダを開く
@@ -918,7 +990,7 @@ export function MinimapScreen() {
         )}
 
         {openFolderError && (
-          <div className={styles.errorMessage} role="alert">
+          <div className={screenLayout.errorMessage} role="alert">
             {openFolderError}
           </div>
         )}
@@ -940,7 +1012,7 @@ export function MinimapScreen() {
         {error && (
           <button
             type="button"
-            className={styles.primaryButton}
+            className={screenLayout.primaryButtonWide}
             onClick={() => {
               setMatchStates({});
               dispatch({ type: 'RESTART' });

@@ -410,4 +410,100 @@ describe('MetadataSchema', () => {
     };
     expect(MetadataSchema.safeParse(doc).success).toBe(false);
   });
+
+  // #1141 -- KO / ASSIST ステージ結果。JSON Schema の enum と値を一致させる
+  // (zod-schema-integrity はキー集合しか見ないため、値はここで pin する)。
+  it('accepts every documented indicator_status value', () => {
+    for (const status of ['detected', 'skipped', 'failed'] as const) {
+      const doc = { ...validMetadata(), indicator_status: status };
+      expect(MetadataSchema.safeParse(doc).success).toBe(true);
+    }
+  });
+
+  it('accepts metadata without indicator_status (legacy writer)', () => {
+    expect(MetadataSchema.safeParse(validMetadata()).success).toBe(true);
+  });
+
+  it('rejects unknown or non-string indicator_status values', () => {
+    for (const bad of ['reused', 'DETECTED', '', 1, null]) {
+      const doc = { ...validMetadata(), indicator_status: bad };
+      expect(MetadataSchema.safeParse(doc).success).toBe(false);
+    }
+  });
+
+  // #135 -- L6 scored highlights optional field
+
+  it('accepts metadata without highlights (backward compat)', () => {
+    const doc = validMetadata();
+    expect('highlights' in doc).toBe(false);
+    expect(MetadataSchema.safeParse(doc).success).toBe(true);
+  });
+
+  it('accepts valid highlights entries', () => {
+    const doc = {
+      ...validMetadata(),
+      highlights: [
+        {
+          index: 1,
+          match_index: 1,
+          start: 493.4,
+          end: 518.2,
+          score: 0.812,
+          event_positions: [12, 13],
+          signal_ids: ['ko_indicator', 'assist_indicator'],
+        },
+      ],
+    };
+    const result = MetadataSchema.safeParse(doc);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.highlights).toHaveLength(1);
+      expect(result.data.highlights![0].event_positions).toEqual([12, 13]);
+    }
+  });
+
+  it('accepts a highlight whose match_index is null', () => {
+    const doc = {
+      ...validMetadata(),
+      highlights: [
+        {
+          index: 1,
+          match_index: null,
+          start: 10,
+          end: 12,
+          score: 0.4,
+          event_positions: [1],
+          signal_ids: ['ko_indicator'],
+        },
+      ],
+    };
+    expect(MetadataSchema.safeParse(doc).success).toBe(true);
+  });
+
+  it('rejects highlights with invalid values', () => {
+    const base = {
+      index: 1,
+      match_index: 1,
+      start: 493.4,
+      end: 518.2,
+      score: 0.812,
+      event_positions: [12, 13],
+      signal_ids: ['ko_indicator'],
+    };
+    const badEntries = [
+      { ...base, index: 0 },
+      { ...base, match_index: 0 },
+      { ...base, start: -1 },
+      { ...base, end: -1 },
+      { ...base, score: 1.5 },
+      { ...base, score: -0.1 },
+      { ...base, event_positions: [] },
+      { ...base, event_positions: [0] },
+      { ...base, signal_ids: [''] },
+    ];
+    for (const entry of badEntries) {
+      const doc = { ...validMetadata(), highlights: [entry] };
+      expect(MetadataSchema.safeParse(doc).success).toBe(false);
+    }
+  });
 });

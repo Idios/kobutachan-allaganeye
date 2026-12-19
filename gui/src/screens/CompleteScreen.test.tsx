@@ -11,6 +11,9 @@ import { CompleteScreen, formatElapsed } from './CompleteScreen';
 import { useAppStateStore } from '../state/appStateStore';
 import { useMetadataStore } from '../state/metadataStore';
 
+/** 3 つの導線 (ミニマップ / KO / ASSIST / クリップ) の disabled 理由 (§1.2)。 */
+const NO_MATCHES_REASON = '試合が検出されていません。先に動画を検出してください';
+
 beforeEach(() => {
   useAppStateStore.getState().reset();
   useMetadataStore.getState().clear();
@@ -483,6 +486,107 @@ describe('#893 CompleteScreen minimap entry', () => {
     render(<CompleteScreen />);
     const btn = screen.getByRole('button', { name: 'ミニマップ切抜き' });
     expect(btn).toBeDisabled();
+    // §1.2: tooltip + inline hint (3 つの導線が同じ理由を持つ)
+    expect(btn).toHaveAttribute('title', NO_MATCHES_REASON);
+    expect(screen.getAllByText(NO_MATCHES_REASON)).toHaveLength(3);
+  });
+});
+
+// #1106 Phase 2: indicators screen navigation from CompleteScreen.
+describe('#1106 CompleteScreen indicators entry', () => {
+  beforeEach(() => {
+    useAppStateStore.getState().reset();
+    useMetadataStore.getState().clear();
+    useMetadataStore.getState().loadSample();
+    useAppStateStore.getState().navigate('complete');
+  });
+
+  it('navigates to indicators screen on KO / ASSIST を検出 click', async () => {
+    render(<CompleteScreen />);
+    const btn = screen.getByRole('button', { name: 'KO / ASSIST を検出' });
+    const user = userEvent.setup();
+    await user.click(btn);
+    expect(useAppStateStore.getState().screen).toBe('indicators');
+  });
+
+  it('KO / ASSIST を検出 button is disabled when matches is empty', () => {
+    useMetadataStore.setState({
+      metadata: {
+        source: 'x',
+        source_duration: 1,
+        source_duration_display: '0:01',
+        detected_at: '2026-04-22T00:00:00Z',
+        detection_params: {
+          sample_interval: 2,
+          blackout_threshold: 15,
+          min_match_duration: 300,
+          min_blackout_duration: 3,
+          no_audio: false,
+          use_gpu: null,
+          workers: null,
+        },
+        matches: [],
+        gaps: [],
+      },
+      hasBackup: false,
+    });
+    render(<CompleteScreen />);
+    const btn = screen.getByRole('button', { name: 'KO / ASSIST を検出' });
+    expect(btn).toBeDisabled();
+    expect(btn).toHaveAttribute('title', NO_MATCHES_REASON);
+  });
+});
+
+// #1131 Phase B2 / #1141: クリップ画面への導線。未検出 / 詳細設定 OFF / 失敗でも
+// 遷移は許可し、理由と検出への戻りは遷移先 (§2.8.0) が受け持つ。
+describe('#1131 CompleteScreen clips entry', () => {
+  beforeEach(() => {
+    useAppStateStore.getState().reset();
+    useMetadataStore.getState().clear();
+    useMetadataStore.getState().loadSample();
+    useAppStateStore.getState().navigate('complete');
+  });
+
+  it('navigates to the clips screen on クリップ切り抜き click', async () => {
+    render(<CompleteScreen />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'クリップ切り抜き' }));
+    expect(useAppStateStore.getState().screen).toBe('clips');
+  });
+
+  it('stays enabled when metadata has no events (the destination explains why)', () => {
+    const base = useMetadataStore.getState().metadata!;
+    useMetadataStore.setState({ metadata: { ...base } });
+    render(<CompleteScreen />);
+    expect(screen.getByRole('button', { name: 'クリップ切り抜き' })).toBeEnabled();
+  });
+
+  it('クリップ切り抜き button is disabled when matches is empty', () => {
+    useMetadataStore.setState({
+      metadata: {
+        source: 'x',
+        source_duration: 1,
+        source_duration_display: '0:01',
+        detected_at: '2026-04-22T00:00:00Z',
+        detection_params: {
+          sample_interval: 2,
+          blackout_threshold: 15,
+          min_match_duration: 300,
+          min_blackout_duration: 3,
+          no_audio: false,
+          use_gpu: null,
+          workers: null,
+        },
+        matches: [],
+        gaps: [],
+      },
+      hasBackup: false,
+    });
+    render(<CompleteScreen />);
+    expect(screen.getByRole('button', { name: 'クリップ切り抜き' })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'クリップ切り抜き' }),
+    ).toHaveAttribute('title', NO_MATCHES_REASON);
   });
 });
 
@@ -657,6 +761,78 @@ describe('#944 CompleteScreen masked fallback notice', () => {
 
   it('stays silent on pre-#821 metadata that has no such field', () => {
     mount(undefined);
+    expect(screen.queryByTestId('complete-masked-fallback-notice')).toBeNull();
+  });
+});
+
+// #1136: 詳細設定の「検知経路」から「マスク録画」を明示選択した場合、
+// `masked_fallback_used` も true になる (resolved 経路)。#944 の文言をそのまま
+// 出すと「選んだのに自動で切り替えた」と読めて矛盾するので、文言を分ける。
+describe('#1136 CompleteScreen masked fallback notice x explicit path', () => {
+  const match = {
+    index: 1,
+    start_time: 100,
+    end_time: 1000,
+    start_display: '01:40',
+    end_display: '16:40',
+    duration: 900,
+    duration_display: '15m00s',
+    type: 'fl_match' as const,
+    output_file: 'match_001.mp4',
+  };
+
+  function mount(params: {
+    masked?: boolean;
+    vtuber?: boolean;
+    masked_fallback_used?: boolean;
+  }) {
+    useAppStateStore.getState().reset();
+    useMetadataStore.getState().clear();
+    useMetadataStore.setState({
+      metadata: {
+        source: 'C:\\videos\\rec.mkv',
+        source_duration: 1200,
+        source_duration_display: '20:00',
+        detected_at: '2026-11-17T00:00:00Z',
+        detection_params: {
+          sample_interval: 2,
+          blackout_threshold: 15,
+          min_match_duration: 300,
+          min_blackout_duration: 3,
+          no_audio: false,
+          use_gpu: null,
+          workers: null,
+          ...params,
+        },
+        matches: [match],
+        gaps: [],
+      } as never,
+      hasBackup: false,
+    });
+    useAppStateStore.getState().navigate('complete');
+    return render(<CompleteScreen />);
+  }
+
+  it('explains the selected path instead of claiming an automatic switch', () => {
+    mount({ masked: true, masked_fallback_used: true });
+    const notice = screen.getByTestId('complete-masked-fallback-notice');
+    expect(notice).toHaveAttribute('data-detection-path', 'masked-explicit');
+    expect(notice).toHaveTextContent('選択した');
+    expect(notice).not.toHaveTextContent('自動で切り替えて検知しました');
+  });
+
+  it('keeps the automatic-switch wording when the user left the path on standard', () => {
+    mount({ masked_fallback_used: true });
+    const notice = screen.getByTestId('complete-masked-fallback-notice');
+    expect(notice).toHaveAttribute('data-detection-path', 'masked-auto');
+    expect(notice).toHaveTextContent('自動で切り替えて検知しました');
+    // 再実行の導線は CLI ではなく GUI の詳細設定を指す (#1136)。
+    expect(notice).toHaveTextContent('[詳細設定] の検知経路');
+    expect(notice).not.toHaveTextContent('CLI で');
+  });
+
+  it('stays silent for the vtuber path (no masked fallback involved)', () => {
+    mount({ vtuber: true, masked_fallback_used: false });
     expect(screen.queryByTestId('complete-masked-fallback-notice')).toBeNull();
   });
 });

@@ -412,3 +412,194 @@ def test_minimap_regions_rejects_bad_entries():
         sample["minimap_regions"] = bad
         with pytest.raises(jsonschema.ValidationError):
             validator.validate(sample)
+
+
+# ---------------------------------------------------------------------------
+# indicator_layout (#1106 作業項目 5)
+# ---------------------------------------------------------------------------
+
+
+def _indicator_layout_sample() -> dict:
+    return {
+        "anchor_x": 618.0 / 1920,
+        "anchor_y": 614.0 / 1080,
+        "scale": 1.0,
+        "support": 6,
+        "confidence": 0.95,
+        "source": "anchor",
+    }
+
+
+def test_indicator_layout_valid_sample_passes():
+    schema = _load_schema()
+    sample = _valid_sample()
+    sample["indicator_layout"] = _indicator_layout_sample()
+    Draft202012Validator(schema).validate(sample)
+
+
+def test_indicator_layout_omitted_accepted():
+    # 未実行の metadata.json は field 欠落 = valid (後方互換)
+    schema = _load_schema()
+    sample = _valid_sample()
+    assert "indicator_layout" not in sample
+    Draft202012Validator(schema).validate(sample)
+
+
+def test_indicator_layout_accepts_unknown_source():
+    # source は自由文字列 (未知値も読める = 前方互換)
+    schema = _load_schema()
+    sample = _valid_sample()
+    layout = _indicator_layout_sample()
+    layout["source"] = "user"
+    sample["indicator_layout"] = layout
+    Draft202012Validator(schema).validate(sample)
+
+
+@pytest.mark.parametrize(
+    ("override", "description"),
+    [
+        ({"anchor_x": 1.5}, "anchor_x > 1"),
+        ({"anchor_y": -0.1}, "anchor_y < 0"),
+        ({"scale": 0.0}, "scale が 0"),
+        ({"support": 0}, "support < 1"),
+        ({"confidence": 1.5}, "confidence > 1"),
+        ({"source": ""}, "source が空"),
+        ({"extra": 1}, "additionalProperties"),
+    ],
+)
+def test_indicator_layout_rejects_bad_values(override: dict, description: str):
+    schema = _load_schema()
+    sample = _valid_sample()
+    layout = _indicator_layout_sample()
+    layout.update(override)
+    sample["indicator_layout"] = layout
+    with pytest.raises(jsonschema.ValidationError):
+        Draft202012Validator(schema).validate(sample)
+
+
+@pytest.mark.parametrize("missing", ["anchor_x", "scale", "support", "source"])
+def test_indicator_layout_requires_all_keys(missing: str):
+    schema = _load_schema()
+    sample = _valid_sample()
+    layout = _indicator_layout_sample()
+    del layout[missing]
+    sample["indicator_layout"] = layout
+    with pytest.raises(jsonschema.ValidationError):
+        Draft202012Validator(schema).validate(sample)
+
+
+# ---------------------------------------------------------------------------
+# indicator_status (#1141)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("status", ["detected", "skipped", "failed"])
+def test_indicator_status_accepts_known_values(status: str):
+    schema = _load_schema()
+    sample = _valid_sample()
+    sample["indicator_status"] = status
+    Draft202012Validator(schema).validate(sample)
+
+
+def test_indicator_status_omitted_accepted():
+    # 旧 writer の metadata.json は field 欠落 = valid (後方互換)。
+    schema = _load_schema()
+    sample = _valid_sample()
+    assert "indicator_status" not in sample
+    Draft202012Validator(schema).validate(sample)
+
+
+@pytest.mark.parametrize("bad", ["", "DETECTED", "reused", None, 1])
+def test_indicator_status_rejects_unknown_values(bad: object):
+    schema = _load_schema()
+    sample = _valid_sample()
+    sample["indicator_status"] = bad
+    with pytest.raises(jsonschema.ValidationError):
+        Draft202012Validator(schema).validate(sample)
+
+
+# ---------------------------------------------------------------------------
+# highlights (#135)
+# ---------------------------------------------------------------------------
+
+
+def _highlight_sample() -> dict:
+    return {
+        "index": 1,
+        "match_index": 1,
+        "start": 493.4,
+        "end": 518.2,
+        "score": 0.812,
+        "event_positions": [12, 13],
+        "signal_ids": ["ko_indicator", "assist_indicator"],
+    }
+
+
+def test_highlights_valid_sample_passes():
+    schema = _load_schema()
+    sample = _valid_sample()
+    sample["highlights"] = [_highlight_sample()]
+    Draft202012Validator(schema).validate(sample)
+
+
+def test_highlights_omitted_accepted():
+    # pre-0.4.0 metadata.json / 未検出の run は field 欠落 = valid (後方互換)。
+    schema = _load_schema()
+    sample = _valid_sample()
+    assert "highlights" not in sample
+    Draft202012Validator(schema).validate(sample)
+
+
+def test_highlights_accepts_null_match_index():
+    schema = _load_schema()
+    sample = _valid_sample()
+    entry = _highlight_sample()
+    entry["match_index"] = None
+    sample["highlights"] = [entry]
+    Draft202012Validator(schema).validate(sample)
+
+
+@pytest.mark.parametrize(
+    ("override", "description"),
+    [
+        ({"index": 0}, "index < 1"),
+        ({"match_index": 0}, "match_index < 1"),
+        ({"start": -1}, "start < 0"),
+        ({"end": -1}, "end < 0"),
+        ({"score": 1.5}, "score > 1"),
+        ({"score": -0.1}, "score < 0"),
+        ({"event_positions": []}, "event_positions empty"),
+        ({"event_positions": [0]}, "event_positions < 1"),
+        ({"signal_ids": [""]}, "empty signal id"),
+    ],
+)
+def test_highlights_reject_bad_values(override: dict, description: str):
+    schema = _load_schema()
+    sample = _valid_sample()
+    entry = _highlight_sample()
+    entry.update(override)
+    sample["highlights"] = [entry]
+    with pytest.raises(jsonschema.ValidationError):
+        Draft202012Validator(schema).validate(sample)
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [
+        "index",
+        "match_index",
+        "start",
+        "end",
+        "score",
+        "event_positions",
+        "signal_ids",
+    ],
+)
+def test_highlights_require_all_keys(missing: str):
+    schema = _load_schema()
+    sample = _valid_sample()
+    entry = _highlight_sample()
+    del entry[missing]
+    sample["highlights"] = [entry]
+    with pytest.raises(jsonschema.ValidationError):
+        Draft202012Validator(schema).validate(sample)

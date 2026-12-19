@@ -60,6 +60,19 @@ export interface Metadata {
    * #481: per-match area-map crop region (normalized) actually used by `allaganeye minimap --region`. Missing entry for a match = not cropped. Field absent = minimap crop never ran.
    */
   minimap_regions?: MinimapRegionEntry[];
+  indicator_layout?: IndicatorLayout;
+  /**
+   * #1141 -- Result of the KO / ASSIST indicator stage. "detected" = the scan completed, or previous results were reused from the detection cache, so `events[]` is authoritative; "skipped" = detection was disabled (`--no-indicators` or the GUI's KO / ASSIST toggle was off); "failed" = the scan was attempted and failed, so `events[]` is absent and `warnings[]` carries `indicators_failed`. Field absent = written by a version that predates this field (not scanned and skipped cannot be distinguished).
+   */
+  indicator_status?: 'detected' | 'skipped' | 'failed';
+  /**
+   * L4 highlight events (#127 / #1106 item 4). Written by `allaganeye detect` / `split` (with `--indicators`) and `allaganeye indicators --write` as a full replacement. Field absent = no stored scan result; see `indicator_status` for why (`skipped` / `failed` / not scanned). Consumers must ignore unknown fields and unknown `signal_id` values (docs/superpowers/specs/2026-11-16-l4-event-output-format-design.md).
+   */
+  events?: HighlightEvent[];
+  /**
+   * L6 scored highlight streaks (#135). Written by `allaganeye detect` / `split` (with `--indicators`) and `allaganeye indicators --write` in the same atomic write as `events[]`. Optional: pre-0.4.0 metadata.json and runs without indicator detection omit it; consumers recompute from `events[]` when absent. `index` is the score-descending 1-based rank, not a position in `events[]`; `event_positions` are 1-based positions in `events[]`.
+   */
+  highlights?: Highlight[];
 }
 /**
  * Parameters used by the detector when this metadata.json was produced.
@@ -264,4 +277,109 @@ export interface RegionSegment {
 export interface MinimapRegionEntry {
   match_index: number;
   region: CaptureRegion;
+}
+/**
+ * KO / ASSIST インジケータ検出の探索領域 (#1106 作業項目 5; serialized allaganeye/video/indicators.py::IndicatorLayout via layout_to_payload / layout_from_payload). `anchor_*` はアンカーテンプレート (戦意値ゲージのバー左キャップ) の左上を正規化したもので、テキストバンドはこれと `scale` から一意に求まる (値を重複保存しない). `scale` は 1080p 参照レイアウトに対する倍率。Optional at the root: 未実行の metadata.json は持たない (次回再解決する).
+ */
+export interface IndicatorLayout {
+  /**
+   * Normalized x of the anchor template's top-left in [0,1] frame coordinates.
+   */
+  anchor_x: number;
+  /**
+   * Normalized y of the anchor template's top-left in [0,1] frame coordinates.
+   */
+  anchor_y: number;
+  /**
+   * HUD scale relative to the 1080p reference layout (1.0 = same HUD scale as the bundled templates).
+   */
+  scale: number;
+  /**
+   * Number of calibration frames that agreed on this position and scale.
+   */
+  support: number;
+  /**
+   * Mean template-match score of the agreeing frames, in [0,1].
+   */
+  confidence: number;
+  /**
+   * Where the layout came from. Documented values: "anchor" (auto-resolved from the always-visible battle-fervor gauge) and "user" (caller-supplied region). Free string: readers must accept unknown values (forward compat, same philosophy as CaptureRegion.source).
+   */
+  source: string;
+}
+/**
+ * One detected highlight interval (L4, #127). Serialized by allaganeye/video/indicators.py::event_to_payload. `signal_id` is a free string (NOT an enum) so adding a signal never breaks the schema; documented values today are "ko_indicator" and "assist_indicator". `timestamp` / `end` are absolute seconds from the start of the source recording, not match-relative. Unknown fields are allowed on purpose (forward compat): consumers must ignore fields they do not know and `signal_id` values they do not recognize.
+ */
+export interface HighlightEvent {
+  /**
+   * Signal identifier. Documented values: "ko_indicator" / "assist_indicator". Free string: readers must ignore unknown values (forward compat).
+   */
+  signal_id: string;
+  /**
+   * Start of the indicator's on-screen interval, in absolute seconds from the start of the source recording (rounded to 0.01 s).
+   */
+  timestamp: number;
+  /**
+   * End of the on-screen interval, same time basis as `timestamp`. Consumers that only need a point event may ignore it.
+   */
+  end: number;
+  /**
+   * Detection confidence / strength in [0,1] (maximum template-match score within the interval).
+   */
+  score: number;
+  /**
+   * Detection evidence. Documented key: `samples` (number of consecutive scan samples that hit; 15 at the default 0.1 s interval corresponds to roughly 1.5 s of display). Additional keys are allowed.
+   */
+  evidence: {
+    [k: string]: unknown;
+  };
+  /**
+   * `matches[].index` the event falls into, or null when it falls outside every match (the event is still reported). Always present so consumers only handle one shape.
+   */
+  match_index: number | null;
+  /**
+   * User-specified clip window start (absolute seconds, #1139). Set together with `clip_end`; when both are present `allaganeye clips` cuts this event to `[clip_start, clip_end]` (clamped to the match span) instead of `--pre` / `--post`, and the event is not merged with its neighbours. Omit to fall back to the automatic window.
+   */
+  clip_start?: number;
+  /**
+   * User-specified clip window end, same time basis as `clip_start`. Only honoured when both `clip_start` and `clip_end` are present and `clip_end > clip_start`.
+   */
+  clip_end?: number;
+  [k: string]: unknown;
+}
+/**
+ * One L6 scored highlight streak (#135). Produced by allaganeye/highlights/scoring.py::to_highlights / Highlight.to_payload. `index` is the score-descending 1-based rank (not an `events[]` position); `event_positions` are 1-based positions in `events[]`. `start` / `end` are the activity interval (first event start .. last event end) without `--pre` / `--post`. Unknown fields are allowed (forward compat).
+ */
+export interface Highlight {
+  /**
+   * Score-descending 1-based rank.
+   */
+  index: number;
+  /**
+   * `matches[].index` the streak belongs to, or null when every event falls outside a match.
+   */
+  match_index: number | null;
+  /**
+   * Activity interval start (first event start), absolute seconds from the start of the source recording.
+   */
+  start: number;
+  /**
+   * Activity interval end (last event end), same time basis as `start`.
+   */
+  end: number;
+  /**
+   * L6 rule-based score in [0,1].
+   */
+  score: number;
+  /**
+   * 1-based positions in `events[]` that form this streak.
+   *
+   * @minItems 1
+   */
+  event_positions: [number, ...number[]];
+  /**
+   * Signal ids contained in the streak (unique, encounter order).
+   */
+  signal_ids: string[];
+  [k: string]: unknown;
 }

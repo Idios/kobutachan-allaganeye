@@ -1,17 +1,17 @@
 # 大規模 refactor の Phase 分割パターン
 
-単一 PR で touched files > 30 file or diff > 1000 line になりそうな refactor を **Phase 分割**するためのガイド。AppError migration (#663→#689→#714/716/725/730/733→#745→#746) を実例として codify する。
+単一 PR で実質対象ファイル数 > 30 または実質追加行数 > 1,000（テスト・生成物・台帳・計画/アーカイブ文書および削除行を除く）になりそうな変更を **Phase 分割**するためのガイド。AppError migration (#663→#689→#714/716/725/730/733→#745→#746) を実例として codify する。
 
 ## 1. 適用条件
 
-以下のいずれかを満たす場合に Phase 分割を**検討**する:
+以下のいずれかを満たす場合に Phase 分割を**検討**する（`python3 scripts/check_scope.py --base origin/<base>` で機械判定）:
 
-- 単一 PR で `git diff --stat` の touched files > 30 file
-- 単一 PR で `git diff --shortstat` の `+lines, -lines` 合計 > 1000 line
+- 単一 PR で実質対象ファイル数 (`effective_files`) > 30 file
+- 単一 PR で実質追加行数 (`effective_added_lines`、削除行・テスト・生成物・台帳・計画文書を除く追加行) > 1000 line
 - consumer (caller) 数が多く、一度に乗り換えると base regression を全 site で検出することになる
 - legacy fallback と新 API が long-lived に並存する必要がある
 
-**例外**: 自動生成 file の bulk regenerate (codegen / formatter pass) は touched > 30 でも Phase 不要。
+**例外**: テスト・自動生成 file・台帳（`mutation-baseline.json` 等）・`docs/superpowers/**`・ファイル削除は集計から自動除外される。それ以外でユーザー承認を得た一括変更は `--allow-large` と承認理由を `Self-Test Report` に記録して進行する。
 
 ## 2. Phase 設計原則
 
@@ -34,7 +34,7 @@
 | #745 | Phase 3 | `*Error / *ErrorHint` 並列構造を unified `*ErrorState` に集約 |
 | #746 | Phase Final | legacy fallback 撤去 + stale docstring sweep |
 
-各 PR は base sync + Pre-flight Step 0-4 を通り、独立 reviewable。Phase 1 完了後の commit 数 = 約 80 site の 0% migration、Phase 2 完了後 = 100% migration、Phase Final で legacy 削除という flow。
+各 PR は base sync + Pre-flight Step 1-4 を通り、独立 reviewable。Phase 1 完了後の commit 数 = 約 80 site の 0% migration、Phase 2 完了後 = 100% migration、Phase Final で legacy 削除という flow。
 
 ## 4. Phase 切れ目の判定基準
 

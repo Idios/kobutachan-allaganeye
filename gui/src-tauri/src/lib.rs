@@ -12,11 +12,11 @@ use axum::{
     routing::get,
     Router,
 };
-use tauri::{Emitter, Manager};
 use futures::future::join_all;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use tauri::{Emitter, Manager};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::{Mutex, Semaphore};
 use tower_http::services::ServeFile;
@@ -569,10 +569,7 @@ async fn add_recent(path: String) -> Result<Vec<RecentEntry>, AppError> {
 /// on disk; pruning inside `add_recent_sync` would empty the list out
 /// from under them). The just-inserted entry is guaranteed to exist
 /// (`add_recent` checks at the top), so it survives the prune.
-fn add_recent_with_prune(
-    path: &Path,
-    entry: RecentEntry,
-) -> Result<Vec<RecentEntry>, AppError> {
+fn add_recent_with_prune(path: &Path, entry: RecentEntry) -> Result<Vec<RecentEntry>, AppError> {
     let inserted = add_recent_sync(path, entry)?;
     let initial_len = inserted.len();
     let pruned = prune_missing(inserted);
@@ -644,10 +641,7 @@ async fn probe_video(path: String) -> Result<VideoProbeInfo, AppError> {
 
 /// Pure helper testable in cargo unit tests by injecting an ffprobe-like
 /// command (e.g. a fixture-emitting shell script).
-async fn probe_video_with(
-    path: &Path,
-    ffprobe: &str,
-) -> Result<VideoProbeInfo, AppError> {
+async fn probe_video_with(path: &Path, ffprobe: &str) -> Result<VideoProbeInfo, AppError> {
     let size_bytes = fs::metadata(path)
         .map_err(|e| {
             AppError::new(
@@ -721,11 +715,8 @@ async fn probe_video_with(
         .get("width")
         .and_then(|v| v.as_u64())
         .ok_or_else(|| {
-            AppError::new(
-                "parse.ffprobe_output_invalid",
-                "video stream missing width",
-            )
-            .with_default_hint()
+            AppError::new("parse.ffprobe_output_invalid", "video stream missing width")
+                .with_default_hint()
         })? as u32;
     let height = video_stream
         .get("height")
@@ -745,21 +736,17 @@ async fn probe_video_with(
 
     // Frame rate: prefer r_frame_rate (e.g. "60/1" or "60000/1001"), fall
     // back to avg_frame_rate. Mirrors Python's probe.py logic.
-    let fps = parse_frame_rate_str(
-        video_stream.get("r_frame_rate").and_then(|v| v.as_str()),
-    )
-    .or_else(|| {
-        parse_frame_rate_str(
-            video_stream.get("avg_frame_rate").and_then(|v| v.as_str()),
-        )
-    })
-    .ok_or_else(|| {
-        AppError::new(
-            "parse.ffprobe_output_invalid",
-            "cannot determine frame rate",
-        )
-        .with_default_hint()
-    })?;
+    let fps = parse_frame_rate_str(video_stream.get("r_frame_rate").and_then(|v| v.as_str()))
+        .or_else(|| {
+            parse_frame_rate_str(video_stream.get("avg_frame_rate").and_then(|v| v.as_str()))
+        })
+        .ok_or_else(|| {
+            AppError::new(
+                "parse.ffprobe_output_invalid",
+                "cannot determine frame rate",
+            )
+            .with_default_hint()
+        })?;
 
     let duration_seconds = json
         .get("format")
@@ -774,11 +761,10 @@ async fn probe_video_with(
             .with_default_hint()
         })?;
     if duration_seconds <= 0.0 {
-        return Err(AppError::new(
-            "validation.range_invalid",
-            "duration is non-positive",
-        )
-        .with_default_hint());
+        return Err(
+            AppError::new("validation.range_invalid", "duration is non-positive")
+                .with_default_hint(),
+        );
     }
 
     let file_name = path
@@ -867,13 +853,15 @@ async fn ensure_server_started() -> Result<u16, AppError> {
         return Ok(port);
     }
 
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.map_err(|e| {
-        AppError::new(
-            "subprocess.spawn_failed",
-            format!("bind 127.0.0.1:0 failed: {}", e),
-        )
-        .with_default_hint()
-    })?;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .map_err(|e| {
+            AppError::new(
+                "subprocess.spawn_failed",
+                format!("bind 127.0.0.1:0 failed: {}", e),
+            )
+            .with_default_hint()
+        })?;
     let addr = listener
         .local_addr()
         .map_err(|e| format!("local_addr failed: {}", e))?;
@@ -961,12 +949,20 @@ fn validate_capture_region(v: &Value, ctx: &str) -> Result<(), AppError> {
     for key in ["x", "y", "w", "h", "confidence"] {
         match obj.get(key).and_then(Value::as_f64) {
             Some(n) if (0.0..=1.0).contains(&n) => {}
-            _ => return Err(schema_invalid(format!("{ctx}.{key} must be a number in [0,1]"))),
+            _ => {
+                return Err(schema_invalid(format!(
+                    "{ctx}.{key} must be a number in [0,1]"
+                )))
+            }
         }
     }
     match obj.get("source").and_then(Value::as_str) {
         Some(s) if !s.is_empty() => {}
-        _ => return Err(schema_invalid(format!("{ctx}.source must be a non-empty string"))),
+        _ => {
+            return Err(schema_invalid(format!(
+                "{ctx}.source must be a non-empty string"
+            )))
+        }
     }
     Ok(())
 }
@@ -983,16 +979,23 @@ fn validate_capture_regions(v: &Value) -> Result<(), AppError> {
     let segments = obj
         .get("segments")
         .and_then(Value::as_array)
-        .ok_or_else(|| schema_invalid("metadata.capture_regions.segments must be an array".into()))?;
+        .ok_or_else(|| {
+            schema_invalid("metadata.capture_regions.segments must be an array".into())
+        })?;
     for (i, seg) in segments.iter().enumerate() {
         let so = seg.as_object().ok_or_else(|| {
-            schema_invalid(format!("metadata.capture_regions.segments[{i}] must be an object"))
-        })?;
-        let tr = so.get("time_range").and_then(Value::as_array).ok_or_else(|| {
             schema_invalid(format!(
-                "metadata.capture_regions.segments[{i}].time_range must be an array"
+                "metadata.capture_regions.segments[{i}] must be an object"
             ))
         })?;
+        let tr = so
+            .get("time_range")
+            .and_then(Value::as_array)
+            .ok_or_else(|| {
+                schema_invalid(format!(
+                    "metadata.capture_regions.segments[{i}].time_range must be an array"
+                ))
+            })?;
         if tr.len() != 2 || !tr.iter().all(|t| matches!(t.as_f64(), Some(n) if n >= 0.0)) {
             return Err(schema_invalid(format!(
                 "metadata.capture_regions.segments[{i}].time_range must be [n>=0, n>=0]"
@@ -1053,9 +1056,7 @@ fn validate_system_info(v: &Value) -> Result<(), AppError> {
     let obj = v
         .as_object()
         .ok_or_else(|| schema_invalid("metadata.system_info must be an object".into()))?;
-    let is_string_array = |val: Option<&Value>| {
-        matches!(val, Some(Value::Array(a)) if a.iter().all(Value::is_string))
-    };
+    let is_string_array = |val: Option<&Value>| matches!(val, Some(Value::Array(a)) if a.iter().all(Value::is_string));
     for key in ["gpu_vendors_available", "vendor_preference"] {
         if !is_string_array(obj.get(key)) {
             return Err(schema_invalid(format!(
@@ -1095,7 +1096,8 @@ fn validate_brightness_samples(v: &Value) -> Result<(), AppError> {
     }
     match obj.get("values") {
         Some(Value::Array(a))
-            if a.iter().all(|x| matches!(x.as_f64(), Some(n) if (0.0..=255.0).contains(&n))) => {}
+            if a.iter()
+                .all(|x| matches!(x.as_f64(), Some(n) if (0.0..=255.0).contains(&n))) => {}
         _ => {
             return Err(schema_invalid(
                 "metadata.brightness_samples.values must be an array of numbers in [0,255]".into(),
@@ -1121,14 +1123,26 @@ fn validate_metadata_for_write(payload: &Value) -> Result<(), AppError> {
     for key in ["source", "source_duration_display", "detected_at"] {
         match obj.get(key).and_then(Value::as_str) {
             Some(s) if !s.is_empty() => {}
-            _ => return Err(schema_err(format!("metadata.{key} must be a non-empty string"))),
+            _ => {
+                return Err(schema_err(format!(
+                    "metadata.{key} must be a non-empty string"
+                )))
+            }
         }
     }
     match obj.get("source_duration").and_then(Value::as_f64) {
         Some(d) if d > 0.0 => {}
-        _ => return Err(schema_err("metadata.source_duration must be a positive number")),
+        _ => {
+            return Err(schema_err(
+                "metadata.source_duration must be a positive number",
+            ))
+        }
     }
-    if !obj.get("detection_params").map(Value::is_object).unwrap_or(false) {
+    if !obj
+        .get("detection_params")
+        .map(Value::is_object)
+        .unwrap_or(false)
+    {
         return Err(schema_err("metadata.detection_params must be an object"));
     }
 
@@ -1220,7 +1234,6 @@ fn apply_changes_sync(
             }
         }
     }
-
 
     let parent = meta_path.parent().ok_or_else(|| {
         AppError::new(
@@ -1477,11 +1490,8 @@ async fn generate_match_thumbnails(
             // #834 -- acquire from the process-global semaphore so concurrency is
             // bounded across the whole screen, not per-invoke.
             let _permit = thumbnail_semaphore().acquire().await.map_err(|e| {
-                AppError::new(
-                    "internal.error",
-                    format!("semaphore closed: {}", e),
-                )
-                .with_default_hint()
+                AppError::new("internal.error", format!("semaphore closed: {}", e))
+                    .with_default_hint()
             })?;
             ensure_thumbnail_exists(&video_for_task, t, &out_path).await?;
             Ok::<ThumbnailEntry, AppError>(ThumbnailEntry {
@@ -1708,17 +1718,27 @@ async fn extract_brightness_window(
 /// exit.
 ///
 /// #756 -- value type is [`TrackedChild`], which carries both the
-/// `tokio::process::Child` and an optional Windows Job Object handle. The
-/// Job is only populated for `start_detect` (the Python CLI spawns N
-/// ffmpeg descendants that `TerminateProcess` cannot reach); other spawn
-/// sites pass `job: None`. Dropping the `TrackedChild` (on
-/// `kill_tracked_processes` drain) drops the Job handle, which fires
-/// `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` and reaps the whole tree.
+/// `tokio::process::Child` and optional OS process-tree kill state.
+///
+/// Windows: every tracked CLI spawn (`start_detect` / `start_export` /
+/// `start_minimap` / `detect_minimap_regions` / `start_indicators` /
+/// `start_clips`) assigns a Job Object, so dropping it (including on app
+/// crash / early return) fires `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`.
+/// Unix: those spawns call `process_util::apply_process_group` and store the
+/// PGID; `kill_tracked_processes` signals `-pgid`. Unlike the Windows Job
+/// handle, the Unix group is not reaped automatically if the Tauri process
+/// dies without calling `kill_tracked_processes` (documented limitation).
 pub struct TrackedChild {
     pub child: tokio::process::Child,
     #[cfg(windows)]
     #[allow(dead_code)] // held purely for its Drop side effect
     pub job: Option<process_util::job_object::ProcessJob>,
+    /// Unix process group ID when the child was spawned via
+    /// `process_util::apply_process_group` (PGID == child PID). Cancelling
+    /// sends `kill(-pgid, SIGKILL)` to reap ffmpeg descendants, mirroring the
+    /// Windows Job Object above.
+    #[cfg(unix)]
+    pub process_group: Option<i32>,
 }
 
 impl TrackedChild {
@@ -1730,6 +1750,8 @@ impl TrackedChild {
             child,
             #[cfg(windows)]
             job: None,
+            #[cfg(unix)]
+            process_group: None,
         }
     }
 }
@@ -1762,22 +1784,72 @@ async fn is_process_running() -> bool {
     !guard.is_empty()
 }
 
+/// Convert a child PID to a process-group ID only when it is safe to signal.
+#[cfg(unix)]
+fn process_group_id_from_pid(pid: u32) -> Option<i32> {
+    i32::try_from(pid).ok().filter(|&p| p > 1)
+}
+
+/// PGID of a child spawned with `process_util::apply_process_group`.
+#[cfg(unix)]
+fn unix_process_group_of_child(child: &tokio::process::Child) -> Option<i32> {
+    child.id().and_then(process_group_id_from_pid)
+}
+
+/// Signal the process group created by `process_util::apply_process_group`.
+/// Best-effort: an already-exited group (`ESRCH`) is ignored. PGIDs 0/1 and
+/// negative values are rejected because `kill(0, ...)` targets our own group
+/// and `kill(-1, ...)` targets every process of the user.
+#[cfg(unix)]
+fn kill_process_group(pgid: i32) {
+    if pgid <= 1 {
+        return;
+    }
+    // SAFETY: a negative pid directs kill(2) at the process group whose PGID
+    // is `pgid`. The group is created by the child at spawn time
+    // (`process_group(0)`), so it cannot alias the parent process group.
+    let _ = unsafe { libc::kill(-pgid, libc::SIGKILL) };
+}
+
+/// Best-effort cleanup for a child spawned with `apply_process_group` when a
+/// fallible step fails before `track_child` registers it.
+///
+/// Without this, an early `?` between spawn and tracking would leave the
+/// process (and on Unix its process group) running untracked: the normal
+/// cancel path only sees entries in `PROCESS_TRACKER`.
+async fn abandon_spawned_child(mut child: tokio::process::Child) {
+    #[cfg(unix)]
+    if let Some(pgid) = unix_process_group_of_child(&child) {
+        kill_process_group(pgid);
+    }
+    let _ = child.kill().await;
+}
+
 /// #523 -- kill every tracked child. Returns the number of processes that
 /// were alive at kill time. Best-effort -- already-dead children are silently
 /// skipped so partial kills don't block the exit flow.
 ///
-/// #756 -- for entries whose [`TrackedChild`] carries a `Job` (currently
-/// only `start_detect`), `child.kill().await` terminates the direct child
-/// (Python CLI) and the implicit drop of the Job at the end of the loop
-/// iteration fires `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, terminating every
-/// ffmpeg descendant the Python CLI had spawned. Entries with `job =
-/// None` (export ffmpeg, etc.) behave exactly as before.
+/// #756 -- for entries whose [`TrackedChild`] carries a `Job` (all tracked
+/// CLI spawns), `child.kill().await` terminates the direct child (Python CLI)
+/// and the implicit drop of the Job at the end of the loop iteration fires
+/// `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, terminating every ffmpeg descendant
+/// the Python CLI had spawned.
+///
+/// On Unix the counterpart is the process group: tracked CLI spawns call
+/// `process_util::apply_process_group`, so signalling `-pgid` before the
+/// direct kill reaps Python + ffmpeg descendants. This group kill only runs
+/// from `kill_tracked_processes` (cancel / close flow), not automatically on
+/// an app crash.
 #[tauri::command]
 async fn kill_tracked_processes() -> Result<u32, AppError> {
     let tracker = process_tracker();
     let mut guard = tracker.lock().await;
     let count = guard.len() as u32;
     for (_, mut tracked) in guard.drain() {
+        #[cfg(unix)]
+        if let Some(pgid) = tracked.process_group {
+            kill_process_group(pgid);
+        }
         // Kill the direct child first; the Job handle drop below (when
         // `tracked` goes out of scope at the end of this loop iteration)
         // reaps the descendant tree on Windows. Doing both is intentional
@@ -1843,11 +1915,7 @@ async fn force_exit_app(app: tauri::AppHandle) {
     }
 
     // 500ms timeout で hang 回避。通常は数 ms 以内に Destroyed が fire する。
-    let _ = tokio::time::timeout(
-        std::time::Duration::from_millis(500),
-        join_all(signals),
-    )
-    .await;
+    let _ = tokio::time::timeout(std::time::Duration::from_millis(500), join_all(signals)).await;
 
     app.exit(0);
 }
@@ -1875,7 +1943,7 @@ pub struct ExportProgress {
 ///
 /// 以前は `start_export` 内で `create_dir_all` を呼んでいたが、ユーザーが
 /// タイポしたパスに静かにディレクトリツリーが作られて混乱を招くため、
-/// 明示拒否に変更した。ディレクトリ作成はユーザーが事前に行う前提。
+/// 明示拒否に変更した。実行時は CLI (export / minimap) が mkdir(parents=True) で作成する。
 ///
 /// `output_path` がルート / 親なし (file_name only など) の場合は no-op で
 /// Ok を返す (現在のディレクトリを意味すると解釈)。
@@ -1896,49 +1964,72 @@ fn validate_output_parent_exists(output_path: &Path) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Linux の `xdg-open` に渡す前に path を絶対 canonical path へ解決する。
+///
+/// `xdg-open` は相対 path の先頭 `-` を option として解釈し、`:` を含む
+/// 相対 path を URI scheme として扱う実装があるため、絶対 canonical path
+/// に正規化してから渡す。
+#[cfg(target_os = "linux")]
+fn resolve_linux_open_target(path: &str) -> Result<PathBuf, AppError> {
+    fs::canonicalize(path).map_err(|e| {
+        AppError::new(
+            "io.read_failed",
+            format!("failed to resolve path for xdg-open ({}): {}", path, e),
+        )
+        .with_default_hint()
+    })
+}
+
 /// `open_folder_in_explorer` の path 検証ロジックを spawn から分離した
 /// 単体テスト用ヘルパ。
 ///
 /// - 存在しない path は明示エラー
-/// - 非 Windows 環境では unsupported エラー
+/// - Windows / Linux 以外では unsupported エラー
 /// - 上記をパスしたら Ok (caller は spawn を試みる)
 fn validate_open_folder_request(path: &str) -> Result<(), AppError> {
+    if explorer_path_too_long(path) {
+        return Err(AppError::new(
+            "io.path_too_long",
+            "フォルダのパスが長すぎてエクスプローラーで開けません。",
+        )
+        .with_hint("エクスプローラーで直接開くか、保存先を短いパスにしてください"));
+    }
     if !Path::new(path).exists() {
         return Err(AppError::new(
             "io.file_not_found",
-            format!("path does not exist: {}", path),
+            format!("フォルダが見つかりません（{}）。", path),
         )
-        .with_default_hint());
+        .with_hint("保存先のフォルダが移動・削除されていないか確認してください"));
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
         return Err(AppError::new(
             "platform.unsupported",
-            "open_folder_in_explorer is only supported on Windows",
+            "open_folder_in_explorer is only supported on Windows and Linux",
         )
         .with_default_hint());
     }
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
     {
         Ok(())
     }
 }
 
-/// `path` をプラットフォーム固有のファイルマネージャ (Windows: explorer.exe)
-/// で開く。
+/// `path` をプラットフォーム固有のファイルマネージャ (Windows: explorer.exe /
+/// Linux: xdg-open) で開く。
 ///
 /// 旧実装は `tauri-plugin-shell` の `open` を使っていたが、`shell:allow-open`
 /// permission の default scope が URL (`mailto:` / `tel:` / `https?://`) しか
 /// 許可せず、ローカル path は `Scoped command argument failed regex
 /// validation` で reject される。`open` の scope を path 許可に拡張する代わ
 /// りに、Windows の `explorer.exe` を直接 spawn する独自 command を用意して
-/// 確実に動かす (#545 review、2026-04-25)。
+/// 確実に動かす (#545 review、2026-04-25)。なお #742 で `tauri-plugin-shell`
+/// 移行を中止し、未使用の同プラグイン依存および `shell:*` 権限も撤去済み。
 ///
-/// **#727 (2026-05-13)**: 元 `std::process::Command` から `tokio::process::Command`
-/// に切り替え、lib.rs 内 spawn site (probe_video_with / ensure_thumbnail_exists
-/// / start_detect / start_export / enumerate_h264_encoders /
-/// extract_brightness_window_impl / 本関数) を `tokio::process::Command` 系で
-/// 統一する refactor (gui spawn 統一)。
+/// **#727 (2026-05-13) / #742**: 元 `std::process::Command` から
+/// `tokio::process::Command` に切り替え、lib.rs 内全 spawn site を
+/// `tokio::process::Command` で統一維持する (一覧は
+/// `docs/process-tree-orphan-audit.md` を参照)。
 ///
 /// **apply_no_window 非適用**: explorer.exe は Win32 GUI subsystem アプリで
 /// そもそも console window を生成しないため、`process_util::apply_no_window`
@@ -1951,24 +2042,41 @@ fn validate_open_folder_request(path: &str) -> Result<(), AppError> {
 /// であり、本 app が close されても残るべき。`track_child` を呼ばないことで
 /// `kill_tracked_processes` (CloseRequested flow #523) の影響を受けない。
 ///
-/// Windows のみ対応 (CLAUDE.md に「対応プラットフォーム: Windows のみ」と
-/// 明記)。将来 Linux / macOS 対応する際は `xdg-open` / `open` で分岐する。
+/// Windows は explorer.exe、Linux は xdg-open (xdg-utils) で分岐する
+/// (macOS は未対応)。
+/// `explorer.exe` に渡すパスを Windows の区切り (`\`) に正規化する。
+/// `/` 区切りのまま渡すと explorer が別の場所 (例: ドキュメント) を開くことがある。
+/// エラーにならないので気付きにくい (ae-eval3 M4)。
+fn explorer_path(path: &str) -> String {
+    path.replace('/', "\\")
+}
+
+/// `explorer.exe` に渡す引数 (常に二重引用符で囲む)。
+/// カンマを含み空白を含まないパス (`a,b`) は explorer が区切りと解釈して
+/// ドキュメントを開くため、/ 区切りだけでなく引用符も必要 (ae-eval4 N9)。
+fn explorer_arg(path: &str) -> String {
+    format!("\"{}\"", explorer_path(path))
+}
+
+/// Explorer のコマンドラインで開けない長さか (ae-eval5 gui-flows-04)。
+/// MAX_PATH (260) を超えると explorer は別の場所 (ドキュメント) を開いてしまう。
+fn explorer_path_too_long(path: &str) -> bool {
+    explorer_path(path).encode_utf16().count() > 259
+}
 #[tauri::command]
 async fn open_folder_in_explorer(path: String) -> Result<(), AppError> {
     validate_open_folder_request(&path)?;
 
     #[cfg(target_os = "windows")]
     {
-        // #727 -- spawn explorer.exe via tokio::process::Command for parity
-        // with the other spawn sites (probe_video_with /
-        // ensure_thumbnail_exists / start_detect / start_export /
-        // enumerate_h264_encoders / extract_brightness_window_impl). The
-        // returned Child is dropped
+        // #727 / #742 -- spawn explorer.exe via tokio::process::Command for
+        // parity with all other spawn sites in lib.rs (see
+        // docs/process-tree-orphan-audit.md). The returned Child is dropped
         // immediately: explorer.exe is the user's file manager UI and should
         // outlive this Tauri app; Windows has no zombie process model so
         // the drop is safe.
         tokio::process::Command::new("explorer.exe")
-            .arg(&path)
+            .raw_arg(explorer_arg(&path))
             .spawn()
             .map_err(|e| {
                 AppError::new(
@@ -1979,6 +2087,35 @@ async fn open_folder_in_explorer(path: String) -> Result<(), AppError> {
             })?;
     }
 
+    #[cfg(target_os = "linux")]
+    {
+        let resolved = resolve_linux_open_target(&path)?;
+        let mut child = tokio::process::Command::new("xdg-open")
+            .arg(&resolved)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| {
+                AppError::new(
+                    "subprocess.spawn_failed",
+                    format!("failed to launch xdg-open (install xdg-utils): {}", e),
+                )
+                .with_default_hint()
+            })?;
+        // Reap the short-lived launcher in the background so it does not
+        // remain as a zombie under the Tauri process (Unix has zombies).
+        tokio::spawn(async move {
+            match child.wait().await {
+                Ok(status) if !status.success() => {
+                    eprintln!("warning: xdg-open exited with status: {}", status);
+                }
+                Err(e) => eprintln!("warning: xdg-open wait failed: {}", e),
+                _ => {}
+            }
+        });
+    }
+
     Ok(())
 }
 
@@ -1987,10 +2124,9 @@ async fn open_folder_in_explorer(path: String) -> Result<(), AppError> {
 /// used as the map key; the caller must pass it back to `untrack_child` on
 /// process completion.
 ///
-/// #756 -- the value type is now [`TrackedChild`] (child + optional Job
-/// Object handle). Callers that don't need tree-kill protection should
-/// pass `TrackedChild::no_job(child)`; only `start_detect` builds a Job
-/// and passes `TrackedChild { child, job: Some(job) }`.
+/// #756 -- the value type is now [`TrackedChild`] (child + optional OS
+/// process-tree kill state). Callers that don't need tree-kill protection
+/// should pass `TrackedChild::no_job(child)` (tests / single-process callers).
 async fn track_child(tracked: TrackedChild) -> Uuid {
     let tracker = process_tracker();
     let mut guard = tracker.lock().await;
@@ -2029,12 +2165,18 @@ async fn untrack_child(id: Uuid) -> Option<tokio::process::Child> {
 fn parse_progress_line(line: &str) -> Option<ProgressSignal> {
     let line = line.trim();
     if let Some(rest) = line.strip_prefix("out_time_ms=") {
-        rest.trim().parse::<i64>().ok().map(ProgressSignal::OutTimeMs)
+        rest.trim()
+            .parse::<i64>()
+            .ok()
+            .map(ProgressSignal::OutTimeMs)
     } else if let Some(rest) = line.strip_prefix("out_time_us=") {
         // Newer ffmpeg builds emit out_time_us instead of out_time_ms even
         // though the unit is still microseconds. Accept both so we don't
         // miss progress on future releases.
-        rest.trim().parse::<i64>().ok().map(ProgressSignal::OutTimeMs)
+        rest.trim()
+            .parse::<i64>()
+            .ok()
+            .map(ProgressSignal::OutTimeMs)
     } else if line == "progress=end" {
         Some(ProgressSignal::End)
     } else {
@@ -2122,6 +2264,20 @@ pub struct DetectParams {
     /// `Some(true)` -> `--gpu`, `Some(false)` -> `--no-gpu`, `None` -> auto.
     pub gpu: Option<bool>,
     pub gpu_vendor: Option<String>,
+    /// #1136 -- `Some(true)` -> `--masked` (chat-overlay masked recordings).
+    /// Any other value leaves the flag off the argv so the CLI default
+    /// (standard detection + zero-blackout masked fallback) applies.
+    pub masked: Option<bool>,
+    /// #1136 -- `Some(true)` -> `--vtuber` (inset game-area stream layouts).
+    /// Mutually exclusive with `masked` (CLI exit 5); `start_detect` rejects
+    /// the pair before spawning so a caller that bypasses the frontend's
+    /// single-choice radio cannot reach the subprocess.
+    pub vtuber: Option<bool>,
+    /// #1141 -- KO / ASSIST 検出の統合。CLI の既定は **ON** なので、
+    /// `Some(false)` -> `--no-indicators`、`Some(true)` -> `--indicators`、
+    /// `None` は「CLI 既定に任せる」で flag を載せない。frontend は常に
+    /// boolean を送るため、GUI 経由ではどちらかが必ず明示される。
+    pub indicators: Option<bool>,
 }
 
 /// #569 -- one progress event emitted on channel `detect-progress`.
@@ -2319,13 +2475,20 @@ fn resolve_from_resource_dir(resource_dir: &Path) -> Option<AllaganeyeCommand> {
     }
 }
 
-/// Test helper: build the `python -m allaganeye` fallback command.
+/// Windows ships `python.exe`; Debian/Ubuntu only provide `python3`.
+#[cfg(target_os = "windows")]
+const PYTHON_FALLBACK_PROGRAM: &str = "python";
+#[cfg(not(target_os = "windows"))]
+const PYTHON_FALLBACK_PROGRAM: &str = "python3";
+
+/// Test helper: build the `python -m allaganeye` (Windows) /
+/// `python3 -m allaganeye` (Unix) fallback command.
 /// `cwd` is whatever the caller decided is the worktree root (or
 /// `None` if no anchor was found, in which case Python's import
 /// machinery still finds globally-installed packages).
 fn resolve_python_fallback(cwd: Option<PathBuf>) -> AllaganeyeCommand {
     AllaganeyeCommand {
-        program: "python".to_string(),
+        program: PYTHON_FALLBACK_PROGRAM.to_string(),
         prefix_args: vec!["-m".to_string(), "allaganeye".to_string()],
         cwd,
     }
@@ -2369,11 +2532,7 @@ fn emit_detect_progress(app: &tauri::AppHandle, run_id: &str, progress: DetectPr
 /// Pulled out of `start_detect` so unit tests can pin flag ordering and
 /// the plumbing of optional `DetectParams` -> CLI flags without spawning
 /// a subprocess.
-fn detect_command_args(
-    video_path: &str,
-    output_dir: &str,
-    params: &DetectParams,
-) -> Vec<String> {
+fn detect_command_args(video_path: &str, output_dir: &str, params: &DetectParams) -> Vec<String> {
     let mut args: Vec<String> = vec![
         "detect".to_string(),
         video_path.to_string(),
@@ -2415,7 +2574,42 @@ fn detect_command_args(
             args.push(vendor.to_string());
         }
     }
+    // #1136 -- 検知経路。`standard` では両方 omit なので、`--gpu-vendor` まで
+    // の argv は #1136 以前と 1 バイトも変わらない (unit test で pin)。
+    if params.masked.unwrap_or(false) {
+        args.push("--masked".to_string());
+    }
+    if params.vtuber.unwrap_or(false) {
+        args.push("--vtuber".to_string());
+    }
+    // #1141 -- KO / ASSIST 検出の統合。CLI の既定は ON なので、OFF を選んだ
+    // ときだけ `--no-indicators` を載せる (`None` は CLI 既定 = ON に任せる)。
+    match params.indicators {
+        Some(true) => args.push("--indicators".to_string()),
+        Some(false) => args.push("--no-indicators".to_string()),
+        None => {}
+    }
     args
+}
+
+/// #1136 -- 検知経路の排他検証。`--masked` と `--vtuber` は CLI で相互排他
+/// (同時指定は exit 5) なので、subprocess を起動する前に Rust 側で拒否する。
+///
+/// フロントエンドは 3 値 radio (`detectionPath`) なので両方を送る経路は無いが、
+/// `start_detect` は Tauri command として直接 invoke できるため、frontend の型に
+/// 依存しない fail-closed を Rust 側にも置く (多層防御)。argv 組み立てと同じく
+/// 純関数にして unit test で pin する。
+fn detect_params_conflict(params: &DetectParams) -> Option<AppError> {
+    if params.masked == Some(true) && params.vtuber == Some(true) {
+        return Some(
+            AppError::new(
+                "validation.detection_path_conflict",
+                "masked and vtuber are mutually exclusive",
+            )
+            .with_default_hint(),
+        );
+    }
+    None
 }
 
 /// #569 -- spawn `allaganeye detect --progress-format json` and stream
@@ -2436,6 +2630,10 @@ async fn start_detect(
     params: DetectParams,
     run_id: String,
 ) -> Result<DetectResult, AppError> {
+    // #1136 -- 引数検証は副作用 (output dir 作成 / spawn) より前に済ませる。
+    if let Some(err) = detect_params_conflict(&params) {
+        return Err(err);
+    }
     let video = PathBuf::from(&video_path);
     if !video.exists() {
         return Err(AppError::new(
@@ -2448,11 +2646,7 @@ async fn start_detect(
     if let Err(e) = fs::create_dir_all(&output_buf) {
         return Err(AppError::new(
             "io.write_failed",
-            format!(
-                "create output dir failed ({}): {}",
-                output_buf.display(),
-                e
-            ),
+            format!("create output dir failed ({}): {}", output_buf.display(), e),
         )
         .with_default_hint());
     }
@@ -2490,6 +2684,7 @@ async fn start_detect(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     process_util::apply_no_window(&mut cmd);
+    process_util::apply_process_group(&mut cmd);
 
     // #646 -- spawn failure messages need to surface the resolved
     // program (e.g. "python -m allaganeye") so the GUI error display
@@ -2502,14 +2697,20 @@ async fn start_detect(
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("spawn allaganeye failed ({}): {}", resolved_label, e))?;
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| "failed to capture allaganeye stdout".to_string())?;
-    let stderr = child
-        .stderr
-        .take()
-        .ok_or_else(|| "failed to capture allaganeye stderr".to_string())?;
+    let stdout = match child.stdout.take() {
+        Some(stdout) => stdout,
+        None => {
+            abandon_spawned_child(child).await;
+            return Err("failed to capture allaganeye stdout".to_string().into());
+        }
+    };
+    let stderr = match child.stderr.take() {
+        Some(stderr) => stderr,
+        None => {
+            abandon_spawned_child(child).await;
+            return Err("failed to capture allaganeye stderr".to_string().into());
+        }
+    };
 
     // #756 -- attach Windows Job Object so cancelling detect reaps the
     // Python CLI plus the N ffmpeg children spawned by the GPU detector
@@ -2549,10 +2750,14 @@ async fn start_detect(
             }
         }
     };
+    #[cfg(unix)]
+    let process_group = unix_process_group_of_child(&child);
     let tracked_id = track_child(TrackedChild {
         child,
         #[cfg(windows)]
         job,
+        #[cfg(unix)]
+        process_group,
     })
     .await;
 
@@ -2635,7 +2840,9 @@ async fn start_detect(
                     ..Default::default()
                 },
             );
-            return Err(AppError::new("subprocess.cancelled", "detect cancelled").with_default_hint());
+            return Err(
+                AppError::new("subprocess.cancelled", "detect cancelled").with_default_hint()
+            );
         }
     };
 
@@ -2764,9 +2971,7 @@ fn probe_environment_info_inner() -> EnvironmentProbe {
     let os_name = match System::long_os_version() {
         Some(s) if !s.trim().is_empty() => s.trim().to_string(),
         _ => match (System::name(), System::os_version()) {
-            (Some(n), Some(v)) => format!("{} {}", n.trim(), v.trim())
-                .trim()
-                .to_string(),
+            (Some(n), Some(v)) => format!("{} {}", n.trim(), v.trim()).trim().to_string(),
             (Some(n), None) => n.trim().to_string(),
             _ => std::env::consts::OS.to_string(),
         },
@@ -2818,9 +3023,7 @@ fn probe_environment_info_inner() -> EnvironmentProbe {
                 Some(d) => (
                     Some(bytes_to_gb(d.available_space())),
                     Some(bytes_to_gb(d.total_space())),
-                    Some(strip_trailing_separator(
-                        &d.mount_point().to_string_lossy(),
-                    )),
+                    Some(strip_trailing_separator(&d.mount_point().to_string_lossy())),
                 ),
                 None => (None, None, None),
             }
@@ -2849,7 +3052,11 @@ fn bytes_to_gb(bytes: u64) -> f64 {
 /// instead of the OS-native `"E:\\"`.
 fn strip_trailing_separator(s: &str) -> String {
     let trimmed = s.trim_end_matches(['\\', '/']);
-    if trimmed.is_empty() { s.to_string() } else { trimmed.to_string() }
+    if trimmed.is_empty() {
+        s.to_string()
+    } else {
+        trimmed.to_string()
+    }
 }
 
 /// #669 -- Returns the tail of the install-dir log file
@@ -2910,8 +3117,7 @@ fn read_error_log_tail_inner(
             continue;
         }
         let file = std::fs::File::open(&path).map_err(|e| {
-            AppError::new("io.read_failed", format!("read log failed: {}", e))
-                .with_default_hint()
+            AppError::new("io.read_failed", format!("read log failed: {}", e)).with_default_hint()
         })?;
         let reader = BufReader::new(file);
         let mut tail: VecDeque<String> = VecDeque::with_capacity(line_count);
@@ -2972,9 +3178,12 @@ async fn enumerate_h264_encoders(
         cmd.arg(a);
     }
     cmd.arg("encoder-slots")
-        .arg("--vendors").arg(req.vendors.join(","))
-        .arg("--preference").arg(req.preference.join(","))
-        .arg("--gpu-models").arg(req.gpu_models.join(","))
+        .arg("--vendors")
+        .arg(req.vendors.join(","))
+        .arg("--preference")
+        .arg(req.preference.join(","))
+        .arg("--gpu-models")
+        .arg(req.gpu_models.join(","))
         .env("PYTHONIOENCODING", "utf-8:replace")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -2985,8 +3194,11 @@ async fn enumerate_h264_encoders(
     process_util::apply_no_window(&mut cmd);
 
     let output = cmd.output().await.map_err(|e| {
-        AppError::new("subprocess.spawn_failed", format!("encoder-slots spawn: {}", e))
-            .with_default_hint()
+        AppError::new(
+            "subprocess.spawn_failed",
+            format!("encoder-slots spawn: {}", e),
+        )
+        .with_default_hint()
     })?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).to_string();
@@ -3012,7 +3224,11 @@ async fn enumerate_h264_encoders(
 #[serde(tag = "type")]
 pub enum WireEvent {
     #[serde(rename = "progress")]
-    Progress { match_index: u32, percent: f64, stage: String },
+    Progress {
+        match_index: u32,
+        percent: f64,
+        stage: String,
+    },
     #[serde(rename = "fallback")]
     Fallback {
         match_index: u32,
@@ -3052,6 +3268,20 @@ fn parse_wire_event(line: &str) -> Option<WireEvent> {
         return None;
     }
     serde_json::from_str(trimmed).ok()
+}
+
+/// 計画段階の `{"type":"error","message":"..."}` 行 (match_index なし) を拾う。
+/// export / minimap / clips の `--json` は `AllaganEyeError` をこの形で 1 行出す
+/// (ae-eval6 runner-04)。per-clip の error 行 (match_index 付き) は対象外。
+fn parse_planning_error_message(line: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(line.trim()).ok()?;
+    if value.get("type")?.as_str()? != "error" {
+        return None;
+    }
+    if value.get("match_index").is_some() {
+        return None;
+    }
+    value.get("message")?.as_str().map(|s| s.to_string())
 }
 
 /// #761 -- Request shape for `start_export` Tauri command.
@@ -3137,7 +3367,10 @@ fn parse_proposal_line(line: &str) -> Option<MinimapProposal> {
         match_index: v.get("match_index")?.as_u64()? as u32,
         region,
         confidence: v.get("confidence").and_then(|c| c.as_f64()).unwrap_or(0.0),
-        scattered: v.get("scattered").and_then(|s| s.as_bool()).unwrap_or(false),
+        scattered: v
+            .get("scattered")
+            .and_then(|s| s.as_bool())
+            .unwrap_or(false),
     })
 }
 
@@ -3156,9 +3389,71 @@ fn minimap_write_guard(req: &StartMinimapRequest) -> Result<(), AppError> {
     Ok(())
 }
 
+/// #1193: true when `path` is an absolute path on the host platform.
+///
+/// - Windows: `<drive>:\...` or a UNC `\\server\share\...`. A bare drive
+///   (`E:`), a drive-relative root (`\x`) or a relative path (`x` / `.\x` /
+///   `..\x`) is rejected.
+/// - POSIX: a leading `/` (relative paths are rejected).
+///
+/// A relative output dir would otherwise resolve against the spawned CLI's
+/// process CWD, and `ffmpeg -y` could overwrite silently. The TS side
+/// (`isAbsoluteOutputPath`) is a platform-agnostic early guard; this function
+/// is the authoritative host-platform check right before spawn.
+fn is_absolute_output_dir(path: &str) -> bool {
+    if path.is_empty() {
+        return false;
+    }
+    #[cfg(not(windows))]
+    {
+        return path.starts_with('/');
+    }
+    #[cfg(windows)]
+    {
+        // Strip the extended-length prefix so `\\?\E:\x` is treated as `E:\x`.
+        let stripped = path
+            .strip_prefix("\\\\?\\UNC\\")
+            .map(|rest| format!("\\\\{}", rest))
+            .or_else(|| path.strip_prefix("\\\\?\\").map(str::to_string))
+            .unwrap_or_else(|| path.to_string());
+        let normalized = stripped.replace('/', "\\");
+        if normalized.is_empty() {
+            return false;
+        }
+        // UNC: `\\server\share\...`
+        if let Some(rest) = normalized.strip_prefix("\\\\") {
+            let mut parts = rest.splitn(2, '\\');
+            let server = parts.next().unwrap_or("");
+            let share = parts.next().unwrap_or("");
+            return !server.is_empty() && !share.is_empty();
+        }
+        // Drive-absolute: `<letter>:\...`
+        let bytes = normalized.as_bytes();
+        bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'\\'
+    }
+}
+
+/// #1193: reject a non-absolute output dir before the CLI spawns ffmpeg so the
+/// value can never resolve against the process CWD.
+fn require_absolute_output_dir(output_dir: &str) -> Result<(), AppError> {
+    if is_absolute_output_dir(output_dir) {
+        Ok(())
+    } else {
+        Err(AppError::new(
+            "validation.path_not_absolute",
+            "出力先は絶対パスで指定してください (相対パスはアプリの作業フォルダ基準で解決されます)",
+        )
+        .with_default_hint())
+    }
+}
+
 /// #893 -- Build the positional + option argv for `allaganeye minimap`.
 /// Factored out for unit-testability (mirrors the export argv-builder pattern).
-fn build_minimap_argv(req: &StartMinimapRequest) -> Vec<String> {
+fn build_minimap_argv(req: &StartMinimapRequest) -> Result<Vec<String>, AppError> {
+    // #1193: reject a non-absolute output dir before the CLI spawns ffmpeg, so
+    // the value can never resolve against the process CWD. Kept inside the
+    // argv builder so its unit tests pin the guard to the command's arg path.
+    require_absolute_output_dir(&req.output_dir)?;
     let mut argv = vec![
         "minimap".to_string(),
         req.metadata_path.clone(),
@@ -3190,7 +3485,7 @@ fn build_minimap_argv(req: &StartMinimapRequest) -> Vec<String> {
         argv.push("--exclude".to_string());
         argv.push(joined);
     }
-    argv
+    Ok(argv)
 }
 
 /// #761 -- Aggregate returned to frontend after Python exits.
@@ -3202,29 +3497,56 @@ pub struct ExportSummary {
     pub cancelled: bool,
 }
 
-#[tauri::command]
-async fn start_export(
-    app: tauri::AppHandle,
-    req: StartExportRequest,
-) -> Result<ExportSummary, AppError> {
-    let cmd_spec = resolve_allaganeye_command(&app);
-    let mut cmd = tokio::process::Command::new(&cmd_spec.program);
-    for arg in &cmd_spec.prefix_args {
-        cmd.arg(arg);
-    }
-    let exclude_arg = req
+/// #761 -- Build the argv for `allaganeye export --stdin …`.
+/// #1193: validates the (absolute) output dir before the CLI spawns ffmpeg.
+fn build_export_argv(req: &StartExportRequest) -> Result<Vec<String>, AppError> {
+    require_absolute_output_dir(&req.output_dir)?;
+    let mut argv = vec![
+        "export".to_string(),
+        "--stdin".to_string(),
+        "--json".to_string(),
+        "--output-dir".to_string(),
+        req.output_dir.clone(),
+        "--codec".to_string(),
+        req.codec.clone(),
+        "--name-pattern".to_string(),
+        req.name_pattern.clone(),
+    ];
+    let exclude = req
         .excluded_indexes
         .iter()
         .map(|i| i.to_string())
         .collect::<Vec<_>>()
         .join(",");
-    cmd.arg("export")
-        .arg("--stdin").arg("--json")
-        .arg("--output-dir").arg(&req.output_dir)
-        .arg("--codec").arg(&req.codec)
-        .arg("--name-pattern").arg(&req.name_pattern);
-    if !exclude_arg.is_empty() {
-        cmd.arg("--exclude").arg(&exclude_arg);
+    if !exclude.is_empty() {
+        argv.push("--exclude".to_string());
+        argv.push(exclude);
+    }
+    Ok(argv)
+}
+
+#[tauri::command]
+async fn start_export(
+    app: tauri::AppHandle,
+    req: StartExportRequest,
+) -> Result<ExportSummary, AppError> {
+    // Serialize before spawn: a serialization error must not leave a spawned
+    // child untracked, and this avoids doing fallible work after spawn.
+    let serialized_metadata = serde_json::to_vec(&req.metadata_json).map_err(|e| {
+        AppError::new(
+            "subprocess.serialize_failed",
+            format!("metadata serialize: {}", e),
+        )
+        .with_default_hint()
+    })?;
+    let cmd_spec = resolve_allaganeye_command(&app);
+    let mut cmd = tokio::process::Command::new(&cmd_spec.program);
+    for arg in &cmd_spec.prefix_args {
+        cmd.arg(arg);
+    }
+    // #1193: build_export_argv validates the (absolute) output dir before spawn.
+    for a in build_export_argv(&req)? {
+        cmd.arg(a);
     }
     if let Some(cwd) = &cmd_spec.cwd {
         cmd.current_dir(cwd);
@@ -3234,30 +3556,41 @@ async fn start_export(
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     process_util::apply_no_window(&mut cmd);
+    process_util::apply_process_group(&mut cmd);
 
     let mut child = cmd.spawn().map_err(|e| {
-        AppError::new("subprocess.spawn_failed", format!("start_export spawn: {}", e))
-            .with_default_hint()
+        AppError::new(
+            "subprocess.spawn_failed",
+            format!("start_export spawn: {}", e),
+        )
+        .with_default_hint()
     })?;
 
-    // Write metadata JSON to stdin, then close
+    // Write metadata JSON to stdin, then close. Any failure here happens
+    // before `track_child`; abort the spawned child (and Unix process group)
+    // explicitly so a broken pipe doesn't leave an untracked process behind.
     {
-        let mut stdin = child.stdin.take().ok_or_else(|| {
-            AppError::new("subprocess.stdin_unavailable", "stdin missing on spawn")
-                .with_default_hint()
-        })?;
+        let mut stdin = match child.stdin.take() {
+            Some(stdin) => stdin,
+            None => {
+                abandon_spawned_child(child).await;
+                return Err(AppError::new(
+                    "subprocess.stdin_unavailable",
+                    "stdin missing on spawn",
+                )
+                .with_default_hint());
+            }
+        };
         use tokio::io::AsyncWriteExt;
-        let serialized = serde_json::to_vec(&req.metadata_json).map_err(|e| {
-            AppError::new("subprocess.serialize_failed", format!("metadata serialize: {}", e))
-                .with_default_hint()
-        })?;
-        stdin.write_all(&serialized).await.map_err(|e| {
-            AppError::new(
+        if let Err(e) = stdin.write_all(&serialized_metadata).await {
+            drop(stdin);
+            abandon_spawned_child(child).await;
+            return Err(AppError::new(
                 "subprocess.stdin_write_failed",
                 format!("metadata stdin write: {}", e),
             )
-            .with_default_hint()
-        })?;
+            .with_default_hint());
+        }
         // stdin dropped here -> EOF to Python
     }
 
@@ -3316,14 +3649,19 @@ async fn start_export(
             }
         }
     };
+    #[cfg(unix)]
+    let process_group = unix_process_group_of_child(&child);
     let tracked = TrackedChild {
         child,
         #[cfg(windows)]
         job,
+        #[cfg(unix)]
+        process_group,
     };
     let tracked_id = track_child(tracked).await;
 
     let mut summary_capture: Option<ExportSummary> = None;
+    let mut planning_error: Option<String> = None;
     if let Some(stdout) = stdout {
         // #761 / #656 -- defensive byte-level read with lossy UTF-8 decode
         // to mirror start_detect's pattern. PYTHONIOENCODING=utf-8:replace
@@ -3341,8 +3679,15 @@ async fn start_export(
                         line_buf.pop();
                     }
                     let line = String::from_utf8_lossy(&line_buf);
+                    if planning_error.is_none() {
+                        planning_error = parse_planning_error_message(&line);
+                    }
                     match parse_wire_event(&line) {
-                        Some(WireEvent::Progress { match_index, percent, stage }) => {
+                        Some(WireEvent::Progress {
+                            match_index,
+                            percent,
+                            stage,
+                        }) => {
                             let _ = app.emit(
                                 "export-progress",
                                 ExportProgress {
@@ -3354,7 +3699,12 @@ async fn start_export(
                                 },
                             );
                         }
-                        Some(WireEvent::Fallback { match_index, fallback_from, fallback_to, message }) => {
+                        Some(WireEvent::Fallback {
+                            match_index,
+                            fallback_from,
+                            fallback_to,
+                            message,
+                        }) => {
                             let _ = app.emit(
                                 "export-progress",
                                 ExportProgress {
@@ -3362,7 +3712,10 @@ async fn start_export(
                                     percent: 0.0,
                                     stage: "fallback".to_string(),
                                     message: Some(message),
-                                    fallback_from: Some(format!("{} -> {}", fallback_from, fallback_to)),
+                                    fallback_from: Some(format!(
+                                        "{} -> {}",
+                                        fallback_from, fallback_to
+                                    )),
                                 },
                             );
                         }
@@ -3378,7 +3731,12 @@ async fn start_export(
                                 },
                             );
                         }
-                        Some(WireEvent::Error { match_index, error_kind: _, error_message, error_hint }) => {
+                        Some(WireEvent::Error {
+                            match_index,
+                            error_kind: _,
+                            error_message,
+                            error_hint,
+                        }) => {
                             let _ = app.emit(
                                 "export-progress",
                                 ExportProgress {
@@ -3394,8 +3752,18 @@ async fn start_export(
                                 },
                             );
                         }
-                        Some(WireEvent::Summary { success, failure, skipped, cancelled }) => {
-                            summary_capture = Some(ExportSummary { success, failure, skipped, cancelled });
+                        Some(WireEvent::Summary {
+                            success,
+                            failure,
+                            skipped,
+                            cancelled,
+                        }) => {
+                            summary_capture = Some(ExportSummary {
+                                success,
+                                failure,
+                                skipped,
+                                cancelled,
+                            });
                         }
                         Some(WireEvent::Unknown) | None => {
                             // forward-compat: ignore unknown / non-JSON lines
@@ -3419,8 +3787,11 @@ async fn start_export(
         }
     };
     let status = child.wait().await.map_err(|e| {
-        AppError::new("subprocess.wait_failed", format!("python subprocess wait: {}", e))
-            .with_default_hint()
+        AppError::new(
+            "subprocess.wait_failed",
+            format!("python subprocess wait: {}", e),
+        )
+        .with_default_hint()
     })?;
 
     // #837 (P2-15) -- join the stderr drain and keep the bounded tail for the
@@ -3462,22 +3833,15 @@ async fn start_export(
         });
     }
 
-    // Non-zero exit + no summary = Python crashed. Surface the stderr tail
-    // (#837 / P2-15) so the GUI shows the traceback instead of just a status code.
-    let tail = String::from_utf8_lossy(&stderr_tail).trim().to_string();
-    let detail = if tail.is_empty() {
-        format!(
-            "python export subprocess exited unexpectedly (status: {:?}) without emitting summary",
-            status.code()
-        )
-    } else {
-        format!(
-            "python export subprocess exited unexpectedly (status: {:?}) without emitting summary: {}",
-            status.code(),
-            tail
-        )
-    };
-    Err(AppError::new("subprocess.exit_failed", detail).with_default_hint())
+    // Non-zero exit + no summary = Python crashed (or planning error). Surface the
+    // CLI's error line / stderr tail so the GUI shows the reason and hint
+    // (ae-eval6 runner-04).
+    Err(cli_exit_error(
+        "export",
+        status.code(),
+        planning_error.as_deref(),
+        &stderr_tail,
+    ))
 }
 
 /// #893 -- Launch `allaganeye minimap <path> --json …` as a child process and
@@ -3499,7 +3863,7 @@ async fn start_minimap(
     for arg in &cmd_spec.prefix_args {
         cmd.arg(arg);
     }
-    for a in build_minimap_argv(&req) {
+    for a in build_minimap_argv(&req)? {
         cmd.arg(a);
     }
     if let Some(cwd) = &cmd_spec.cwd {
@@ -3510,10 +3874,14 @@ async fn start_minimap(
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     process_util::apply_no_window(&mut cmd);
+    process_util::apply_process_group(&mut cmd);
 
     let mut child = cmd.spawn().map_err(|e| {
-        AppError::new("subprocess.spawn_failed", format!("start_minimap spawn: {}", e))
-            .with_default_hint()
+        AppError::new(
+            "subprocess.spawn_failed",
+            format!("start_minimap spawn: {}", e),
+        )
+        .with_default_hint()
     })?;
 
     // #837 (P2-16) -- take stdout/stderr from the child BEFORE tracking. The old
@@ -3570,14 +3938,19 @@ async fn start_minimap(
             }
         }
     };
+    #[cfg(unix)]
+    let process_group = unix_process_group_of_child(&child);
     let tracked = TrackedChild {
         child,
         #[cfg(windows)]
         job,
+        #[cfg(unix)]
+        process_group,
     };
     let tracked_id = track_child(tracked).await;
 
     let mut summary_capture: Option<ExportSummary> = None;
+    let mut planning_error: Option<String> = None;
     if let Some(stdout) = stdout {
         // #761 / #656 -- defensive byte-level read with lossy UTF-8 decode
         // to mirror start_detect / start_export pattern. PYTHONIOENCODING=utf-8:replace
@@ -3595,8 +3968,15 @@ async fn start_minimap(
                         line_buf.pop();
                     }
                     let line = String::from_utf8_lossy(&line_buf);
+                    if planning_error.is_none() {
+                        planning_error = parse_planning_error_message(&line);
+                    }
                     match parse_wire_event(&line) {
-                        Some(WireEvent::Progress { match_index, percent, stage }) => {
+                        Some(WireEvent::Progress {
+                            match_index,
+                            percent,
+                            stage,
+                        }) => {
                             let _ = app.emit(
                                 "minimap-progress",
                                 ExportProgress {
@@ -3608,7 +3988,12 @@ async fn start_minimap(
                                 },
                             );
                         }
-                        Some(WireEvent::Fallback { match_index, fallback_from, fallback_to, message }) => {
+                        Some(WireEvent::Fallback {
+                            match_index,
+                            fallback_from,
+                            fallback_to,
+                            message,
+                        }) => {
                             let _ = app.emit(
                                 "minimap-progress",
                                 ExportProgress {
@@ -3616,7 +4001,10 @@ async fn start_minimap(
                                     percent: 0.0,
                                     stage: "fallback".to_string(),
                                     message: Some(message),
-                                    fallback_from: Some(format!("{} -> {}", fallback_from, fallback_to)),
+                                    fallback_from: Some(format!(
+                                        "{} -> {}",
+                                        fallback_from, fallback_to
+                                    )),
                                 },
                             );
                         }
@@ -3632,7 +4020,12 @@ async fn start_minimap(
                                 },
                             );
                         }
-                        Some(WireEvent::Error { match_index, error_kind: _, error_message, error_hint }) => {
+                        Some(WireEvent::Error {
+                            match_index,
+                            error_kind: _,
+                            error_message,
+                            error_hint,
+                        }) => {
                             let _ = app.emit(
                                 "minimap-progress",
                                 ExportProgress {
@@ -3648,8 +4041,18 @@ async fn start_minimap(
                                 },
                             );
                         }
-                        Some(WireEvent::Summary { success, failure, skipped, cancelled }) => {
-                            summary_capture = Some(ExportSummary { success, failure, skipped, cancelled });
+                        Some(WireEvent::Summary {
+                            success,
+                            failure,
+                            skipped,
+                            cancelled,
+                        }) => {
+                            summary_capture = Some(ExportSummary {
+                                success,
+                                failure,
+                                skipped,
+                                cancelled,
+                            });
                         }
                         Some(WireEvent::Unknown) | None => {
                             // forward-compat: ignore unknown / non-JSON lines
@@ -3673,8 +4076,11 @@ async fn start_minimap(
         }
     };
     let status = child.wait().await.map_err(|e| {
-        AppError::new("subprocess.wait_failed", format!("python subprocess wait: {}", e))
-            .with_default_hint()
+        AppError::new(
+            "subprocess.wait_failed",
+            format!("python subprocess wait: {}", e),
+        )
+        .with_default_hint()
     })?;
 
     // #837 (P2-15) -- join the stderr drain and keep the bounded tail for the
@@ -3722,22 +4128,15 @@ async fn start_minimap(
         });
     }
 
-    // Non-zero exit + no summary = Python crashed. Surface the stderr tail
-    // so the GUI shows the traceback instead of just a status code.
-    let tail = String::from_utf8_lossy(&stderr_tail).trim().to_string();
-    let detail = if tail.is_empty() {
-        format!(
-            "python minimap subprocess exited unexpectedly (status: {:?}) without emitting summary",
-            status.code()
-        )
-    } else {
-        format!(
-            "python minimap subprocess exited unexpectedly (status: {:?}) without emitting summary: {}",
-            status.code(),
-            tail
-        )
-    };
-    Err(AppError::new("subprocess.exit_failed", detail).with_default_hint())
+    // Non-zero exit + no summary = Python crashed (or planning error). Surface the
+    // CLI's error line / stderr tail so the GUI shows the reason and hint
+    // (ae-eval6 runner-04).
+    Err(cli_exit_error(
+        "minimap",
+        status.code(),
+        planning_error.as_deref(),
+        &stderr_tail,
+    ))
 }
 
 /// #893 -- Launch `allaganeye minimap <path> --json` in proposal mode (no
@@ -3773,6 +4172,7 @@ async fn detect_minimap_regions(
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     process_util::apply_no_window(&mut cmd);
+    process_util::apply_process_group(&mut cmd);
 
     let mut child = cmd.spawn().map_err(|e| {
         AppError::new(
@@ -3788,9 +4188,8 @@ async fn detect_minimap_regions(
     let stderr = child.stderr.take();
 
     // Drain stderr to a bounded tail so a chatty child can't stall the pipe.
-    let stderr_handle = stderr.map(|stderr| {
-        tokio::spawn(async move { drain_to_bounded_tail(stderr, 2048).await })
-    });
+    let stderr_handle =
+        stderr.map(|stderr| tokio::spawn(async move { drain_to_bounded_tail(stderr, 2048).await }));
 
     // Proposal mode spawns ffmpeg `-ss` decode children per match → tree-kill.
     #[cfg(windows)]
@@ -3823,10 +4222,14 @@ async fn detect_minimap_regions(
             }
         }
     };
+    #[cfg(unix)]
+    let process_group = unix_process_group_of_child(&child);
     let tracked = TrackedChild {
         child,
         #[cfg(windows)]
         job,
+        #[cfg(unix)]
+        process_group,
     };
     let tracked_id = track_child(tracked).await;
 
@@ -3905,6 +4308,930 @@ async fn detect_minimap_regions(
     Err(AppError::new("subprocess.exit_failed", detail).with_default_hint())
 }
 
+/// #1106 -- Request payload for the `start_indicators` Tauri command.
+///
+/// `write` は CLI の `--write/--no-write` (default: write) に対応するので
+/// `Option<bool>` にし、`Some(false)` のときだけ `--no-write` を渡す
+/// (`None` = CLI 既定の write をそのまま使う)。`region` は自動キャリブレーションが
+/// 失敗したときの fallback (`X,Y,W,H` ピクセル) で、CLI 側では `--region` と
+/// `--recalibrate` が排他 (同時指定は exit 5)。
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartIndicatorsRequest {
+    pub metadata_path: String,
+    #[serde(default)]
+    pub output_path: Option<String>,
+    #[serde(default)]
+    pub interval: Option<f64>,
+    #[serde(default)]
+    pub recalibrate: Option<bool>,
+    #[serde(default)]
+    pub write: Option<bool>,
+    #[serde(default)]
+    pub expected_mtime: Option<i64>,
+    #[serde(default)]
+    pub region: Option<[f64; 4]>,
+}
+
+/// #1106 -- `indicator_layout` (metadata.json に永続化されるのと同じ形)。
+///
+/// `anchor_x` / `anchor_y` はフレーム幅・高さで正規化したアンカー位置、`scale` は
+/// 1080p 参照レイアウトに対する倍率、`support` は合意に寄与したフレーム数、
+/// `source` は `"anchor"` (自動解決) / `"user"` (`--region` 由来) のいずれか。
+#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
+pub struct IndicatorLayoutPayload {
+    pub anchor_x: f64,
+    pub anchor_y: f64,
+    pub scale: f64,
+    pub support: u32,
+    pub confidence: f64,
+    pub source: String,
+}
+
+/// #1106 / #127 -- KO / ASSIST の 1 区間 (`schemas/metadata.schema.json` の
+/// `$defs/HighlightEvent`)。`timestamp` / `end` は元録画先頭からの絶対秒で、
+/// `match_index` は区間開始が属する試合の index (どの試合にも入らない場合は null)。
+/// `evidence` は自由 object (`samples` など)。GUI は `signal_id` だけを見て、
+/// 未知の値は描画しない (docs/superpowers/specs/2026-11-16-l4-event-output-format-design.md)。
+#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
+pub struct IndicatorEventPayload {
+    pub signal_id: String,
+    pub timestamp: f64,
+    pub end: f64,
+    pub score: f64,
+    pub evidence: serde_json::Value,
+    pub match_index: Option<u32>,
+}
+
+/// #1106 -- `start_indicators` の戻り値 (CLI `--json` 最終行 `complete` の本体)。
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct IndicatorsResult {
+    /// CLI が解決した metadata.json のパス。
+    pub metadata: String,
+    pub layout: IndicatorLayoutPayload,
+    /// 自動キャリブレーションをやり直したか (キャッシュ再利用 / `--region` では false)。
+    pub recalibrated: bool,
+    pub events: Vec<IndicatorEventPayload>,
+    /// `indicator_layout` を metadata.json へ書き戻したか (`--no-write` では false)。
+    pub wrote_metadata: bool,
+}
+
+/// #1106 -- `{"type":"progress"}` 行。`phase` は `calibrating` / `scanning`。
+/// `scanning` では layout (走査開始直後の 1 行) か processed_s / total_s
+/// (30 秒ごと) のどちらかが入る。frontend へは minimap-progress と同じく
+/// snake_case のまま emit する。
+#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
+pub struct IndicatorsProgress {
+    pub phase: String,
+    #[serde(default)]
+    pub layout: Option<IndicatorLayoutPayload>,
+    #[serde(default)]
+    pub processed_s: Option<f64>,
+    #[serde(default)]
+    pub total_s: Option<f64>,
+    /// #1140 -- 推定残り秒。CLI (`allaganeye indicators`) が実測から計算する SSoT で、
+    /// GUI は表示するだけ。`--json` の古い出力には無いので Option。
+    #[serde(default)]
+    pub eta_s: Option<f64>,
+}
+
+/// #1106 -- `allaganeye indicators --json` の stdout 1 行の分類結果。
+#[derive(Debug)]
+pub enum IndicatorsLine {
+    Progress(IndicatorsProgress),
+    Complete(IndicatorsResult),
+    /// `{"type":"error"}` 行。CLI はこの行を出したあと非 0 で exit する。
+    Error {
+        message: String,
+    },
+    /// 空行 / malformed JSON / 未知の type (forward-compat)。
+    Ignore,
+}
+
+/// #1106 -- Parse one stdout line from `allaganeye indicators --json`.
+///
+/// 空行・malformed・未知 type はすべて `IndicatorsLine::Ignore` にする
+/// (start_minimap の `parse_wire_event` と同じく silently skip し、途中の
+/// 雑多な出力で走査を止めない)。
+fn parse_indicators_line(line: &str) -> IndicatorsLine {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return IndicatorsLine::Ignore;
+    }
+    let value: serde_json::Value = match serde_json::from_str(trimmed) {
+        Ok(v) => v,
+        Err(_) => return IndicatorsLine::Ignore,
+    };
+    match value.get("type").and_then(|t| t.as_str()) {
+        Some("progress") => match serde_json::from_value::<IndicatorsProgress>(value) {
+            Ok(p) => IndicatorsLine::Progress(p),
+            Err(_) => IndicatorsLine::Ignore,
+        },
+        Some("complete") => match serde_json::from_value::<IndicatorsResult>(value) {
+            Ok(r) => IndicatorsLine::Complete(r),
+            Err(_) => IndicatorsLine::Ignore,
+        },
+        Some("error") => match value.get("message").and_then(|m| m.as_str()) {
+            Some(message) => IndicatorsLine::Error {
+                message: message.to_string(),
+            },
+            None => IndicatorsLine::Ignore,
+        },
+        _ => IndicatorsLine::Ignore,
+    }
+}
+
+/// #1106 -- Build the argv for `allaganeye indicators`.
+///
+/// spawn を伴わずに検証できるよう pure 関数に切り出す (build_minimap_argv と
+/// 同じ方針)。`--json` は常に付ける (この command は JSON Lines を 1 行ずつ
+/// parse する前提)。
+fn build_indicators_argv(req: &StartIndicatorsRequest) -> Vec<String> {
+    let mut argv = vec![
+        "indicators".to_string(),
+        req.metadata_path.clone(),
+        "--json".to_string(),
+    ];
+    if let Some(output) = &req.output_path {
+        argv.push("-o".to_string());
+        argv.push(output.clone());
+    }
+    if let Some(interval) = req.interval {
+        argv.push("--interval".to_string());
+        argv.push(format!("{}", interval));
+    }
+    if req.recalibrate == Some(true) {
+        argv.push("--recalibrate".to_string());
+    }
+    if req.write == Some(false) {
+        argv.push("--no-write".to_string());
+    }
+    if let Some(mtime) = req.expected_mtime {
+        argv.push("--expected-mtime".to_string());
+        argv.push(mtime.to_string());
+    }
+    if let Some(region) = req.region {
+        argv.push("--region".to_string());
+        argv.push(format!(
+            "{},{},{},{}",
+            region[0], region[1], region[2], region[3]
+        ));
+    }
+    argv
+}
+
+/// #1106 -- CLI の exit code を AppError に写す (spawn 後の失敗経路)。
+///
+/// - exit 6 (metadata mtime CAS 衝突) → `state.mtime_conflict`
+///   (書き戻し系 command 共通の ConflictModal を GUI が再利用できる)
+/// - exit 5 (オプション値不正) → `validation.range_invalid`
+/// - exit 130 (Ctrl+C / kill による中断) → `subprocess.cancelled`
+/// - exit 4 (レイアウト解決失敗) とその他 → `subprocess.exit_failed`
+///   (既存 code に detection 失敗専用のものがないため、CLI が出した
+///   `{"type":"error"}` 行の message を detail に載せて伝える)
+fn indicators_exit_error(
+    code: Option<i32>,
+    cli_error: Option<&str>,
+    stderr_tail: &[u8],
+) -> AppError {
+    if code == Some(6) {
+        return AppError::new(
+            "state.mtime_conflict",
+            "conflict: metadata.json was modified externally during indicators write",
+        )
+        .with_default_hint();
+    }
+    let tail = String::from_utf8_lossy(stderr_tail).trim().to_string();
+    let detail = match (cli_error, tail.is_empty()) {
+        (Some(message), true) => message.to_string(),
+        (Some(message), false) => format!("{}: {}", message, tail),
+        (None, true) => format!(
+            "python indicators subprocess exited unexpectedly (status: {:?})",
+            code
+        ),
+        (None, false) => format!(
+            "python indicators subprocess exited unexpectedly (status: {:?}): {}",
+            code, tail
+        ),
+    };
+    match code {
+        Some(5) => AppError::new("validation.range_invalid", detail).with_default_hint(),
+        // exit 130 = Ctrl+C / kill による中断。CLI は `{"type":"error","message":"cancelled"}`
+        // 行も出すが、ユーザー操作による中断として `subprocess.cancelled` に写す
+        // (この code は hint を持たない: UI 側で「キャンセルされました」を出す)。
+        Some(130) => AppError::new("subprocess.cancelled", detail).with_default_hint(),
+        _ => AppError::new("subprocess.exit_failed", detail).with_default_hint(),
+    }
+}
+
+/// #1106 -- Launch `allaganeye indicators <path> --json …` as a child process
+/// and stream `indicators-progress` events to the frontend until the process
+/// exits, then return the final `complete` payload.
+///
+/// metadata はパス渡し (stdin 不使用) なので、GUI 側で metadata 全体を Rust に
+/// 持ち上げる必要がない (start_minimap と同じ経路)。CLI exit 6 / 5 の写像は
+/// `indicators_exit_error` を参照。
+#[tauri::command]
+async fn start_indicators(
+    app: tauri::AppHandle,
+    req: StartIndicatorsRequest,
+) -> Result<IndicatorsResult, AppError> {
+    let cmd_spec = resolve_allaganeye_command(&app);
+    let mut cmd = tokio::process::Command::new(&cmd_spec.program);
+    for arg in &cmd_spec.prefix_args {
+        cmd.arg(arg);
+    }
+    for a in build_indicators_argv(&req) {
+        cmd.arg(a);
+    }
+    if let Some(cwd) = &cmd_spec.cwd {
+        cmd.current_dir(cwd);
+    }
+    cmd.env("PYTHONIOENCODING", "utf-8:replace")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    process_util::apply_no_window(&mut cmd);
+    process_util::apply_process_group(&mut cmd);
+
+    let mut child = cmd.spawn().map_err(|e| {
+        AppError::new(
+            "subprocess.spawn_failed",
+            format!("start_indicators spawn: {}", e),
+        )
+        .with_default_hint()
+    })?;
+
+    // #837 (P2-16) -- start_minimap と同じ順序: track より前に pipe を取る。
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+
+    // #837 (P2-15) -- stderr は bounded tail へ並行 drain する (chatty な child で
+    // OS pipe が詰まらないようにし、異常終了時の traceback を error detail に残す)。
+    let stderr_handle =
+        stderr.map(|stderr| tokio::spawn(async move { drain_to_bounded_tail(stderr, 2048).await }));
+
+    // indicators は Python から ffmpeg の rawvideo パイプを 1 本だけ起動する
+    // (match 単位の並列 encode はしない)。それでもキャンセル時に孫 ffmpeg を
+    // 取りこぼさないよう minimap と同じ Job Object で束ねる。
+    #[cfg(windows)]
+    let job: Option<process_util::job_object::ProcessJob> = {
+        match process_util::job_object::ProcessJob::new() {
+            Ok(j) => {
+                if let Some(raw) = child.raw_handle() {
+                    if let Err(e) = j.assign(raw) {
+                        eprintln!(
+                            "warning: AssignProcessToJobObject failed: {} \
+                             (indicators descendants may be orphaned on cancel)",
+                            e
+                        );
+                    }
+                } else {
+                    eprintln!(
+                        "warning: child.raw_handle() returned None for indicators \
+                         spawn (indicators descendants may be orphaned on cancel)"
+                    );
+                }
+                Some(j)
+            }
+            Err(e) => {
+                eprintln!(
+                    "warning: CreateJobObject failed: {} \
+                     (indicators descendants may be orphaned on cancel)",
+                    e
+                );
+                None
+            }
+        }
+    };
+    #[cfg(unix)]
+    let process_group = unix_process_group_of_child(&child);
+    let tracked = TrackedChild {
+        child,
+        #[cfg(windows)]
+        job,
+        #[cfg(unix)]
+        process_group,
+    };
+    let tracked_id = track_child(tracked).await;
+
+    let mut complete_capture: Option<IndicatorsResult> = None;
+    let mut cli_error: Option<String> = None;
+    if let Some(stdout) = stdout {
+        // #656 -- PYTHONIOENCODING=utf-8:replace を primary の保証とし、ここでも
+        // lossy UTF-8 で decode する defensive 層を重ねる (start_minimap と同じ)。
+        let mut reader = BufReader::new(stdout);
+        let mut line_buf: Vec<u8> = Vec::with_capacity(1024);
+
+        loop {
+            line_buf.clear();
+            match reader.read_until(b'\n', &mut line_buf).await {
+                Ok(0) => break,
+                Ok(_) => {
+                    while matches!(line_buf.last(), Some(b'\n') | Some(b'\r')) {
+                        line_buf.pop();
+                    }
+                    let line = String::from_utf8_lossy(&line_buf);
+                    match parse_indicators_line(&line) {
+                        IndicatorsLine::Progress(p) => {
+                            let _ = app.emit("indicators-progress", p);
+                        }
+                        IndicatorsLine::Complete(r) => complete_capture = Some(r),
+                        IndicatorsLine::Error { message } => cli_error = Some(message),
+                        IndicatorsLine::Ignore => {
+                            // forward-compat: 空行 / malformed / 未知 type は捨てる
+                        }
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+    }
+
+    let mut child = match untrack_child(tracked_id).await {
+        Some(c) => c,
+        None => {
+            return Err(
+                AppError::new("subprocess.cancelled", "indicators cancelled").with_default_hint(),
+            );
+        }
+    };
+    let status = child.wait().await.map_err(|e| {
+        AppError::new(
+            "subprocess.wait_failed",
+            format!("start_indicators wait: {}", e),
+        )
+        .with_default_hint()
+    })?;
+
+    let stderr_tail = match stderr_handle {
+        Some(h) => h.await.unwrap_or_default(),
+        None => Vec::new(),
+    };
+
+    if status.success() {
+        // Python は --json で必ず最後に complete 行を出す。ここに来るのは出力が
+        // truncate された / pipe が壊れた等の異常系で、exit 0 を「完了」と返すと
+        // 空の events を成功として扱ってしまうため明示的に失敗にする。
+        return complete_capture.ok_or_else(|| {
+            AppError::new(
+                "subprocess.exit_failed",
+                "python indicators subprocess exited cleanly without emitting a complete line",
+            )
+            .with_default_hint()
+        });
+    }
+
+    Err(indicators_exit_error(
+        status.code(),
+        cli_error.as_deref(),
+        &stderr_tail,
+    ))
+}
+
+/// #1131 -- Request payload for the `start_clips` Tauri command.
+///
+/// `pre` / `post` / `gap` / `codec` / `name_pattern` は CLI 既定に委ねるとき
+/// `None` にする (GUI が値を入れたときだけ argv に載せる)。`event_indexes` は
+/// **1 始まりの `events[]` 位置**で、GUI の「選択した 1 件だけ切り抜く」を担う
+/// (空 = 全クリップ)。`overwrite` は既定 false で、既存クリップがあると CLI が
+/// exit 5 で拒否する (無確認の truncate を防ぐ)。
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartClipsRequest {
+    pub metadata_path: String,
+    #[serde(default)]
+    pub output_dir: Option<String>,
+    #[serde(default)]
+    pub pre: Option<f64>,
+    #[serde(default)]
+    pub post: Option<f64>,
+    #[serde(default)]
+    pub gap: Option<f64>,
+    #[serde(default)]
+    pub codec: Option<String>,
+    #[serde(default)]
+    pub name_pattern: Option<String>,
+    #[serde(default)]
+    pub rank: Option<bool>,
+    /// CLI `--top N` (implies `--rank`). 上位 N **場面**を 1 回で切り抜く。
+    #[serde(default)]
+    pub top: Option<u32>,
+    #[serde(default)]
+    pub event_indexes: Vec<u32>,
+    #[serde(default)]
+    pub overwrite: bool,
+    /// CLI `--expected-mtime` (read-time CAS)。GUI が load 時の mtime を渡し、
+    /// `--event-index` の位置が古いまま実行されるのを防ぐ。
+    #[serde(default)]
+    pub expected_mtime: Option<i64>,
+}
+
+/// #1131 -- `allaganeye clips --json` の stdout 1 行の分類結果。
+///
+/// `progress` / `result` / `fallback` / `summary` は `export` と同じ wire 形状
+/// ([`WireEvent`]) なのでそのまま共有する。計画段階の失敗だけは
+/// `{"type":"error","message":"..."}` (match_index を持たない) なので、
+/// [`WireEvent::Error`] では deserialize できず、専用の variant で受ける
+/// (これを取りこぼすと GUI には exit code だけが届き、`events` が無い等の
+/// 理由が消える)。
+#[derive(Debug)]
+pub enum ClipsLine {
+    Event(WireEvent),
+    /// 計画段階の失敗 (exit 2 / 5 の直前に 1 行だけ出る)。
+    PlanningError {
+        message: String,
+    },
+    /// 空行 / malformed JSON / 未知の type (forward-compat)。
+    Ignore,
+}
+
+/// #1131 -- Parse one stdout line from `allaganeye clips --json`.
+fn parse_clips_line(line: &str) -> ClipsLine {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return ClipsLine::Ignore;
+    }
+    let value: serde_json::Value = match serde_json::from_str(trimmed) {
+        Ok(v) => v,
+        Err(_) => return ClipsLine::Ignore,
+    };
+    if value.get("type").and_then(|t| t.as_str()) == Some("error") {
+        // 計画段階の error 行は `message` だけを持つ。per-clip の error 行は
+        // `match_index` / `error_message` を持つので下の WireEvent 側で受ける。
+        if let Some(message) = value.get("message").and_then(|m| m.as_str()) {
+            return ClipsLine::PlanningError {
+                message: message.to_string(),
+            };
+        }
+    }
+    match serde_json::from_value::<WireEvent>(value) {
+        Ok(event) => ClipsLine::Event(event),
+        Err(_) => ClipsLine::Ignore,
+    }
+}
+
+/// #1131 -- Build the argv for `allaganeye clips`.
+///
+/// spawn を伴わずに検証できるよう pure 関数に切り出す (build_indicators_argv と
+/// 同じ方針)。`--json` は常に付ける (JSON Lines を 1 行ずつ parse する前提)。
+fn build_clips_argv(req: &StartClipsRequest) -> Vec<String> {
+    let mut argv = vec![
+        "clips".to_string(),
+        req.metadata_path.clone(),
+        "--json".to_string(),
+    ];
+    if let Some(output_dir) = &req.output_dir {
+        argv.push("--output-dir".to_string());
+        argv.push(output_dir.clone());
+    }
+    for (flag, value) in [("--pre", req.pre), ("--post", req.post), ("--gap", req.gap)] {
+        if let Some(seconds) = value {
+            argv.push(flag.to_string());
+            argv.push(format!("{}", seconds));
+        }
+    }
+    if let Some(codec) = &req.codec {
+        argv.push("--codec".to_string());
+        argv.push(codec.clone());
+    }
+    if let Some(pattern) = &req.name_pattern {
+        argv.push("--name-pattern".to_string());
+        argv.push(pattern.clone());
+    }
+    if req.rank == Some(true) || req.top.is_some() {
+        argv.push("--rank".to_string());
+    }
+    if let Some(top) = req.top {
+        argv.push("--top".to_string());
+        argv.push(top.to_string());
+    }
+    for index in &req.event_indexes {
+        argv.push("--event-index".to_string());
+        argv.push(index.to_string());
+    }
+    if let Some(mtime) = req.expected_mtime {
+        argv.push("--expected-mtime".to_string());
+        argv.push(mtime.to_string());
+    }
+    if req.overwrite {
+        argv.push("--overwrite".to_string());
+    }
+    argv
+}
+
+/// #1131 -- `start_clips` の戻り値。`summary` 相当の件数に加えて、実際に
+/// 書き出したクリップの絶対パスを返す (GUI が「どこに出たか」を出すため)。
+#[derive(Debug, serde::Serialize)]
+pub struct ClipsResult {
+    pub success: u32,
+    pub failure: u32,
+    pub skipped: u32,
+    pub cancelled: bool,
+    pub output_paths: Vec<String>,
+}
+
+/// #1131 -- CLI の exit code を AppError に写す (spawn 後の失敗経路)。
+///
+/// - exit 6 (metadata.json の read-time CAS 不一致 = 読み取り前に外部変更) →
+///   `state.mtime_conflict` (GUI は候補を読み直して再クリックを促す)
+/// - exit 5 (オプション値不正) → `validation.range_invalid` (message に CLI の理由文がそのまま入る)
+/// - exit 5 で既存出力の拒否 (`clip output(s) already exist`) → `io.already_exists` + 上書き/出力先変更の日本語 hint (#1229 R6 / 2-4)
+/// - exit 130 (Ctrl+C / kill による中断) → `subprocess.cancelled`
+/// - exit 2 (metadata 不在 / `events` 無し / source 不在) とその他 →
+///   `subprocess.exit_failed` (CLI の `{"type":"error"}` 行の message を
+///   detail に載せるので、`allaganeye indicators` を先に実行する等の
+///   案内は GUI にそのまま届く)
+fn name_pattern_error(detail: &str) -> Option<AppError> {
+    let message = if detail.contains("--name-pattern must stay inside") {
+        "名前パターンが出力フォルダの外（またはフォルダ自身）を指しています。"
+    } else if detail.contains("--name-pattern would overwrite the source video") {
+        "名前パターンが元の動画と同じファイルを指しています。"
+    } else if detail.contains("duplicate output filenames")
+        || detail.contains("maps two matches onto the same output file")
+    {
+        "複数の試合が同じファイル名に書き出されます。"
+    } else if detail.contains("hardlink") {
+        "書き出し先が元の動画と同じファイル（ハードリンク）を指しています。"
+    } else if detail.contains("invalid Windows filename") || detail.contains("reserved device name")
+    {
+        "名前パターンに Windows で使えない名前が含まれています。"
+    } else if detail.contains("produced an unusable output path") {
+        "名前パターンから出力パスを作れませんでした。"
+    } else {
+        return None;
+    };
+    Some(
+        AppError::new("validation.path_invalid", message).with_hint(
+            "名前パターンと保存先を確認してください（書き出し先の外や元の動画と同じファイルには書けません）",
+        ),
+    )
+}
+
+fn cli_exit_error(
+    program: &str,
+    code: Option<i32>,
+    cli_error: Option<&str>,
+    stderr_tail: &[u8],
+) -> AppError {
+    let tail = String::from_utf8_lossy(stderr_tail).trim().to_string();
+    // ae-eval7 gf7-02: CLI 自身の error 行があるときは stderr の "Error: ..." を
+    // 連結しない (同じ英文が 2 回並ぶのを防ぐ)。
+    let detail = match cli_error {
+        Some(message) => message.to_string(),
+        None if tail.is_empty() => format!(
+            "python {} subprocess exited unexpectedly (status: {:?})",
+            program, code
+        ),
+        None => format!(
+            "python {} subprocess exited unexpectedly (status: {:?}): {}",
+            program, code, tail
+        ),
+    };
+    match code {
+        // 読み取り前に metadata.json が外部変更された (--expected-mtime CAS)。
+        Some(6) => AppError::new("state.mtime_conflict", detail).with_default_hint(),
+        Some(5) => {
+            // #1229 R6 / 2-4: 既存出力の拒否 (exit 5) は「数値が範囲外」ではないので、
+            // 専用 code + 日本語 hint に写す (CLI 自身の文言で判定する。OS の
+            // "Cannot create a file when that file already exists." を拾わない)。
+            if detail.contains("clip output(s) already exist") {
+                let count = detail
+                    .split_whitespace()
+                    .next()
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .unwrap_or(0);
+                let example = detail
+                    .split("(e.g. ")
+                    .nth(1)
+                    .and_then(|s| s.split(");").next())
+                    .unwrap_or("");
+                let message = if example.is_empty() {
+                    "既存のクリップがあります。".to_string()
+                } else {
+                    format!("既存のクリップが {} 件あります（例: {}）。", count, example)
+                };
+                return AppError::new("io.already_exists", message).with_hint(
+                    "[上書きして切り抜く] で置き換えるか、既存のファイルを移動・削除してください",
+                );
+            }
+            if detail.contains("cannot create output directory") {
+                let target = detail
+                    .strip_prefix("cannot create output directory ")
+                    .unwrap_or("")
+                    .split(": [")
+                    .next()
+                    .unwrap_or("")
+                    .trim();
+                if detail.contains("path is too long") {
+                    let message = if target.is_empty() {
+                        "出力フォルダのパスが長すぎます。".to_string()
+                    } else {
+                        format!("出力フォルダのパスが長すぎます（{}）。", target)
+                    };
+                    return AppError::new("io.path_too_long", message)
+                        .with_hint("保存先を短いパスにしてください");
+                }
+                if detail.contains("invalid characters") {
+                    let message = if target.is_empty() {
+                        "出力フォルダのパスに Windows で使えない文字が含まれています。".to_string()
+                    } else {
+                        format!(
+                            "出力フォルダのパスに Windows で使えない文字が含まれています（{}）。",
+                            target
+                        )
+                    };
+                    return AppError::new("validation.path_invalid", message)
+                        .with_hint("保存先の名前を確認してください");
+                }
+                let message = if target.is_empty() {
+                    "出力フォルダを作成できませんでした。".to_string()
+                } else {
+                    format!("出力フォルダを作成できませんでした（{}）。", target)
+                };
+                return AppError::new("io.write_failed", message).with_hint(
+                    "出力先に同名のファイルがないか、書き込み権限があるか確認してください",
+                );
+            }
+            if let Some(err) = name_pattern_error(&detail) {
+                return err;
+            }
+            if program == "minimap" && detail.contains("--region") {
+                return AppError::new("validation.range_invalid", detail).with_default_hint();
+            }
+            // export / minimap の exit 5 は名前パターン・保存先の拒否が中心。
+            // 「数値が範囲外」の hint を付けない (ae-eval7 gf7-02 / ADV-03)。
+            if program == "export" || program == "minimap" {
+                return AppError::new("validation.path_invalid", detail)
+                    .with_hint("名前パターンと保存先を確認してください");
+            }
+            AppError::new("validation.range_invalid", detail).with_default_hint()
+        }
+        Some(130) => AppError::new("subprocess.cancelled", detail).with_default_hint(),
+        _ => AppError::new("subprocess.exit_failed", detail).with_default_hint(),
+    }
+}
+
+fn clips_exit_error(code: Option<i32>, cli_error: Option<&str>, stderr_tail: &[u8]) -> AppError {
+    cli_exit_error("clips", code, cli_error, stderr_tail)
+}
+
+/// 判断点 2 (a): `--event-index` は `--rank` / `--top` と併用可 (同じ N の
+/// 計画から、そのイベントを含むクリップを rank 番号のまま 1 本切る)。
+/// `--window` との排他は CLI が exit 5 で拒否する。
+fn validate_start_clips_request(req: &StartClipsRequest) -> Result<(), AppError> {
+    let _ = req;
+    Ok(())
+}
+
+/// #1131 -- Launch `allaganeye clips <path> --json ...` and stream
+/// `clips-progress` events to the frontend until the process exits, then
+/// return the aggregate (counts + written paths).
+///
+/// metadata はパス渡し (stdin 不使用) なので、GUI 側で metadata 全体を Rust に
+/// 持ち上げる必要がない (start_indicators と同じ経路)。`--json` の wire 形状は
+/// `export` と同一なので `WireEvent` / `ExportProgress` を再利用する。
+#[tauri::command]
+async fn start_clips(
+    app: tauri::AppHandle,
+    req: StartClipsRequest,
+) -> Result<ClipsResult, AppError> {
+    validate_start_clips_request(&req)?;
+    let cmd_spec = resolve_allaganeye_command(&app);
+    let mut cmd = tokio::process::Command::new(&cmd_spec.program);
+    for arg in &cmd_spec.prefix_args {
+        cmd.arg(arg);
+    }
+    for a in build_clips_argv(&req) {
+        cmd.arg(a);
+    }
+    if let Some(cwd) = &cmd_spec.cwd {
+        cmd.current_dir(cwd);
+    }
+    cmd.env("PYTHONIOENCODING", "utf-8:replace")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    process_util::apply_no_window(&mut cmd);
+    process_util::apply_process_group(&mut cmd);
+
+    let mut child = cmd.spawn().map_err(|e| {
+        AppError::new(
+            "subprocess.spawn_failed",
+            format!("start_clips spawn: {}", e),
+        )
+        .with_default_hint()
+    })?;
+
+    // #837 (P2-16) -- start_minimap / start_indicators と同じ順序: pipe を track 前に取る。
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+
+    let stderr_handle =
+        stderr.map(|stderr| tokio::spawn(async move { drain_to_bounded_tail(stderr, 2048).await }));
+
+    // clips は Python が N 本の ffmpeg を並列 spawn する (export と同じ)。
+    // キャンセル時に孫 ffmpeg を取りこぼさないよう Job Object で束ねる。
+    #[cfg(windows)]
+    let job: Option<process_util::job_object::ProcessJob> = {
+        match process_util::job_object::ProcessJob::new() {
+            Ok(j) => {
+                if let Some(raw) = child.raw_handle() {
+                    if let Err(e) = j.assign(raw) {
+                        eprintln!(
+                            "warning: AssignProcessToJobObject failed: {} \
+                             (clips descendants may be orphaned on cancel)",
+                            e
+                        );
+                    }
+                } else {
+                    eprintln!(
+                        "warning: child.raw_handle() returned None for clips \
+                         spawn (clips descendants may be orphaned on cancel)"
+                    );
+                }
+                Some(j)
+            }
+            Err(e) => {
+                eprintln!(
+                    "warning: CreateJobObject failed: {} \
+                     (clips descendants may be orphaned on cancel)",
+                    e
+                );
+                None
+            }
+        }
+    };
+    #[cfg(unix)]
+    let process_group = unix_process_group_of_child(&child);
+    let tracked = TrackedChild {
+        child,
+        #[cfg(windows)]
+        job,
+        #[cfg(unix)]
+        process_group,
+    };
+    let tracked_id = track_child(tracked).await;
+
+    let mut summary: Option<(u32, u32, u32, bool)> = None;
+    let mut output_paths: Vec<String> = Vec::new();
+    let mut cli_error: Option<String> = None;
+    if let Some(stdout) = stdout {
+        // #656 -- PYTHONIOENCODING=utf-8:replace を primary の保証とし、ここでも
+        // lossy UTF-8 で decode する defensive 層を重ねる (start_export と同じ)。
+        let mut reader = BufReader::new(stdout);
+        let mut line_buf: Vec<u8> = Vec::with_capacity(1024);
+
+        loop {
+            line_buf.clear();
+            match reader.read_until(b'\n', &mut line_buf).await {
+                Ok(0) => break,
+                Ok(_) => {
+                    while matches!(line_buf.last(), Some(b'\n') | Some(b'\r')) {
+                        line_buf.pop();
+                    }
+                    let line = String::from_utf8_lossy(&line_buf);
+                    match parse_clips_line(&line) {
+                        ClipsLine::Event(WireEvent::Progress {
+                            match_index,
+                            percent,
+                            stage,
+                        }) => {
+                            let _ = app.emit(
+                                "clips-progress",
+                                ExportProgress {
+                                    match_index,
+                                    percent,
+                                    stage,
+                                    message: None,
+                                    fallback_from: None,
+                                },
+                            );
+                        }
+                        ClipsLine::Event(WireEvent::Fallback {
+                            match_index,
+                            fallback_from,
+                            fallback_to,
+                            message,
+                        }) => {
+                            let _ = app.emit(
+                                "clips-progress",
+                                ExportProgress {
+                                    match_index,
+                                    percent: 0.0,
+                                    stage: "fallback".to_string(),
+                                    message: Some(message),
+                                    fallback_from: Some(format!(
+                                        "{} -> {}",
+                                        fallback_from, fallback_to
+                                    )),
+                                },
+                            );
+                        }
+                        ClipsLine::Event(WireEvent::Result {
+                            match_index,
+                            output_path,
+                            ..
+                        }) => {
+                            output_paths.push(output_path);
+                            let _ = app.emit(
+                                "clips-progress",
+                                ExportProgress {
+                                    match_index,
+                                    percent: 100.0,
+                                    stage: "done".to_string(),
+                                    message: None,
+                                    fallback_from: None,
+                                },
+                            );
+                        }
+                        ClipsLine::Event(WireEvent::Error {
+                            match_index,
+                            error_kind: _,
+                            error_message,
+                            error_hint,
+                        }) => {
+                            let _ = app.emit(
+                                "clips-progress",
+                                ExportProgress {
+                                    match_index,
+                                    percent: 0.0,
+                                    stage: "error".to_string(),
+                                    message: Some(if let Some(hint) = error_hint {
+                                        format!("{} ({})", error_message, hint)
+                                    } else {
+                                        error_message
+                                    }),
+                                    fallback_from: None,
+                                },
+                            );
+                        }
+                        ClipsLine::Event(WireEvent::Summary {
+                            success,
+                            failure,
+                            skipped,
+                            cancelled,
+                        }) => {
+                            summary = Some((success, failure, skipped, cancelled));
+                        }
+                        ClipsLine::Event(WireEvent::Unknown) | ClipsLine::Ignore => {
+                            // forward-compat: 空行 / malformed / 未知 type は捨てる
+                        }
+                        ClipsLine::PlanningError { message } => cli_error = Some(message),
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+    }
+
+    let mut child = match untrack_child(tracked_id).await {
+        Some(c) => c,
+        None => {
+            return Err(
+                AppError::new("subprocess.cancelled", "clips cancelled").with_default_hint()
+            );
+        }
+    };
+    let status = child.wait().await.map_err(|e| {
+        AppError::new("subprocess.wait_failed", format!("start_clips wait: {}", e))
+            .with_default_hint()
+    })?;
+
+    let stderr_tail = match stderr_handle {
+        Some(h) => h.await.unwrap_or_default(),
+        None => Vec::new(),
+    };
+
+    if let Some((success, failure, skipped, cancelled)) = summary {
+        return Ok(ClipsResult {
+            success,
+            failure,
+            skipped,
+            cancelled,
+            output_paths,
+        });
+    }
+
+    if status.success() {
+        // Python は `--json` で必ず summary 行を出す (0 件でも)。ここに来るのは
+        // 出力が truncate された等の異常系。
+        return Err(AppError::new(
+            "subprocess.exit_failed",
+            "python clips subprocess exited cleanly without emitting a summary line",
+        )
+        .with_default_hint());
+    }
+
+    Err(clips_exit_error(
+        status.code(),
+        cli_error.as_deref(),
+        &stderr_tail,
+    ))
+}
+
 pub fn run() {
     // #614 -- Rotate stale panic logs (>7 days) and detect unclean shutdown
     // from the previous session, BEFORE the Tauri builder runs so the
@@ -3928,7 +5255,8 @@ pub fn run() {
     // compile-time `#[cfg(...)]` so clippy on debug builds still considers
     // every integrity item "used" (the call site is a real expression in
     // both branches). Compiler optimises the dead branch out in debug.
-    let integrity_failure: Option<integrity::IntegrityErrorPayload> = if cfg!(not(debug_assertions)) {
+    let integrity_failure: Option<integrity::IntegrityErrorPayload> = if cfg!(not(debug_assertions))
+    {
         integrity::check_install_dir()
     } else {
         None
@@ -3941,7 +5269,6 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_shell::init())
         .setup(move |app| {
             // #614 -- Install panic hook now that we have an AppHandle for
             // best-effort emit. File log is the source of truth (panic emit
@@ -3990,6 +5317,8 @@ pub fn run() {
         start_export,
         start_minimap,
         detect_minimap_regions,
+        start_indicators,
+        start_clips,
         load_metadata,
         get_metadata_mtime,
         apply_changes,
@@ -4021,6 +5350,8 @@ pub fn run() {
         start_export,
         start_minimap,
         detect_minimap_regions,
+        start_indicators,
+        start_clips,
         load_metadata,
         get_metadata_mtime,
         apply_changes,
@@ -4057,6 +5388,9 @@ mod tests {
     use serde_json::json;
     use std::fs;
     use tempfile::TempDir;
+
+    /// Serialize tests that share the process-global `PROCESS_TRACKER`.
+    static PROCESS_TRACKER_TEST_MUTEX: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     /// #814 -- a fully valid metadata payload satisfying
     /// `validate_metadata_for_write`. Tests start from this and tweak one field
@@ -4122,7 +5456,10 @@ mod tests {
             "segments": [],
             "fallback_reason": null
         });
-        assert_eq!(validate_metadata_for_write(&p).unwrap_err().code, "parse.schema_invalid");
+        assert_eq!(
+            validate_metadata_for_write(&p).unwrap_err().code,
+            "parse.schema_invalid"
+        );
     }
 
     #[test]
@@ -4133,7 +5470,10 @@ mod tests {
             "segments": [{"time_range": [0.0], "region": {"x": 0.1, "y": 0.1, "w": 0.5, "h": 0.5, "confidence": 0.9, "source": "scorebar"}}],
             "fallback_reason": null
         });
-        assert_eq!(validate_metadata_for_write(&p).unwrap_err().code, "parse.schema_invalid");
+        assert_eq!(
+            validate_metadata_for_write(&p).unwrap_err().code,
+            "parse.schema_invalid"
+        );
     }
 
     #[test]
@@ -4152,7 +5492,10 @@ mod tests {
         p["minimap_regions"] = json!([
             {"match_index": 0, "region": {"x": 0.8, "y": 0.8, "w": 0.15, "h": 0.15, "confidence": 1.0, "source": "user"}}
         ]);
-        assert_eq!(validate_metadata_for_write(&p).unwrap_err().code, "parse.schema_invalid");
+        assert_eq!(
+            validate_metadata_for_write(&p).unwrap_err().code,
+            "parse.schema_invalid"
+        );
     }
 
     #[test]
@@ -4170,7 +5513,10 @@ mod tests {
             "coarse": {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0, "confidence": 1.0, "source": "full_frame"},
             "segments": []
         });
-        assert_eq!(validate_metadata_for_write(&p).unwrap_err().code, "parse.schema_invalid");
+        assert_eq!(
+            validate_metadata_for_write(&p).unwrap_err().code,
+            "parse.schema_invalid"
+        );
     }
 
     #[test]
@@ -4180,7 +5526,10 @@ mod tests {
         p["minimap_regions"] = json!([
             {"match_index": 1.5, "region": {"x": 0.8, "y": 0.8, "w": 0.15, "h": 0.15, "confidence": 1.0, "source": "user"}}
         ]);
-        assert_eq!(validate_metadata_for_write(&p).unwrap_err().code, "parse.schema_invalid");
+        assert_eq!(
+            validate_metadata_for_write(&p).unwrap_err().code,
+            "parse.schema_invalid"
+        );
     }
 
     #[test]
@@ -4214,7 +5563,10 @@ mod tests {
             "gpu_vendor_used": null,
             "vendor_preference": []
         });
-        assert_eq!(validate_metadata_for_write(&p).unwrap_err().code, "parse.schema_invalid");
+        assert_eq!(
+            validate_metadata_for_write(&p).unwrap_err().code,
+            "parse.schema_invalid"
+        );
     }
 
     #[test]
@@ -4224,7 +5576,10 @@ mod tests {
             "gpu_vendors_available": [],
             "vendor_preference": []
         });
-        assert_eq!(validate_metadata_for_write(&p).unwrap_err().code, "parse.schema_invalid");
+        assert_eq!(
+            validate_metadata_for_write(&p).unwrap_err().code,
+            "parse.schema_invalid"
+        );
     }
 
     #[test]
@@ -4238,14 +5593,20 @@ mod tests {
     fn write_validation_rejects_brightness_samples_nonpositive_interval() {
         let mut p = valid_metadata_payload();
         p["brightness_samples"] = json!({"interval_s": 0.0, "values": [1.0]});
-        assert_eq!(validate_metadata_for_write(&p).unwrap_err().code, "parse.schema_invalid");
+        assert_eq!(
+            validate_metadata_for_write(&p).unwrap_err().code,
+            "parse.schema_invalid"
+        );
     }
 
     #[test]
     fn write_validation_rejects_brightness_samples_value_out_of_range() {
         let mut p = valid_metadata_payload();
         p["brightness_samples"] = json!({"interval_s": 2.0, "values": [300.0]});
-        assert_eq!(validate_metadata_for_write(&p).unwrap_err().code, "parse.schema_invalid");
+        assert_eq!(
+            validate_metadata_for_write(&p).unwrap_err().code,
+            "parse.schema_invalid"
+        );
     }
 
     #[test]
@@ -4313,7 +5674,10 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let meta = tmp.path().join("metadata.json");
         let mut p = valid_metadata_payload();
-        p["matches"][0].as_object_mut().unwrap().remove("start_time");
+        p["matches"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("start_time");
         let err = apply_changes_sync(&meta, &p, None).unwrap_err();
         assert_eq!(err.code, "validation.boundary_invalid");
         assert!(!meta.exists());
@@ -4478,8 +5842,7 @@ mod tests {
 
         restore_from_original_sync(&meta).unwrap();
 
-        let current: Value =
-            serde_json::from_str(&fs::read_to_string(&meta).unwrap()).unwrap();
+        let current: Value = serde_json::from_str(&fs::read_to_string(&meta).unwrap()).unwrap();
         assert_eq!(current, pristine);
     }
 
@@ -4659,7 +6022,10 @@ mod tests {
         let list = read_recent_sync(&recent);
         assert_eq!(list.len(), RECENT_LIMIT);
         // Newest first.
-        assert_eq!(list[0].path, format!("E:\\video_{:02}.mkv", RECENT_LIMIT + 4));
+        assert_eq!(
+            list[0].path,
+            format!("E:\\video_{:02}.mkv", RECENT_LIMIT + 4)
+        );
         // Oldest still kept (5 fell off the bottom).
         assert_eq!(list[RECENT_LIMIT - 1].path, "E:\\video_05.mkv");
     }
@@ -4746,27 +6112,16 @@ mod tests {
         let recent = tmp.path().join("recent.json");
 
         // Pre-populate with a "ghost" — its backing file does not exist.
-        let ghost_path = tmp
-            .path()
-            .join("ghost.mkv")
-            .to_string_lossy()
-            .into_owned();
-        add_recent_sync(
-            &recent,
-            make_recent_entry(&ghost_path, "ghost.mkv"),
-        )
-        .unwrap();
+        let ghost_path = tmp.path().join("ghost.mkv").to_string_lossy().into_owned();
+        add_recent_sync(&recent, make_recent_entry(&ghost_path, "ghost.mkv")).unwrap();
         assert_eq!(read_recent_sync(&recent).len(), 1);
 
         // Now add a real file via the prune-aware wrapper.
         let real_path = tmp.path().join("real.mkv");
         fs::write(&real_path, b"x").unwrap();
         let real_str = real_path.to_string_lossy().into_owned();
-        let result = add_recent_with_prune(
-            &recent,
-            make_recent_entry(&real_str, "real.mkv"),
-        )
-        .unwrap();
+        let result =
+            add_recent_with_prune(&recent, make_recent_entry(&real_str, "real.mkv")).unwrap();
 
         // Ghost dropped, only the real entry remains, persisted and in-memory.
         assert_eq!(result.len(), 1);
@@ -4785,11 +6140,8 @@ mod tests {
         let real_path = tmp.path().join("only.mkv");
         fs::write(&real_path, b"x").unwrap();
         let real_str = real_path.to_string_lossy().into_owned();
-        let result = add_recent_with_prune(
-            &recent,
-            make_recent_entry(&real_str, "only.mkv"),
-        )
-        .unwrap();
+        let result =
+            add_recent_with_prune(&recent, make_recent_entry(&real_str, "only.mkv")).unwrap();
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].file_name, "only.mkv");
     }
@@ -4904,8 +6256,7 @@ mod tests {
         let meta = tmp.path().join("metadata.json");
         let body = "\u{FEFF}{\"source\":\"a.mkv\",\"matches\":[]}";
         std::fs::write(&meta, body.as_bytes()).unwrap();
-        let value = load_metadata_sync(&meta)
-            .expect("BOM-prefixed metadata.json should load");
+        let value = load_metadata_sync(&meta).expect("BOM-prefixed metadata.json should load");
         assert_eq!(value.get("source").and_then(|v| v.as_str()), Some("a.mkv"));
     }
 
@@ -4920,7 +6271,10 @@ mod tests {
         let s = thumbnail_semaphore();
         assert_eq!(s.available_permits(), 4);
         let permits: Vec<_> = (0..4).map(|_| s.try_acquire().unwrap()).collect();
-        assert!(s.try_acquire().is_err(), "5th concurrent thumbnail must be capped");
+        assert!(
+            s.try_acquire().is_err(),
+            "5th concurrent thumbnail must be capped"
+        );
         drop(permits);
         assert_eq!(s.available_permits(), 4);
     }
@@ -4937,8 +6291,7 @@ mod tests {
         let p = valid_metadata_payload();
         apply_changes_sync(&meta, &p, Some(current)).unwrap();
 
-        let after: Value =
-            serde_json::from_str(&fs::read_to_string(&meta).unwrap()).unwrap();
+        let after: Value = serde_json::from_str(&fs::read_to_string(&meta).unwrap()).unwrap();
         assert_eq!(after, p);
     }
 
@@ -4952,11 +6305,13 @@ mod tests {
         let stale: u64 = 1;
 
         let err = apply_changes_sync(&meta, &valid_metadata_payload(), Some(stale)).unwrap_err();
-        assert!(err.message.starts_with("conflict:"), "unexpected error: {err}");
+        assert!(
+            err.message.starts_with("conflict:"),
+            "unexpected error: {err}"
+        );
 
         // Conflict must not overwrite the file.
-        let current: Value =
-            serde_json::from_str(&fs::read_to_string(&meta).unwrap()).unwrap();
+        let current: Value = serde_json::from_str(&fs::read_to_string(&meta).unwrap()).unwrap();
         assert_eq!(current, json!({"v": 1}));
     }
 
@@ -4969,8 +6324,7 @@ mod tests {
         // None → check is bypassed even though the file already exists.
         let p = valid_metadata_payload();
         apply_changes_sync(&meta, &p, None).unwrap();
-        let after: Value =
-            serde_json::from_str(&fs::read_to_string(&meta).unwrap()).unwrap();
+        let after: Value = serde_json::from_str(&fs::read_to_string(&meta).unwrap()).unwrap();
         assert_eq!(after, p);
     }
 
@@ -5026,13 +6380,15 @@ mod tests {
         );
 
         // apply_changes_sync with the stale initial mtime must refuse the write.
-        let err = apply_changes_sync(&meta, &valid_metadata_payload(), Some(initial_mtime))
-            .unwrap_err();
-        assert!(err.message.starts_with("conflict:"), "unexpected error: {err}");
+        let err =
+            apply_changes_sync(&meta, &valid_metadata_payload(), Some(initial_mtime)).unwrap_err();
+        assert!(
+            err.message.starts_with("conflict:"),
+            "unexpected error: {err}"
+        );
 
         // File still reflects the external write (not overwritten).
-        let current: Value =
-            serde_json::from_str(&fs::read_to_string(&meta).unwrap()).unwrap();
+        let current: Value = serde_json::from_str(&fs::read_to_string(&meta).unwrap()).unwrap();
         assert_eq!(current, json!({"external": true}));
     }
 
@@ -5071,7 +6427,10 @@ mod tests {
         // The original m1 is now stale — attempting to apply with it must fail
         // (regression guard: prevents accepting pre-first-apply handles).
         let err = apply_changes_sync(&meta, &p4, Some(m1)).unwrap_err();
-        assert!(err.message.starts_with("conflict:"), "unexpected error: {err}");
+        assert!(
+            err.message.starts_with("conflict:"),
+            "unexpected error: {err}"
+        );
     }
 
     // #517 — draft auto-save tests.
@@ -5470,10 +6829,9 @@ mod tests {
         assert!(!json.contains("message"));
     }
 
-
     /// #466 review #4: 出力先親ディレクトリが存在しなければエラー。
-    /// 以前の `create_dir_all` (silent mkdir) は廃止されたので、存在しない
-    /// パスを渡すと「does not exist」エラーを返す。
+    /// 本 validator の契約: 存在しない親を持つパスを渡すと
+    /// 「does not exist」エラーを返す（実行時は CLI が mkdir する）。
     #[test]
     fn validate_output_parent_exists_rejects_missing_parent() {
         let tmp = TempDir::new().unwrap();
@@ -5503,7 +6861,12 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let bogus = tmp.path().join("does-not-exist");
         let err = validate_open_folder_request(&bogus.to_string_lossy()).unwrap_err();
-        assert!(err.message.contains("does not exist"), "got: {}", err);
+        assert!(err.message.contains("見つかりません"), "got: {}", err);
+        assert!(
+            err.hint.as_deref().unwrap_or("").contains("移動・削除"),
+            "got: {:?}",
+            err.hint
+        );
     }
 
     /// #545 review #6: 存在するディレクトリは accept (Windows のみ Ok、
@@ -5515,15 +6878,83 @@ mod tests {
         validate_open_folder_request(&tmp.path().to_string_lossy()).unwrap();
     }
 
-    /// #545 review #6: 非 Windows 環境では path が存在しても unsupported
-    /// エラーを返す。CI (Linux) でも安定して走る回帰テスト。
+    /// Linux では xdg-open で開けるため、実在 path を accept する。
     #[test]
-    #[cfg(not(target_os = "windows"))]
-    fn validate_open_folder_request_returns_unsupported_on_non_windows() {
+    #[cfg(target_os = "linux")]
+    fn validate_open_folder_request_accepts_existing_dir_on_linux() {
         let tmp = TempDir::new().unwrap();
-        let err =
-            validate_open_folder_request(&tmp.path().to_string_lossy()).unwrap_err();
+        validate_open_folder_request(&tmp.path().to_string_lossy()).unwrap();
+    }
+
+    /// Windows / Linux 以外では従来どおり unsupported エラーを返す。
+    #[test]
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    fn validate_open_folder_request_returns_unsupported_on_non_windows_non_linux() {
+        let tmp = TempDir::new().unwrap();
+        let err = validate_open_folder_request(&tmp.path().to_string_lossy()).unwrap_err();
         assert!(err.message.contains("Windows"), "got: {}", err);
+    }
+
+    /// ae-eval3 M4: `explorer.exe` に `/` 区切りのパスを渡すと別の場所
+    /// (ドキュメント) が開く。Windows 区切りへ正規化する。
+    #[test]
+    fn explorer_path_converts_forward_slashes() {
+        assert_eq!(explorer_path("E:/tmp/out/clips"), "E:\\tmp\\out\\clips");
+        assert_eq!(explorer_path("E:\\tmp\\out"), "E:\\tmp\\out");
+    }
+
+    #[test]
+    fn explorer_path_too_long_uses_utf16_units() {
+        assert!(!explorer_path_too_long(&"a".repeat(259)));
+        assert!(explorer_path_too_long(&"a".repeat(260)));
+        assert!(explorer_path_too_long(&"\u{1f600}".repeat(130)));
+    }
+
+    #[test]
+    fn explorer_arg_always_quotes_comma_paths() {
+        assert_eq!(explorer_arg("E:/tmp/a,b/clips"), "\"E:\\tmp\\a,b\\clips\"");
+    }
+
+    /// ae-eval6 gui-flows-04: 長すぎるパスの拒否は日本語で hint を返す。
+    #[test]
+    fn validate_open_folder_request_long_path_is_japanese_with_hint() {
+        let long = format!("C:\\{}", "a".repeat(300));
+        let err = validate_open_folder_request(&long).unwrap_err();
+        assert_eq!(err.code, "io.path_too_long");
+        assert!(
+            err.message.contains("パスが長すぎて"),
+            "got: {}",
+            err.message
+        );
+        assert!(err
+            .hint
+            .as_deref()
+            .unwrap_or("")
+            .contains("エクスプローラー"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn resolve_linux_open_target_canonicalizes_symlink() {
+        use std::os::unix::fs::symlink;
+        let tmp = TempDir::new().unwrap();
+        let target = tmp.path().join("real-dir");
+        fs::create_dir_all(&target).unwrap();
+        let link = tmp.path().join("-colon:dir");
+        symlink(&target, &link).unwrap();
+
+        let resolved = resolve_linux_open_target(&link.to_string_lossy()).unwrap();
+        assert!(resolved.is_absolute());
+        assert_eq!(resolved, fs::canonicalize(&target).unwrap());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn resolve_linux_open_target_rejects_missing_path() {
+        let tmp = TempDir::new().unwrap();
+        let missing = tmp.path().join("does-not-exist");
+        let err = resolve_linux_open_target(&missing.to_string_lossy()).unwrap_err();
+        assert_eq!(err.code, "io.read_failed");
     }
 
     /// #545 mystifying-ptolemy-d112b5 review (2026-04-25): track_child →
@@ -5535,6 +6966,7 @@ mod tests {
     /// Some を確認、最後に kill して残留を防ぐ。
     #[tokio::test]
     async fn track_child_then_untrack_returns_some() {
+        let _tracker_test_lock = PROCESS_TRACKER_TEST_MUTEX.lock().await;
         // PROCESS_TRACKER は process-global の OnceCell なので、別 test の
         // 残留を念のため drain。失敗しても無害。
         let _ = kill_tracked_processes().await;
@@ -5568,6 +7000,7 @@ mod tests {
     /// 既に kill された = 中断) のセマンティクス確認。
     #[tokio::test]
     async fn untrack_child_after_kill_tracked_returns_none() {
+        let _tracker_test_lock = PROCESS_TRACKER_TEST_MUTEX.lock().await;
         // 別 test の残留があれば drain。
         let _ = kill_tracked_processes().await;
 
@@ -5588,6 +7021,165 @@ mod tests {
         assert!(
             recovered.is_none(),
             "untrack_child should return None after kill_tracked_processes drained the tracker"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn process_group_id_from_pid_rejects_unsafe_pids() {
+        assert_eq!(process_group_id_from_pid(0), None);
+        assert_eq!(process_group_id_from_pid(1), None);
+        assert_eq!(process_group_id_from_pid(2), Some(2));
+        assert_eq!(process_group_id_from_pid(u32::MAX), None);
+    }
+
+    /// Calling `kill_process_group` with an unsafe PGID must be a no-op; if the
+    /// guard regresses this test process terminates and the test fails.
+    #[cfg(unix)]
+    #[test]
+    fn kill_process_group_ignores_unsafe_pgid() {
+        kill_process_group(0);
+        kill_process_group(1);
+        kill_process_group(-1);
+        kill_process_group(i32::MIN);
+    }
+
+    #[cfg(target_os = "linux")]
+    struct KillProcessGroupOnDrop(i32);
+
+    #[cfg(target_os = "linux")]
+    impl Drop for KillProcessGroupOnDrop {
+        fn drop(&mut self) {
+            if self.0 > 1 {
+                let _ = unsafe { libc::kill(-self.0, libc::SIGKILL) };
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn unix_process_is_alive(pid: i32) -> bool {
+        if unsafe { libc::kill(pid, 0) } != 0 {
+            return false;
+        }
+        match fs::read_to_string(format!("/proc/{pid}/stat")) {
+            Ok(stat) => {
+                let state = stat
+                    .rsplit_once(')')
+                    .and_then(|(_, rest)| rest.trim_start().chars().next());
+                state != Some('Z')
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// Cancelling must reap not only the direct child but also its descendants
+    /// (Python CLI -> ffmpeg), matching the Windows Job Object behavior.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn kill_tracked_processes_reaps_unix_descendants() {
+        let _tracker_test_lock = PROCESS_TRACKER_TEST_MUTEX.lock().await;
+        let _ = kill_tracked_processes().await;
+        let tmp = TempDir::new().unwrap();
+        let pid_file = tmp.path().join("grandchild.pid");
+        let script = format!("sleep 60 & echo $! > '{}'; wait", pid_file.display());
+        let mut cmd = tokio::process::Command::new("sh");
+        cmd.arg("-c")
+            .arg(script)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        process_util::apply_process_group(&mut cmd);
+        let child = cmd.spawn().expect("spawn sh");
+        let pgid = child.id().expect("child id") as i32;
+        let _process_group_guard = KillProcessGroupOnDrop(pgid);
+        let mut grandchild_pid = None;
+        for _ in 0..100 {
+            if let Ok(raw) = fs::read_to_string(&pid_file) {
+                if let Ok(pid) = raw.trim().parse::<i32>() {
+                    grandchild_pid = Some(pid);
+                    break;
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        let grandchild = grandchild_pid.expect("grandchild pid file");
+        assert!(
+            unix_process_is_alive(grandchild),
+            "grandchild should start alive"
+        );
+        let tracked = TrackedChild {
+            child,
+            #[cfg(windows)]
+            job: None,
+            #[cfg(unix)]
+            process_group: Some(pgid),
+        };
+        let _id = track_child(tracked).await;
+        assert_eq!(kill_tracked_processes().await.unwrap(), 1);
+        let mut dead = false;
+        for _ in 0..100 {
+            if !unix_process_is_alive(grandchild) {
+                dead = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        if !dead {
+            let _ = unsafe { libc::kill(-pgid, libc::SIGKILL) };
+        }
+        assert!(
+            dead,
+            "grandchild {} should be reaped with the process group",
+            grandchild
+        );
+    }
+
+    /// A failure between `spawn` and `track_child` (e.g. stdin write EPIPE in
+    /// `start_export`) must still reap the Unix process group via
+    /// `abandon_spawned_child`; otherwise the orphaned CLI/ffmpeg keeps running.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn abandon_spawned_child_kills_unix_process_group() {
+        let tmp = TempDir::new().unwrap();
+        let pid_file = tmp.path().join("grandchild.pid");
+        let script = format!("sleep 60 & echo $! > '{}'; wait", pid_file.display());
+        let mut cmd = tokio::process::Command::new("sh");
+        cmd.arg("-c")
+            .arg(script)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        process_util::apply_process_group(&mut cmd);
+        let child = cmd.spawn().expect("spawn sh");
+        let pgid = child.id().expect("child id") as i32;
+        let _process_group_guard = KillProcessGroupOnDrop(pgid);
+        let mut grandchild_pid = None;
+        for _ in 0..100 {
+            if let Ok(raw) = fs::read_to_string(&pid_file) {
+                if let Ok(pid) = raw.trim().parse::<i32>() {
+                    grandchild_pid = Some(pid);
+                    break;
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        let grandchild = grandchild_pid.expect("grandchild pid file");
+        assert!(unix_process_is_alive(grandchild));
+
+        abandon_spawned_child(child).await;
+
+        let mut dead = false;
+        for _ in 0..100 {
+            if !unix_process_is_alive(grandchild) {
+                dead = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert!(
+            dead,
+            "grandchild {} should be reaped when abandoning a spawned child",
+            grandchild
         );
     }
 
@@ -5615,7 +7207,10 @@ mod tests {
     /// (bitrate, speed, fps, ...) must return None so we don't emit noise.
     #[test]
     fn parse_progress_line_detects_end_and_ignores_others() {
-        assert_eq!(parse_progress_line("progress=end"), Some(ProgressSignal::End));
+        assert_eq!(
+            parse_progress_line("progress=end"),
+            Some(ProgressSignal::End)
+        );
         assert_eq!(parse_progress_line("progress=continue"), None);
         assert_eq!(parse_progress_line("bitrate=512.0kbits/s"), None);
         assert_eq!(parse_progress_line("speed=1.5x"), None);
@@ -5652,8 +7247,16 @@ mod tests {
         for _ in 0..10 {
             append_bounded_tail(&mut tail, &vec![b'x'; 1000], 2048);
         }
-        assert!(tail.len() <= 4096, "tail must stay bounded, got {}", tail.len());
-        assert!(tail.len() >= 2048, "tail should retain trailing bytes, got {}", tail.len());
+        assert!(
+            tail.len() <= 4096,
+            "tail must stay bounded, got {}",
+            tail.len()
+        );
+        assert!(
+            tail.len() >= 2048,
+            "tail should retain trailing bytes, got {}",
+            tail.len()
+        );
     }
 
     #[test]
@@ -5669,8 +7272,16 @@ mod tests {
     async fn drain_to_bounded_tail_bounds_newline_free_stream() {
         let huge = vec![b'x'; 100_000]; // no '\n' anywhere
         let tail = drain_to_bounded_tail(&huge[..], 2048).await;
-        assert!(tail.len() <= 4096, "tail must stay bounded, got {}", tail.len());
-        assert!(tail.len() >= 2048, "tail should retain trailing bytes, got {}", tail.len());
+        assert!(
+            tail.len() <= 4096,
+            "tail must stay bounded, got {}",
+            tail.len()
+        );
+        assert!(
+            tail.len() >= 2048,
+            "tail should retain trailing bytes, got {}",
+            tail.len()
+        );
         assert!(tail.iter().all(|&b| b == b'x'));
     }
 
@@ -5682,8 +7293,15 @@ mod tests {
             data.extend_from_slice(format!("frame={i}\r").as_bytes());
         }
         let tail = drain_to_bounded_tail(&data[..], 2048).await;
-        assert!(tail.len() <= 4096, "tail must stay bounded, got {}", tail.len());
-        assert!(tail.ends_with(b"frame=4999\r"), "most recent progress retained");
+        assert!(
+            tail.len() <= 4096,
+            "tail must stay bounded, got {}",
+            tail.len()
+        );
+        assert!(
+            tail.ends_with(b"frame=4999\r"),
+            "most recent progress retained"
+        );
     }
 
     // #838 anti-regression guard -- start_detect must delegate its stderr drain
@@ -5704,6 +7322,40 @@ mod tests {
     // `BufReader::new(stderr)` substring check). The initializer line must BE the
     // bounded delegation expression. (Idios-approved approach A; a syn AST check
     // was the considered-heavier alternative.)
+    #[test]
+    fn spawn_error_paths_abandon_untracked_children() {
+        let src = include_str!("lib.rs");
+        for func in ["async fn start_detect(", "async fn start_export("] {
+            let start = src
+                .find(func)
+                .unwrap_or_else(|| panic!("`{func}` must exist"));
+            let rest = &src[start + func.len()..];
+            let end = rest.find("\nasync fn ").unwrap_or(rest.len());
+            let body = &rest[..end];
+            assert!(
+                body.contains("abandon_spawned_child"),
+                "`{func}` must clean up a spawned-but-untracked child on pre-track errors"
+            );
+        }
+
+        // Serialization must happen before spawn so a serialization error can
+        // never leave a child running untracked.
+        let start = src
+            .find("async fn start_export(")
+            .expect("start_export must exist");
+        let rest = &src[start + "async fn start_export(".len()..];
+        let end = rest.find("\nasync fn ").unwrap_or(rest.len());
+        let body = &rest[..end];
+        let serialize = body
+            .find("serde_json::to_vec(&req.metadata_json)")
+            .expect("start_export must serialize metadata");
+        let spawn = body.find("cmd.spawn()").expect("start_export must spawn");
+        assert!(
+            serialize < spawn,
+            "start_export must serialize metadata before spawning the child"
+        );
+    }
+
     #[test]
     fn start_detect_delegates_stderr_drain_to_bounded_helper() {
         let src = include_str!("lib.rs");
@@ -5903,8 +7555,7 @@ mod tests {
     #[test]
     fn parse_with_warn_whitespace_only_no_warn() {
         let mut warns: Vec<String> = Vec::new();
-        let result =
-            parse_detect_progress_line_with_warn("   \n", |m| warns.push(m.to_string()));
+        let result = parse_detect_progress_line_with_warn("   \n", |m| warns.push(m.to_string()));
         assert!(result.is_none());
         assert!(warns.is_empty());
     }
@@ -5913,8 +7564,7 @@ mod tests {
     fn parse_with_warn_valid_json_no_warn() {
         let mut warns: Vec<String> = Vec::new();
         let line = r#"{"phase":"scan","completed":12,"total":100,"elapsed_s":1.25}"#;
-        let result =
-            parse_detect_progress_line_with_warn(line, |m| warns.push(m.to_string()));
+        let result = parse_detect_progress_line_with_warn(line, |m| warns.push(m.to_string()));
         assert!(result.is_some());
         assert!(warns.is_empty());
     }
@@ -5937,8 +7587,7 @@ mod tests {
         // 67 chars (63 x + 制御文字 \x01 + 3 y) を作り、64 char truncate と
         // \x01 → \\x01 escape の両方が warn message に現れることを確認する
         let line = format!("{}{}", "x".repeat(63), "\x01yyy");
-        let result =
-            parse_detect_progress_line_with_warn(&line, |m| warns.push(m.to_string()));
+        let result = parse_detect_progress_line_with_warn(&line, |m| warns.push(m.to_string()));
         assert!(result.is_none());
         assert_eq!(warns.len(), 1);
         // 64 char truncate (\x01 escape の 4 char を含む、x 63 + control の 1 char = 64 char、escape は format 後に 4 char に膨れる)
@@ -5973,11 +7622,7 @@ mod tests {
 
     #[test]
     fn detect_command_args_omits_optional_flags_when_unset() {
-        let args = detect_command_args(
-            "in.mkv",
-            "out",
-            &DetectParams::default(),
-        );
+        let args = detect_command_args("in.mkv", "out", &DetectParams::default());
         let joined = args.join(" ");
         assert!(!joined.contains("--blackout-threshold"));
         assert!(!joined.contains("--no-audio"));
@@ -5985,6 +7630,41 @@ mod tests {
         assert!(!joined.contains("--gpu"));
         assert!(!joined.contains("--no-gpu"));
         assert!(!joined.contains("--workers"));
+        assert!(!joined.contains("--indicators"));
+        assert!(!joined.contains("--min-blackout-duration"));
+        assert!(!joined.contains("--min-match-duration"));
+    }
+
+    /// #1141 -- KO / ASSIST 統合。`Some(true)` -> `--indicators`、
+    /// `Some(false)` -> `--no-indicators`、`None` -> どちらも載せない。
+    #[test]
+    fn detect_command_args_translates_indicators_tristate() {
+        let args_on = detect_command_args(
+            "in.mkv",
+            "out",
+            &DetectParams {
+                indicators: Some(true),
+                ..Default::default()
+            },
+        );
+        assert!(args_on.iter().any(|a| a == "--indicators"));
+
+        // #1141: CLI の既定は ON なので、OFF は明示的に `--no-indicators` を送る。
+        let args_off = detect_command_args(
+            "in.mkv",
+            "out",
+            &DetectParams {
+                indicators: Some(false),
+                ..Default::default()
+            },
+        );
+        assert!(args_off.iter().any(|a| a == "--no-indicators"));
+        assert!(!args_off.iter().any(|a| a == "--indicators"));
+
+        // `None` は CLI 既定 (= ON) に任せるので、どちらの flag も載せない。
+        let args_auto = detect_command_args("in.mkv", "out", &DetectParams::default());
+        assert!(!args_auto.iter().any(|a| a == "--no-indicators"));
+        assert!(!args_auto.iter().any(|a| a == "--indicators"));
     }
 
     #[test]
@@ -6002,6 +7682,42 @@ mod tests {
             .position(|a| a == "--blackout-threshold")
             .expect("flag missing");
         assert_eq!(args[idx + 1], "20");
+    }
+
+    // -- #1255 / #1256 duration controls ------------------------------
+
+    #[test]
+    fn detect_command_args_emits_duration_controls_when_provided() {
+        let args = detect_command_args(
+            "in.mkv",
+            "out",
+            &DetectParams {
+                min_blackout_duration: Some(0.5),
+                min_match_duration: Some(60.0),
+                ..Default::default()
+            },
+        );
+        let min_blackout = args
+            .iter()
+            .position(|a| a == "--min-blackout-duration")
+            .expect("min-blackout-duration flag missing");
+        assert_eq!(args[min_blackout + 1], "0.5");
+        let min_match = args
+            .iter()
+            .position(|a| a == "--min-match-duration")
+            .expect("min-match-duration flag missing");
+        assert_eq!(args[min_match + 1], "60");
+    }
+
+    #[test]
+    fn detect_params_deserializes_camel_case_duration_controls() {
+        let params: DetectParams = serde_json::from_value(json!({
+            "minBlackoutDuration": 0.5,
+            "minMatchDuration": 60.0,
+        }))
+        .expect("frontend payload should deserialize");
+        assert_eq!(params.min_blackout_duration, Some(0.5));
+        assert_eq!(params.min_match_duration, Some(60.0));
     }
 
     #[test]
@@ -6031,11 +7747,7 @@ mod tests {
         assert!(!args_off.iter().any(|a| a == "--gpu"));
 
         // None -> neither flag (CLI auto-selects)
-        let args_auto = detect_command_args(
-            "in.mkv",
-            "out",
-            &DetectParams::default(),
-        );
+        let args_auto = detect_command_args("in.mkv", "out", &DetectParams::default());
         assert!(!args_auto.iter().any(|a| a == "--gpu" || a == "--no-gpu"));
     }
 
@@ -6109,6 +7821,116 @@ mod tests {
         assert!(!args.iter().any(|a| a == "--gpu-vendor"));
     }
 
+    // -- #1136 detection path (--masked / --vtuber) -----------------------
+
+    /// #1136 -- 「標準」経路 (`masked` / `vtuber` とも未指定) の argv が
+    /// #1136 以前と完全一致すること。差分が 1 要素でも出たら (完了条件
+    /// 「1 バイトも変わらない」) この assert が落ちる。
+    #[test]
+    fn detect_command_args_omits_both_for_standard() {
+        let args = detect_command_args("in.mkv", "out", &DetectParams::default());
+        assert_eq!(
+            args,
+            vec!["detect", "in.mkv", "-o", "out", "--progress-format", "json",]
+        );
+    }
+
+    #[test]
+    fn detect_command_args_emits_masked_only_when_true() {
+        let args_on = detect_command_args(
+            "in.mkv",
+            "out",
+            &DetectParams {
+                masked: Some(true),
+                ..Default::default()
+            },
+        );
+        assert!(args_on.iter().any(|a| a == "--masked"));
+        assert!(!args_on.iter().any(|a| a == "--vtuber"));
+        assert_eq!(args_on.last().map(String::as_str), Some("--masked"));
+
+        // `Some(false)` は「標準」と同じ (flag を載せない)。
+        let args_off = detect_command_args(
+            "in.mkv",
+            "out",
+            &DetectParams {
+                masked: Some(false),
+                ..Default::default()
+            },
+        );
+        assert!(!args_off.iter().any(|a| a == "--masked"));
+        assert_eq!(
+            args_off,
+            detect_command_args("in.mkv", "out", &DetectParams::default())
+        );
+    }
+
+    #[test]
+    fn detect_command_args_emits_vtuber_only_when_true() {
+        let args_on = detect_command_args(
+            "in.mkv",
+            "out",
+            &DetectParams {
+                vtuber: Some(true),
+                ..Default::default()
+            },
+        );
+        assert!(args_on.iter().any(|a| a == "--vtuber"));
+        assert!(!args_on.iter().any(|a| a == "--masked"));
+
+        let args_off = detect_command_args(
+            "in.mkv",
+            "out",
+            &DetectParams {
+                vtuber: Some(false),
+                ..Default::default()
+            },
+        );
+        assert!(!args_off.iter().any(|a| a == "--vtuber"));
+    }
+
+    /// #1136 -- `--masked` と `--vtuber` の同時指定は Rust 側で拒否する
+    /// (CLI の exit 5 に到達する前に、frontend の型に依存せずに止める)。
+    #[test]
+    fn detect_params_conflict_rejects_masked_and_vtuber() {
+        let err = detect_params_conflict(&DetectParams {
+            masked: Some(true),
+            vtuber: Some(true),
+            ..Default::default()
+        })
+        .expect("both flags must be rejected");
+        assert_eq!(err.code, "validation.detection_path_conflict");
+        assert!(err.hint.is_some(), "conflict must carry the default hint");
+    }
+
+    /// 単独選択と「未指定 = 標準」は通す (過剰拒否しないことの pin)。
+    #[test]
+    fn detect_params_conflict_allows_single_or_no_path() {
+        for params in [
+            DetectParams::default(),
+            DetectParams {
+                masked: Some(true),
+                ..Default::default()
+            },
+            DetectParams {
+                vtuber: Some(true),
+                ..Default::default()
+            },
+            // `Some(false)` は flag を載せない = 標準と同じなので衝突しない。
+            DetectParams {
+                masked: Some(false),
+                vtuber: Some(true),
+                ..Default::default()
+            },
+        ] {
+            assert!(
+                detect_params_conflict(&params).is_none(),
+                "unexpected conflict for {:?}",
+                params
+            );
+        }
+    }
+
     // -- #646 resolve_allaganeye_command parts -----------------------------
 
     /// Custom path via env var wins.
@@ -6137,8 +7959,7 @@ mod tests {
         let bat = tmp.path().join("allaganeye.bat");
         fs::write(&bat, "@echo off\r\n").unwrap();
 
-        let cmd = resolve_from_resource_dir(tmp.path())
-            .expect("bat present should resolve");
+        let cmd = resolve_from_resource_dir(tmp.path()).expect("bat present should resolve");
         assert_eq!(cmd.program, bat.to_string_lossy().to_string());
         assert!(cmd.prefix_args.is_empty());
         assert!(cmd.cwd.is_none());
@@ -6152,13 +7973,19 @@ mod tests {
         assert!(resolve_from_resource_dir(tmp.path()).is_none());
     }
 
-    /// Python fallback always builds `python -m allaganeye` regardless
-    /// of cwd.
+    /// Python fallback always builds `python/python3 -m allaganeye` regardless
+    /// of cwd. Windows ships `python.exe`; Debian/Ubuntu only has `python3`.
     #[test]
     fn resolve_python_fallback_uses_minus_m_allaganeye() {
         let cmd = resolve_python_fallback(None);
+        #[cfg(target_os = "windows")]
         assert_eq!(cmd.program, "python");
-        assert_eq!(cmd.prefix_args, vec!["-m".to_string(), "allaganeye".to_string()]);
+        #[cfg(not(target_os = "windows"))]
+        assert_eq!(cmd.program, "python3");
+        assert_eq!(
+            cmd.prefix_args,
+            vec!["-m".to_string(), "allaganeye".to_string()]
+        );
         assert!(cmd.cwd.is_none());
 
         let tmp = TempDir::new().unwrap();
@@ -6181,8 +8008,7 @@ mod tests {
         let canonical_root = fs::canonicalize(tmp.path()).unwrap();
         let canonical_deeper = fs::canonicalize(&deeper).unwrap();
 
-        let found = find_worktree_root(Some(canonical_deeper))
-            .expect("anchor should be found");
+        let found = find_worktree_root(Some(canonical_deeper)).expect("anchor should be found");
         let canonical_found = fs::canonicalize(&found).unwrap();
         assert_eq!(canonical_found, canonical_root);
     }
@@ -6333,8 +8159,8 @@ mod tests {
         // 前日 log は内容あり
         let yesterday = logging::ymd_compact_yesterday();
         {
-            let mut f = std::fs::File::create(log_dir.join(format!("error-{}.log", yesterday)))
-                .unwrap();
+            let mut f =
+                std::fs::File::create(log_dir.join(format!("error-{}.log", yesterday))).unwrap();
             writeln!(f, "yesterday line").unwrap();
         }
         let result = read_error_log_tail_inner(log_dir, 300).unwrap();
@@ -6403,14 +8229,26 @@ mod tests {
     fn probe_environment_info_disk_drive_strips_trailing_separator() {
         // Windows sysinfo の mount_point は "C:\\" 形式。disk_drive は trailing
         // separator なし ("C:") であること (bug_report.yml placeholder の "on E:" 形式)。
+        // Linux のルートマウント "/" はこれ以上 strip すると空文字列になるため
+        // そのまま "/" を表示ラベルとして残す。
         let probe = probe_environment_info_inner();
         if let Some(drive) = probe.disk_drive {
-            assert!(
-                !drive.ends_with('\\') && !drive.ends_with('/'),
-                "disk_drive should not end with separator, got '{}'",
-                drive
-            );
+            if drive != "/" {
+                assert!(
+                    !drive.ends_with('\\') && !drive.ends_with('/'),
+                    "disk_drive should not end with separator, got '{}'",
+                    drive
+                );
+            }
         }
+    }
+
+    #[test]
+    fn strip_trailing_separator_keeps_root_and_trims_windows_mounts() {
+        assert_eq!(strip_trailing_separator("/"), "/");
+        assert_eq!(strip_trailing_separator("C:\\"), "C:");
+        assert_eq!(strip_trailing_separator("/home"), "/home");
+        assert_eq!(strip_trailing_separator(""), "");
     }
 
     #[test]
@@ -6488,7 +8326,11 @@ mod start_export_wire_tests {
         let line = r#"{"type":"progress","match_index":2,"percent":33.5,"stage":"encoding"}"#;
         let ev = parse_wire_event(line).expect("parse");
         match ev {
-            WireEvent::Progress { match_index, percent, stage } => {
+            WireEvent::Progress {
+                match_index,
+                percent,
+                stage,
+            } => {
                 assert_eq!(match_index, 2);
                 assert!((percent - 33.5).abs() < 0.001);
                 assert_eq!(stage, "encoding");
@@ -6502,7 +8344,12 @@ mod start_export_wire_tests {
         let line = r#"{"type":"summary","success":3,"failure":1,"skipped":0,"cancelled":false}"#;
         let ev = parse_wire_event(line).expect("parse");
         match ev {
-            WireEvent::Summary { success, failure, skipped, cancelled } => {
+            WireEvent::Summary {
+                success,
+                failure,
+                skipped,
+                cancelled,
+            } => {
                 assert_eq!(success, 3);
                 assert_eq!(failure, 1);
                 assert_eq!(skipped, 0);
@@ -6530,24 +8377,86 @@ mod start_export_wire_tests {
 
     // -- #893 build_minimap_argv tests ----------------------------------------
 
+    // `build_*_argv` now validates against the host platform (#1193), so the
+    // "absolute output dir" fixtures differ between Windows and POSIX runs.
+    #[cfg(windows)]
+    const TEST_ABS_OUT_DIR: &str = "C:/out";
+    #[cfg(not(windows))]
+    const TEST_ABS_OUT_DIR: &str = "/tmp/out";
+
     #[test]
     fn minimap_argv_includes_region_and_expected_mtime() {
         let req = StartMinimapRequest {
             metadata_path: "C:/x/metadata.json".into(),
             region: "10,20,300,400".into(),
-            output_dir: "C:/x/minimap".into(),
+            output_dir: TEST_ABS_OUT_DIR.into(),
             name_pattern: "{idx:03}_{type}_{start}_minimap.mp4".into(),
             excluded_indexes: vec![2, 3],
             expected_mtime_ms: Some(1_700_000_000_000),
             overwrite: false,
         };
-        let argv = build_minimap_argv(&req);
+        let argv = build_minimap_argv(&req).expect("absolute output dir");
         assert!(argv.contains(&"minimap".to_string()));
         assert!(argv.contains(&"C:/x/metadata.json".to_string()));
         assert!(argv.contains(&"--json".to_string()));
-        assert!(argv.windows(2).any(|w| w[0] == "--region" && w[1] == "10,20,300,400"));
-        assert!(argv.windows(2).any(|w| w[0] == "--expected-mtime" && w[1] == "1700000000000"));
-        assert!(argv.windows(2).any(|w| w[0] == "--exclude" && w[1] == "2,3"));
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--region" && w[1] == "10,20,300,400"));
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--expected-mtime" && w[1] == "1700000000000"));
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--exclude" && w[1] == "2,3"));
+    }
+
+    #[test]
+    fn minimap_argv_rejects_non_absolute_output_dir() {
+        // #1193: the guard lives in build_minimap_argv, so deleting it there
+        // fails this test (and the command must call the builder to spawn).
+        let req = StartMinimapRequest {
+            metadata_path: "m.json".into(),
+            region: "0,0,16,16".into(),
+            output_dir: "out".into(),
+            name_pattern: "p.mp4".into(),
+            excluded_indexes: vec![],
+            expected_mtime_ms: Some(1),
+            overwrite: false,
+        };
+        let err = build_minimap_argv(&req).expect_err("relative output dir must reject");
+        assert_eq!(err.code, "validation.path_not_absolute");
+    }
+
+    #[test]
+    fn export_argv_rejects_non_absolute_output_dir() {
+        // #1193: the guard lives in build_export_argv.
+        let req = StartExportRequest {
+            metadata_json: serde_json::json!({}),
+            output_dir: "E:".into(),
+            codec: "copy".into(),
+            name_pattern: "m.mp4".into(),
+            excluded_indexes: vec![],
+        };
+        let err = build_export_argv(&req).expect_err("drive-relative output dir must reject");
+        assert_eq!(err.code, "validation.path_not_absolute");
+    }
+
+    #[test]
+    fn export_argv_includes_output_dir_and_exclude() {
+        let req = StartExportRequest {
+            metadata_json: serde_json::json!({}),
+            output_dir: TEST_ABS_OUT_DIR.into(),
+            codec: "h264".into(),
+            name_pattern: "m.mp4".into(),
+            excluded_indexes: vec![1, 2],
+        };
+        let argv = build_export_argv(&req).expect("absolute output dir");
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--output-dir" && w[1] == TEST_ABS_OUT_DIR));
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--exclude" && w[1] == "1,2"));
     }
 
     /// overwrite=true with a stale mtime: --expected-mtime must be ABSENT
@@ -6555,12 +8464,15 @@ mod start_export_wire_tests {
     #[test]
     fn minimap_argv_omits_expected_mtime_when_overwrite() {
         let req = StartMinimapRequest {
-            metadata_path: "m.json".into(), region: "0,0,16,16".into(),
-            output_dir: "o".into(), name_pattern: "p.mp4".into(),
-            excluded_indexes: vec![], expected_mtime_ms: None,
+            metadata_path: "m.json".into(),
+            region: "0,0,16,16".into(),
+            output_dir: TEST_ABS_OUT_DIR.into(),
+            name_pattern: "p.mp4".into(),
+            excluded_indexes: vec![],
+            expected_mtime_ms: None,
             overwrite: true,
         };
-        let argv = build_minimap_argv(&req);
+        let argv = build_minimap_argv(&req).expect("absolute output dir");
         assert!(!argv.iter().any(|a| a == "--expected-mtime"));
         assert!(!argv.iter().any(|a| a == "--exclude"));
     }
@@ -6569,14 +8481,19 @@ mod start_export_wire_tests {
     #[test]
     fn minimap_argv_overwrite_true_drops_expected_mtime_even_with_mtime_present() {
         let req = StartMinimapRequest {
-            metadata_path: "m.json".into(), region: "0,0,16,16".into(),
-            output_dir: "o".into(), name_pattern: "p.mp4".into(),
-            excluded_indexes: vec![], expected_mtime_ms: Some(123),
+            metadata_path: "m.json".into(),
+            region: "0,0,16,16".into(),
+            output_dir: TEST_ABS_OUT_DIR.into(),
+            name_pattern: "p.mp4".into(),
+            excluded_indexes: vec![],
+            expected_mtime_ms: Some(123),
             overwrite: true,
         };
-        let argv = build_minimap_argv(&req);
-        assert!(!argv.iter().any(|a| a == "--expected-mtime"),
-            "overwrite=true must suppress --expected-mtime regardless of expected_mtime_ms");
+        let argv = build_minimap_argv(&req).expect("absolute output dir");
+        assert!(
+            !argv.iter().any(|a| a == "--expected-mtime"),
+            "overwrite=true must suppress --expected-mtime regardless of expected_mtime_ms"
+        );
     }
 
     // -- #893 minimap_write_guard tests (Codex R2 HIGH) -----------------------
@@ -6585,41 +8502,105 @@ mod start_export_wire_tests {
     fn minimap_write_guard_rejects_missing_mtime_without_overwrite() {
         // Case A: !overwrite + None mtime -> Err (the dangerous accidental path)
         let req_a = StartMinimapRequest {
-            metadata_path: "m.json".into(), region: "0,0,16,16".into(),
-            output_dir: "o".into(), name_pattern: "p.mp4".into(),
-            excluded_indexes: vec![], expected_mtime_ms: None,
+            metadata_path: "m.json".into(),
+            region: "0,0,16,16".into(),
+            output_dir: "o".into(),
+            name_pattern: "p.mp4".into(),
+            excluded_indexes: vec![],
+            expected_mtime_ms: None,
             overwrite: false,
         };
-        let err = minimap_write_guard(&req_a).expect_err("should reject None mtime without overwrite");
-        assert_eq!(err.code, "state.mtime_required",
-            "error code must be state.mtime_required, got: {}", err.code);
+        let err =
+            minimap_write_guard(&req_a).expect_err("should reject None mtime without overwrite");
+        assert_eq!(
+            err.code, "state.mtime_required",
+            "error code must be state.mtime_required, got: {}",
+            err.code
+        );
 
         // Case B: !overwrite + Some(mtime) -> Ok (normal guarded path)
         let req_b = StartMinimapRequest {
-            metadata_path: "m.json".into(), region: "0,0,16,16".into(),
-            output_dir: "o".into(), name_pattern: "p.mp4".into(),
-            excluded_indexes: vec![], expected_mtime_ms: Some(1_700_000_000_000),
+            metadata_path: "m.json".into(),
+            region: "0,0,16,16".into(),
+            output_dir: "o".into(),
+            name_pattern: "p.mp4".into(),
+            excluded_indexes: vec![],
+            expected_mtime_ms: Some(1_700_000_000_000),
             overwrite: false,
         };
         minimap_write_guard(&req_b).expect("!overwrite + Some(mtime) must pass guard");
 
         // Case C: overwrite=true + None mtime -> Ok (deliberate overwrite, no mtime needed)
         let req_c = StartMinimapRequest {
-            metadata_path: "m.json".into(), region: "0,0,16,16".into(),
-            output_dir: "o".into(), name_pattern: "p.mp4".into(),
-            excluded_indexes: vec![], expected_mtime_ms: None,
+            metadata_path: "m.json".into(),
+            region: "0,0,16,16".into(),
+            output_dir: "o".into(),
+            name_pattern: "p.mp4".into(),
+            excluded_indexes: vec![],
+            expected_mtime_ms: None,
             overwrite: true,
         };
         minimap_write_guard(&req_c).expect("overwrite=true + None mtime must pass guard");
 
         // Case D: overwrite=true + Some(mtime) -> Ok (also fine; overwrite wins)
         let req_d = StartMinimapRequest {
-            metadata_path: "m.json".into(), region: "0,0,16,16".into(),
-            output_dir: "o".into(), name_pattern: "p.mp4".into(),
-            excluded_indexes: vec![], expected_mtime_ms: Some(42),
+            metadata_path: "m.json".into(),
+            region: "0,0,16,16".into(),
+            output_dir: "o".into(),
+            name_pattern: "p.mp4".into(),
+            excluded_indexes: vec![],
+            expected_mtime_ms: Some(42),
             overwrite: true,
         };
         minimap_write_guard(&req_d).expect("overwrite=true + Some(mtime) must pass guard");
+    }
+
+    // -- #1193 absolute output dir guard -------------------------------------
+
+    #[test]
+    fn is_absolute_output_dir_accepts_platform_absolute() {
+        #[cfg(windows)]
+        {
+            assert!(is_absolute_output_dir("E:\\videos"));
+            assert!(is_absolute_output_dir("E:/videos"));
+            assert!(is_absolute_output_dir("C:\\"));
+            assert!(is_absolute_output_dir("\\\\server\\share\\x"));
+            assert!(is_absolute_output_dir("\\\\?\\E:\\x"));
+            assert!(is_absolute_output_dir("\\\\?\\UNC\\server\\share\\x"));
+        }
+        #[cfg(not(windows))]
+        {
+            assert!(is_absolute_output_dir("/tmp/out"));
+            assert!(is_absolute_output_dir("/"));
+        }
+    }
+
+    #[test]
+    fn is_absolute_output_dir_rejects_relative_and_drive_relative() {
+        assert!(!is_absolute_output_dir("E:"));
+        assert!(!is_absolute_output_dir("E:x"));
+        assert!(!is_absolute_output_dir("\\x"));
+        assert!(!is_absolute_output_dir("x"));
+        assert!(!is_absolute_output_dir(".\\x"));
+        assert!(!is_absolute_output_dir("..\\x"));
+        assert!(!is_absolute_output_dir(""));
+        assert!(!is_absolute_output_dir("\\\\server"));
+        // Windows drive / UNC forms are relative on POSIX (no leading '/').
+        #[cfg(not(windows))]
+        {
+            assert!(!is_absolute_output_dir("E:\\videos"));
+            assert!(!is_absolute_output_dir("\\\\server\\share\\x"));
+        }
+    }
+
+    #[test]
+    fn require_absolute_output_dir_rejects_non_absolute() {
+        #[cfg(windows)]
+        require_absolute_output_dir("E:\\videos").expect("absolute must pass");
+        #[cfg(not(windows))]
+        require_absolute_output_dir("/tmp/out").expect("absolute must pass");
+        let err = require_absolute_output_dir("E:").expect_err("bare drive must reject");
+        assert_eq!(err.code, "validation.path_not_absolute");
     }
 
     // -- #893 parse_proposal_line tests ----------------------------------------
@@ -6645,5 +8626,734 @@ mod start_export_wire_tests {
     #[test]
     fn parse_proposal_line_ignores_non_proposal() {
         assert!(parse_proposal_line(r#"{"type":"summary","success":1}"#).is_none());
+    }
+}
+
+#[cfg(test)]
+mod start_indicators_tests {
+    use super::*;
+
+    fn base_request() -> StartIndicatorsRequest {
+        StartIndicatorsRequest {
+            metadata_path: "C:/x/metadata.json".into(),
+            output_path: None,
+            interval: None,
+            recalibrate: None,
+            write: None,
+            expected_mtime: None,
+            region: None,
+        }
+    }
+
+    // -- build_indicators_argv ------------------------------------------------
+
+    /// 既定リクエストは `indicators <path> --json` だけを渡す
+    /// (未指定 option は CLI 既定に委ねる)。
+    #[test]
+    fn argv_minimal_passes_only_json() {
+        let argv = build_indicators_argv(&base_request());
+        let args: Vec<&str> = argv.iter().map(String::as_str).collect();
+        assert_eq!(args, vec!["indicators", "C:/x/metadata.json", "--json"]);
+    }
+
+    /// 全 option 指定時に CLI のフラグ名・値の対応が崩れていないことを pin する。
+    #[test]
+    fn argv_emits_every_option_when_present() {
+        let req = StartIndicatorsRequest {
+            metadata_path: "m.json".into(),
+            output_path: Some("events.json".into()),
+            interval: Some(0.05),
+            recalibrate: Some(true),
+            write: Some(false),
+            expected_mtime: Some(1_700_000_000_000),
+            region: Some([10.0, 20.0, 300.0, 400.0]),
+        };
+        let argv = build_indicators_argv(&req);
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "-o" && w[1] == "events.json"));
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--interval" && w[1] == "0.05"));
+        assert!(argv.contains(&"--recalibrate".to_string()));
+        assert!(argv.contains(&"--no-write".to_string()));
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--expected-mtime" && w[1] == "1700000000000"));
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--region" && w[1] == "10,20,300,400"));
+    }
+
+    /// `write: Some(true)` は CLI 既定なので `--no-write` を出さない
+    /// (`--write` というフラグは CLI に存在しない)。
+    #[test]
+    fn argv_write_true_omits_no_write_flag() {
+        let mut req = base_request();
+        req.write = Some(true);
+        let argv = build_indicators_argv(&req);
+        assert!(!argv.iter().any(|a| a == "--no-write"));
+        assert!(!argv.iter().any(|a| a == "--write"));
+    }
+
+    /// `recalibrate: Some(false)` はフラグを出さない。
+    #[test]
+    fn argv_recalibrate_false_omits_flag() {
+        let mut req = base_request();
+        req.recalibrate = Some(false);
+        let argv = build_indicators_argv(&req);
+        assert!(!argv.iter().any(|a| a == "--recalibrate"));
+    }
+
+    /// 整数値の region / interval は `10.0` ではなく `10` として渡す
+    /// (Python 側は float として受けるので値は同じ、argv を短く保つ)。
+    #[test]
+    fn argv_formats_integral_floats_without_decimal_point() {
+        let mut req = base_request();
+        req.region = Some([0.0, 0.0, 1920.0, 64.0]);
+        req.interval = Some(1.0);
+        let argv = build_indicators_argv(&req);
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--region" && w[1] == "0,0,1920,64"));
+        assert!(argv.windows(2).any(|w| w[0] == "--interval" && w[1] == "1"));
+    }
+
+    // -- parse_indicators_line ------------------------------------------------
+
+    #[test]
+    fn parses_calibrating_progress_line() {
+        let line = r#"{"type":"progress","phase":"calibrating"}"#;
+        match parse_indicators_line(line) {
+            IndicatorsLine::Progress(p) => {
+                assert_eq!(p.phase, "calibrating");
+                assert!(p.layout.is_none());
+                assert!(p.processed_s.is_none());
+                assert!(p.total_s.is_none());
+            }
+            other => panic!("expected Progress, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn parses_scanning_progress_line_with_layout() {
+        let line = r#"{"type":"progress","phase":"scanning","layout":{"anchor_x":0.0729,"anchor_y":0.0648,"scale":1.0,"support":6,"confidence":0.92,"source":"anchor"}}"#;
+        match parse_indicators_line(line) {
+            IndicatorsLine::Progress(p) => {
+                assert_eq!(p.phase, "scanning");
+                let layout = p.layout.expect("layout");
+                assert!((layout.anchor_x - 0.0729).abs() < 1e-9);
+                assert!((layout.anchor_y - 0.0648).abs() < 1e-9);
+                assert_eq!(layout.support, 6);
+                assert!((layout.confidence - 0.92).abs() < 1e-9);
+                assert_eq!(layout.source, "anchor");
+                assert!(p.processed_s.is_none());
+            }
+            other => panic!("expected Progress, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn parses_scanning_progress_line_with_counters() {
+        let line = r#"{"type":"progress","phase":"scanning","processed_s":30.0,"total_s":944.0}"#;
+        match parse_indicators_line(line) {
+            IndicatorsLine::Progress(p) => {
+                assert_eq!(p.phase, "scanning");
+                assert!(p.layout.is_none());
+                assert!((p.processed_s.expect("processed_s") - 30.0).abs() < 1e-9);
+                assert!((p.total_s.expect("total_s") - 944.0).abs() < 1e-9);
+            }
+            other => panic!("expected Progress, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn parses_complete_line() {
+        let line = r#"{"type":"complete","metadata":"C:/x/metadata.json","layout":{"anchor_x":0.07,"anchor_y":0.06,"scale":1.0,"support":6,"confidence":0.9,"source":"user"},"recalibrated":true,"events":[{"signal_id":"ko_indicator","timestamp":12.3,"end":13.0,"score":0.88,"evidence":{"samples":3},"match_index":1},{"signal_id":"assist_indicator","timestamp":40.0,"end":40.5,"score":0.71,"evidence":{"samples":2},"match_index":null}],"wrote_metadata":false}"#;
+        match parse_indicators_line(line) {
+            IndicatorsLine::Complete(r) => {
+                assert_eq!(r.metadata, "C:/x/metadata.json");
+                assert_eq!(r.layout.source, "user");
+                assert!(r.recalibrated);
+                assert!(!r.wrote_metadata);
+                assert_eq!(r.events.len(), 2);
+                assert_eq!(r.events[0].signal_id, "ko_indicator");
+                assert_eq!(r.events[0].evidence["samples"], 3);
+                assert_eq!(r.events[0].timestamp, 12.3);
+                assert_eq!(r.events[0].match_index, Some(1));
+                assert!(r.events[1].match_index.is_none());
+            }
+            other => panic!("expected Complete, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn parses_error_line() {
+        let line = r#"{"type":"error","message":"indicator layout could not be resolved"}"#;
+        match parse_indicators_line(line) {
+            IndicatorsLine::Error { message } => {
+                assert_eq!(message, "indicator layout could not be resolved");
+            }
+            other => panic!("expected Error, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn ignores_malformed_json() {
+        assert!(matches!(
+            parse_indicators_line("not json {"),
+            IndicatorsLine::Ignore
+        ));
+    }
+
+    #[test]
+    fn ignores_empty_and_whitespace_only_lines() {
+        assert!(matches!(parse_indicators_line(""), IndicatorsLine::Ignore));
+        assert!(matches!(
+            parse_indicators_line("   \t "),
+            IndicatorsLine::Ignore
+        ));
+    }
+
+    #[test]
+    fn ignores_unknown_type() {
+        assert!(matches!(
+            parse_indicators_line(r#"{"type":"future_unknown","extra":1}"#),
+            IndicatorsLine::Ignore
+        ));
+    }
+
+    /// `progress` でも必須の `phase` が欠けていれば Ignore (parse 失敗を
+    /// 握り潰して走査を続ける)。
+    #[test]
+    fn ignores_progress_without_phase() {
+        assert!(matches!(
+            parse_indicators_line(r#"{"type":"progress","processed_s":10.0}"#),
+            IndicatorsLine::Ignore
+        ));
+    }
+
+    /// `complete` の layout / events が欠けていれば Ignore (frontend に
+    /// 半端な payload を返さない)。
+    #[test]
+    fn ignores_complete_without_layout() {
+        assert!(matches!(
+            parse_indicators_line(r#"{"type":"complete","metadata":"m.json"}"#),
+            IndicatorsLine::Ignore
+        ));
+    }
+
+    // -- indicators_exit_error ------------------------------------------------
+
+    #[test]
+    fn exit_6_maps_to_mtime_conflict() {
+        let err = indicators_exit_error(Some(6), Some("changed on disk"), b"");
+        assert_eq!(err.code, "state.mtime_conflict");
+        assert!(err.hint.is_some());
+    }
+
+    #[test]
+    fn exit_5_maps_to_validation_range_invalid() {
+        let err = indicators_exit_error(Some(5), Some("--interval must be >= 0.05s"), b"");
+        assert_eq!(err.code, "validation.range_invalid");
+        assert!(err.message.contains("--interval"));
+    }
+
+    /// exit 4 (レイアウト解決失敗) は専用 code がないため exit_failed に載せ、
+    /// CLI の error message を失わない。
+    #[test]
+    fn exit_4_keeps_cli_error_message() {
+        let err = indicators_exit_error(Some(4), Some("layout unresolved"), b"");
+        assert_eq!(err.code, "subprocess.exit_failed");
+        assert!(err.message.contains("layout unresolved"));
+    }
+
+    /// CLI の error 行が無い場合は stderr tail を detail に残す。
+    #[test]
+    fn exit_without_cli_error_falls_back_to_stderr_tail() {
+        let err = indicators_exit_error(Some(3), None, b"ffmpeg: boom");
+        assert_eq!(err.code, "subprocess.exit_failed");
+        assert!(err.message.contains("status: Some(3)"));
+        assert!(err.message.contains("ffmpeg: boom"));
+    }
+
+    /// exit 130 (Ctrl+C / kill) は中断として `subprocess.cancelled` に写す。
+    /// CLI は `{"type":"error","message":"cancelled"}` 行も出すので、message には
+    /// その文言を保つ (hint は None のまま = UI 側で「キャンセルされました」)。
+    #[test]
+    fn exit_130_maps_to_cancelled() {
+        let err = indicators_exit_error(Some(130), Some("cancelled"), b"");
+        assert_eq!(err.code, "subprocess.cancelled");
+        assert!(err.message.contains("cancelled"));
+        assert!(err.hint.is_none());
+    }
+
+    /// CLI の error 行も stderr も無い 130 でも code は cancelled のまま。
+    #[test]
+    fn exit_130_without_detail_still_maps_to_cancelled() {
+        let err = indicators_exit_error(Some(130), None, b"");
+        assert_eq!(err.code, "subprocess.cancelled");
+        assert!(err.message.contains("status: Some(130)"));
+    }
+}
+
+#[cfg(test)]
+mod start_clips_tests {
+    use super::*;
+
+    fn base_request() -> StartClipsRequest {
+        StartClipsRequest {
+            metadata_path: "C:/x/metadata.json".into(),
+            output_dir: None,
+            pre: None,
+            post: None,
+            gap: None,
+            codec: None,
+            name_pattern: None,
+            rank: None,
+            top: None,
+            event_indexes: Vec::new(),
+            overwrite: false,
+            expected_mtime: None,
+        }
+    }
+
+    // -- request deserialization (frontend contract) ---------------------------
+
+    /// frontend が送る camelCase payload をそのまま受ける。未指定の
+    /// `eventIndexes` / `overwrite` は既定 (全クリップ / 上書きしない) になる。
+    #[test]
+    fn request_deserializes_camel_case_with_defaults() {
+        let req: StartClipsRequest =
+            serde_json::from_str(r#"{"metadataPath":"C:/x/metadata.json"}"#).expect("deserialize");
+        assert_eq!(req.metadata_path, "C:/x/metadata.json");
+        assert!(req.output_dir.is_none());
+        assert!(req.event_indexes.is_empty());
+        assert!(req.rank.is_none());
+        assert!(req.top.is_none());
+        assert!(!req.overwrite);
+    }
+
+    #[test]
+    fn request_deserializes_event_indexes_and_overwrite() {
+        let req: StartClipsRequest = serde_json::from_str(
+            r#"{"metadataPath":"m.json","eventIndexes":[2,5],"overwrite":true,"pre":3.5,"codec":"h264","expectedMtime":1700000000123}"#,
+        )
+        .expect("deserialize");
+        assert_eq!(req.event_indexes, vec![2, 5]);
+        assert!(req.overwrite);
+        assert_eq!(req.pre, Some(3.5));
+        assert_eq!(req.codec.as_deref(), Some("h264"));
+        assert_eq!(req.expected_mtime, Some(1_700_000_000_123));
+    }
+
+    // -- build_clips_argv -----------------------------------------------------
+
+    /// 既定リクエストは `clips <path> --json` だけを渡す
+    /// (未指定 option は CLI 既定 = pre 10 / post 10 / gap 5 / copy に委ねる)。
+    #[test]
+    fn argv_minimal_passes_only_json() {
+        let argv = build_clips_argv(&base_request());
+        let args: Vec<&str> = argv.iter().map(String::as_str).collect();
+        assert_eq!(args, vec!["clips", "C:/x/metadata.json", "--json"]);
+    }
+
+    /// 全 option 指定時に CLI のフラグ名・値の対応が崩れていないことを pin する。
+    #[test]
+    fn argv_emits_every_option_when_present() {
+        let req = StartClipsRequest {
+            metadata_path: "m.json".into(),
+            output_dir: Some("C:/out".into()),
+            pre: Some(3.0),
+            post: Some(4.0),
+            gap: Some(2.0),
+            codec: Some("h264".into()),
+            name_pattern: Some("clip_{idx:03}.mp4".into()),
+            rank: None,
+            top: None,
+            event_indexes: vec![7],
+            overwrite: true,
+            expected_mtime: Some(1_700_000_000_123),
+        };
+        let argv = build_clips_argv(&req);
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--output-dir" && w[1] == "C:/out"));
+        assert!(argv.windows(2).any(|w| w[0] == "--pre" && w[1] == "3"));
+        assert!(argv.windows(2).any(|w| w[0] == "--post" && w[1] == "4"));
+        assert!(argv.windows(2).any(|w| w[0] == "--gap" && w[1] == "2"));
+        assert!(argv.windows(2).any(|w| w[0] == "--codec" && w[1] == "h264"));
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--name-pattern" && w[1] == "clip_{idx:03}.mp4"));
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--event-index" && w[1] == "7"));
+        assert!(argv.contains(&"--overwrite".to_string()));
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--expected-mtime" && w[1] == "1700000000123"));
+    }
+
+    /// `--rank` / `--top N` が CLI のフラグ名・値にそのまま対応することを pin する。
+    #[test]
+    fn argv_emits_rank_and_top() {
+        let mut req = base_request();
+        req.rank = Some(true);
+        req.top = Some(3);
+        let argv = build_clips_argv(&req);
+        assert!(argv.iter().any(|a| a == "--rank"));
+        assert!(argv.windows(2).any(|w| w[0] == "--top" && w[1] == "3"));
+    }
+
+    /// `--top` は `--rank` を含意する (rank 未指定でも `--rank` を出す)。
+    #[test]
+    fn argv_top_implies_rank() {
+        let mut req = base_request();
+        req.top = Some(2);
+        let argv = build_clips_argv(&req);
+        assert!(argv.iter().any(|a| a == "--rank"));
+        assert!(argv.windows(2).any(|w| w[0] == "--top" && w[1] == "2"));
+    }
+
+    /// `rank: Some(false)` 単独では CLI の順位付けを有効にしない。
+    #[test]
+    fn argv_rank_false_alone_omits_rank() {
+        let mut req = base_request();
+        req.rank = Some(false);
+        let argv = build_clips_argv(&req);
+        assert!(!argv.iter().any(|a| a == "--rank"));
+        assert!(!argv.iter().any(|a| a == "--top"));
+    }
+
+    /// `--event-index` は索引ごとに 1 回ずつ出す (CLI 側は repeatable)。
+    #[test]
+    fn argv_repeats_event_index_flag_per_index() {
+        let mut req = base_request();
+        req.event_indexes = vec![1, 4, 9];
+        let argv = build_clips_argv(&req);
+        let flags = argv.iter().filter(|a| *a == "--event-index").count();
+        assert_eq!(flags, 3);
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--event-index" && w[1] == "9"));
+    }
+
+    /// `overwrite: false` (既定) はフラグを出さない = CLI が既存出力を拒否する。
+    #[test]
+    fn argv_omits_overwrite_by_default() {
+        let argv = build_clips_argv(&base_request());
+        assert!(!argv.iter().any(|a| a == "--overwrite"));
+    }
+
+    /// 整数値の秒数は `3.0` ではなく `3` として渡す
+    /// (Python 側は float で受けるので値は同じ、argv を短く保つ)。
+    #[test]
+    fn argv_formats_integral_seconds_without_decimal_point() {
+        let mut req = base_request();
+        req.pre = Some(10.0);
+        req.post = Some(0.0);
+        let argv = build_clips_argv(&req);
+        assert!(argv.windows(2).any(|w| w[0] == "--pre" && w[1] == "10"));
+        assert!(argv.windows(2).any(|w| w[0] == "--post" && w[1] == "0"));
+    }
+
+    // -- parse_clips_line -----------------------------------------------------
+
+    #[test]
+    fn parses_progress_line_as_wire_event() {
+        let line = r#"{"type":"progress","match_index":1,"percent":42.5,"stage":"encoding"}"#;
+        match parse_clips_line(line) {
+            ClipsLine::Event(WireEvent::Progress {
+                match_index,
+                percent,
+                stage,
+            }) => {
+                assert_eq!(match_index, 1);
+                assert!((percent - 42.5).abs() < 1e-9);
+                assert_eq!(stage, "encoding");
+            }
+            other => panic!("expected Progress, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn parses_result_line_with_output_path() {
+        let line = r#"{"type":"result","match_index":1,"output_path":"C:/out/clip_001_ko_00-03-10.mp4","duration_ms":1200,"encoder_used":"copy"}"#;
+        match parse_clips_line(line) {
+            ClipsLine::Event(WireEvent::Result {
+                match_index,
+                output_path,
+                ..
+            }) => {
+                assert_eq!(match_index, 1);
+                assert_eq!(output_path, "C:/out/clip_001_ko_00-03-10.mp4");
+            }
+            other => panic!("expected Result, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn parses_summary_line() {
+        let line = r#"{"type":"summary","success":1,"failure":0,"skipped":0,"cancelled":false}"#;
+        match parse_clips_line(line) {
+            ClipsLine::Event(WireEvent::Summary {
+                success,
+                failure,
+                skipped,
+                cancelled,
+            }) => {
+                assert_eq!((success, failure, skipped, cancelled), (1, 0, 0, false));
+            }
+            other => panic!("expected Summary, got {:?}", other),
+        }
+    }
+
+    /// 計画段階の error 行 (`match_index` を持たない) は planning error として
+    /// 受ける。ここで取りこぼすと GUI には exit code しか届かず、
+    /// 「events が無い」等の理由が消える (#1131)。
+    #[test]
+    fn parses_planning_error_line() {
+        let line = r#"{"type":"error","message":"no events; run allaganeye indicators first"}"#;
+        match parse_clips_line(line) {
+            ClipsLine::PlanningError { message } => {
+                assert!(message.contains("run allaganeye indicators first"));
+            }
+            other => panic!("expected PlanningError, got {:?}", other),
+        }
+    }
+
+    /// per-clip の error 行は `match_index` を持つので WireEvent 側で受ける。
+    #[test]
+    fn parses_per_clip_error_line_as_wire_event() {
+        let line = r#"{"type":"error","match_index":2,"error_kind":"encoder","error_message":"boom","error_hint":null}"#;
+        match parse_clips_line(line) {
+            ClipsLine::Event(WireEvent::Error {
+                match_index,
+                error_message,
+                ..
+            }) => {
+                assert_eq!(match_index, 2);
+                assert_eq!(error_message, "boom");
+            }
+            other => panic!("expected Error event, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn ignores_empty_malformed_and_unknown_lines() {
+        assert!(matches!(parse_clips_line(""), ClipsLine::Ignore));
+        assert!(matches!(parse_clips_line("  \t "), ClipsLine::Ignore));
+        assert!(matches!(parse_clips_line("not json {"), ClipsLine::Ignore));
+        // 未知 type は serde の `#[serde(other)]` で `WireEvent::Unknown` になり、
+        // 読み手 (start_clips のループ) が Ignore と同じく捨てる (forward-compat)。
+        assert!(matches!(
+            parse_clips_line(r#"{"type":"future_unknown","extra":1}"#),
+            ClipsLine::Event(WireEvent::Unknown)
+        ));
+    }
+
+    // -- clips_exit_error -----------------------------------------------------
+
+    #[test]
+    fn exit_5_maps_to_validation_range_invalid() {
+        let err = clips_exit_error(Some(5), Some("--pre must be >= 0, got -1"), b"");
+        assert_eq!(err.code, "validation.range_invalid");
+        assert!(err.message.contains("--pre"));
+        assert!(err.hint.is_some());
+    }
+
+    #[test]
+    fn exit_5_already_exists_maps_to_io_already_exists() {
+        // #1229 R6 / 2-4: 既存出力の拒否を「数値が範囲外」と誤案内しない。
+        let err = clips_exit_error(
+            Some(5),
+            Some("1 clip output(s) already exist; pass --overwrite"),
+            b"",
+        );
+        assert_eq!(err.code, "io.already_exists");
+        assert!(err.hint.as_deref().unwrap_or("").contains("上書き"));
+        assert!(!err.hint.as_deref().unwrap_or("").contains('⬦'));
+    }
+
+    /// ae-eval3 2-4: OS の "... already exists." を CLI の既存出力拒否と
+    /// 取り違えない (英語版 Windows で上書き再実行を繰り返す経路を閉じる)。
+    #[test]
+    fn exit_5_os_file_exists_message_is_not_io_already_exists() {
+        let err = clips_exit_error(
+            Some(5),
+            Some("Cannot create a file when that file already exists."),
+            b"",
+        );
+        assert_eq!(err.code, "validation.range_invalid");
+    }
+
+    #[test]
+    fn exit_5_already_exists_message_is_japanese_with_count_and_example() {
+        let err = clips_exit_error(
+            Some(5),
+            Some("2 clip output(s) already exist (e.g. C:/out/clip_001.mp4); pass --overwrite"),
+            b"",
+        );
+        assert_eq!(err.code, "io.already_exists");
+        assert!(err.message.contains("2 件"));
+        assert!(err.message.contains("C:/out/clip_001.mp4"));
+    }
+
+    #[test]
+    fn exit_5_cannot_create_output_directory_maps_to_write_failed() {
+        let err = clips_exit_error(
+            Some(5),
+            Some("cannot create output directory C:/out: [WinError 183] Cannot create a file"),
+            b"",
+        );
+        assert_eq!(err.code, "io.write_failed");
+        assert!(err.message.contains("出力フォルダ"));
+        assert!(err.message.contains("C:/out"));
+        assert_ne!(err.hint.as_deref(), Some(err.message.as_str()));
+    }
+
+    #[test]
+    fn start_clips_validation_allows_rank_with_event_index() {
+        let mut req = base_request();
+        req.rank = Some(true);
+        req.event_indexes = vec![3];
+        validate_start_clips_request(&req).unwrap();
+    }
+
+    #[test]
+    fn start_clips_validation_allows_top_with_event_index() {
+        let mut req = base_request();
+        req.top = Some(2);
+        req.event_indexes = vec![3];
+        validate_start_clips_request(&req).unwrap();
+    }
+
+    /// exit 2 (metadata 不在 / `events` 無し) は専用 code がないため
+    /// exit_failed に載せ、CLI の案内文 (indicators を先に実行する等) を失わない。
+    #[test]
+    fn exit_2_keeps_cli_error_message() {
+        let err = clips_exit_error(
+            Some(2),
+            Some("metadata.json has no events; run allaganeye indicators first"),
+            b"",
+        );
+        assert_eq!(err.code, "subprocess.exit_failed");
+        assert!(err.message.contains("run allaganeye indicators first"));
+    }
+
+    #[test]
+    fn exit_130_maps_to_cancelled() {
+        let err = clips_exit_error(Some(130), Some("cancelled"), b"");
+        assert_eq!(err.code, "subprocess.cancelled");
+        assert!(err.hint.is_none());
+    }
+
+    /// exit 6 = `--expected-mtime` の read-time CAS 不一致。GUI は
+    /// ConflictModal 系の code として扱えるよう mtime_conflict に写す。
+    #[test]
+    fn exit_6_maps_to_mtime_conflict() {
+        let err = clips_exit_error(Some(6), Some("metadata.json changed on disk"), b"");
+        assert_eq!(err.code, "state.mtime_conflict");
+        assert!(err.message.contains("changed on disk"));
+        assert!(err.hint.is_some());
+    }
+
+    #[test]
+    fn exit_without_cli_error_falls_back_to_stderr_tail() {
+        let err = clips_exit_error(Some(1), None, b"ffmpeg: boom");
+        assert_eq!(err.code, "subprocess.exit_failed");
+        assert!(err.message.contains("status: Some(1)"));
+        assert!(err.message.contains("ffmpeg: boom"));
+    }
+
+    /// ae-eval6 runner-04: export / minimap の計画段階 error 行を読む。
+    #[test]
+    fn parses_planning_error_message_without_match_index() {
+        let line = r#"{"type":"error","message":"cannot create output directory C:/out"}"#;
+        assert_eq!(
+            parse_planning_error_message(line).as_deref(),
+            Some("cannot create output directory C:/out")
+        );
+        // per-clip の error 行は対象外
+        let per_clip =
+            r#"{"type":"error","match_index":1,"error_kind":"x","error_message":"boom"}"#;
+        assert_eq!(parse_planning_error_message(per_clip), None);
+        assert_eq!(parse_planning_error_message("not json"), None);
+    }
+
+    #[test]
+    fn export_name_pattern_rejection_is_path_invalid_not_numeric_hint() {
+        for program in ["export", "minimap"] {
+            let err = cli_exit_error(
+                program,
+                Some(5),
+                Some("--name-pattern must stay inside the output directory: 'esc/src.mp4' resolves to C:/src.mp4"),
+                b"Error: --name-pattern must stay inside the output directory: 'esc/src.mp4' resolves to C:/src.mp4\n",
+            );
+            assert_eq!(err.code, "validation.path_invalid");
+            assert!(err.message.contains("名前パターン"));
+            assert!(!err.message.contains("Error: --name-pattern"));
+            let hint = err.hint.as_deref().unwrap_or("");
+            assert!(!hint.contains("数値"));
+            assert!(hint.contains("名前パターン"));
+        }
+    }
+
+    #[test]
+    fn mkdir_path_too_long_maps_to_io_path_too_long() {
+        for program in ["export", "clips", "minimap"] {
+            let err = cli_exit_error(
+                program,
+                Some(5),
+                Some("cannot create output directory E:/x: [WinError 206] name too long (path is too long; shorten the output directory path)"),
+                b"",
+            );
+            assert_eq!(err.code, "io.path_too_long");
+            assert!(err.message.contains("出力フォルダのパスが長すぎます"));
+            assert!(err.hint.as_deref().unwrap_or("").contains("短いパス"));
+        }
+    }
+
+    #[test]
+    fn mkdir_invalid_characters_maps_to_path_invalid() {
+        let err = cli_exit_error(
+            "export",
+            Some(5),
+            Some("cannot create output directory E:/a<b: [WinError 123] syntax (path contains invalid characters for Windows file names)"),
+            b"",
+        );
+        assert_eq!(err.code, "validation.path_invalid");
+        assert!(err.message.contains("使えない文字"));
+    }
+
+    #[test]
+    fn minimap_region_exit_5_stays_validation_range_invalid() {
+        let err = cli_exit_error(
+            "minimap",
+            Some(5),
+            Some("--region width must be >= 16, got 8"),
+            b"",
+        );
+        assert_eq!(err.code, "validation.range_invalid");
+    }
+
+    #[test]
+    fn export_and_minimap_mkdir_error_is_japanese_write_failed() {
+        let cli_error = "cannot create output directory C:/out: [WinError 5] Access is denied";
+        for program in ["export", "minimap"] {
+            let err = cli_exit_error(program, Some(5), Some(cli_error), b"");
+            assert_eq!(err.code, "io.write_failed");
+            assert!(err.message.contains("出力フォルダを作成できませんでした"));
+            assert!(err.message.contains("C:/out"));
+            assert!(err.hint.as_deref().unwrap_or("").contains("確認"));
+        }
+    }
+
+    #[test]
+    fn export_failure_without_cli_error_names_export() {
+        let err = cli_exit_error("export", Some(1), None, b"boom");
+        assert_eq!(err.code, "subprocess.exit_failed");
+        assert!(err.message.contains("python export subprocess"));
     }
 }

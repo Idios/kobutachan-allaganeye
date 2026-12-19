@@ -11,30 +11,83 @@
 // freshness gate's scope (#944).
 //
 // Playwright is a maintainer-only one-shot dependency and is deliberately NOT
-// declared in gui/package.json: the `playwright` package downloads a browser
-// on install, which would land on every CI `npm ci`. Install it transiently:
+// declared in gui/package.json: CI does not need it, and anyone running the
+// capture still has to fetch the browser explicitly with
+// `npx playwright install chromium` (which pulls both the full chromium and the
+// headless shell build). Install it transiently:
 //
 //   cd gui && npm install --no-save playwright && npx playwright install chromium
 //
-// Then, with `npm run dev` up in another terminal, run from the repo root:
+// Then, with `cd gui && npm run dev` up in another terminal, run from the repo
+// root:
 //
 //   node scripts/capture-readme-screens.mjs
 //   python scripts/check_screenshot_freshness.py --update
 //
-// NOTE (2026-08-20 実測): capture is not byte-deterministic for every screen.
-// 01 / 03 / 05 reproduce byte-identically, but 02-detecting and 04-preview
-// differ on every run (progress rendering and the video pane settle at
-// slightly different times). Commit only the screenshots that actually
-// changed for a reason; the freshness gate hashes GUI *sources*, not images,
-// precisely because image hashes are not a usable contract here.
+// NOTE (#1008): the import below resolves playwright **from gui/**, not from
+// this file's directory. A bare `import 'playwright'` would walk
+// scripts/ -> <repo root>/node_modules (neither exists) and fail with
+// ERR_MODULE_NOT_FOUND, even though the install above succeeded. Anchoring the
+// resolver at gui/package.json is what makes the documented command work; if
+// you move this script, keep the anchor pointing at gui/.
+//
+// NOTE (2026-08-20 / 2026-10-28 実測): capture is not byte-deterministic.
+// 2026-08-20 の同一環境での 2 連続撮影では 02-detecting と 04-preview が毎回
+// 変わり、01/03/05 は byte 一致だった。しかし 2026-10-28 には source を変えて
+// いないのに 01-drop が差分になった (環境差)。つまり **どの screen も環境が
+// 変われば drift しうる** ので、"PNG が byte 一致した" を判定基準にしない。
+// The freshness gate's *drift contract* is GUI sources; the per-image digests it
+// records exist only to catch images swapped after the record, not to promise
+// determinism.
+//
+// NOTE (WSL2 + Windows 並列開発、#1236): README ギャラリーは Windows 配布向けの
+// UI 例として掲載しており、Linux (WSL2 / Noto CJK) と Windows (Meiryo / Yu Gothic UI)
+// では日本語フォントの描画が異なる。sample mode の擬似パス (`E:/videos/...`) も
+// Windows 配布前提で意図的に維持しているため、README 用スクショを意図的に再撮影する
+// 際は原則 Windows 側で撮る（WSL2 側で撮る場合は全枚同時に揃えてフォント差を明記する）。
+//
+// Recording convention when a re-capture was only needed to clear the gate
+// (#1008):
+//   1. Decide whether a rendering change was intended. If not, revert the
+//      images (`git checkout -- image/`) and run
+//      `python scripts/check_screenshot_freshness.py --update` (it rewrites
+//      the recorded digests: sources_sha256 AND each PNG sha256, so it must be
+//      the last step, after the images are final).
+//   2. If the capture failed midway, the PNGs are partially overwritten.
+//      Revert them first and never run `--update` on a mixed set.
+//   3. Record "描画変更なし / 画像は revert" in the PR body or commit message so
+//      the next reader knows the images were not silently refreshed.
+//   4. Re-capture is done ONCE per PR, immediately before the final commit (not
+//      while still editing). During implementation/fixes, only run the checker
+//      without `--update` to see whether drift exists.
+//   5. If only `image/screenshot-manifest.json`'s `source_exclude` changed (for
+//      example a non-rendering source such as `gui/src/utils/**` was excluded),
+//      revert the images first and run `--update` once to re-baseline the digest.
+//      The recorded PNG sha256 values stay unchanged in that case.
 
-import { chromium } from 'playwright';
+import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
+
+// Resolve playwright from gui/node_modules (#1008). See the docstring above.
+const requireFromGui = createRequire(new URL('../gui/package.json', import.meta.url));
+let chromium;
+try {
+  ({ chromium } = requireFromGui('playwright'));
+} catch (err) {
+  console.error(
+    [
+      'playwright を gui/node_modules から解決できませんでした (#1008)。',
+      '  cd gui && npm install --no-save playwright && npx playwright install chromium',
+      `  (原因: ${err?.code ?? err?.message ?? err})`,
+    ].join('\n'),
+  );
+  process.exit(1);
+}
 const IMAGE_DIR = resolve(ROOT, 'image');
 mkdirSync(IMAGE_DIR, { recursive: true });
 
@@ -238,6 +291,14 @@ try {
     export: async () => {
       await navigateTo(page, 'export', { withSample: true });
     },
+    indicators: async () => {
+      await setupIndicators(page);
+    },
+    // #1131 Phase B2: 候補一覧 + バック切り抜きの前後秒数フォームがこの画面の
+    // 主目的なので、候補が並んだ idle 状態を撮る。
+    clips: async () => {
+      await setupClips(page);
+    },
     // #944 §D で画面タイトルを入れたので README に載せられるようになった。
     minimap: async () => {
       // .videoPane は flex:1 なので、既定の 1000px では下の設定欄と一覧に
@@ -281,6 +342,96 @@ try {
   console.log('done');
 } finally {
   await browser.close();
+}
+
+// #1106 Phase 3: 「検出完了 + イベント一覧」がこの画面の主目的なので、その
+// 状態を撮る。値は実録画 (`20260116_1.mp4`、1080p) の実測に合わせてある
+// (layout は PR #1118 の実測値、イベントは GT の時刻を 1.5 秒幅にして流用)。
+//
+// 結果表示は Phase 2 review R1 のスコープ判定で
+// `metadataStore.filePath === indicatorsStore.metadataPath` のときだけ有効になる。
+// sample mode は filePath が null なので、そのままでは complete を描けない。
+// 撮影時だけ filePath を実ファイル相当の値へ差し替える (ヘッダの動画パスは
+// `metadata.source` から出るので sample metadata のままで問題ない)。
+async function setupIndicators(page) {
+  // 完了状態は一覧が短く、既定の 1000px では下半分が空く。実ウィンドウで
+  // 内容が収まる高さに寄せて撮る (minimap が縦に伸ばすのと逆向きの調整)。
+  await page.setViewportSize({ width: VIEWPORT.width, height: 720 });
+  await navigateTo(page, 'indicators', { withSample: true });
+  await page.evaluate(async () => {
+    const meta = await import('/src/state/metadataStore.ts');
+    const indicators = await import('/src/state/indicatorsStore.ts');
+    const metadataPath = 'E:/videos/2026-04-08 21-14-05_metadata.json';
+    meta.useMetadataStore.setState({ filePath: metadataPath });
+    indicators.useIndicatorsStore.setState({
+      status: 'complete',
+      metadataPath,
+      phase: null,
+      processedSeconds: null,
+      totalSeconds: null,
+      layout: {
+        anchor_x: 0.321875,
+        anchor_y: 0.568519,
+        scale: 1.0,
+        support: 6,
+        confidence: 0.972,
+        source: 'anchor',
+      },
+      events: [
+        { signal_id: 'ko_indicator', timestamp: 493.4, end: 494.9, score: 0.93, evidence: { samples: 15 }, match_index: 3 },
+        { signal_id: 'assist_indicator', timestamp: 512.1, end: 513.6, score: 0.81, evidence: { samples: 14 }, match_index: 3 },
+        { signal_id: 'assist_indicator', timestamp: 515.5, end: 517.0, score: 0.84, evidence: { samples: 15 }, match_index: 3 },
+        { signal_id: 'ko_indicator', timestamp: 584.3, end: 585.8, score: 0.94, evidence: { samples: 15 }, match_index: 3 },
+        { signal_id: 'assist_indicator', timestamp: 623.2, end: 624.7, score: 0.79, evidence: { samples: 14 }, match_index: 4 },
+        { signal_id: 'ko_indicator', timestamp: 631.4, end: 632.9, score: 0.91, evidence: { samples: 15 }, match_index: 4 },
+        { signal_id: 'ko_indicator', timestamp: 847.2, end: 848.7, score: 0.95, evidence: { samples: 15 }, match_index: 5 },
+        { signal_id: 'assist_indicator', timestamp: 866.7, end: 868.2, score: 0.83, evidence: { samples: 14 }, match_index: 5 },
+      ],
+      error: null,
+    });
+  });
+  await page.waitForTimeout(400);
+}
+
+// #1131 Phase B2: クリップ切り抜き画面。sample metadata には `events` が無いので、
+// 実録画 (`20260116_1.mp4`) の KO / ASSIST 時刻をそのまま流用して候補を並べる
+// (indicators の screenshot と同じ値)。一覧は `metadata.events` を SSoT に復元する
+// ので、撮影時も store ではなく metadata を差し替える。
+//
+// `match_index` は **sample metadata の試合区間に合わせて 1** にする。画面は
+// 実際に書き出される区間 (CLI の束ね + 試合区間クランプ) を出すので、区間外の
+// `match_index` を書くと全行が「範囲外」になってしまう。
+async function setupClips(page) {
+  await page.setViewportSize({ width: VIEWPORT.width, height: 620 });
+  await navigateTo(page, 'clips', { withSample: true });
+  await page.evaluate(async () => {
+    const meta = await import('/src/state/metadataStore.ts');
+    const current = meta.useMetadataStore.getState().metadata;
+    if (current === null) return;
+    meta.useMetadataStore.setState({
+      filePath: 'E:/videos/2026-04-08 21-14-05_metadata.json',
+      metadata: {
+        ...current,
+        events: [
+          { signal_id: 'ko_indicator', timestamp: 493.4, end: 494.9, score: 0.93, evidence: { samples: 15 }, match_index: 1 },
+          { signal_id: 'assist_indicator', timestamp: 512.1, end: 513.6, score: 0.81, evidence: { samples: 14 }, match_index: 1 },
+          { signal_id: 'assist_indicator', timestamp: 515.5, end: 517.0, score: 0.84, evidence: { samples: 15 }, match_index: 1 },
+          { signal_id: 'ko_indicator', timestamp: 584.3, end: 585.8, score: 0.94, evidence: { samples: 15 }, match_index: 1 },
+          { signal_id: 'assist_indicator', timestamp: 623.2, end: 624.7, score: 0.79, evidence: { samples: 14 }, match_index: 1 },
+          { signal_id: 'ko_indicator', timestamp: 631.4, end: 632.9, score: 0.91, evidence: { samples: 15 }, match_index: 1 },
+        ],
+        // #135: スコア順 / 上位 N 件の UI を撮るため、L6 のハイライトも入れる。
+        // 値は上記 events を既定窓 ±10 秒で束ねたときのスコア (小数 3 桁)。
+        highlights: [
+          { index: 1, match_index: 1, start: 623.2, end: 632.9, score: 0.464, event_positions: [5, 6], signal_ids: ['assist_indicator', 'ko_indicator'] },
+          { index: 2, match_index: 1, start: 512.1, end: 517.0, score: 0.402, event_positions: [2, 3], signal_ids: ['assist_indicator'] },
+          { index: 3, match_index: 1, start: 493.4, end: 494.9, score: 0.4, event_positions: [1], signal_ids: ['ko_indicator'] },
+          { index: 4, match_index: 1, start: 584.3, end: 585.8, score: 0.4, event_positions: [4], signal_ids: ['ko_indicator'] },
+        ],
+      },
+    });
+  });
+  await page.waitForTimeout(400);
 }
 
 async function captureDetecting(page) {

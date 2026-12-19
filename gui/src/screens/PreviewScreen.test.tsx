@@ -19,6 +19,7 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({
 import { PreviewScreen } from './PreviewScreen';
 import { useAppStateStore } from '../state/appStateStore';
 import { useMetadataStore } from '../state/metadataStore';
+import { fmtPreciseTime } from '../utils/time';
 
 beforeEach(() => {
   invokeMock.mockReset();
@@ -865,6 +866,150 @@ describe('PreviewScreen', () => {
     expect(
       screen.getByText(/終了 \(OUT\) は開始 \(IN\) より後/),
     ).toBeInTheDocument();
+  });
+});
+
+// #1106 Phase 2: IndicatorsScreen からの one-shot seek 引き渡し。
+// `appStateStore.pendingSeekSeconds` に積まれた位置を IN pane の
+// `video.currentTime` に一度だけ反映し、消費したら null に戻す。
+describe('#1106 PreviewScreen pendingSeekSeconds handoff', () => {
+  it('seeks the IN pane to the queued position and consumes it', async () => {
+    useAppStateStore.getState().setPendingSeekSeconds(37.5);
+    render(<PreviewScreen />);
+    const video = await screen.findByLabelText<HTMLVideoElement>(
+      'IN (start) video',
+    );
+    await waitFor(() => expect(video.currentTime).toBeCloseTo(37.5, 3));
+    expect(useAppStateStore.getState().pendingSeekSeconds).toBeNull();
+  });
+
+  it('leaves the IN/OUT edit buffer untouched (no dirty, boundary TC unchanged)', async () => {
+    const metadata = useMetadataStore.getState().metadata!;
+    const match = metadata.matches.find((m) => m.index === 4)!;
+    const fps = metadata.source_fps && metadata.source_fps > 0 ? metadata.source_fps : 60;
+    useAppStateStore.getState().setPendingSeekSeconds(match.start_time + 20);
+    render(<PreviewScreen />);
+    const video = await screen.findByLabelText<HTMLVideoElement>(
+      'IN (start) video',
+    );
+    await waitFor(() =>
+      expect(video.currentTime).toBeCloseTo(match.start_time + 20, 3),
+    );
+    const inTc = screen.getByLabelText('IN (start) timecode') as HTMLInputElement;
+    expect(inTc.value).toBe(fmtPreciseTime(match.start_time, fps));
+    expect(useMetadataStore.getState().dirty).toBe(false);
+  });
+
+  it('does not seek when nothing is queued', async () => {
+    render(<PreviewScreen />);
+    const video = await screen.findByLabelText<HTMLVideoElement>(
+      'IN (start) video',
+    );
+    const metadata = useMetadataStore.getState().metadata!;
+    const match = metadata.matches.find((m) => m.index === 4)!;
+    await waitFor(() => expect(video.currentTime).toBeCloseTo(match.start_time, 3));
+    expect(useAppStateStore.getState().pendingSeekSeconds).toBeNull();
+  });
+});
+
+describe('#1131 / #1139 PreviewScreen delegates the clip range mode', () => {
+  it('renders the clip range view when the range belongs to this match', () => {
+    useAppStateStore.getState().setClipRange({
+      start: 2410,
+      end: 2440,
+      matchIndex: 4,
+      position: null,
+    });
+    render(<PreviewScreen />);
+    // 試合境界のエディタではなく、クリップ範囲専用の画面状態になる
+    expect(screen.getByTestId('clip-range-view')).toBeInTheDocument();
+    expect(screen.queryByLabelText('match name')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('apply')).not.toBeInTheDocument();
+  });
+
+  // Space で active ペインの再生 / 停止 (境界エディタの既存 UX)。clip 範囲の画面に
+  // 分けてもこちらが壊れていないことを pin する。
+  it('toggles play/pause with Space on the active boundary pane', async () => {
+    useMetadataStore.setState({ filePath: '/x' });
+    render(<PreviewScreen />);
+
+    const video = (await screen.findByLabelText(
+      'IN (start) video',
+    )) as HTMLVideoElement;
+    const play = vi.fn().mockResolvedValue(undefined);
+    const pause = vi.fn();
+    video.play = play;
+    video.pause = pause;
+    Object.defineProperty(video, 'paused', { value: true, configurable: true });
+
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(play).toHaveBeenCalledTimes(1);
+
+    Object.defineProperty(video, 'paused', { value: false, configurable: true });
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(pause).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the boundary editor when the range belongs to another match', () => {
+    useAppStateStore.getState().setClipRange({
+      start: 483.4,
+      end: 504.9,
+      matchIndex: 1,
+      position: null,
+    });
+    render(<PreviewScreen />);
+    expect(screen.queryByTestId('clip-range-view')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('match name')).toBeInTheDocument();
+  });
+
+  // codex review 2026-11-17 (P1): 早期 return しても PreviewScreen の hooks は
+  // 生きている。clip 範囲の編集中に矢印キーを押すと**見えない試合境界バッファ**
+  // (`startT` / `endT`) が動き、200ms の debounce が `metadata.matches` に書き込む。
+  // そのまま [この範囲を保存] すると、意図しない境界編集も一緒に永続化される。
+  it('keeps the match boundaries read-only while the clip range view is open', async () => {
+    useMetadataStore.setState({ filePath: '/x' }); // 実ファイル mode (sample の read-only gate を外す)
+    useAppStateStore.getState().setClipRange({
+      start: 2410,
+      end: 2440,
+      matchIndex: 4,
+      position: 1,
+    });
+    render(<PreviewScreen />);
+    expect(screen.getByTestId('clip-range-view')).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'ArrowRight', shiftKey: true }); // +10s
+    // debounce (200ms) を超えても store は汚れない
+    await new Promise((r) => setTimeout(r, 300));
+
+    const match = useMetadataStore
+      .getState()
+      .metadata!.matches.find((m) => m.index === 4)!;
+    expect(match.edited).toBeUndefined();
+    expect(useMetadataStore.getState().dirty).toBe(false);
+  });
+
+  // クリップ範囲の画面は自前て IN ペインを clip の先頭へシークするので、
+  // 一覧からの one-shot seek は消費だけする (持ち越すと、境界エディタに戻った
+  // ときに古い位置へ飛ぶ)。
+  it('consumes pendingSeekSeconds without seeking the hidden boundary panes', async () => {
+    useMetadataStore.setState({ filePath: '/x' });
+    useAppStateStore.getState().setClipRange({
+      start: 2410,
+      end: 2440,
+      matchIndex: 4,
+      position: 1,
+    });
+    useAppStateStore.getState().setPendingSeekSeconds(2438.75);
+
+    render(<PreviewScreen />);
+
+    await waitFor(() =>
+      expect(useAppStateStore.getState().pendingSeekSeconds).toBeNull(),
+    );
+    const match = useMetadataStore
+      .getState()
+      .metadata!.matches.find((m) => m.index === 4)!;
+    expect(match.edited).toBeUndefined();
   });
 });
 

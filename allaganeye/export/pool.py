@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import threading
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -20,6 +21,7 @@ from queue import Empty, Queue
 from allaganeye.exceptions import ConfigValidationError
 from allaganeye.export.encoder import EncoderSlot, H264Encoder
 from allaganeye.export.ffmpeg_runner import run_export_attempt
+from allaganeye.export.paths import os_path, resolve_for_check
 from allaganeye.export.schema import (
     ExportError,
     ExportResult,
@@ -132,18 +134,25 @@ def _render_and_sandbox(
     rendered = _format_filename(m, pattern)
     candidate = output_dir / rendered
     try:
-        root = output_dir.resolve()
-        resolved = candidate.resolve()
-        source = source_video.resolve()
+        # ae-eval6 X2: 書き込み (os_path) と同じ変換で解決してから比べる。
+        # 素の resolve() は 260 文字超でジャンクションをたどらない。
+        root = resolve_for_check(output_dir)
+        resolved = resolve_for_check(candidate)
+        source = resolve_for_check(source_video)
     except (OSError, ValueError) as e:  # invalid chars / NUL byte / bad drive
         raise ConfigValidationError(
             f"--name-pattern produced an unusable output path {rendered!r}: {e}"
         ) from e
 
     if resolved == root or not resolved.is_relative_to(root):
+        where = (
+            f"the output directory itself ({root})"
+            if resolved == root
+            else f"{resolved} (outside {root})"
+        )
         raise ConfigValidationError(
             f"--name-pattern must stay inside the output directory: {rendered!r} "
-            f"resolves to {resolved} (outside {root}). Remove '..' segments and "
+            f"resolves to {where}. Remove '..' segments and "
             "absolute/drive-relative paths (note: the {type} token is taken "
             "verbatim from metadata.json)"
         )
@@ -174,7 +183,28 @@ def _render_and_sandbox(
     # any component below the anchor that, after Win32's trailing-dot/space
     # trim, is exactly a reserved name is rejected up front (cheap, certain).
     # An extension keeps the component legal (``NUL.mp4`` is an ordinary file).
+    # ae-eval7 Codex P2: 一時ファイルの命名規則 (`.allaganeye-part.<name>.<12 hex>.part<suffix>`)
+    # を最終名に使うと、同じ命名規則の古い完成品を次回の掃除が消してしまう。
+    # 名前空間を予約名として拒否する (未リリースの #1132 で導入した規則)。
+    final_part = rendered.replace("\\", "/").rsplit("/", 1)[-1]
+    if re.match(r"^\.allaganeye-part\..+\.[0-9a-f]{12}\.part(?:\..*)?$", final_part):
+        raise ConfigValidationError(
+            f"--name-pattern produced a reserved temporary-file name {rendered!r}: "
+            "names matching .allaganeye-part.<name>.<12 hex>.part<suffix> are "
+            "reserved for in-progress exports. Choose another --name-pattern"
+        )
     if _IS_WINDOWS:
+        for part in rendered.replace("\\", "/").split("/"):
+            if not part or not part.strip(". "):
+                continue
+            if part.endswith(".") or part.endswith(" "):
+                raise ConfigValidationError(
+                    f"--name-pattern produced an invalid Windows filename "
+                    f"{rendered!r}: component {part!r} ends with a dot or space, "
+                    "which Windows strips on open. Remove the trailing dot/space "
+                    "from --name-pattern so the same name is used on every path "
+                    "length"
+                )
         for part in resolved.parts[1:]:
             if part.rstrip(". ").upper() in _WIN32_RESERVED_NAMES:
                 raise ConfigValidationError(
@@ -205,7 +235,7 @@ def _identity_key(resolved: Path) -> Path:
 
     #937 (c): macOS case-insensitive volumes (default APFS / HFS+) are *also*
     left alone. macOS is not a supported platform for this tool (Windows only,
-    per CLAUDE.md), and catching that case would need a per-volume
+    per AGENTS.md), and catching that case would need a per-volume
     case-sensitivity probe on Darwin plus a case-folding key -- a design that
     only pays off once macOS is on the supported list. Reached only on an
     unsupported platform, so it is recorded here rather than implemented.
@@ -403,7 +433,7 @@ def _verify_written_identity(written: Sequence[Path]) -> None:
     by_identity: dict[tuple[int, int], Path] = {}
     for p in written:
         try:
-            st = os.stat(p)
+            st = os.stat(os_path(p))
         except OSError:
             continue  # not on disk -> nothing to alias
         key = (st.st_dev, st.st_ino)
@@ -467,10 +497,8 @@ def export_matches(
     # *real* identity before ffmpeg opens the file. Missing source (stubs /
     # tests) means nothing to protect -> no-op.
     try:
-        _source_identity = (
-            os.stat(source_video).st_dev,
-            os.stat(source_video).st_ino,
-        )
+        source_stat = os.stat(os_path(source_video))
+        _source_identity = (source_stat.st_dev, source_stat.st_ino)
     except OSError:
         _source_identity = None
 
@@ -508,7 +536,7 @@ def export_matches(
             # aborts instead of truncating the input through a hardlink alias.
             if _source_identity is not None:
                 try:
-                    out_stat = os.stat(output_path)
+                    out_stat = os.stat(os_path(output_path))
                 except OSError:
                     out_stat = None
                 if (

@@ -1,10 +1,11 @@
 """Integration tests for allaganeye.audio -- exercises real video files.
 
 Requires:
-- ALLAGANEYE_SAMPLE_VIDEO_DIR pointing to a directory that contains the
-  per-date subdirectories (20260116/, 20260118/, 20260119/) used elsewhere.
-- ALLAGANEYE_AUDIO_TEST_VIDEO (optional) pointing to the 2026-04-08 21-14-05
-  primary recording referenced in the bundled fanfare reference's metadata.
+- the local ``test-data/`` video set (``ALLAGANEYE_SAMPLE_VIDEO_DIR``
+  overrides the default ``test-data/`` root).
+- ALLAGANEYE_AUDIO_TEST_VIDEO (optional) pointing to the primary recording
+  referenced in the bundled fanfare reference's metadata (default:
+  ``test-data/audio-20260408.mkv``).
 - ffmpeg/ffprobe in PATH.
 
 Run with: pytest -m slow tests/test_audio_integration.py
@@ -29,11 +30,13 @@ from allaganeye.audio.matcher import (
     sliding_cosine_similarity,
 )
 from allaganeye.audio.refs import get_reference_path
+from tests.sample_paths import TEST_DATA_DIR
 
 pytestmark = pytest.mark.slow
 
 
-# Expected match-start timestamps (seconds) for 2026-04-08 21-14-05.mkv.
+# Expected match-start timestamps (seconds) for audio-20260408.mkv
+# (the 2026-04-08 21-14-05 primary recording).
 # Match 3 (the disputed false split at 34:49) is intentionally excluded.
 _PRIMARY_EXPECTED_STARTS = [50, 1129, 2437, 5021, 6037, 7186, 8179, 9315]
 _PRIMARY_REQUIRED_HITS = 8  # acceptance: >= 8/8 starts at sim >= 0.65
@@ -43,15 +46,11 @@ _PRIMARY_REQUIRED_HITS = 8  # acceptance: >= 8/8 starts at sim >= 0.65
 # the horizontal validation reported in issue #271. The cumulative acceptance
 # threshold (13) equals the sum of entries below and guards against regression
 # on this known-detectable baseline.
-# (subdir_name, mkv_name, expected_starts)
-_SAMPLE_DIR_EXPECTATIONS: list[tuple[str, str, list[float]]] = [
-    ("20260116", "2026-01-16 22-12-57.mkv", [2355.8, 3367.1, 5624.2]),
-    ("20260118", "2026-01-18 22-15-18.mkv", [2976.2, 4200.2, 5499.0, 7231.8]),
-    (
-        "20260119",
-        "2026-01-19 22-09-07.mkv",
-        [1985.0, 3069.1, 3993.0, 5099.5, 7556.0, 8413.2],
-    ),
+# (mkv_name, expected_starts)
+_SAMPLE_DIR_EXPECTATIONS: list[tuple[str, list[float]]] = [
+    ("obs-20260116.mkv", [2355.8, 3367.1, 5624.2]),
+    ("obs-20260118.mkv", [2976.2, 4200.2, 5499.0, 7231.8]),
+    ("obs-20260119.mkv", [1985.0, 3069.1, 3993.0, 5099.5, 7556.0, 8413.2]),
 ]
 # Cumulative acceptance (per #287): 13/20 starts across the 3 recordings.
 _CUMULATIVE_REQUIRED_HITS = 13
@@ -87,14 +86,17 @@ def _fanfare_reference():
     return features, config
 
 
-def test_primary_recording_fanfare_coverage(_fanfare_reference):
-    """Bundled fanfare reference detects >= 8/8 starts in the source recording."""
+def _primary_video() -> Path:
     env_path = os.environ.get("ALLAGANEYE_AUDIO_TEST_VIDEO")
-    if not env_path:
-        pytest.skip("ALLAGANEYE_AUDIO_TEST_VIDEO not set")
-    video = Path(env_path)
+    video = Path(env_path) if env_path else TEST_DATA_DIR / "audio-20260408.mkv"
     if not video.exists():
         pytest.skip(f"Primary test video not found: {video}")
+    return video
+
+
+def test_primary_recording_fanfare_coverage(_fanfare_reference):
+    """Bundled fanfare reference detects >= 8/8 starts in the source recording."""
+    video = _primary_video()
 
     ref_features, config = _fanfare_reference
     hits = _detect_fanfare_hits(video, ref_features, config, threshold=0.65)
@@ -113,14 +115,14 @@ def test_sample_recordings_cumulative_coverage(
 
     total_matched = 0
     per_video: dict[str, tuple[int, int]] = {}
-    for subdir_name, mkv_name, expected_starts in _SAMPLE_DIR_EXPECTATIONS:
-        video = sample_video_dir / subdir_name / mkv_name
+    for mkv_name, expected_starts in _SAMPLE_DIR_EXPECTATIONS:
+        video = sample_video_dir / mkv_name
         if not video.exists():
             pytest.skip(f"Sample recording missing: {video}")
         hits = _detect_fanfare_hits(video, ref_features, config, threshold=0.65)
         matched = _hits_within_offset(hits, expected_starts)
         total_matched += matched
-        per_video[subdir_name] = (matched, len(expected_starts))
+        per_video[mkv_name] = (matched, len(expected_starts))
 
     assert total_matched >= _CUMULATIVE_REQUIRED_HITS, (
         f"Expected >= {_CUMULATIVE_REQUIRED_HITS} matched starts, "
@@ -163,17 +165,15 @@ _WAR_ROOM_PRIMARY_SIM_MIN = 0.78
 # (see issue #286 comment for 20260116) where available; for recordings
 # without user confirmation, we use the Fanfare-derived match-start times
 # as proxy (a Fanfare start N implies the previous match ended just before N).
-_WAR_ROOM_SAMPLE_EXPECTATIONS: list[tuple[str, str, list[float]]] = [
+_WAR_ROOM_SAMPLE_EXPECTATIONS: list[tuple[str, list[float]]] = [
     (
-        "20260116",
-        "2026-01-16 22-12-57.mkv",
+        "obs-20260116.mkv",
         # 20260116 match ends from detector output, corrected per #286
         # user confirmation (match 6 real end = 6541s, not 6469s).
         [1054.4, 2355.8, 3367.2, 4352.0, 5622.9, 6541.1],
     ),
     (
-        "20260118",
-        "2026-01-18 22-15-18.mkv",
+        "obs-20260118.mkv",
         # 20260118 real match ends (user-confirmed in #286 follow-up):
         # 1:05:25 / 1:27:33 / 1:47:44 -> 3925, 5253, 6464.  The remaining
         # entries in the detector output were knockdown blackouts and are
@@ -181,8 +181,7 @@ _WAR_ROOM_SAMPLE_EXPECTATIONS: list[tuple[str, str, list[float]]] = [
         [3925.0, 5253.3, 6464.0],
     ),
     (
-        "20260119",
-        "2026-01-19 22-09-07.mkv",
+        "obs-20260119.mkv",
         # 20260119 match ends (user-confirmed in #286 follow-up):
         # 0:14:26 / 1:03:59 / 1:40:35 / 2:03:03 -> 866, 3839, 6035, 7383.
         [866.0, 3839.0, 6035.0, 7383.0],
@@ -250,8 +249,8 @@ def test_war_room_sample_recordings_coverage(
 
     per_video: dict[str, tuple[int, int]] = {}
     failures: list[str] = []
-    for subdir_name, mkv_name, match_ends in _WAR_ROOM_SAMPLE_EXPECTATIONS:
-        video = sample_video_dir / subdir_name / mkv_name
+    for mkv_name, match_ends in _WAR_ROOM_SAMPLE_EXPECTATIONS:
+        video = sample_video_dir / mkv_name
         if not video.exists():
             pytest.skip(f"Sample recording missing: {video}")
         _, hits = _detect_multi_ref_hits(
@@ -259,10 +258,10 @@ def test_war_room_sample_recordings_coverage(
         )
         covered = _count_covered_ends(hits, match_ends)
         total = len(match_ends)
-        per_video[subdir_name] = (covered, total)
+        per_video[mkv_name] = (covered, total)
         if covered / total < _WAR_ROOM_COVERAGE_MIN:
             failures.append(
-                f"{subdir_name}: {covered}/{total} "
+                f"{mkv_name}: {covered}/{total} "
                 f"({covered / total * 100:.0f}%) < {_WAR_ROOM_COVERAGE_MIN * 100:.0f}%"
             )
 
@@ -274,12 +273,7 @@ def test_war_room_sample_recordings_coverage(
 
 def test_war_room_primary_sim_maintained(_war_room_reference):
     """Primary (2026-04-08) combined sim_max stays >= 0.78 -- no regression."""
-    env_path = os.environ.get("ALLAGANEYE_AUDIO_TEST_VIDEO")
-    if not env_path:
-        pytest.skip("ALLAGANEYE_AUDIO_TEST_VIDEO not set")
-    video = Path(env_path)
-    if not video.exists():
-        pytest.skip(f"Primary test video not found: {video}")
+    video = _primary_video()
 
     refs, config = _war_room_reference
     combined, _ = _detect_multi_ref_hits(

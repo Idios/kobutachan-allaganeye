@@ -147,6 +147,64 @@ export const MinimapRegionEntrySchema = z.object({
 });
 
 /**
+ * #1106 作業項目 5 -- KO / ASSIST インジケータの探索領域 (`allaganeye indicators`
+ * が解決し, metadata.json に write-back する). 座標は capture_regions と同じ
+ * 正規化 [0,1]. GUI はまだ consumer を持たず, load -> apply で round-trip する
+ * だけなので passthrough せず厳密に定義する.
+ */
+export const IndicatorLayoutSchema = z.object({
+  anchor_x: z.number().min(0).max(1),
+  anchor_y: z.number().min(0).max(1),
+  scale: z.number().positive(),
+  support: z.number().int().min(1),
+  confidence: z.number().min(0).max(1),
+  source: z.string().min(1),
+});
+
+/**
+ * #127 -- L4 highlight event (`schemas/metadata.schema.json` の
+ * `$defs/HighlightEvent`). 設計の正は
+ * `docs/superpowers/specs/2026-11-16-l4-event-output-format-design.md`.
+ *
+ * **未知フィールドを落とさない** ため passthrough にする（互換ルール §4-1）。
+ * `signal_id` は enum にしない（信号追加が schema の破壊的変更にならないよう、
+ * 未知値は読み手が無視する）。`timestamp` / `end` は元録画先頭からの絶対秒。
+ */
+export const HighlightEventSchema = z
+  .object({
+    signal_id: z.string().min(1),
+    timestamp: z.number().min(0),
+    end: z.number().min(0),
+    score: z.number().min(0).max(1),
+    evidence: z.record(z.string(), z.unknown()),
+    match_index: z.number().int().min(1).nullable(),
+    /**
+     * #1139 -- user-specified clip window (absolute seconds). Honoured by
+     * `allaganeye clips` only when both are present and `clip_end > clip_start`.
+     */
+    clip_start: z.number().min(0).optional(),
+    clip_end: z.number().min(0).optional(),
+  })
+  .passthrough();
+
+/**
+ * #135 -- L6 scored highlight streak (`schemas/metadata.schema.json` の
+ * `$defs/Highlight`). `index` はスコア降順の 1 始まり順位で、`event_positions`
+ * は `events[]` の 1 始まり位置。未知フィールドを落とさないため passthrough。
+ */
+export const HighlightSchema = z
+  .object({
+    index: z.number().int().min(1),
+    match_index: z.number().int().min(1).nullable(),
+    start: z.number().min(0),
+    end: z.number().min(0),
+    score: z.number().min(0).max(1),
+    event_positions: z.array(z.number().int().min(1)).min(1),
+    signal_ids: z.array(z.string().min(1)),
+  })
+  .passthrough();
+
+/**
  * #465 review: default frame rate when ``source_fps`` is missing. Pre-#465
  * legacy metadata.json files don't include the field, so we keep a
  * conservative 60fps assumption (the most common OBS recording cadence).
@@ -209,5 +267,30 @@ export const MetadataSchema = z
      * consumer yet; the field round-trips through load -> apply unchanged.
      */
     minimap_regions: z.array(MinimapRegionEntrySchema).optional(),
+    /**
+     * #1106 作業項目 5 -- `allaganeye indicators` が解決した探索領域。
+     * pre-#1106 metadata.json と, indicators 未実行の run は持たないので optional。
+     * GUI はまだ consumer を持たない (round-trip のみ)。
+     */
+    indicator_layout: IndicatorLayoutSchema.optional(),
+    /**
+     * #1141 -- KO / ASSIST ステージの結果。値の意味は
+     * `docs/metadata-spec.md` §`indicator_status` が正 (schema と同期)。
+     * キー欠落 = このフィールドより前の writer が作った metadata で、
+     * 「未実行」と「詳細設定 OFF のまま検出」を区別できない。
+     */
+    indicator_status: z.enum(['detected', 'skipped', 'failed']).optional(),
+    /**
+     * #127 -- L4 highlight events. `allaganeye indicators --write` が全件置換で
+     * 書く。未検出の recording は持たないので optional。`[適用]` は root を
+     * spread で保持するため round-trip する。
+     */
+    events: z.array(HighlightEventSchema).optional(),
+    /**
+     * #135 -- L6 scored highlight streaks. `allaganeye detect` / `split` /
+     * `indicators` が `events[]` と同じ write で書く。未実行・pre-0.4.0
+     * metadata は持たないので optional。`index` はスコア降順の順位。
+     */
+    highlights: z.array(HighlightSchema).optional(),
   })
   .passthrough();

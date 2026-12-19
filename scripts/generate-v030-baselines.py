@@ -21,8 +21,9 @@ Usage::
     python scripts/generate-v030-baselines.py             # all 5 baselines
     python scripts/generate-v030-baselines.py --label obs-20260209  # one only
 
-``ALLAGANEYE_SAMPLE_VIDEO_DIR`` must point at the source video tree (see
-``CLAUDE.md §動画サンプルデータ``).
+Source videos are resolved from ``ALLAGANEYE_SAMPLE_VIDEO_DIR`` when set,
+otherwise from the repo-local ``test-data/`` directory (see
+``AGENTS.md §動画サンプルデータ``).
 
 The ``validate_split_baseline`` / ``load_and_validate`` helpers are also
 imported by ``tests/scripts/test_generate_v030_baselines.py``.
@@ -48,30 +49,32 @@ _SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
 # Baseline selection (#778). Order matches README selection table:
 # shortest first to keep the smoke-run fast.
+_DEFAULT_SAMPLE_DIR = Path(__file__).resolve().parents[1] / "test-data"
+
 _BASELINES: list[dict[str, str]] = [
     {
         "label": "obs-20260209",
-        "source_relpath": "2026-02-09 23-12-24.mkv",
+        "source_relpath": "obs-20260209.mkv",
         "source_dir_label": "root",
     },
     {
         "label": "obs-20260127",
-        "source_relpath": "20260127/2026-01-27 21-59-15.mkv",
+        "source_relpath": "obs-20260127.mkv",
         "source_dir_label": "20260127",
     },
     {
         "label": "obs-20260116",
-        "source_relpath": "20260116/2026-01-16 22-12-57.mkv",
+        "source_relpath": "obs-20260116.mkv",
         "source_dir_label": "20260116",
     },
     {
         "label": "obs-20260118",
-        "source_relpath": "20260118/2026-01-18 22-15-18.mkv",
+        "source_relpath": "obs-20260118.mkv",
         "source_dir_label": "20260118",
     },
     {
         "label": "obs-20260119",
-        "source_relpath": "20260119/2026-01-19 22-09-07.mkv",
+        "source_relpath": "obs-20260119.mkv",
         "source_dir_label": "20260119",
     },
 ]
@@ -299,10 +302,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     sample_dir_env = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR")
-    if not sample_dir_env:
-        print("ERROR: ALLAGANEYE_SAMPLE_VIDEO_DIR not set", file=sys.stderr)
-        return 2
-    sample_dir = Path(sample_dir_env)
+    sample_dir = Path(sample_dir_env) if sample_dir_env else _DEFAULT_SAMPLE_DIR
     if not sample_dir.is_dir():
         print(f"ERROR: {sample_dir} is not a directory", file=sys.stderr)
         return 2

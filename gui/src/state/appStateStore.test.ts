@@ -132,6 +132,65 @@ describe('useAppStateStore.lastExportOutputDir', () => {
 });
 
 // #613
+describe('useAppStateStore.clipRange (#1131 Phase B2)', () => {
+  it('starts as null', () => {
+    expect(useAppStateStore.getState().clipRange).toBeNull();
+  });
+
+  it('setClipRange stores the absolute seconds window', () => {
+    useAppStateStore
+      .getState()
+      .setClipRange({ start: 483.4, end: 504.9, matchIndex: 3, position: 7 });
+    expect(useAppStateStore.getState().clipRange).toEqual({
+      start: 483.4,
+      end: 504.9,
+      matchIndex: 3,
+      position: 7,
+    });
+  });
+
+  it('setClipRange accepts null to clear', () => {
+    useAppStateStore.getState().setClipRange({ start: 1, end: 2, matchIndex: 1, position: null });
+    useAppStateStore.getState().setClipRange(null);
+    expect(useAppStateStore.getState().clipRange).toBeNull();
+  });
+
+  it('reset() clears clipRange', () => {
+    useAppStateStore.getState().setClipRange({ start: 1, end: 2, matchIndex: 1, position: null });
+    useAppStateStore.getState().reset();
+    expect(useAppStateStore.getState().clipRange).toBeNull();
+  });
+
+  it('openPreviewFor clears a stale clipRange (#1229 review 1-3)', () => {
+    useAppStateStore
+      .getState()
+      .setClipRange({ start: 1, end: 2, matchIndex: 1, position: null });
+    useAppStateStore.getState().openPreviewFor(1);
+    expect(useAppStateStore.getState().clipRange).toBeNull();
+    expect(useAppStateStore.getState().screen).toBe('preview');
+    expect(useAppStateStore.getState().selectedMatchIndex).toBe(1);
+  });
+
+  it('navigate("clips") is a valid screen', () => {
+    useAppStateStore.getState().navigate('clips');
+    expect(useAppStateStore.getState().screen).toBe('clips');
+  });
+});
+
+describe('useAppStateStore.clipSortMode / clipTopText', () => {
+  it('defaults to score order and an empty top-N input and persists updates', () => {
+    expect(useAppStateStore.getState().clipSortMode).toBe('score');
+    expect(useAppStateStore.getState().clipTopText).toBe('');
+    useAppStateStore.getState().setClipSortMode('time');
+    useAppStateStore.getState().setClipTopText('3');
+    expect(useAppStateStore.getState().clipSortMode).toBe('time');
+    expect(useAppStateStore.getState().clipTopText).toBe('3');
+    useAppStateStore.getState().reset();
+    expect(useAppStateStore.getState().clipSortMode).toBe('score');
+    expect(useAppStateStore.getState().clipTopText).toBe('');
+  });
+});
+
 describe('useAppStateStore.detectionParams', () => {
   it('starts at the default values', () => {
     expect(useAppStateStore.getState().detectionParams).toEqual(
@@ -166,5 +225,56 @@ describe('useAppStateStore.detectionParams', () => {
     expect(state.detectionParams).toEqual(DEFAULT_DETECTION_PARAMS);
     // selectedVideoPath must NOT be cleared by resetDetectionParams.
     expect(state.selectedVideoPath).toBe('C:/video.mkv');
+  });
+
+  it('defaults the duration controls to the CLI defaults (#1255 / #1256)', () => {
+    const dp = useAppStateStore.getState().detectionParams;
+    expect(dp.minBlackoutDuration).toBe(3.0);
+    expect(dp.minMatchDuration).toBe(300.0);
+  });
+
+  it('setDetectionParams updates the duration controls independently (#1255 / #1256)', () => {
+    useAppStateStore.getState().setDetectionParams({ minBlackoutDuration: 5 });
+    expect(useAppStateStore.getState().detectionParams.minBlackoutDuration).toBe(5);
+    expect(useAppStateStore.getState().detectionParams.minMatchDuration).toBe(300);
+    useAppStateStore.getState().setDetectionParams({ minMatchDuration: 60 });
+    expect(useAppStateStore.getState().detectionParams.minMatchDuration).toBe(60);
+    expect(useAppStateStore.getState().detectionParams.minBlackoutDuration).toBe(5);
+  });
+
+  it('resetDetectionParams restores the duration controls (#1255 / #1256)', () => {
+    useAppStateStore.getState().setDetectionParams({
+      minBlackoutDuration: 0.5,
+      minMatchDuration: 60,
+    });
+    useAppStateStore.getState().resetDetectionParams();
+    const dp = useAppStateStore.getState().detectionParams;
+    expect(dp.minBlackoutDuration).toBe(3.0);
+    expect(dp.minMatchDuration).toBe(300.0);
+  });
+
+  // #1136 -- 検知経路 (--masked / --vtuber) は排他なので 3 値 1 本。
+  it('defaults detectionPath to standard (#1136)', () => {
+    expect(useAppStateStore.getState().detectionParams.detectionPath).toBe(
+      'standard',
+    );
+  });
+
+  it('setDetectionParams switches detectionPath without touching the rest (#1136)', () => {
+    useAppStateStore.getState().setDetectionParams({ detectionPath: 'masked' });
+    const dp = useAppStateStore.getState().detectionParams;
+    expect(dp.detectionPath).toBe('masked');
+    expect(dp.blackoutThreshold).toBe(
+      DEFAULT_DETECTION_PARAMS.blackoutThreshold,
+    );
+    expect(dp.gpu).toBe(DEFAULT_DETECTION_PARAMS.gpu);
+  });
+
+  it('resetDetectionParams clears detectionPath back to standard (#1136)', () => {
+    useAppStateStore.getState().setDetectionParams({ detectionPath: 'vtuber' });
+    useAppStateStore.getState().resetDetectionParams();
+    expect(useAppStateStore.getState().detectionParams.detectionPath).toBe(
+      'standard',
+    );
   });
 });

@@ -28,16 +28,14 @@ Desktop.ini
 tests/.detection_cache/
 .coverage
 htmlcov/
+# Local test video set (Windows-side copy, see docs/testing-guide.md)
+test-data/
 
 # Type checking
 .pyright/
 .mypy_cache/
 
-# Claude Code
-.claude/settings.local.json
-.claude/worktrees/
-.claude/state/
-.claude/scheduled_tasks.lock
+# Local env / role overrides
 .env
 ROLE
 
@@ -65,7 +63,18 @@ gui/.vite/
 gui/src-tauri/target/
 gui/src-tauri/gen/schemas/
 
+# GitHub Pages / Jekyll (_config.yml + .github/workflows/pages.yml)
+_site/
+.jekyll-cache/
+.sass-cache/
+.jekyll-metadata
+_data/site.json
+
 # superpowers brainstorming session artifacts (visual companion mockups)
 .superpowers/
 .tmp-minimap/
 .tmp-822-analysis/
+
+# Temporary scratch scripts / probe files at repo root (#1111)
+/.fix*.py
+/.tmp*

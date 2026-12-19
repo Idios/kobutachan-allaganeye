@@ -58,6 +58,18 @@
 - Tab で全 button / input に到達
 - 数値入力 (X / Y / W / H) が drag-select のキーボード代替手段（#587 keyboard-全機能: drag-select は mouse 操作だが、数値入力欄で同等の領域指定が可能）
 
+### IndicatorsScreen (#1106 Phase 2)
+
+- Tab で全 button / input に到達
+- イベント一覧の行は `<button>` なので Tab + Enter / Space でプレビューに遷移する（試合外 (`match_index === null`) の行は遷移先が無いため非 button で、keyboard focus も与えない）
+- 探索領域の解決に失敗したときの領域フォーム (X / Y / W / H) は数値入力なので、mouse を使わずに再実行できる
+
+### ClipsScreen (#1131 Phase B2)
+
+- Tab で全 button / input / select に到達
+- 候補行の [この範囲を確認] / [⬦ 切り抜く] は `<button>` なので Tab + Enter / Space で実行できる（クランプで 0 幅になる行は disabled）
+- 前後秒数は数値入力なので mouse なしで指定できる。形式 (`copy` / `h264`) は `select` なので矢印キーで切り替えられる
+
 ### Modal (ConflictModal / ConfirmExitModal / ErrorModal)
 
 - Tab で modal 内循環、Escape で「キャンセル」相当
@@ -89,8 +101,17 @@ scope 外で扱う `aria-describedby` は使わず、title 属性 (mouse hover) 
 
 ## ファイルパス表示の `title` 属性
 
-5 画面の path 表示は **[ui-interaction-spec.md §1.6](ui-interaction-spec.md)** が source of truth。
+画面横断の path 表示は **[ui-interaction-spec.md §1.6](ui-interaction-spec.md)** が source of truth。
 `title` 属性 (hover tooltip) で full path を出し、`aria-label` は新規追加しない方針 (a11y-policy 「scope 外」整合)。
+（#1106 Phase 2 で indicators 画面にも同じ 2 段構造を適用した。）
+
+## 設定項目の help 表示
+
+**正は [docs/ui-interaction-spec.md §1.7](ui-interaction-spec.md)**。
+
+- hover とキーボード focus の両方で開く (mouse 専用にしない)
+- 本文は visible text として DOM に置く。screen reader 専用属性は追加せず、icon-only trigger の `aria-label` のみ許可する (本 policy の scope 外/例外に従う)
+- 共通実装: `gui/src/components/HelpTip.tsx`
 
 ## 動きの抑止 (prefers-reduced-motion)
 

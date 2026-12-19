@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { joinPath, splitPath, stripExtendedPathPrefix } from './path';
+import {
+  isAbsoluteOutputPath,
+  isAbsoluteWindowsPath,
+  splitPath,
+  stripExtendedPathPrefix,
+} from './path';
 
 describe('stripExtendedPathPrefix', () => {
   it('strips \\\\?\\ from drive-letter paths', () => {
@@ -20,45 +25,6 @@ describe('stripExtendedPathPrefix', () => {
     expect(stripExtendedPathPrefix('C:\\foo')).toBe('C:\\foo');
     expect(stripExtendedPathPrefix('/home/user/file')).toBe('/home/user/file');
     expect(stripExtendedPathPrefix('')).toBe('');
-  });
-});
-
-// #545 mystifying-ptolemy-d112b5 review (2026-04-25): separator 推定ロジック
-// が Windows / POSIX / mixed で一貫することをガード。
-describe('joinPath', () => {
-  it('uses \\\\ for backslash-only dir paths (Windows native)', () => {
-    expect(joinPath('E:\\videos\\output', 'match_001.mp4')).toBe(
-      'E:\\videos\\output\\match_001.mp4',
-    );
-    expect(joinPath('C:\\Users\\me', 'clip.mkv')).toBe(
-      'C:\\Users\\me\\clip.mkv',
-    );
-  });
-
-  it('uses / for forward-slash-only dir paths (POSIX)', () => {
-    expect(joinPath('/home/user/output', 'match_001.mp4')).toBe(
-      '/home/user/output/match_001.mp4',
-    );
-    expect(joinPath('E:/videos/output', 'match_001.mp4')).toBe(
-      'E:/videos/output/match_001.mp4',
-    );
-  });
-
-  it('prefers / when dir contains both \\\\ and /', () => {
-    // mixed (Windows path で internal `/` を含むケース等) の現状動作
-    // (forward-slash 優先) をスナップショット
-    expect(joinPath('E:/videos\\output', 'x.mp4')).toBe(
-      'E:/videos\\output/x.mp4',
-    );
-  });
-
-  it('does not duplicate trailing separator', () => {
-    expect(joinPath('E:\\videos\\output\\', 'match_001.mp4')).toBe(
-      'E:\\videos\\output\\match_001.mp4',
-    );
-    expect(joinPath('/home/user/output/', 'match_001.mp4')).toBe(
-      '/home/user/output/match_001.mp4',
-    );
   });
 });
 
@@ -87,8 +53,92 @@ describe('splitPath', () => {
     expect(splitPath('')).toEqual({ fileName: '', parentDir: '' });
   });
 
-  it('handles drive-root file', () => {
+  it('keeps the separator for a drive-root file (#1194)', () => {
     expect(splitPath('C:\\foo.mkv'))
-      .toEqual({ fileName: 'foo.mkv', parentDir: 'C:' });
+      .toEqual({ fileName: 'foo.mkv', parentDir: 'C:\\' });
+    expect(splitPath('C:/foo.mkv'))
+      .toEqual({ fileName: 'foo.mkv', parentDir: 'C:/' });
+    // 小文字ドライブ文字も同じ
+    expect(splitPath('d:\\x.mp4'))
+      .toEqual({ fileName: 'x.mp4', parentDir: 'd:\\' });
+  });
+
+  it('keeps the separator after stripping the \\\\?\\ prefix (#1194)', () => {
+    expect(splitPath('\\\\?\\C:\\foo.mkv'))
+      .toEqual({ fileName: 'foo.mkv', parentDir: 'C:\\' });
+  });
+
+  it('does not add a separator to a POSIX root (#1194)', () => {
+    expect(splitPath('/foo.mkv'))
+      .toEqual({ fileName: 'foo.mkv', parentDir: '' });
+  });
+
+  it('does not treat a trailing colon in a POSIX parent as a drive root (#1194)', () => {
+    // `...:` で終わるだけの親ディレクトリは drive root ではない
+    expect(splitPath('/tmp/x:/y.mkv'))
+      .toEqual({ fileName: 'y.mkv', parentDir: '/tmp/x:' });
+  });
+
+  it('keeps the parent dir when the path ends with a separator (#1194)', () => {
+    expect(splitPath('E:\\videos\\'))
+      .toEqual({ fileName: '', parentDir: 'E:\\videos' });
+    expect(splitPath('C:\\'))
+      .toEqual({ fileName: '', parentDir: 'C:\\' });
+  });
+});
+
+describe('isAbsoluteWindowsPath (#1193)', () => {
+  it('accepts drive-absolute paths', () => {
+    expect(isAbsoluteWindowsPath('E:\\videos')).toBe(true);
+    expect(isAbsoluteWindowsPath('E:/videos')).toBe(true);
+    expect(isAbsoluteWindowsPath('C:\\')).toBe(true);
+    expect(isAbsoluteWindowsPath('e:\\x\\y.mp4')).toBe(true);
+  });
+
+  it('accepts UNC paths', () => {
+    expect(isAbsoluteWindowsPath('\\\\server\\share\\x')).toBe(true);
+    expect(isAbsoluteWindowsPath('//server/share/x')).toBe(true);
+  });
+
+  it('strips the extended-length prefix before deciding', () => {
+    expect(isAbsoluteWindowsPath('\\\\?\\E:\\x')).toBe(true);
+    expect(isAbsoluteWindowsPath('\\\\?\\UNC\\server\\share\\x')).toBe(true);
+  });
+
+  it('rejects bare drive, drive-relative and relative paths', () => {
+    expect(isAbsoluteWindowsPath('E:')).toBe(false);
+    expect(isAbsoluteWindowsPath('E:x')).toBe(false);
+    expect(isAbsoluteWindowsPath('\\x')).toBe(false);
+    expect(isAbsoluteWindowsPath('x')).toBe(false);
+    expect(isAbsoluteWindowsPath('.\\x')).toBe(false);
+    expect(isAbsoluteWindowsPath('..\\x')).toBe(false);
+    expect(isAbsoluteWindowsPath('')).toBe(false);
+    // UNC 配送先が空 / ドライブ文字以外の前置きは絶対パスではない
+    expect(isAbsoluteWindowsPath('\\\\server\\')).toBe(false);
+    expect(isAbsoluteWindowsPath('abc:\\def')).toBe(false);
+  });
+
+  it('rejects a UNC path without a share', () => {
+    expect(isAbsoluteWindowsPath('\\\\server')).toBe(false);
+  });
+});
+
+describe('isAbsoluteOutputPath', () => {
+  it('accepts Windows drive-absolute, UNC and POSIX absolute paths', () => {
+    expect(isAbsoluteOutputPath('E:\\videos')).toBe(true);
+    expect(isAbsoluteOutputPath('E:/videos')).toBe(true);
+    expect(isAbsoluteOutputPath('\\\\server\\share\\x')).toBe(true);
+    expect(isAbsoluteOutputPath('/tmp/out')).toBe(true);
+    expect(isAbsoluteOutputPath('/')).toBe(true);
+  });
+
+  it('rejects drive-relative, root-relative-with-backslash and relative paths', () => {
+    expect(isAbsoluteOutputPath('E:')).toBe(false);
+    expect(isAbsoluteOutputPath('E:x')).toBe(false);
+    expect(isAbsoluteOutputPath('\\x')).toBe(false);
+    expect(isAbsoluteOutputPath('x')).toBe(false);
+    expect(isAbsoluteOutputPath('./x')).toBe(false);
+    expect(isAbsoluteOutputPath('../x')).toBe(false);
+    expect(isAbsoluteOutputPath('')).toBe(false);
   });
 });

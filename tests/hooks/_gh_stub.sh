@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# gh stub for session-start.sh / cleanup-claude-branches.sh tests. Reads the
+# gh stub for cleanup-claude-branches.sh tests. Reads the
 # canned response from $GH_STUB_RESPONSE (literal string passed through) and an
 # optional exit code from $GH_STUB_EXIT (default 0, used to simulate gh failure
 # / network error for cleanup-claude-branches.sh #827 fallback tests).

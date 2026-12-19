@@ -42,7 +42,7 @@ _spec.loader.exec_module(guard)
 # --------------------------------------------------------------------------
 
 
-def test_collects_the_five_shipped_commands() -> None:
+def test_collects_the_shipped_commands() -> None:
     """SSoT は typer runtime registry であり、`@app.command` の静的走査ではない。
 
     `minimap` (`commands/minimap.py:46`) と `export` (`commands/export.py:69`) は
@@ -54,6 +54,8 @@ def test_collects_the_five_shipped_commands() -> None:
         "detect",
         "export",
         "minimap",
+        "indicators",
+        "clips",
         "debug-brightness",
     }
 
@@ -130,7 +132,7 @@ _ANNOUNCED: list[tuple[str, str, str]] = [
         '    allaganeye.bat detect "C:\\Users\\あなた\\Videos\\動画.mkv"',
     ),
     (
-        # CLAUDE.md のコマンド節に実在する形 (開発者向け doc の標準形)
+        # AGENTS.md のコマンド節に実在する形 (開発者向け doc の標準形)
         "bare-entrypoint-form",
         "minimap",
         "allaganeye minimap <metadata.json> --region X,Y,W,H",
@@ -261,7 +263,14 @@ def test_removing_an_announcement_turns_the_guard_red(tmp_path: Path) -> None:
         REPO_ROOT,
         fake_root,
         ignore=shutil.ignore_patterns(
-            ".git", "node_modules", ".venv", "__pycache__", "target", "dist"
+            ".git",
+            "node_modules",
+            ".venv",
+            "__pycache__",
+            "target",
+            "dist",
+            # gitignored local test video set (~600 GB); never copy it into tmp
+            "test-data",
         ),
     )
     readme = fake_root / "README.md"

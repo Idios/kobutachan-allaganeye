@@ -4,16 +4,23 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { useEffect, useReducer, useState } from 'react';
 
 import { DisabledTooltip } from '../components/DisabledTooltip';
+import { HelpTip } from '../components/HelpTip';
 import { InlineErrorHint } from '../components/InlineErrorHint';
 import { NamePatternWarnings } from '../components/NamePatternWarnings';
 import { SampleModeBanner } from '../components/SampleModeBanner';
-import { toErrorState } from '../lib/appError';
+import { ScreenHeader } from '../components/ScreenHeader';
+import {
+  CODEC_HELP,
+  NAME_PATTERN_HELP,
+  OUTPUT_DIR_HELP,
+} from '../constants/helpText';
+import { toErrorState, type ErrorState } from '../lib/appError';
 import { useAppStateStore } from '../state/appStateStore';
 import { useMetadataStore } from '../state/metadataStore';
 import { formatMatchFilename } from '../utils/filename';
 import { computeNamePatternIssues } from '../utils/namePatternSandbox';
-import { splitPath, stripExtendedPathPrefix } from '../utils/path';
-import pathStyles from '../styles/path-display.module.css';
+import { isAbsoluteOutputPath, stripExtendedPathPrefix } from '../utils/path';
+import screenLayout from '../styles/screen-layout.module.css';
 import { fmtMatchDuration, fmtTime } from '../utils/time';
 import { exportReducer } from './reducers/export';
 import type { ExportPhase } from './types';
@@ -27,13 +34,6 @@ interface MatchState {
   status: MatchStatus;
   percent: number;
   error?: string;
-  /**
-   * #663 — corrective hint rendered as a 2nd line below `error` in the
-   * per-match list. Sourced from AppError throw sites; absent for
-   * progress-event errors and bare `Error` instances.
-   */
-  errorHint?: string;
-  outputPath?: string;
   /**
    * #591 -- non-null when the GPU encoder failed and the export was
    * retried with libx264. Surfaced inline so the user understands why
@@ -98,8 +98,8 @@ interface ExportSummary {
  * - **#3**: 参照ボタンは `@tauri-apps/plugin-dialog` の `open({directory})`
  *   経由 (`dialog:allow-open` permission を `capabilities/default.json` に
  *   明示)。
- * - **#4**: 出力先親ディレクトリが存在しない場合は Rust 側で error。以前の
- *   `create_dir_all` (silent mkdir) は廃止 (タイポ事故防止)。
+ * - **#4**: 出力先（上位フォルダを含む）が無い場合は CLI が `mkdir(parents=True,`
+ *   `exist_ok=True)` で作成する。`validate_output_parent_exists` は test 専用 (#1195)。
  * - **#5**: 「フォルダを開く」は `shell.open` のみで完了画面に navigate
  *   しない。失敗時は `openFolderError` で UI に表示。
  * - **#6 (再書き出し)**: 「設定変更して再書き出し」は同じ metadata を別設定
@@ -126,6 +126,7 @@ interface ExportSummary {
 export function ExportScreen() {
   const metadata = useMetadataStore((s) => s.metadata);
   const navigate = useAppStateStore((s) => s.navigate);
+  const setClipRange = useAppStateStore((s) => s.setClipRange);
   const setLastExportOutputDir = useAppStateStore((s) => s.setLastExportOutputDir);
 
   // #466 review (C): drop で確定した実 path を最優先で使用する。sample mode
@@ -168,6 +169,11 @@ export function ExportScreen() {
   // 推定 (done=0 のときは null = 「-」表示)。
   const [exportStartMs, setExportStartMs] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  // #1182: 開始失敗 (reject) の理由。summary 経路の失敗は per-match の
+  // listError に出るのでここには持たない。
+  const [startError, setStartError] = useState<ErrorState | null>(null);
+  /** 中断時に .part.mp4 の後始末を案内する (CLI は消さないと掃除しない)。 */
+  const [cancelNotice, setCancelNotice] = useState(false);
 
   // 1 秒間隔の wall-clock tick (running 中のみ)。完了 / 中断 / idle に
   // なれば clearInterval。
@@ -328,14 +334,6 @@ export function ExportScreen() {
               status,
               percent: p.percent,
               error: p.stage === 'error' ? p.message : prior.error,
-              // #663 — `export-progress` event payload does not currently
-              // carry an AppError hint (Rust-side enhancement is future
-              // work). errorHint の最終 source of truth は catch handler
-              // (catch handler が MatchState を全置換するため、progress
-              // event 時点では prior.errorHint は基本 undefined のまま
-              // preserved。この event handler は errorHint を能動的に
-              // セットせず、catch handler の結果が後から確定する形)。
-              errorHint: prior.errorHint,
               fallbackNotice,
             },
           };
@@ -378,6 +376,21 @@ export function ExportScreen() {
     if (!metadata) return;
     if (!videoSource) return;
 
+    setStartError(null);
+
+    // #1193: 手入力の `E:` / 相対パスは開始時に拒否する。これらは spawn された
+    // CLI のプロセス cwd 基準で解決され、`ffmpeg -y` が意図しない場所を
+    // 上書きしうる。理由を idle のまま表示し、start_export は呼ばない。
+    if (!outDir || !isAbsoluteOutputPath(outDir)) {
+      setStartError({
+        message: '出力先は絶対パスで指定してください。',
+        hint:
+          '「参照…」でフォルダを選ぶか、絶対パス（Windows は `E:\\videos`、Linux は `/home/user/videos` のような形）を入力してください（相対パスや `E:` は実行時にアプリの作業フォルダ基準で解決されます）。',
+        code: 'validation.path_not_absolute',
+      });
+      return;
+    }
+
     // Initialize per-match state. Skip = `type_override === 'skip'` (永続)
     // または excludedIndexes に含まれる (ad-hoc UI 選択、#466 review #1)。
     const nextStates: Record<number, MatchState> = {};
@@ -404,6 +417,7 @@ export function ExportScreen() {
     setNowMs(startMs);
     // #893 R2: record the export output dir so MinimapScreen can default to it.
     setLastExportOutputDir(outDir);
+    setCancelNotice(false);
     dispatch({ type: 'START_CLICKED' });
 
     // #761 -- single invoke: hand entire metadata + settings to Python
@@ -421,6 +435,7 @@ export function ExportScreen() {
         },
       });
       if (summary.cancelled) {
+        setCancelNotice(true);
         dispatch({ type: 'CANCEL_CONFIRMED' });
       } else if (summary.success === 0 && summary.failure > 0) {
         // Zero matches finished -- surface the error phase. If at least one
@@ -430,8 +445,12 @@ export function ExportScreen() {
       } else {
         dispatch({ type: 'PROGRESS_COMPLETE' });
       }
-    } catch {
+    } catch (e) {
       // Unexpected (Python subprocess spawn failure / metadata parse failure / etc.)
+      // #1182: Rust の AppError.message は CLI stderr の末尾を含む。開始前の
+      // 失敗では進捗イベントが 1 件も来ないため、ここで保持する理由が画面に
+      // 出す唯一の情報になる。
+      setStartError(toErrorState(e));
       dispatch({ type: 'EXPORT_ERROR' });
     }
   }
@@ -476,7 +495,7 @@ export function ExportScreen() {
 
   if (!metadata) {
     return (
-      <div className={styles.screen} data-testid="export-screen">
+      <div className={screenLayout.screen} data-testid="export-screen">
         <div className={styles.emptyNote}>No metadata loaded.</div>
       </div>
     );
@@ -550,55 +569,35 @@ export function ExportScreen() {
       : (elapsedSec / totalProgressUnits) * remainingUnits;
 
   return (
-    <div className={styles.screen} data-testid="export-screen" data-phase={phase}>
+    <div className={screenLayout.screen} data-testid="export-screen" data-phase={phase}>
       <SampleModeBanner />
-      <div className={styles.header}>
-        {/* #587 §2.5.1: explain why [◀ プレビュー] is disabled mid-export. */}
-        <DisabledTooltip
-          disabled={running || cancelling}
-          reason="書き出し中はプレビューに戻れません。先に [中断] してください"
-        >
-          {(p) => (
-            <button
-              type="button"
-              className={styles.backButton}
-              disabled={running || cancelling}
-              onClick={() => navigate('preview')}
-              {...p}
-            >
-              ◀ プレビュー
-            </button>
-          )}
-        </DisabledTooltip>
-        <div>
-          {videoSource && (() => {
-            const { fileName, parentDir } = splitPath(videoSource);
-            return (
-              <div
-                className={pathStyles.pathDisplay}
-                title={videoSource}
-                data-testid="export-path"
-              >
-                <div className={styles.headerFileName}>{fileName || '(video)'}</div>
-                {parentDir && (
-                  <div className={pathStyles.pathSecondary}>{parentDir}</div>
-                )}
-              </div>
-            );
-          })()}
-          <div className={styles.caption}>エクスポート</div>
-          <div className={styles.title}>
-            {countedMatches.length} 試合を書き出す
-          </div>
-        </div>
-      </div>
+      <ScreenHeader
+        backLabel="◀ プレビュー"
+        onBack={() => {
+          // #1229 review 1-3: 境界エディタを開くので、残っている
+          // clipRange を落として clip editor に化けないようにする。
+          setClipRange(null);
+          navigate('preview');
+        }}
+        backDisabled={running || cancelling}
+        backDisabledReason="書き出し中はプレビューに戻れません。先に [中断] してください"
+        videoPath={videoSource}
+        pathTestId="export-path"
+        caption="エクスポート"
+        title={`${countedMatches.length} 試合を書き出す`}
+      />
 
       <div className={styles.grid}>
         <div className={styles.panel}>
           <div className={styles.panelCaption}>設定</div>
 
           <div>
-            <div className={styles.fieldLabel}>出力先</div>
+            <div className={styles.fieldLabelRow}>
+              <div className={styles.fieldLabel}>出力先</div>
+              <HelpTip label="出力先の説明" testId="export-outdir-help">
+                {OUTPUT_DIR_HELP}
+              </HelpTip>
+            </div>
             <div className={styles.outDirRow}>
               <DisabledTooltip
                 disabled={isSample}
@@ -637,7 +636,12 @@ export function ExportScreen() {
           </div>
 
           <div>
-            <div className={styles.fieldLabel}>命名規則</div>
+            <div className={styles.fieldLabelRow}>
+              <div className={styles.fieldLabel}>命名規則</div>
+              <HelpTip label="命名規則の説明" testId="export-name-pattern-help">
+                {NAME_PATTERN_HELP}
+              </HelpTip>
+            </div>
             <DisabledTooltip
               disabled={isSample}
               reason={sampleReason}
@@ -663,7 +667,12 @@ export function ExportScreen() {
           </div>
 
           <div>
-            <div className={styles.fieldLabel}>コーデック</div>
+            <div className={styles.fieldLabelRow}>
+              <div className={styles.fieldLabel}>コーデック</div>
+              <HelpTip label="コーデックの説明" testId="export-codec-help">
+                {CODEC_HELP}
+              </HelpTip>
+            </div>
             <div className={styles.codecRow}>
               {codecs.map((c) => (
                 <DisabledTooltip
@@ -692,9 +701,22 @@ export function ExportScreen() {
           </div>
 
           <div className={styles.bottomActions}>
+            {cancelNotice && (
+              <div className={styles.cancelNote} role="status" data-testid="export-cancel-note">
+                {'書き出しを中断しました。出力フォルダに .part.mp4（書きかけ）が残っている場合は削除して構いません。同じフォルダで次回書き出すと、1 時間より古い残骸は自動で掃除されます。'}
+              </div>
+            )}
+            {startError && startError.code === 'validation.path_not_absolute' && !isAbsoluteOutputPath(outDir) && (
+              <div className={screenLayout.errorMessage} role="alert">
+                {startError.message}
+                <InlineErrorHint hint={startError.hint} />
+              </div>
+            )}
             {error && (
-              <div className={styles.errorMessage} role="alert">
-                すべての試合の書き出しが失敗しました
+              <div className={screenLayout.errorMessage} role="alert">
+                <div>すべての試合の書き出しが失敗しました</div>
+                {startError && <div>{startError.message}</div>}
+                {startError && <InlineErrorHint hint={startError.hint} />}
               </div>
             )}
             {(running || completed || cancelling) && (
@@ -762,7 +784,7 @@ export function ExportScreen() {
                   {(p) => (
                     <button
                       type="button"
-                      className={styles.primaryButton}
+                      className={screenLayout.primaryButtonWide}
                       onClick={() => {
                         void handleStartExport();
                       }}
@@ -794,7 +816,7 @@ export function ExportScreen() {
             {completed && (
               <button
                 type="button"
-                className={styles.primaryButton}
+                className={screenLayout.primaryButtonWide}
                 onClick={() => {
                   void handleOpenFolder();
                 }}
@@ -859,7 +881,7 @@ export function ExportScreen() {
             {error && (
               <button
                 type="button"
-                className={styles.primaryButton}
+                className={screenLayout.primaryButtonWide}
                 title={
                   '出力先 / 命名 / コーデック / 試合選択 を変更してから ' +
                   '再度書き出しを試行します。'
@@ -1063,13 +1085,8 @@ export function ExportScreen() {
                     </div>
                   )}
                   {s.status === 'error' && s.error && (
-                    <span className={styles.listError} role="alert">
-                      {s.error.slice(0, 120)}
-                      {s.errorHint && (
-                        <span className={styles.listErrorHint}>
-                          <InlineErrorHint hint={s.errorHint} />
-                        </span>
-                      )}
+                    <span className={styles.listError} role="alert" title={s.error}>
+                      {s.error}
                     </span>
                   )}
                   {/* #932: 旧実装は `--ae-accent` を参照していたが tokens.css に
@@ -1113,6 +1130,11 @@ export function ExportScreen() {
  * (なお Tauri 側からの flow としては `appStateStore.setSelectedVideoPath`
  * が pipeline 上の strip ポイントなので通常 prefix は来ないが、defense-in-depth
  * として deriveDefaultOutDir 内でも適用しておく。)
+ *
+ * #1172: 動画がドライブ直下 (`E:\rec.mkv` 等) のとき、切り出した親は `E:`
+ * だけになる。Windows の `E:` はドライブ相対 (= そのドライブのカレント
+ * ディレクトリ) を意味し、GUI プロセスの cwd に依存して解決されるため、
+ * 区切り文字を残して絶対パス (`E:\` / `E:/`) を返す。
  */
 export function deriveDefaultOutDir(videoSource: string | null): string {
   if (!videoSource) return '';
@@ -1122,5 +1144,8 @@ export function deriveDefaultOutDir(videoSource: string | null): string {
     normalized.lastIndexOf('\\'),
   );
   if (idx <= 0) return '';
-  return normalized.slice(0, idx);
+  const parent = normalized.slice(0, idx);
+  // #1172: parent がドライブだけのときは区切り文字を残す。
+  if (/^[A-Za-z]:$/.test(parent)) return normalized.slice(0, idx + 1);
+  return parent;
 }

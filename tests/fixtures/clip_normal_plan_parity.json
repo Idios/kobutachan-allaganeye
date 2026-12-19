@@ -1,0 +1,640 @@
+{
+  "version": 1,
+  "scenarios": [
+    {
+      "name": "rounding",
+      "matches": [
+        {
+          "index": 1,
+          "start_time": 0,
+          "end_time": 1000
+        }
+      ],
+      "events": [
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 100.125,
+          "end": 100.126,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 200.115,
+          "end": 200.125,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 300.125,
+          "end": 300.126,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1,
+          "clip_start": 300.125,
+          "clip_end": 300.126
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 400.004,
+          "end": 400.0139,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 500.115,
+          "end": 500.126,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1,
+          "clip_start": 500.115,
+          "clip_end": 500.125
+        }
+      ],
+      "cases": [
+        {
+          "name": "zero_margins",
+          "pre": 0,
+          "post": 0,
+          "gap": 0,
+          "expected": [
+            {
+              "position": 1,
+              "start": 100.12,
+              "end": 100.13,
+              "bundled": 1
+            },
+            {
+              "position": 3,
+              "start": 300.12,
+              "end": 300.13,
+              "bundled": 1
+            },
+            {
+              "position": 4,
+              "start": 400.0,
+              "end": 400.01,
+              "bundled": 1
+            }
+          ]
+        },
+        {
+          "name": "half_centisecond",
+          "pre": 0.005,
+          "post": 0.005,
+          "gap": 0,
+          "expected": [
+            {
+              "position": 1,
+              "start": 100.12,
+              "end": 100.13,
+              "bundled": 1
+            },
+            {
+              "position": 2,
+              "start": 200.11,
+              "end": 200.13,
+              "bundled": 1
+            },
+            {
+              "position": 3,
+              "start": 300.12,
+              "end": 300.13,
+              "bundled": 1
+            },
+            {
+              "position": 4,
+              "start": 400.0,
+              "end": 400.02,
+              "bundled": 1
+            }
+          ]
+        },
+        {
+          "name": "default",
+          "pre": 10,
+          "post": 10,
+          "gap": 0,
+          "expected": [
+            {
+              "position": 1,
+              "start": 90.12,
+              "end": 110.13,
+              "bundled": 1
+            },
+            {
+              "position": 2,
+              "start": 190.12,
+              "end": 210.12,
+              "bundled": 1
+            },
+            {
+              "position": 3,
+              "start": 300.12,
+              "end": 300.13,
+              "bundled": 1
+            },
+            {
+              "position": 4,
+              "start": 390.0,
+              "end": 410.01,
+              "bundled": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "bundling",
+      "matches": [
+        {
+          "index": 1,
+          "start_time": 100,
+          "end_time": 400
+        },
+        {
+          "index": 2,
+          "start_time": 500,
+          "end_time": 900
+        }
+      ],
+      "events": [
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 200,
+          "end": 201,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 222.004,
+          "end": 223,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "assist_indicator",
+          "timestamp": 350,
+          "end": 351,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 700,
+          "end": 701,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 2
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 720,
+          "end": 721,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 2
+        }
+      ],
+      "cases": [
+        {
+          "name": "overlap_margin",
+          "pre": 10,
+          "post": 10,
+          "gap": 0,
+          "expected": [
+            {
+              "position": 1,
+              "start": 190.0,
+              "end": 211.0,
+              "bundled": 1
+            },
+            {
+              "position": 2,
+              "start": 212.0,
+              "end": 233.0,
+              "bundled": 1
+            },
+            {
+              "position": 3,
+              "start": 340.0,
+              "end": 361.0,
+              "bundled": 1
+            },
+            {
+              "position": 4,
+              "start": 690.0,
+              "end": 731.0,
+              "bundled": 2
+            },
+            {
+              "position": 5,
+              "start": 690.0,
+              "end": 731.0,
+              "bundled": 2
+            }
+          ]
+        },
+        {
+          "name": "gap_extended",
+          "pre": 3,
+          "post": 3,
+          "gap": 30,
+          "expected": [
+            {
+              "position": 1,
+              "start": 197.0,
+              "end": 226.0,
+              "bundled": 2
+            },
+            {
+              "position": 2,
+              "start": 197.0,
+              "end": 226.0,
+              "bundled": 2
+            },
+            {
+              "position": 3,
+              "start": 347.0,
+              "end": 354.0,
+              "bundled": 1
+            },
+            {
+              "position": 4,
+              "start": 697.0,
+              "end": 724.0,
+              "bundled": 2
+            },
+            {
+              "position": 5,
+              "start": 697.0,
+              "end": 724.0,
+              "bundled": 2
+            }
+          ]
+        },
+        {
+          "name": "fractional",
+          "pre": 0.3,
+          "post": 0.3,
+          "gap": 0.2,
+          "expected": [
+            {
+              "position": 1,
+              "start": 199.7,
+              "end": 201.3,
+              "bundled": 1
+            },
+            {
+              "position": 2,
+              "start": 221.7,
+              "end": 223.3,
+              "bundled": 1
+            },
+            {
+              "position": 3,
+              "start": 349.7,
+              "end": 351.3,
+              "bundled": 1
+            },
+            {
+              "position": 4,
+              "start": 699.7,
+              "end": 701.3,
+              "bundled": 1
+            },
+            {
+              "position": 5,
+              "start": 719.7,
+              "end": 721.3,
+              "bundled": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "manual_mixed",
+      "matches": [
+        {
+          "index": 1,
+          "start_time": 100,
+          "end_time": 400
+        }
+      ],
+      "events": [
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 200,
+          "end": 201,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1,
+          "clip_start": 150.125,
+          "clip_end": 160.135
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 205,
+          "end": 206,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 320,
+          "end": 321,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1,
+          "clip_start": 399.995,
+          "clip_end": 420
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 330,
+          "end": 331,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1,
+          "clip_start": 400,
+          "clip_end": 410
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 340,
+          "end": 341,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1,
+          "clip_start": 100.005,
+          "clip_end": 100.015
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 350,
+          "end": 351,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1,
+          "clip_start": 300,
+          "clip_end": 300
+        }
+      ],
+      "cases": [
+        {
+          "name": "default",
+          "pre": 10,
+          "post": 10,
+          "gap": 5,
+          "expected": [
+            {
+              "position": 1,
+              "start": 150.12,
+              "end": 160.13,
+              "bundled": 1
+            },
+            {
+              "position": 2,
+              "start": 195.0,
+              "end": 216.0,
+              "bundled": 1
+            },
+            {
+              "position": 4,
+              "start": 320.0,
+              "end": 361.0,
+              "bundled": 2
+            },
+            {
+              "position": 5,
+              "start": 100.0,
+              "end": 100.02,
+              "bundled": 1
+            },
+            {
+              "position": 6,
+              "start": 320.0,
+              "end": 361.0,
+              "bundled": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "invalid_inputs",
+      "matches": [
+        {
+          "index": 1,
+          "start_time": 0,
+          "end_time": 600
+        },
+        {
+          "index": 1.5,
+          "start_time": 0,
+          "end_time": 600
+        },
+        {
+          "index": true,
+          "start_time": 0,
+          "end_time": 600
+        },
+        {
+          "index": 2,
+          "start_time": 600,
+          "end_time": 600
+        },
+        {
+          "index": 3.0,
+          "start_time": 700,
+          "end_time": 800
+        }
+      ],
+      "events": [
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 100,
+          "end": 101,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 200,
+          "match_index": 1,
+          "score": 0.9
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 300,
+          "end": 301,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1.5
+        },
+        {
+          "signal_id": "",
+          "timestamp": 400,
+          "end": 401,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": "bad",
+          "end": 451,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 500,
+          "end": 501,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": null
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 200,
+          "end": 201,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 2
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 750,
+          "end": 751,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 3
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 250,
+          "end": null,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": 123,
+          "timestamp": 265,
+          "end": 266,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": "200",
+          "end": 281,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        }
+      ],
+      "cases": [
+        {
+          "name": "default",
+          "pre": 10,
+          "post": 10,
+          "gap": 0,
+          "expected": [
+            {
+              "position": 1,
+              "start": 90.0,
+              "end": 111.0,
+              "bundled": 1
+            },
+            {
+              "position": 2,
+              "start": 190.0,
+              "end": 210.0,
+              "bundled": 1
+            },
+            {
+              "position": 8,
+              "start": 740.0,
+              "end": 761.0,
+              "bundled": 1
+            },
+            {
+              "position": 9,
+              "start": 240.0,
+              "end": 260.0,
+              "bundled": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

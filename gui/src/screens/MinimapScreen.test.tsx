@@ -1,4 +1,5 @@
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,6 +19,11 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({
 }));
 
 import { MinimapScreen } from './MinimapScreen';
+import {
+  NAME_PATTERN_HELP,
+  OUTPUT_DIR_HELP,
+  REGION_XYWH_HELP,
+} from '../constants/helpText';
 import { useAppStateStore, type AppScreen } from '../state/appStateStore';
 import { useMetadataStore } from '../state/metadataStore';
 
@@ -142,6 +148,101 @@ describe('MinimapScreen', () => {
     expect(await screen.findByText(/自動検出できません/)).toBeInTheDocument();
   });
 
+  // #1200: reject の理由と hint を捨てずに notice へ出す（固定文言に潰さない）。
+  it('shows the rejection reason and hint when auto-detect fails (#1200)', async () => {
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'detect_minimap_regions')
+        return Promise.reject({
+          code: 'io.file_not_found',
+          message: '動画が見つかりません',
+          hint: '録画を読み込み直してください',
+        });
+      return Promise.resolve(null);
+    });
+    useAppStateStore.getState().reset();
+    useMetadataStore.getState().clear();
+    useMetadataStore.getState().loadSample();
+    useMetadataStore.setState({ filePath: '/fake/metadata.json' });
+    useAppStateStore.getState().navigate('minimap' as AppScreen);
+    render(<MinimapScreen />);
+    fireEvent.click(screen.getByRole('button', { name: '自動検出を試す' }));
+    expect(
+      await screen.findByText(
+        '自動検出に失敗しました: 動画が見つかりません（参考: 録画を読み込み直してください）',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  // #1200: hint を持たない reject でも理由（message）だけは出す。
+  it('shows the rejection message when auto-detect fails without a hint (#1200)', async () => {
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'detect_minimap_regions')
+        return Promise.reject(new Error('領域を推定できませんでした'));
+      return Promise.resolve(null);
+    });
+    useAppStateStore.getState().reset();
+    useMetadataStore.getState().clear();
+    useMetadataStore.getState().loadSample();
+    useMetadataStore.setState({ filePath: '/fake/metadata.json' });
+    useAppStateStore.getState().navigate('minimap' as AppScreen);
+    render(<MinimapScreen />);
+    fireEvent.click(screen.getByRole('button', { name: '自動検出を試す' }));
+    expect(
+      await screen.findByText('自動検出に失敗しました: 領域を推定できませんでした'),
+    ).toBeInTheDocument();
+  });
+
+  // #1224: disabled を aria-disabled で表し、押下時に理由を出す。
+  it('explains why 切抜き開始 is disabled on click (#1224)', async () => {
+    mockInvoke.mockImplementation((cmd: string) =>
+      cmd === 'register_video'
+        ? Promise.resolve({ url: 'u', token: 't' })
+        : Promise.resolve(null),
+    );
+    renderMinimapWithPath();
+    const start = screen.getByRole('button', { name: /切抜き開始/ });
+    expect(start).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(start);
+    expect(await screen.findByText('切り抜きを開始できません: 領域を指定してください')).toBeInTheDocument();
+    expect(mockInvoke).not.toHaveBeenCalledWith('start_minimap', expect.anything());
+    // #1229 review 1-5: 理由が解消したら案内も消える。
+    fillValidRegion();
+    expect(
+      screen.queryByText('切り抜きを開始できません: 領域を指定してください'),
+    ).toBeNull();
+  });
+
+  // #1224: 条件を満たすと aria-disabled が外れる（押下で実行経路に入る）。
+  // #1229 review 1-5: 開始時にも前回の案内を消す。
+  it('clears the notice when a crop starts (#1229 review 1-5)', async () => {
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'detect_minimap_regions')
+        return Promise.reject({ code: 'io.x', message: '自動検出に失敗', hint: 'h' });
+      if (cmd === 'start_minimap') return new Promise(() => {});
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.click(screen.getByRole('button', { name: '自動検出を試す' }));
+    expect(
+      await screen.findByText('自動検出に失敗しました: 自動検出に失敗（参考: h）'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(screen.queryByText(/自動検出に失敗しました/)).toBeNull();
+  });
+
+  it('clears aria-disabled once a region is specified (#1224)', () => {
+    mockInvoke.mockImplementation(() => new Promise(() => {}));
+    renderMinimapWithPath();
+    fillValidRegion();
+    expect(screen.getByRole('button', { name: /切抜き開始/ })).not.toHaveAttribute(
+      'aria-disabled',
+    );
+  });
+
   // ── Task 11: crop execution, reload, ConflictModal, jest-axe ────────────
 
   it('runs crop, then reloads metadata on success', async () => {
@@ -170,6 +271,228 @@ describe('MinimapScreen', () => {
     fillValidRegion();
     fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
     await waitFor(() => expect(reload).toHaveBeenCalled());
+  });
+
+  // #1182: reject の理由を error phase に出す。message は Rust の
+  // AppError.message をそのまま使う (ClipsScreen / IndicatorsScreen と同じ形)。
+  it('shows the AppError message when start_minimap rejects (#1182)', async () => {
+    const reload = vi.fn().mockResolvedValue(undefined);
+    useMetadataStore.setState({ reloadFromDisk: reload });
+    const message =
+      'python minimap subprocess exited unexpectedly (status: Some(2)) without emitting summary: Error: source video not found: E:/rec.mp4';
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'start_minimap') {
+        return Promise.reject({
+          code: 'subprocess.exit_failed',
+          message,
+          hint: 'run the CLI once to see the traceback',
+        });
+      }
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByText('切り抜きが失敗しました')).toBeInTheDocument();
+    expect(
+      screen.getByText(/run the CLI once to see the traceback/),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('minimap-screen').dataset.phase).toBe('error');
+  });
+
+  // #1193: 手入力の相対パス / ドライブ相対は開始時に拒否する。
+  it('[切抜き開始] rejects a non-absolute output dir without invoking start_minimap (#1193)', async () => {
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.change(screen.getByLabelText('output directory'), {
+      target: { value: 'out' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(
+      mockInvoke.mock.calls.filter((c) => c[0] === 'start_minimap'),
+    ).toHaveLength(0);
+    const alerts = await screen.findAllByRole('alert');
+    expect(
+      alerts.some((el) => el.textContent?.includes('出力先は絶対パスで指定してください')),
+    ).toBe(true);
+    expect(alerts.some((el) => el.textContent?.includes('作業フォルダ基準'))).toBe(
+      true,
+    );
+    expect(screen.getByTestId('minimap-screen').dataset.phase).toBe('idle');
+  });
+
+  it('[切抜き開始] accepts a POSIX absolute output dir', async () => {
+    const reload = vi.fn().mockResolvedValue(undefined);
+    useMetadataStore.setState({ reloadFromDisk: reload });
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'start_minimap') {
+        return Promise.resolve({ success: 1, failure: 0, skipped: 0, cancelled: false });
+      }
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.change(screen.getByLabelText('output directory'), {
+      target: { value: '/tmp/minimap-out' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    await waitFor(() => {
+      const calls = mockInvoke.mock.calls.filter((c) => c[0] === 'start_minimap');
+      expect(calls).toHaveLength(1);
+      expect(
+        (calls[0][1] as { req: { outputDir: string } }).req.outputDir,
+      ).toBe('/tmp/minimap-out');
+    });
+  });
+
+  // #1193 P3: 拒否後に出力先を直したら、理由表示は即座に消える。
+  it('clears the reject reason when the output dir is edited (#1193)', async () => {
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    const outDir = screen.getByLabelText('output directory');
+    fireEvent.change(outDir, { target: { value: 'out' } });
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(
+      await screen.findByText(/出力先は絶対パスで指定してください/),
+    ).toBeInTheDocument();
+    fireEvent.change(outDir, { target: { value: 'E:\\videos' } });
+    await waitFor(() =>
+      expect(screen.queryByText(/出力先は絶対パスで指定してください/)).toBeNull(),
+    );
+  });
+
+  // #1193: 非 validation の切り抜き失敗 (#1182) が残った状態で出力先を非絶対にしても、
+  // validation ブロックは出ない (理由の二重表示をしない)。
+  it('does not render a duplicate validation block for a non-validation start error (#1193)', async () => {
+    const message = 'python minimap subprocess exited unexpectedly';
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'start_minimap') {
+        return Promise.reject({
+          code: 'subprocess.exit_failed',
+          message,
+          hint: 'h',
+        });
+      }
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('output directory'), {
+      target: { value: 'E:' },
+    });
+    expect(screen.getAllByText(message)).toHaveLength(1);
+  });
+
+  it.each([
+    ['a String reject', 'boom: source video not found'],
+    ['an Error reject', new Error('spawn failed')],
+  ])('shows the reason for %s (#1182, toErrorState)', async (_label, reject) => {
+    const reload = vi.fn().mockResolvedValue(undefined);
+    useMetadataStore.setState({ reloadFromDisk: reload });
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'start_minimap') return Promise.reject(reject);
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    const expected = reject instanceof Error ? reject.message : reject;
+    expect(await screen.findByText(expected)).toBeInTheDocument();
+  });
+
+  it('clears the reject reason when 再試行 is pressed (#1182)', async () => {
+    const reload = vi.fn().mockResolvedValue(undefined);
+    useMetadataStore.setState({ reloadFromDisk: reload });
+    const message = 'reason that must disappear on retry';
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'start_minimap') {
+        return Promise.reject({ code: 'subprocess.exit_failed', message });
+      }
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    await screen.findByText(message);
+    fireEvent.click(screen.getByRole('button', { name: '再試行' }));
+    expect(screen.queryByText(message)).toBeNull();
+    expect(screen.getByTestId('minimap-screen').dataset.phase).toBe('idle');
+  });
+
+  it('does not carry a previous reason into a summary-path failure (#1182)', async () => {
+    const reload = vi.fn().mockResolvedValue(undefined);
+    useMetadataStore.setState({ reloadFromDisk: reload });
+    const message = 'reason from the previous attempt';
+    let starts = 0;
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'start_minimap') {
+        starts += 1;
+        if (starts === 1) {
+          return Promise.reject({ code: 'subprocess.exit_failed', message });
+        }
+        return Promise.resolve({ success: 0, failure: 1, skipped: 0, cancelled: false });
+      }
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    await screen.findByText(message);
+    fireEvent.click(screen.getByRole('button', { name: '再試行' }));
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(await screen.findByText('切り抜きが失敗しました')).toBeInTheDocument();
+    expect(screen.queryByText(message)).toBeNull();
+  });
+
+  it('keeps the fixed text only when the summary reports failures (#1182)', async () => {
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'start_minimap') {
+        return Promise.resolve({ success: 0, failure: 1, skipped: 0, cancelled: false });
+      }
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(await screen.findByText('切り抜きが失敗しました')).toBeInTheDocument();
+  });
+
+  it('does not show a reject reason for the mtime_conflict path (#1182)', async () => {
+    const reload = vi.fn().mockResolvedValue(undefined);
+    useMetadataStore.setState({ reloadFromDisk: reload });
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'register_video') return Promise.resolve({ url: 'u', token: 't' });
+      if (cmd === 'start_minimap') {
+        return Promise.reject({
+          code: 'state.mtime_conflict',
+          message: 'conflict-detail-should-not-render',
+        });
+      }
+      return Promise.resolve(null);
+    });
+    renderMinimapWithPath();
+    fillValidRegion();
+    fireEvent.click(screen.getByRole('button', { name: /切抜き開始/ }));
+    expect(await screen.findByTestId('conflict-modal')).toBeInTheDocument();
+    expect(screen.queryByText('conflict-detail-should-not-render')).toBeNull();
   });
 
   it('surfaces ConflictModal on state.mtime_conflict', async () => {
@@ -211,7 +534,7 @@ describe('MinimapScreen', () => {
       expect(screen.queryByTestId('conflict-modal')).toBeNull(),
     );
     const startBtn = screen.getByRole('button', { name: /切抜き開始/ });
-    expect(startBtn).not.toBeDisabled();
+    expect(startBtn).not.toHaveAttribute('aria-disabled');
   });
 
   // ── Part C: re-entrancy regression tests (Codex HIGH) ───────────────────
@@ -236,7 +559,7 @@ describe('MinimapScreen', () => {
     // Phase must return to idle — 切抜き開始 button re-enables (not stuck running)
     await waitFor(() => {
       const btn = screen.getByRole('button', { name: /切抜き開始/ });
-      expect(btn).not.toBeDisabled();
+      expect(btn).not.toHaveAttribute('aria-disabled');
     });
   });
 
@@ -485,6 +808,26 @@ describe('MinimapScreen', () => {
       expect(input.value).not.toContain('_allaganeye');
     });
 
+    // #1172: 動画がドライブ直下にあるときも、既定の出力先はドライブ相対の
+    // "E:" ではなく、区切り文字付きの絶対パスにする。
+    it('defaults outDir to the drive root for a video directly under a drive', () => {
+      useAppStateStore.getState().reset();
+      useMetadataStore.getState().clear();
+      useMetadataStore.getState().loadSample();
+      useMetadataStore.setState({
+        filePath: 'E:/rec_allaganeye/metadata.json',
+        loadedMtimeMs: 42,
+        dirty: false,
+      });
+      useAppStateStore.getState().setSelectedVideoPath('E:/rec.mkv');
+      useAppStateStore.getState().navigate('minimap' as AppScreen);
+      render(<MinimapScreen />);
+
+      const input = screen.getByLabelText('output directory') as HTMLInputElement;
+      expect(input.value).toBe('E:/');
+      expect(input.value).not.toBe('E:');
+    });
+
     it('falls back to the metadata source when no video path is selected', () => {
       // Reload-from-disk entry: selectedVideoPath is null, so videoSource
       // resolves via metadata.source -- same precedence as ExportScreen.
@@ -537,7 +880,7 @@ describe('MinimapScreen', () => {
   }, 15000);
 });
 
-// #944 §D: 他 5 画面は冒頭に画面名と入力ファイル path を出すが、本画面だけ
+// #944 §D: 他画面は冒頭に画面名と入力ファイル path を出すが、本画面だけ
 // どちらも無く、[⬦ ミニマップ切抜き] を押したユーザーが何をする画面か画面上
 // から知る手段が無かった。
 describe('#944 MinimapScreen header', () => {
@@ -583,4 +926,71 @@ describe('MinimapScreen name-pattern preview warnings (#964)', () => {
     expect(warn.textContent).toContain('同じファイル');
     expect(warn.textContent).toContain('{idx}');
   });
+});
+
+// #1137 -- 設定項目の help (docs/ui-interaction-spec.md §1.7)。
+describe('MinimapScreen field help (#1137)', () => {
+  const TRIGGERS: Array<[string, string]> = [
+    ['minimap-region-help', '領域 X / Y / W / H の説明'],
+    ['minimap-match-help', 'プレビューする試合の説明'],
+    ['minimap-outdir-help', '出力先の説明'],
+    ['minimap-name-pattern-help', '命名規則の説明'],
+  ];
+
+  it('renders a help trigger for each setting group', () => {
+    renderMinimap();
+    for (const [testId, name] of TRIGGERS) {
+      expect(screen.getByTestId(`${testId}-trigger`)).toHaveAccessibleName(name);
+    }
+  });
+
+  it('uses the shared region / output-dir / name-pattern wording', async () => {
+    const user = userEvent.setup();
+    renderMinimap();
+    await user.hover(screen.getByTestId('minimap-region-help-trigger'));
+    expect(screen.getByTestId('minimap-region-help-popover')).toHaveTextContent(
+      REGION_XYWH_HELP,
+    );
+    await user.hover(screen.getByTestId('minimap-outdir-help-trigger'));
+    expect(screen.getByTestId('minimap-outdir-help-popover')).toHaveTextContent(
+      OUTPUT_DIR_HELP,
+    );
+    await user.hover(screen.getByTestId('minimap-name-pattern-help-trigger'));
+    expect(
+      screen.getByTestId('minimap-name-pattern-help-popover'),
+    ).toHaveTextContent(NAME_PATTERN_HELP);
+  });
+
+  it('explains what the preview match selector does', async () => {
+    const user = userEvent.setup();
+    renderMinimap();
+    await user.hover(screen.getByTestId('minimap-match-help-trigger'));
+    const popover = screen.getByTestId('minimap-match-help-popover');
+    expect(popover).toHaveTextContent('プレビューに表示する試合');
+    expect(popover).toHaveTextContent(
+      '切り抜く試合は下の一覧のチェックボックスで選びます',
+    );
+  });
+
+  it('opens on keyboard focus and closes on Escape', async () => {
+    const user = userEvent.setup();
+    renderMinimap();
+    const trigger = screen.getByTestId('minimap-region-help-trigger');
+    act(() => {
+      trigger.focus();
+    });
+    expect(screen.getByTestId('minimap-region-help-popover')).toHaveTextContent(
+      '左上が原点',
+    );
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('minimap-region-help-popover')).toBeNull();
+  });
+
+  it('has no axe violations with a help popover open', async () => {
+    const { container } = renderMinimapWithPath();
+    act(() => {
+      screen.getByTestId('minimap-region-help-trigger').focus();
+    });
+    expect(await axe(container)).toHaveNoViolations();
+  }, 15000);
 });

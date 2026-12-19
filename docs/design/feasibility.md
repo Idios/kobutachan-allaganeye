@@ -23,7 +23,7 @@
 
 ## サンプル動画
 
-`ALLAGANEYE_SAMPLE_VIDEO_DIR` 環境変数に設定された OBS 録画を使う (既定: `E:/royalstraightflesh/videos`)。
+`ALLAGANEYE_SAMPLE_VIDEO_DIR` 環境変数に設定された OBS 録画を使う (既定: `test-data/`、`test-data/obs-*.mkv`)。
 
 - **F1/F3 主計測**: 2:50:28 の長尺 MKV (30+ GB) を少なくとも 1 本
 - **F2 計測補助**: 30-60 分程度の MKV を補助的に使用してよい (長尺での seek 回数を抑えるため)
@@ -117,12 +117,12 @@ Phase 0 完了後、以下を総合して #450 を確定する:
 
 ## 計測結果 (2026-04-20 実施)
 
-プロトタイプは `.claude/prototypes/{electron,tauri}-phase0/` (gitignore) で構築。サンプル MKV は `E:/videos/2026-04-08 21-14-05.mkv` (36.61 GB, 2:50:28)、remux 後 MP4 は 36.61 GB。
+プロトタイプは `.claude/prototypes/{electron,tauri}-phase0/` (gitignore) で構築。サンプル MKV は `test-data/audio-20260408.mkv` (36.61 GB, 2:50:28)、remux 後 MP4 は 36.61 GB。
 
 ### F1: MKV 再生 (remux, 済)
 
 - **検証日**: 2026-04-20
-- **検証環境**: Windows 11 / ffmpeg 8.1 / sample: 2026-04-08 21-14-05.mkv (36.61 GB)
+- **検証環境**: Windows 11 / ffmpeg 8.1 / sample: `test-data/audio-20260408.mkv` (36.61 GB)
 - **コマンド**: `.claude/prototypes/common/remux.sh <file>` (`ffmpeg -c copy -movflags +frag_keyframe+empty_moov`)
 - **所要時間**: 38 秒
 - **出力**: 36.61 GB fragmented MP4

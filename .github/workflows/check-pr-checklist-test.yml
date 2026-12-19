@@ -1,12 +1,9 @@
 name: .github/scripts unit tests
 
-# `.github/scripts/` 配下の checker すべての pin test を回す (#946)。
+# `.github/scripts/` 配下の checker すべての pin test を回す。
 #
-# **単一ファイル固定にしない。** 以前この workflow は `check-pr-checklist.test.js` だけを
-# `paths` filter と `run` の両方で名指ししており、#999 で追加された
-# `check-preflight-freshness.test.js` (47 test) が **CI で 1 度も実行されていなかった**。
-# checker を壊しても緑のままになる false-green だったため、対象を「`.github/scripts/` 配下の
-# test ファイル全体」という集合で表現する形に改めた。
+# **単一ファイル固定にしない。** 対象を「`.github/scripts/` 配下の test ファイル全体」という
+# 集合で表現し、将来 checker / test が追加された際にも自動で CI 実行対象に入るようにする。
 #
 # 実行対象は **再帰 (globstar) + 3 拡張子** で拾う。`.github/scripts/*.test.js` の平坦な glob だと
 # `.github/scripts/checkers/foo.test.js` のような素直な置き方が「job は起動するが実行はされない」

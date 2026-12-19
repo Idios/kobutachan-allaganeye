@@ -14,10 +14,11 @@
 ```bash
 ruff check .
 ruff format --check .
-pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/Scripts/python.exe"  # macOS / Linux は .venv/bin/python   # --pythonpath 必須 (#974、docs/developer-setup.md §4 参照)
+pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/python"          # WSL2 / Linux / macOS (#974、docs/developer-setup.md §4 参照)
+pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/Scripts/python.exe"  # Windows
 
-# Markdown (Node.js 必須、ローカル実行は任意)
-npx -y markdownlint-cli2@0.18.1
+# Markdown (CI と同一 version で全 .md チェック)
+bash scripts/check-markdownlint.sh
 ```
 
 設定は [`.markdownlint-cli2.yaml`](../.markdownlint-cli2.yaml)。既存違反のあるルールを disable し、新規コミット時の違反を CI で捕捉する構成。段階的に disable を外す計画は `#474` 系の follow-up issue で管理する。
@@ -57,6 +58,7 @@ Conventional Commits 形式:
 - 置換ルール: `→` -> `->`, `—` -> `--`, `≈` -> `~=`, `≥` -> `>=`
 - docstring・コメント内も同様に ASCII を推奨（pytest -v 等で出力される可能性があるため）
 - 日本語テキストは引き続き OK（コメント・docstring 内）
+- **WSL2 開発時の注意**: WSL2 (UTF-8 / LF 既定) 上では Windows の `cp932` 起因の `UnicodeEncodeError` / `UnicodeDecodeError` や CRLF 混入がローカルで再現しにくい。実行時出力の ASCII 制約と下記 `encoding="utf-8"` 明示を守り、改行コードは `.gitattributes`（`.sh` 等は LF、`.bat` は CRLF、`.ps1` は UTF-8 BOM 維持）に従うこと
 
 ### subprocess.run の text=True と encoding (#656)
 
@@ -83,8 +85,19 @@ Conventional Commits 形式:
   - 実装 docstring — spec doc の管轄外の内部定数・アルゴリズムパラメータ (例: worker 数上限、probe 間隔)
 - 管轄が重なる場合 (例: `--workers` の auto 既定値のように option の既定挙動が内部 cap に由来する場合) は**実装側を正**とし、spec doc は具体値を複製せず「auto (実装の cap に従う)」のような記述 + 実装への参照で書く
 - 他の doc から同じ値に言及する場合は、**値を複製せず正へのリンクで参照**する
-- `CLAUDE.md` は索引として**要約**してよい。数値を書く場合は出典リンクを併記する
+- `AGENTS.md` は索引として**要約**してよい。数値を書く場合は出典リンクを併記する
 - 既存 doc に複製値を見つけたら、その doc の修正時に正 1 箇所へ寄せて他をリンク化する (W6 doc 一括再同期でも本規約を適用する)
+
+### 宣言カタログ (#1079)
+
+規約だけでは複製は消えない。検出機構が無いため、drift はレビューのサンプリングでしか見つからず、spot 単位の修正は収束しない (同じクラスの別 spot が次のラウンドで見つかる)。そこで **複製を持つ事実を 1 行 1 事実で登録する台帳** を [`docs/declaration-catalog.md`](declaration-catalog.md) に置く。
+
+- 各行は `SSoT` / `複製 spot` / `mode` / `gate` / `status` を宣言する
+- `mode` は `generated` / `checked` / `runtime-extract` / `prose-only` のいずれか。**機械検証しない選択は `prose-only` として理由付きで明示する** (「検査してゼロ」と「検査しなかった」を区別するため)
+- `status` が `active` の行は gate が実装済みでなければならない。未実装のまま `active` と書くと `scripts/check_declarations.py` が落ちる (守られていないのに守られているように見える状態を作らない)
+- 行を削除しても checker は 0 を返す (行の削除は drift ではなく「未登録クラス」である)。**id 集合は `tests/scripts/test_check_declarations.py` が pin する**ため、消失はそちらで検出される
+- 新しい規約・宣言を足す PR は、台帳に行を足すか `prose-only` の理由を書く
+- **行番号参照の禁止**: living doc で `path:行番号` 形式の参照を書かない。行番号は必ず腐る (実測: `docs/axum-video-server.md` の 43 件がすべて同一 commit 内で 2 行以上ずれていた)。symbol 名で参照し、rename は `check_doc_code_refs.py` の symbol 検査に任せる。履歴記録 (`docs/superpowers/**` 等) は当時の記録なので対象外 (`scripts/check_declarations.py` の `line-refs` gate)
 
 ### 背景 (違反の代表事例)
 

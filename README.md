@@ -41,8 +41,8 @@
 
 <sub><b>◇&nbsp;&nbsp;観 測 対 象&nbsp;&nbsp;·&nbsp;&nbsp;O B S E R V A T I O N&nbsp;&nbsp;T A R G E T&nbsp;&nbsp;◇</b></sub>
 
-<a href="image/observation-target.gif">
-  <img src="image/observation-target.gif" alt="FF14 フロントライン戦闘シーン" width="640"/>
+<a href="image/observation-target.gif" class="observation-target-link">
+  <img src="image/observation-target.gif" alt="FF14 フロントライン戦闘シーン" width="640" class="observation-target"/>
 </a>
 
 <sub><i>──&nbsp;&nbsp;幾時間にも及ぶフロントラインの戦果を、観測眼は逃さず読み取る&nbsp;&nbsp;──</i></sub>
@@ -135,7 +135,7 @@ flowchart LR
 
 <br/>
 
-### GUI の 6 画面
+### GUI の 8 画面
 
 <table align="center">
 <tr>
@@ -190,6 +190,24 @@ flowchart LR
   <br/>
   <b>⑥ ミニマップ切抜き&nbsp;&nbsp;·&nbsp;&nbsp;M I N I M A P</b><br/>
   <sub>エリアマップ部分だけを切り出して H.264 で保存。領域は自動検出 or 映像上をドラッグして指定。<sub>v0.3.0</sub></sub>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top" align="center">
+  <a href="image/07-indicators.png">
+    <img src="image/07-indicators.png" alt="⑦ Indicators — KO / ASSIST 検出" width="100%"/>
+  </a>
+  <br/>
+  <b>⑦ KO / ASSIST&nbsp;&nbsp;·&nbsp;&nbsp;I N D I C A T O R S</b><br/>
+  <sub>試合ごとの KO / ASSIST を一覧し、行を選ぶとプレビューが該当時刻にシーク。探索領域の自動解決に失敗したときはバー矩形を指定して再実行。<sub>v0.4.0</sub></sub>
+</td>
+<td width="50%" valign="top" align="center">
+  <a href="image/08-clips.png">
+    <img src="image/08-clips.png" alt="⑧ Clips — KO / ASSIST を切り抜く" width="100%"/>
+  </a>
+  <br/>
+  <b>⑧ クリップ切り抜き&nbsp;&nbsp;·&nbsp;&nbsp;C L I P S</b><br/>
+  <sub>KO / ASSIST の前後秒数を指定して 1 件ずつ、またはスコア上位 N 件をまとめて切り抜く。範囲はプレビューで先頭 / 末尾へシークして確認できる。<sub>v0.4.0</sub></sub>
 </td>
 </tr>
 </table>
@@ -277,8 +295,7 @@ flowchart LR
 
 ## ◆&nbsp;&nbsp;対応プラットフォーム&nbsp;&nbsp;·&nbsp;&nbsp;P L A T F O R M
 
-> [!IMPORTANT]
-> **Windows 専用**です。Python や FFmpeg の事前インストールは必要ありません — Portable ZIP に同梱されています。
+<p align="center"><b>Windows 専用</b></p>
 
 <br/>
 
@@ -292,12 +309,16 @@ flowchart LR
 
 GUI を使わずコマンドから実行できます。Portable ZIP では `allaganeye.bat`、ソースから動かす場合は `allaganeye` が入口です。
 
+KO / ASSIST の検出は `detect` / `split` が既定で実行します。画面下の**戦意値ゲージ**が見えている録画が前提で、見えていない録画では 0 件になることがあります（GUI の KO / ASSIST 画面で探索領域を手動指定できます）。
+
 | コマンド | 用途 |
 | --- | --- |
 | `detect` | 検知だけ実行して `metadata.json` を書き出す |
 | `split` | 検知して試合ごとに MP4 へ分割する |
 | `export` | `metadata.json` から並列で書き出す (H.264 再エンコード可) |
 | `minimap` | エリアマップ (ミニマップ) 領域の提案と切り抜き |
+| `indicators` | KO / ASSIST インジケータの発生時刻を検出する (`detect` / `split` は既定で実行済み) |
+| `clips` | L4 イベントの前後を切り抜く (既定は無劣化 copy)。`--rank --top N` で 1 ハイライト = 1 クリップのスコア上位 N 場面をまとめて切り抜く |
 | `debug-brightness` | フレーム輝度を CSV 出力 (しきい値の調整用) |
 
 ```bash
@@ -314,11 +335,25 @@ allaganeye export "C:\out\metadata.json" -o "C:\out" --codec h264
 allaganeye minimap "C:\out\metadata.json"
 allaganeye minimap "C:\out\metadata.json" --region 1520,780,380,380
 
+# KO / ASSIST インジケータの発生時刻を検出する (0.1 秒刻み、結果は metadata.json にもキャッシュされる)
+allaganeye indicators "C:\out\metadata.json"
+allaganeye indicators "C:\out\metadata.json" -o "C:\out\indicators.json" --json
+
+# L4 イベントの前後を切り抜く (既定は前後 10 秒。束ね幅は max(gap, pre+post) で、前後込みで重なるイベントは 1 本に束ねる)
+allaganeye clips "C:\out\metadata.json"
+allaganeye clips "C:\out\metadata.json" --pre 5 --post 15 -o "C:\out\clips"
+
+# 秒数を厳密に守りたいときは再エンコード (既定の copy はキーフレームに丸められる)
+allaganeye clips "C:\out\metadata.json" --codec h264
+
+# スコア上位 5 場面をまとめて切り抜く (1 ハイライト = 1 クリップ。--rank は --gap を使わない)
+allaganeye clips "C:\out\metadata.json" --rank --top 5
+
 # フレーム輝度を CSV 出力する
 allaganeye debug-brightness "C:\videos\recording.mkv"
 ```
 
-**録画形式が特殊な場合**: チャット欄を画像でマスクした録画は `--masked`、ゲーム画面が画面全体でない配信レイアウトの録画は `--vtuber` を `detect` / `split` に付けます。試合終了後のロビー・街の映像は既定では MP4 に出力されません (`metadata.json` には残ります) — 出力するには `--keep-trailing` を付けます。
+**録画形式が特殊な場合**: チャット欄を画像でマスクした録画は `--masked`、ゲーム画面が画面全体でない配信レイアウトの録画は `--vtuber` を `detect` / `split` に付けます。GUI では、録画を選んだあとの [詳細設定] の「検知経路」で「マスク録画」/「配信レイアウト」を選べます。試合終了後のロビー・街の映像は既定では MP4 に出力されません (`metadata.json` には残ります) — 出力するには `--keep-trailing` を付けます。
 
 詳細は [CLI コマンド仕様](docs/cli-spec.md) と [出力仕様マトリクス](docs/output-spec.md) を参照。
 
@@ -334,9 +369,9 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 
 <table align="center" width="100%">
 <tr>
-<td width="50%" valign="top">
+<td width="50%" valign="top" markdown="1">
 
-### ◇&nbsp;&nbsp;一般ユーザー向け
+<h3>◇&nbsp;&nbsp;一般ユーザー向け</h3>
 
 <sub>F O R &nbsp; U S E R S</sub>
 
@@ -345,11 +380,12 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 | 📖 | [**Quick Start Guide**](docs/quickstart.md)<br/><sub>Portable ZIP の使い方・SmartScreen 警告・トラブルシュート</sub> |
 | 🎚️ | [**パラメータ調整ガイド**](docs/tuning-guide.md)<br/><sub>分割結果が期待と異なるときのチューニング</sub> |
 | 🐛 | [**バグ報告ガイド**](docs/bug-report-guide.md)<br/><sub>Issue の書き方とログ添付</sub> |
+| 🌐 | [**公開ドキュメントサイト**](https://idios.github.io/kobutachan-allaganeye/)<br/><sub>ブラウザで読めるドキュメント索引</sub> |
 
 </td>
-<td width="50%" valign="top">
+<td width="50%" valign="top" markdown="1">
 
-### ◇&nbsp;&nbsp;開発者向け
+<h3>◇&nbsp;&nbsp;開発者向け</h3>
 
 <sub>F O R &nbsp; D E V E L O P E R S</sub>
 
@@ -363,7 +399,7 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 </tr>
 </table>
 
-<details>
+<details markdown="1">
 <summary><b>◇&nbsp;&nbsp;すべての設計ドキュメントを表示</b>&nbsp;&nbsp;<sub>(specs · design · release)</sub></summary>
 
 <br/>
@@ -377,6 +413,42 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 | **その他** | [コーディング規約](docs/coding-conventions.md) · [a11y ポリシー](docs/a11y-policy.md) · [ベンチマーク](docs/benchmarks.md) |
 
 </details>
+
+<br/>
+
+<div align="center">
+  <img src="image/divider.svg" width="90%" alt=""/>
+</div>
+
+<br/>
+
+## ◆&nbsp;&nbsp;関連リンク&nbsp;&nbsp;·&nbsp;&nbsp;R E L A T E D
+
+<table align="center" width="100%">
+<tr>
+<td width="50%" valign="top" align="center">
+<h3>◇</h3>
+<b>FLルール早見表</b><br/>
+<sub>F R O N T L I N E&nbsp;&nbsp;R U L E S</sub>
+<br/><br/>
+<div class="related-card-desc"><sub>フロントラインのルールを<br/>すぐに確認できる早見表</sub></div>
+<a href="https://idios.github.io/kobutachan-ffxiv-research/frontline"><b>サイトを開く&nbsp;↗</b></a>
+</td>
+<td width="50%" valign="top" align="center">
+<h3>◇</h3>
+<b>FL戦績統計</b><br/>
+<sub>S T A T I S T I C S</sub>
+<br/><br/>
+<div class="related-card-desc"><sub>フロントラインの戦績統計</sub></div>
+<a href="https://ff14-fl-stats-web.idios.workers.dev"><b>サイトを開く&nbsp;↗</b></a>
+</td>
+</tr>
+</table>
+
+<p align="center">
+  <sub>◇&nbsp;&nbsp;連絡先&nbsp;&nbsp;·&nbsp;&nbsp;C O N T A C T</sub><br/>
+  <a href="https://x.com/idioskobutachan"><img src="image/x-logo.svg" alt="" width="16" height="16" class="x-logo"/>&nbsp;@idioskobutachan</a>
+</p>
 
 <br/>
 
@@ -400,6 +472,7 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
     <br/>
     <b>ALLAGAN&nbsp;EYE&nbsp;·&nbsp;観測器</b><br/>
     <sub>An observation system from the lost Allagan civilization.</sub><br/>
-    <sub>FINAL&nbsp;FANTASY&nbsp;XIV は株式会社スクウェア・エニックスの登録商標です。本ツールは非公式の有志ツールです。</sub>
+    <sub>FINAL&nbsp;FANTASY&nbsp;XIV は株式会社スクウェア・エニックスの登録商標です。</sub><br/>
+    <sub>© SQUARE ENIX CO., LTD. All Rights Reserved.</sub>
   </sub>
 </p>

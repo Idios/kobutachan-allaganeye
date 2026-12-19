@@ -1,6 +1,6 @@
 # GitHub Issue 作成ポリシー
 
-> 対象: このリポジトリで作業する全エージェント（Claude Code / Codex / その他 LLM）および人間
+> 対象: このリポジトリで作業する全エージェント（OpenCode / Zed 上の主エージェント / Codex / その他 LLM）および人間
 
 ---
 
@@ -45,19 +45,24 @@
 
 > `l2c-guard` ラベルは 2026-04-21 廃止 (guard との program integration 構想を破棄、#454 参照)。関連 doc 整備は `l2-workflow` で追跡。
 
-L3 以降のレイヤーは着手時に運用ルールを判断する。v0.3.0 (新 L3) は新規ラベルを追加せず title prefix で識別する (詳細は下の §v0.3.0 新 L3 work の title prefix 規約 参照)。
+L3 以降のレイヤーは着手時に運用ルールを判断する。v0.3.0 (新 L3) 以降、新規レイヤー label は追加せず title prefix で識別する (詳細は下の §レイヤー番号を含む title prefix 規約 参照)。
 
-#### v0.3.0 新 L3 work の title prefix 規約
+#### レイヤー番号を含む title prefix 規約
 
-v0.3.0 (= 新 L3) work では **新規 layer label を追加しない**。issue title prefix で識別する:
+**新規レイヤー label は追加せず**、issue title prefix で識別する。以下は 2026-11-10（L5 = OBS プラグイン統合の挿入）時点の現在形:
 
 ```text
-[type] L3: <要約>                                    ← 新 L3 (minimap+masked+perf+VTuber。VTuber は 2026-07-17 再開 #895)
-[type] L4 (former L3): <要約>                        ← 旧 L3 (OCR/Whisper), L4 にスライド
-[type] L5 (former L4): <要約>                        ← 旧 L4 (ML)
-[type] L6 (former L5): <要約>                        ← 旧 L5 (auto edit)
-[type] L7 (former L6): <要約>                        ← 旧 L6 (privacy)
+[type] L3: <要約>                                    ← L3 (minimap+masked+perf+VTuber。VTuber は 2026-07-17 再開 #895)
+[type] L4 (former L3): <要約>                        ← L4 メタデータ化 (初期信号は KO/ASSIST インジケータ)
+[type] L5: <要約>                                    ← L5 OBS プラグイン統合 (2026-11-10 に挿入)
+[type] L6 (former L4): <要約>                        ← L6 価値評価 (初期は rule-based)
+[type] L7 (former L5): <要約>                        ← L7 自動編集
+[type] L8 (former L6): <要約>                        ← L8 privacy
 ```
+
+> `(former X)` は **2026-05-18 の L3 再定義より前**の番号（当時の番号体系）を指す。2026-11-10 の挿入で繰り下がった直前の番号（例: 価値評価は 2026-05-18〜11-10 では L5）とは別系列。対応表は `AGENTS.md` §段階的アーキテクチャに 1 箇所だけ置く。
+>
+> **rename の扱い (2026-11-10)**: 2026-05-18 の spec §4.1（「title rename 時は `[type] L4 (former L3): …` 形式で**1 回だけ** rename。以後の rename 連鎖は禁止」）を、L5 挿入に伴い**今回だけ上書き**した。**現番号の部分だけ**を rename し（`former` 部分は変えない）、検索性を維持している。この上書きをここに記録する。
 
 詳細は [`docs/superpowers/specs/2026-05-18-v030-l3-redefinition-design.md`](superpowers/specs/2026-05-18-v030-l3-redefinition-design.md) §5 を参照。
 
@@ -71,44 +76,50 @@ issue の優先度を示すラベル。全 issue に必須ではなく、優先�
 | `P2-medium` | 中: 計画内で対応すべき | ロードマップ上のタスク、品質改善 |
 | `P3-low` | 低: 余裕があれば対応 | 技術的負債、改善提案、調査 |
 
-- 優先度の判断はユーザー (Idios) が行う。Claude は `AskUserQuestion` で選択肢を提示
+- 優先度の判断はユーザー (Idios) が行う。主エージェントは `AskUserQuestion` で選択肢を提示
 - 優先度ラベルは prefix ラベル・スコープラベルと併用する
 - 判断が難しい場合はラベルなしでよい（未付与 = 未判定）
 
-### path↔scope 対応表 (preuse.py scope check 用、M7)
+### path↔scope 対応表 (`scripts/check_scope.py` 用、M7)
 
-`.claude/hooks/preuse.py` の git commit pre-hook がこの表を参照して **multi-scope detection** を行う。新規 top-level dir を repo に追加した時は本表も同時に更新すること (path↔scope のメンテ責任)。
+`scripts/check_scope.py` がこの表を参照して **multi-scope detection** を行う（`python scripts/check_scope.py` で staged ファイル、`--base <ref>` でブランチ差分を検査）。新規 top-level dir を repo に追加した時は本表も同時に更新すること (path↔scope のメンテ責任)。
 
 | path glob (regex 風) | scope label | 該当 prefix label |
 | --- | --- | --- |
 | `^allaganeye/` | l1-cli | bug / refactor / task |
 | `^tests/` | l1-cli | test |
+| `^schemas/` | l1-cli | feat / task |
 | `^gui/src/` | l2a-gui | feat(gui) / fix(gui) |
 | `^gui/src-tauri/` | l2a-gui | feat(gui) / refactor(gui) |
 | `^gui/scripts/` | l2a-gui | task |
 | `^gui/[^/]+$` (catch-all、`gui/` 直下の package.json / vite.config.ts / index.html / tsconfig*.json / eslint.config.js / .prettierrc.json / README.md / .gitignore / package-lock.json 等) | l2a-gui | feat(gui) / chore(gui) |
 | `^scripts/` | l2b-installer | feat(installer) / fix(installer) |
 | `^\.github/workflows/` | l2-ci | ci |
+| `^\.github/scripts/` | l2-ci | ci |
+| `^\.github/dependabot\.yml$` | l2-ci | chore(ci) |
 | `^\.github/ISSUE_TEMPLATE/` | l2-workflow | task / doc |
-| `^\.claude/` | l2-workflow | refactor(skill) / chore(hooks) |
+| `^\.github/pull_request_template\.md$` | l2-workflow | task / doc |
+| `^\.agents/` | l2-workflow | refactor(skill) / chore(skills) |
+| `^\.vscode/` | l2-workflow | chore |
 | `^docs/` | l2-docs | doc |
-| `^CLAUDE\.md$` | l2-docs | doc |
-| `^README\.md$` | l2-docs | doc |
-| `^pyproject\.toml$` | l1-cli | chore |
+| `^image/` / `^assets/` / `^_includes/` / `^_layouts/` / `^_config\.yml$` / `^404\.md$` | l2-docs | doc |
+| `^AGENTS\.md$` / `^README\.md$` / `^CHANGELOG\.md$` / `^LICENSE$` | l2-docs | doc |
+| `^pyproject\.toml$` / `^constraints\.txt$` | l1-cli | chore |
 | `^\.markdownlint-cli2\.yaml$` | l2-ci | chore(ci) |
-| `^\.gitignore$` | l2-workflow | chore |
+| `^\.gitignore$` / `^\.gitattributes$` | l2-workflow | chore |
 
 #### 判定規則
 
-- **distinct scope 数 ≥ 2**: multi-scope commit。preuse.py が `permissionDecision=ask` で 3 択 (a) revert / (b) 別 issue / (c) scope 拡大 を user に提示
-- **unknown path**: 上記表に hit しない path が staged されている。preuse.py が ask 判定。本表に追記するか、確かに新規 scope なら scope 拡大として user 承認
+- **distinct scope 数 ≥ 2**: multi-scope change。`scripts/check_scope.py` が既定で exit 1 を出す。Iron Law 3 (`scope-guard` / `impact-converge`) に従い、計画文書に記録済みの直接の波及拡大またはユーザー承認済みの横断変更であれば `--allow-multi-scope` を指定し PR 本文の `Self-Test Report` に理由を記録する。無関係な混入であれば revert または別 issue へ分離する
+- **unknown path**: 上記表に hit しない path が含まれている。`--allow-multi-scope` 指定時も常に exit 1 で停止する。本表と `scripts/check_scope.py` に追記するか、不要な変更を除外する
+- **Phase 分割基準（変更規模検査）**: テスト・生成物・台帳・計画/アーカイブ文書（`docs/superpowers/**` / `docs/archive/**` / `docs/audits/**`）および純削除ファイルを除いた **実質対象ファイル数 > 30**、または同対象ファイルの **実質追加行数（削除行を含まない追加行合計） > 1,000** で exit 1 を出す。ユーザー承認済みの大規模変更は `--allow-large` を指定し、PR 本文の `Self-Test Report` に承認理由を記録する
 
 #### メンテナンス
 
-新規 top-level dir (例: `audit/` 新設) を repo に追加するときは:
+新規 top-level dir (例: `obs-plugin/` 新設) を repo に追加するときは:
 
 1. 本表に対応行を追加 (scope label を決める)
-2. `.claude/hooks/preuse.py` の `_PATH_SCOPE_MAP` (in-source の正本) も同期更新
+2. `scripts/check_scope.py` の `_PATH_SCOPE_MAP` (in-source の正本) も同期更新
 
 doc と source の同期は CI で drift check 可能 (future)。
 
@@ -322,7 +333,7 @@ issue の状態を判断する前に、**必ずコメント全文を確認する
 作業完了後に PR を提出したら、以下を行う:
 
 1. **issue にコメント**: `完了: <session-id> → PR #番号`（対応内容の要約を添える）
-2. **チェックボックスの更新**: issue 本文にチェックボックス（`- [ ]`）がある場合、完了した項目にチェックを入れる（`gh issue edit <番号> --body "..."` で本文を更新）
+2. **チェックボックスの更新**: issue 本文にチェックボックス（`- [ ]`）がある場合、完了した項目にチェックを入れる。本文の上書きは inline の `gh issue edit <番号> --body "..."` ではなく **`--body-file <編集案>`** を使い、`.agents/skills/close-issue/SKILL.md` §5c の 5 段ガード（verified snapshot → diff がその行だけ → 非空 → edit 直前の再取得一致 → `--body-file` → edit 直後の再取得一致）に従う (#1208)。
 
 ```bash
 # 完了コメントの例
@@ -334,7 +345,7 @@ gh issue comment <番号> --body "完了: relaxed-mestorf-9807da → PR #42
 
 PR マージ後、受け入れ条件を**マージ後 base ブランチで実測再検証**してから関連 issue をクローズする (Iron Law 4)。クローズは以下のいずれかのルートで実施する:
 
-- **`/close-issue <issue番号>` skill** (推奨、#594 で新設): マージ後の受け入れ条件実測再検証 + 残タスクトリアージ + ユーザー承認後の close を一気通貫で実施
+- **`close-issue <issue番号>` skill** (推奨、#594 で新設): マージ後の受け入れ条件実測再検証 + 残タスクトリアージ + ユーザー承認後の close を一気通貫で実施
 - **ユーザー (Idios) 手動クローズ**: 上記と同等の検証を手動で実施
 
 ```bash
@@ -343,7 +354,7 @@ gh issue close <番号> --repo Idios/kobutachan-allaganeye \
   --comment "マージ確認: <session-id> ← PR #番号"
 ```
 
-詳細は `docs/l2-workflow.md` §「Issue クローズルール」 / `.claude/skills/close-issue/SKILL.md` を参照。
+詳細は `docs/l2-workflow.md` §「Issue クローズルール」 / `.agents/skills/close-issue/SKILL.md` を参照。
 
 **例外: 未完了のチェックボックスがある場合**
 
@@ -378,15 +389,26 @@ issue 本文に未チェックの項目（`- [ ]`）が残っている場合、�
 - **スコープに含める場合**: `deferred` を外し、適切なスコープラベル + 優先度ラベルに変更する
 - **引き続き先送りの場合**: そのまま残す
 
-#### v0.3.0 期間中の運用 (2026-05-18 以降)
+#### v0.3.0 期間中の運用 (2026-05-18 以降) — **履歴**
 
-**`deferred` ラベルを外す = v0.3.0 (新 L3) で必須対応** と扱う:
+> **2026-11-10 以降は直後の §現在の運用 を正とする。** 以下は当時の記録として残す。
+
+**`deferred` ラベルを外す = v0.3.0 (新 L3) で必須対応** と扱っていた:
 
 - v0.3.0 着手対象に選定された issue: `deferred` を外す
-- それ以外の issue (旧 L3 = L4 へ繰り下げ、旧 L4-L6 等): `deferred` を維持
+- それ以外の issue: `deferred` を維持
 - 検索: v0.3.0 アクティブセット = `is:open -label:deferred`
 
 詳細は [`docs/superpowers/specs/2026-05-18-v030-l3-redefinition-design.md`](superpowers/specs/2026-05-18-v030-l3-redefinition-design.md) §5.2 を参照。
+
+#### 現在の運用 (2026-11-10 以降)
+
+**層番号ではなく「どのバージョンの対象か」で判定する**（L4〜L8 を一律に `deferred` 維持とはしない。v0.3.0 期の層番号ベースの規則は上の §履歴 に移した）。
+
+- 当該バージョンの対象に選定された issue: `deferred` を外す（例: 0.4.0 = L4 / L6 / L7 の実装 issue。→ ロードマップ §3.1）
+- 当該バージョンの対象外: `deferred` を維持（例: 0.5.0 = L5（OBS）の #1107、L8（0.6.0）の #28 / #63）
+- **バグ修正・プロセス改善は当該バージョン内でやりきる**: `bug` / 検証・テスト基盤 / 依存移行 / refactor / 開発プロセス改善の issue は、機能スコープの対象外でも `deferred` を付けない（2026-11-11 Idios 決定。0.4.0 では該当 15 件の `deferred` を外した）。`deferred` は「将来のレイヤー・バージョンでしか意味を持たない issue」に限る
+- 検索: アクティブ集合は**バージョンごとに** `is:open -label:deferred`（同じ式をバージョンの文脈で読む）
 
 #### `l1-residual` + `deferred` dual-label 規約
 

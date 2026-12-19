@@ -11,7 +11,7 @@ PR を `develop-x.x.x` や `main` にマージする前に、cargo audit + npm a
 ## 発火条件
 
 - `pull_request` trigger
-- paths: `gui/src-tauri/Cargo.lock`, `gui/src-tauri/Cargo.toml`, `gui/package-lock.json`, `gui/package.json`, `pyproject.toml`, `constraints.txt`, `scripts/installer/requirements-pyinstaller.txt`, `.github/workflows/security-audit.yml`, `.github/dependabot.yml`
+- paths: `gui/src-tauri/Cargo.lock`, `gui/src-tauri/Cargo.toml`, `gui/src-tauri/.cargo/audit.toml`, `gui/package-lock.json`, `gui/package.json`, `pyproject.toml`, `constraints.txt`, `scripts/installer/requirements-pyinstaller.txt`, `.github/workflows/security-audit.yml`, `.github/dependabot.yml`
 - `schedule: cron` (daily `17 3 * * *` UTC、#950)
 - `workflow_dispatch` で手動実行も可能
 
@@ -23,7 +23,7 @@ Python manifest は #868 で追加した。それ以前は Python 依存だけ�
 
 | ジョブ | コマンド | fail 条件 |
 | --- | --- | --- |
-| cargo-audit | `cargo audit` (default) | vulnerability (CVE 相当) 検出のみ fail。warning (unmaintained / unsound) は通過 |
+| cargo-audit | `cargo audit --file gui/src-tauri/Cargo.lock` → `cargo audit --deny warnings` (2 pass) | vulnerability を **ignore 台帳の外** で検査したうえで、`gui/src-tauri/.cargo/audit.toml` で理由 + 追跡 issue 付きで ignore した既知の 10 件を除く warning で fail (#1163 / #1170) |
 | pip-audit | `pip-audit` (install 済み環境を監査) | **severity を問わず advisory に 1 件でも当たれば fail** (#868) |
 | npm-audit | `npm audit --audit-level=high` | high 以上の advisory 検出。dev-only の moderate/low は warning として通過 |
 | dependency-review | `actions/dependency-review-action@v5.0.0` (`fail-on-severity: moderate`) | **base→head で追加された**依存が moderate 以上の GitHub Advisory に該当したら fail (Refs #862) |
@@ -81,7 +81,7 @@ character maps to <undefined>
 
 (2026-08-20 に実 runner で観測。matrix 導入前は ubuntu でしか走っていなかったため表面化していなかった。)
 
-UTF-8 mode (PEP 540) にすると `locale.getpreferredencoding(False)` が UTF-8 を返すので解決する。**出荷物のビルド入力である requirements ファイル自体は書き換えない** — pip / PyInstaller 側の読み取り挙動に影響を与えないため。ローカルの Windows で `pip-audit -r` を叩く場合も同じ env が要る。これは [`CLAUDE.md` §encoding boundary audit checklist](../CLAUDE.md) の 3 層目 (OS code page) に該当する。
+UTF-8 mode (PEP 540) にすると `locale.getpreferredencoding(False)` が UTF-8 を返すので解決する。**出荷物のビルド入力である requirements ファイル自体は書き換えない** — pip / PyInstaller 側の読み取り挙動に影響を与えないため。ローカルの Windows で `pip-audit -r` を叩く場合も同じ env が要る。これは [`AGENTS.md` §encoding boundary audit checklist](../AGENTS.md) の 3 層目 (OS code page) に該当する。
 
 #### この job が見ていない集合
 
@@ -122,14 +122,31 @@ gh api "repos/Idios/kobutachan-allaganeye/dependency-graph/compare/<base>...<hea
          | [$d.ecosystem, $d.name, $d.version, $d.scope, .severity, .advisory_ghsa_id]] | unique'
 ```
 
-### cargo audit を default 設定にした理由 (v0.2.1 Track C)
+### cargo audit を default 設定にした理由 (v0.2.1 Track C) と、その後の変更 (#1163)
 
-`--deny warnings` で実行すると、現状 19 件の deferred warnings (tauri 2.11 系の transitive で残る `rand 0.7.3` / `glib 0.18.5` / `atk` 等 gtk-rs GTK3 bindings unmaintained) で fail する。これらは:
+`--deny warnings` で実行すると、v0.2.1 当時は 19 件の deferred warnings (tauri 2.11 系の transitive で残る `rand 0.7.3` / `glib 0.18.5` / `atk` 等 gtk-rs GTK3 bindings unmaintained) で fail した。これらは:
 
 - 配布物 (Windows Portable ZIP) には影響しない (build-dep のみ or Linux/macOS 専用)
 - tauri 上流が phf_generator / kuchikiki 等を新版へ移行するのを待つ deferred 判断 (`docs/superpowers/specs/2026-05-16-security-alerts-response-design.md` §4 Track A)
 
-CI が常時 fail する状態を避けるため、本 workflow では default 設定 (vulnerability のみ fail) で運用する。warning は log 出力で確認可能。
+CI が常時 fail する状態を避けるため、v0.2.1 では default 設定 (vulnerability のみ fail) で運用していた。
+
+**#1163 で `--deny warnings` に戻した。** 理由は (a) 脆弱性 2 件 (cookie / url) が解消して exit 0 になったこと、(b) `gui/src-tauri/.cargo/audit.toml` に既知の 11 件（#1170 の `tokio` 更新で 10 件へ削減）を理由 + 追跡 issue (#1170) 付きで記録したこと、(c) **ignore に載っていない advisory が出たら fail する**ほうが「解消済み or 理由付き許容」を機械強制でき、新規 advisory を見落とさない。deferred 判断自体は変わっていない (判断を ignore 台帳として可視化・強制可能にした)。
+
+### cargo audit の ignore 台帳 `gui/src-tauri/.cargo/audit.toml` (#1163)
+
+CI の `cargo-audit` job は **2 pass** で回す。理由は「ignore 台帳が vulnerability も黙らせられる」という穴を塞ぐため (cargo-audit 0.22 の `--ignore` / `audit.toml` は category で絞れず、vulnerability 用 ignore を禁じる設定も無い)。
+
+| pass | 実行 dir | コマンド | 何を見るか |
+| --- | --- | --- | --- |
+| 1 | repo root | `cargo audit --file gui/src-tauri/Cargo.lock` | **vulnerability のみ** (cwd に `.cargo/audit.toml` が無いので ignore 0 件) |
+| 2 | `gui/src-tauri` | `cargo audit --deny warnings` | vulnerability + warning。`audit.toml` の ignore を適用 |
+
+- **置き場所は固定**: cargo-audit 0.22.1 が自動で読むのは `<cwd>/.cargo/audit.toml` と `$CARGO_HOME/audit.toml` の 2 か所だけ。crate 直下の `audit.toml` と親 dir の `.cargo/audit.toml` は**無視される** (2026-12-01 実測: 前者 13 件・後者 13 件のまま、`<cwd>/.cargo/` だけ 12 件)。pass 2 の `working-directory` を変えると台帳が読まれず全件 red になる
+- **repo root に `.cargo/audit.toml` を置かない**: pass 1 は cwd = repo root なので、そこに置くと vulnerability 側にも ignore が効く。workflow の先頭 step (Assert no ignore ledger at the repo root) が存在を機械検査して fail させる
+- **`$CARGO_HOME/audit.toml` の shadow**: 手元にこのファイルがあると、台帳の無い dir での実行にもその ignore が効く (実測)。CI の `CARGO_HOME` は fresh なので影響しないが、手元の結果が想定より静かならこれを疑う
+- **追加するとき**: 「解消できない warning」だけ。理由 + 追跡 issue を comment で添え、`cd gui/src-tauri && cargo audit --deny warnings` が exit 0 を確認する。vulnerability の ID は決して足さない (pass 1 が red のままなので気付けるが、足すこと自体が誤り)
+- **削除するとき**: upstream 更新で解消した ID は消す (残すと新規発生を見落とす)。現行 ignore の一覧と解消条件は #1170
 
 ### npm audit の閾値を `high` のまま据え置く判断 (v0.3.1、#933 §A)
 
@@ -157,6 +174,69 @@ CI が常時 fail する状態を避けるため、本 workflow では default �
 cd gui && npm audit --json
 ```
 
+### minimatch の GHSA-g3hv-75wg-m249 対応 (2026-11-13)
+
+`npm audit --audit-level=moderate` が dev-only の moderate で fail したため、対応を記録する。
+
+**advisory**: GHSA-g3hv-75wg-m249「minimatch has potential denial of service via globparts amplification」、severity medium、影響範囲 `>= 7.0.0, < 11.0.1`、patched **11.0.1**。
+
+**依存鎖 (すべて `dev: true`、ビルド成果物には入らない)**
+
+| 経路 | 宣言 |
+| --- | --- |
+| `eslint` 10.2.1 | `minimatch ^10.2.6` を直接 + `@eslint/config-array` 0.23.5 経由 (`^10.2.4`) |
+| `typescript-eslint` 8.69.0 | `@typescript-eslint/typescript-estree` 経由 (`^10.2.2`) |
+
+**判断: `gui/package.json` の `overrides` で `minimatch` を 11.0.8 に固定する。**
+
+- eslint 10.14.0 (latest) / typescript-eslint 8.72.2 (latest) も依然 `minimatch ^10` に依存しており、**upstream fix は存在しない** (2026-11-13 実測)。10.2.6 は patched ではない (patched は 11.0.1 のみ)
+- `--omit=dev` は採らない。この advisory の全経路が dev 依存なので `--omit=dev` で黙るが、それは **dev 依存全体を監査対象外にする**ことを意味し、gate を構造的に弱める (将来の dev 依存 advisory を全部素通しする)
+- minimatch 11 は CJS 互換 (`exports.require` あり) で engines は `node 20 || >=22`。CI の node 20 で動く
+
+**検証 (2026-11-13)**: override 適用後に `npm ci` → `npm audit --audit-level=moderate` が `0 vulnerabilities`。続けて `npm run lint` / `npm run typecheck` / `npm test` (903 passed) / `npm run build` がすべて green。
+
+**解除トリガー**: eslint / typescript-eslint が `minimatch >= 11.0.1` に依存した時点で `overrides` を削除する (残すと upstream の更新を黙って上書きし続ける)。
+
+### minimatch / semver の 2026-12 advisory 対応 (2026-12-16)
+
+`npm audit --audit-level=moderate` が新規 advisory 2 件で fail したため、`gui/package.json` の
+`overrides` を更新した。
+
+| advisory | severity | 影響範囲 | patched | 経路 (すべて dev) | override |
+| --- | --- | --- | --- | --- | --- |
+| GHSA-3924-r96c-gp9w (minimatch) | low | `>=11.0.6 <=11.0.9` | 11.0.10 | eslint / typescript-eslint | `minimatch: 11.0.10` |
+| GHSA-rfgr-cjwv-66j6 (semver) | moderate | `6.0.0-6.3.1` / `7.0.0-7.8.5` | 6.3.2 / 7.8.6 | @babel/core 系 (6) / typescript-estree (7) | `semver: 6.3.2` + `@typescript-eslint/typescript-estree.semver: 7.8.6` |
+
+**判断**: 前回の minimatch override (11.0.8) を patched の 11.0.10 へ上げ、semver は 6 系を
+グローバル override、typescript-estree 配下の 7 系を nested override でそれぞれ patched 版へ固定する。
+すべて dev 依存で出荷物 (Portable ZIP) には入らないが、`--omit=dev` で gate を黙らせることはしない。
+
+**検証 (2026-12-16)**: `npm ci` → `npm audit --audit-level=moderate` が `0 vulnerabilities`。
+`npm run lint` / `npm run typecheck` / `npm test` / `npm run build` がすべて green。
+
+**解除トリガー**: eslint / typescript-eslint / @babel が上記 patched 版以上へ依存した時点で、
+対応する override を削除する。
+
+### serde_json の 2026-12 advisory 対応 (2026-12-16)
+
+`cargo audit` が `serde_json 1.0.149` に対して RUSTSEC-2026-0659 / 0649 / 0650
+(いずれも patched >= 1.0.157) を検出したため、`gui/src-tauri/Cargo.toml` の exact pin を
+`=1.0.157` へ更新し、`Cargo.lock` を再生成した。serde_json は runtime 依存 (出荷物に含まれる)
+のため、ignore せず patched 版へ上げる。あわせて yanked になった `pin-project-lite 0.2.17` を
+非 yanked の 0.2.19 へ更新した。
+
+### tokio の RUSTSEC-2026-0386 対応 (2026-12-17, #1170)
+
+直接依存 `tokio = "=1.52.1"` に対する unsound advisory `RUSTSEC-2026-0386`
+(`tokio::io::unix::AsyncFd` の I/O safety、patched `>= 1.53.3`) を解消するため、
+`AsyncFd` 非使用（`gui/src-tauri/src/` で 0 件）を再確認したうえで
+`gui/src-tauri/Cargo.toml` の exact pin を `=1.54.2`（1.5x 最新安定版、推移依存の増減なし）へ更新し、
+`Cargo.lock` を再生成した。あわせて `gui/src-tauri/.cargo/audit.toml` から `RUSTSEC-2026-0386` を削除し
+（ignore 11 件 → 10 件）、`cargo tree --target all` の実測に基づき `proc-macro-error`
+（`tauri -> gtk/glib -> glib-macros / gtk3-macros`）および `unic-*` 5 件
+（`tauri-utils -> urlpattern -> unic-ucd-ident`）の経路コメントを訂正した。
+残り 10 件（unmaintained 8 / unsound 2）はすべて `tauri` 2.11.1 の推移依存であり、#1170（`deferred`）で継続追跡する。
+
 ### tauri 2.11 transitive 制約 (PR #760 v0.2.1 Track A)
 
 tauri 2.10.3 → 2.11.1 bump (PR #760) を実施したが、以下の transitive 依存は新版へ解決できなかった:
@@ -166,7 +246,7 @@ tauri 2.10.3 → 2.11.1 bump (PR #760) を実施したが、以下の transitive
 
 **経緯**: Dependabot alerts #4 (glib GHSA-wrw7-89jp-8q8g) と #5 (rand GHSA-cq8v-f236-94qc) を解消したかったが、tauri 上流が kuchikiki (HTML parser) を使い続ける限り解決不可能。両者とも配布物 (Windows Portable ZIP の `allaganeye-gui.exe`) に runtime 影響なし (rand は build-dep のみ、glib は Linux/macOS 専用)、Idios 2026-05-16 判断で deferred。
 
-**運用**: v0.2.x 系で security alert を消化する際、`rand 0.7.3 / glib 0.18.5` は tauri 上流が phf_generator / kuchikiki を新版へ移行するまで残る前提で計画する。状態確認は `gui/src-tauri/Cargo.lock` で `name = "rand"` / `name = "glib"` の version、および `cargo audit` の warning summary。上流動向は follow-up issue で追跡。
+**運用**: v0.2.x 系で security alert を消化する際、`rand 0.7.3 / glib 0.18.5` は tauri 上流が phf_generator / kuchikiki を新版へ移行するまで残る前提で計画する。状態確認は `gui/src-tauri/Cargo.lock` で `name = "rand"` / `name = "glib"` の version。上流動向は **#1170** で追跡する (ignore 台帳は `gui/src-tauri/.cargo/audit.toml`)。
 
 ## 失敗時の対応
 
@@ -245,7 +325,7 @@ gh api repos/Idios/kobutachan-allaganeye/dependabot/alerts --paginate \
 release ブランチ上で lockfile を修正しても、`main` に merge されるまで alert は open のまま残る
 (v0.3.0 では npm 18 件がこの状態だった)。
 
-この確認は [`/release` SKILL.md](../.claude/skills/release/SKILL.md) §Step 5 が
+この確認は [`release` SKILL.md](../.agents/skills/release/SKILL.md) §Step 5 が
 タグ打ちの直前に実行する工程として規定している (#950)。
 
 #### `?state=all` を付けてはいけない (実測 2026-08-20、#950 O-1 の決着)

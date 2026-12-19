@@ -1,7 +1,7 @@
 """VTuber scorebar 帯 anchor + 帯 crop の end-to-end 受け入れ (L3 Phase 1 D2).
 
 slow + slow_detect マーカー: 実 VTuber VOD 必須、CI default deselect。
-VTuber サンプルは ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER (既定 E:/allaganeye-samples)。
+VTuber サンプルは ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER (既定 test-data/)。
 
 本テストは Phase 1 の *wiring* (Stage 0 帯 anchor -> Stage 1 帯 crop brightness)
 が実 VTuber VOD でクラッシュせず成立することを示す demonstrated-level 検証。
@@ -10,26 +10,25 @@ band anchor が localize できるか自体は Phase 2/3 の calibration 課題�
 guard verify は大容量 VTuber VOD を FP で弾くため owner override 運用、PYTHONUTF8=1。
 """
 
-import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+
+from tests.sample_paths import sample_dir
 
 if TYPE_CHECKING:
     from allaganeye.video.capture_region import CaptureRegion
 
 pytestmark = [pytest.mark.slow, pytest.mark.slow_detect]
 
-_VTUBER_DIR = Path(
-    os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER") or r"E:/allaganeye-samples"
-)
+_VTUBER_DIR = sample_dir("ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER")
 
 
 def _vtuber_vods() -> list[Path]:
     if not _VTUBER_DIR.exists():
         return []
-    return sorted(_VTUBER_DIR.glob("*.mp4"))
+    return sorted(_VTUBER_DIR.glob("vtuber-*.mp4"))
 
 
 def _first_localizable_vod() -> "tuple[Path, CaptureRegion] | None":

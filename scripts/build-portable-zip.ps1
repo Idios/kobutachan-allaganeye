@@ -259,11 +259,31 @@ $guiSection
     rem 提案された領域で切り抜く
     allaganeye.bat minimap "C:\path\to\output\metadata.json" --region 1520,780,380,380
 
+    rem KO / ASSIST インジケータの発生時刻を検出する (0.1 秒刻み)
+    rem 通常は detect / split が既定で一緒に検出するので、既存 metadata の再走査用
+    allaganeye.bat indicators "C:\path\to\output\metadata.json"
+
+    rem L4 イベントの前後を切り抜く (既定は前後 10 秒。束ね幅は max(gap, pre + post))
+    allaganeye.bat clips "C:\path\to\output\metadata.json"
+    allaganeye.bat clips "C:\path\to\output\metadata.json" --pre 5 --post 15
+
+    rem スコア上位 5 場面をまとめて切り抜く (1 ハイライト = 1 クリップ。--rank は --gap を使わない)
+    allaganeye.bat clips "C:\path\to\output\metadata.json" --rank --top 5
+
+    rem 秒数を厳密に守りたいときは再エンコード (既定の copy はキーフレームに丸められる)
+    allaganeye.bat clips "C:\path\to\output\metadata.json" --codec h264
+
     rem フレーム輝度を CSV に出す (しきい値の調整用)
     allaganeye.bat debug-brightness "C:\path\to\video.mkv"
 
     rem バージョン確認
     allaganeye.bat --version
+
+### 見せ場を切り抜くときの前提
+
+KO / ASSIST の検出は、画面下の **戦意値ゲージ** が見えている録画を前提にしています。
+ゲージが隠れている / 映っていない録画では 0 件になることがあります。
+検出できないときは、GUI の KO / ASSIST 画面で探索領域を手動指定してください。
 
 ### 試合が検知できないとき
 

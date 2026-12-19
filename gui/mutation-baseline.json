@@ -1,0 +1,793 @@
+{
+  "schemaVersion": 2,
+  "completedAt": "2026-12-18T17:49:49.072Z",
+  "head": "f00b5010ea009fea6320e21d04395e22bb34fece",
+  "mode": "incremental",
+  "status": 0,
+  "sources": {
+    "count": 147,
+    "hash": "40fb2715549ad9d38d6b53618fd5b457add6441fbfbf29f15f6cb58bdfd0a04d"
+  },
+  "config": {
+    "hash": "710269e28dd3cce4b3da989fc998ffd0555e0d4fda39cac469da5ad7302b93f0"
+  },
+  "entries": [
+    {
+      "path": "mutator.accepted.json",
+      "sha256": "a68a9d680f4400dabc0098daac4180a4a2b6c428414590fd71a74c767433bfd3"
+    },
+    {
+      "path": "mutator.config.ts",
+      "sha256": "1293ef7596ff2028c1fd843c43f00bc46b607265f0d411e43868dcd1a8cb66dd"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "3eea61aff1929a7e98e6c1a2e8762932c3673143ae3e07f65f712fd7e7a48bf9"
+    },
+    {
+      "path": "package.json",
+      "sha256": "35406c9b07cd2e126a84361ad8e61f9b6e3e8fa71440bc83c39c63ee600af971"
+    },
+    {
+      "path": "scripts/mutation.mjs",
+      "sha256": "bcb20db86970e4a85d22a64dbecfda6dc18db8cc0cad22f8fa959045f25c2942"
+    },
+    {
+      "path": "src/App.module.css",
+      "sha256": "00a918c9a3a4b715026363e25994bca1b108ec0e00cd89b08a7aec622c9c0bdc"
+    },
+    {
+      "path": "src/App.test.tsx",
+      "sha256": "63dd2b5a6ea133880074681c3c9c14c42283c536696fc208430a29a360f75c51"
+    },
+    {
+      "path": "src/App.tsx",
+      "sha256": "eb4713e0dad9783c47b8f71bdb366b94520da2afdc1940fbc2cf39ca49cee6de"
+    },
+    {
+      "path": "src/__tests__/flow.integration.test.tsx",
+      "sha256": "2f9a21b1fa70bd6c8d5dc1342d2b2321911fb70c08159d9285b4209780b72392"
+    },
+    {
+      "path": "src/components/AllaganCorner.test.tsx",
+      "sha256": "252652b91643692718a07fbfc07553cf139a4712c17b22203898431808cf2f26"
+    },
+    {
+      "path": "src/components/AllaganCorner.tsx",
+      "sha256": "aca2e7f9925d1a239015d339ce3e37415478a67fb8286976f0159941774332d8"
+    },
+    {
+      "path": "src/components/AllaganFrame.module.css",
+      "sha256": "7c7783c6aa79a61b9519f94abb0b91283558769a5a0ecb9e27c80fed62aff4ef"
+    },
+    {
+      "path": "src/components/AllaganFrame.test.tsx",
+      "sha256": "4495a6d9d9bc7d06d61e62157b4a1ca3cf30837e7a8014c9ce39c5d23dcdc393"
+    },
+    {
+      "path": "src/components/AllaganFrame.tsx",
+      "sha256": "e05f984c537b9df97a149a5db0d5c69642a7f222539e29675cae03311affe0c2"
+    },
+    {
+      "path": "src/components/AllaganSigil.module.css",
+      "sha256": "62ca20a5b3c8504168227c857bf4d39601c01e8e3e1e9b5b6eb32e00bf790235"
+    },
+    {
+      "path": "src/components/AllaganSigil.test.tsx",
+      "sha256": "0c2f17c6cd2a955608e4de671baaa5d79a65c6207e24ecd1807eca4096665c0c"
+    },
+    {
+      "path": "src/components/AllaganSigil.tsx",
+      "sha256": "6fbc9f93e7008f7efc6161691dbdafaf2a3a5d8691cd181fa11beecc0f590dd1"
+    },
+    {
+      "path": "src/components/BrightnessTimeline.module.css",
+      "sha256": "275da0dc29dc3951b014529d038fad70888f64785971b5be1010ac3daad8d602"
+    },
+    {
+      "path": "src/components/BrightnessTimeline.test.tsx",
+      "sha256": "b5dfa6f94256628aae90263f1f1bfd86ff05d07570bcf3781ebef8438eb828ac"
+    },
+    {
+      "path": "src/components/BrightnessTimeline.tsx",
+      "sha256": "c5f8497eb24c9cf201b7db2d72e2801e58f4bae506e6d8bda46926532ad19036"
+    },
+    {
+      "path": "src/components/ConfirmExitModal.module.css",
+      "sha256": "24222ce17320659f4e17629e9aeaa95de230f6c351d4fcad1f099d817772b161"
+    },
+    {
+      "path": "src/components/ConfirmExitModal.test.tsx",
+      "sha256": "45564c8a9137ee334e4eff4e9d92407a1e13937f4fa11d9649b8e5423c69d10d"
+    },
+    {
+      "path": "src/components/ConfirmExitModal.tsx",
+      "sha256": "d379a7cc6f2264900e5a587409d094d95f4276c9d6c855e92b56d770d259d5f1"
+    },
+    {
+      "path": "src/components/ConflictModal.module.css",
+      "sha256": "8bb2d1fbdf8705cd4c5ad3796a08194743cef08d667d7c41139f0058c517ccc3"
+    },
+    {
+      "path": "src/components/ConflictModal.test.tsx",
+      "sha256": "2e1a30284615f8beafdd937ead0b04939b39fb96de7a73973e629e373d7d7c3a"
+    },
+    {
+      "path": "src/components/ConflictModal.tsx",
+      "sha256": "c2ed621dadd3e5badf4f7359f72f1355af511336ea977e29baf87c8b2cfefb76"
+    },
+    {
+      "path": "src/components/DisabledTooltip.module.css",
+      "sha256": "468191a120888c03f730bd2f3c93bbdee8a28dafbc092874685a2397b51527f5"
+    },
+    {
+      "path": "src/components/DisabledTooltip.test.tsx",
+      "sha256": "e7f8e313ad5a50657fffeef3a966c04f6a38209800fc9e3c89c909871ca70e98"
+    },
+    {
+      "path": "src/components/DisabledTooltip.tsx",
+      "sha256": "88d59cca9193377a4bf1483fd005ed148ecdc7f7697caa4c8958f9f6343bb995"
+    },
+    {
+      "path": "src/components/DraftRestoreModal.module.css",
+      "sha256": "1b0c997651d5d4757ce6ef58696de23c2344599a575ac650cce101d7f95f764b"
+    },
+    {
+      "path": "src/components/DraftRestoreModal.test.tsx",
+      "sha256": "e264a5fabd5b0174e4380d878db062811b36f28ef322b2a5b9773a4ea449e19a"
+    },
+    {
+      "path": "src/components/DraftRestoreModal.tsx",
+      "sha256": "283cf16dc6f957000de640353444b82a7adf9e269a0315c54bd6e119bec66f92"
+    },
+    {
+      "path": "src/components/ErrorBoundary.test.tsx",
+      "sha256": "5069e0a45250ff933bcec8652353d77685982cb5cb93fb485626a7ada7b4d4d2"
+    },
+    {
+      "path": "src/components/ErrorBoundary.tsx",
+      "sha256": "27ca80c4f7ff6a491e35e9524ab1abe1be77e8b414dceccd028e81ba0c9325ce"
+    },
+    {
+      "path": "src/components/ErrorModal.module.css",
+      "sha256": "fba2c0c5569e23eb36ae58378e08eecd56dc8e1228a60548dd03d33f0140679a"
+    },
+    {
+      "path": "src/components/ErrorModal.test.tsx",
+      "sha256": "b3809e20b54660e6839117a6bdfc2fd3f184b356df361d22360e6535234cfe75"
+    },
+    {
+      "path": "src/components/ErrorModal.tsx",
+      "sha256": "18bd76b6995f46f1bc93323354881105d00c4f5523b7a5699cbc91b1d053684d"
+    },
+    {
+      "path": "src/components/FrameStrip.module.css",
+      "sha256": "97aaa8a36c48da67722f09bdbe71672f455d4490d73c04fb4010cf3560696c7b"
+    },
+    {
+      "path": "src/components/FrameStrip.test.tsx",
+      "sha256": "68285e96b054187f9636b2e90a03bd49170f97fc318f01167060ffb9805bafbc"
+    },
+    {
+      "path": "src/components/FrameStrip.tsx",
+      "sha256": "d5b1ea8a0d3ff26a3c1876513a0b120ca0ae072cd9bc60a3a49cf5ac166f4686"
+    },
+    {
+      "path": "src/components/HelpTip.module.css",
+      "sha256": "b8c304efcefe4e3b3cacc4044b63b41b3860b43b29a43f46f37e593d78fca153"
+    },
+    {
+      "path": "src/components/HelpTip.mutations.test.tsx",
+      "sha256": "edb42ecc2a60540645ddbb4d045c8812a1191edfbf6c4352a158aba9ab1c4c01"
+    },
+    {
+      "path": "src/components/HelpTip.test.tsx",
+      "sha256": "4449c88f50b4f9b2f2d04692c817e02f4218e6d7093c45b273e665fe819fa758"
+    },
+    {
+      "path": "src/components/HelpTip.tsx",
+      "sha256": "f2d95030808189033337d37d322490402dad88486a6379280810ae36198c6e83"
+    },
+    {
+      "path": "src/components/InlineErrorHint.module.css",
+      "sha256": "8fbcd59f0b19829718e3ef0118dd04e4e5698ce47f285244f160e55b7c105373"
+    },
+    {
+      "path": "src/components/InlineErrorHint.test.tsx",
+      "sha256": "9189885350c5da4b6a4b7365074745f46b32d25a6d61622b824b116e2a2f27b7"
+    },
+    {
+      "path": "src/components/InlineErrorHint.tsx",
+      "sha256": "22187c0dcf6cdbac658235f6b2b1a0a8fee7c50dd1da81d3c1a7160ed24b94cf"
+    },
+    {
+      "path": "src/components/KeyboardHints.module.css",
+      "sha256": "4ce865205dfa6e81f3857df4834ea1f5d5b21842d5ca03064ee78a1097e2e3ed"
+    },
+    {
+      "path": "src/components/KeyboardHints.test.tsx",
+      "sha256": "2f738d6f2a43f9e12fcd3bcada24f5de728eb90760895de053478dd3e1aee95c"
+    },
+    {
+      "path": "src/components/KeyboardHints.tsx",
+      "sha256": "7d5012fd8904167312539738a04eb890c7cb508ac478ac1f9688327341e263d7"
+    },
+    {
+      "path": "src/components/LoadingSpinner.module.css",
+      "sha256": "ac27ffed3a13d0770349f194c5e31c83642e19bc2da1bc1a7787a193161846dd"
+    },
+    {
+      "path": "src/components/LoadingSpinner.test.tsx",
+      "sha256": "2283f163ec7a56b7b73cebe013931631a2aef73fc53dd3362aec89ea0360d0d8"
+    },
+    {
+      "path": "src/components/LoadingSpinner.tsx",
+      "sha256": "b07f28823c9927981d14746d7d3bca873e656e05c6b0f9fcf1fdd54c48f84ac1"
+    },
+    {
+      "path": "src/components/MatchThumb.module.css",
+      "sha256": "24df8ea6330c022029201900fe843a6278080f33f625919235937c9ca49da7ea"
+    },
+    {
+      "path": "src/components/MatchThumb.test.tsx",
+      "sha256": "370136c609b5d41ffe68492fada417bf0bcc38beb1e67595437546af3e07d026"
+    },
+    {
+      "path": "src/components/MatchThumb.tsx",
+      "sha256": "7e1735ab874bc8933f8e945b3185744733bb518e8def2bdcab4fcf8ed7f02fa2"
+    },
+    {
+      "path": "src/components/NamePatternWarnings.module.css",
+      "sha256": "ee733005d53a8704062c4f4b96b58730f0131c82241c8403c81b597772cc5eaa"
+    },
+    {
+      "path": "src/components/NamePatternWarnings.tsx",
+      "sha256": "47fbbe3d6463924df09553de25a71b5f4afe27579ba450bf6f7aa6ac2add8e89"
+    },
+    {
+      "path": "src/components/RestoreButton.module.css",
+      "sha256": "fd9c255bc6a5e9f862aa1462b085cf0169628eb415e34d57d54c2e86ea60d08b"
+    },
+    {
+      "path": "src/components/RestoreButton.test.tsx",
+      "sha256": "9b4de370e4fddbf80fdeb2ac206e036f8894dfdc6345a7df8615194ccdce31fd"
+    },
+    {
+      "path": "src/components/RestoreButton.tsx",
+      "sha256": "e3fbb06c1e4152b8c8266284574d131ab8bdcdde47339aa0e2df273bf25dad6c"
+    },
+    {
+      "path": "src/components/SampleModeBanner.module.css",
+      "sha256": "3389c19e497077410c94c48825b03440ec6d36bb798e242d301dd3d58075584b"
+    },
+    {
+      "path": "src/components/SampleModeBanner.test.tsx",
+      "sha256": "4236858f3d17c6fbbee182073550c76ea1a4d7e4dce46ca329854bd1b4789f50"
+    },
+    {
+      "path": "src/components/SampleModeBanner.tsx",
+      "sha256": "4a4fa9f211df61304948515a28c967b9a8ca538a862fdbd1e5515e19b7acb8ac"
+    },
+    {
+      "path": "src/components/ScreenHeader.test.tsx",
+      "sha256": "f9a9b3a47a5437df9bda68854a7ed9c55b8a1a600c61574cf7a57b55636dee4b"
+    },
+    {
+      "path": "src/components/ScreenHeader.tsx",
+      "sha256": "548ba87654e55cce66ce99e505775f5f820282a944882b32f1b2987c4cace6e7"
+    },
+    {
+      "path": "src/components/StateSwitcher.module.css",
+      "sha256": "bb022d0a605bb350d596484e98611b0d04ecca92baf38c0fb9fab2c7c60e3965"
+    },
+    {
+      "path": "src/components/StateSwitcher.test.tsx",
+      "sha256": "945c51fcdc5db5d0b3e50d662ee586b2a0b021aa4d813ba703193dec432d39a3"
+    },
+    {
+      "path": "src/components/StateSwitcher.tsx",
+      "sha256": "9f882d96b210b9673e0f2acc2d3b90eee8b29fc2ab0423fa5848c7bdeff4b916"
+    },
+    {
+      "path": "src/components/TimecodePane.module.css",
+      "sha256": "359e0a74d7f045a002b719f3ce1a762954aa321574ee1cd2849430ddd4162c76"
+    },
+    {
+      "path": "src/components/TimecodePane.tsx",
+      "sha256": "5bc3d21994822a291eb5c73e78cfb901a842f75406db87fa6f7bbe72871628e1"
+    },
+    {
+      "path": "src/constants/helpText.test.ts",
+      "sha256": "1e8bd38b62ba54a8d3dcf7665fc9c1c599b9cde24ede97c8221e0ac444e1d190"
+    },
+    {
+      "path": "src/constants/helpText.ts",
+      "sha256": "394c1758bd8224d90aa7655a3446b3c01f70bfbb6b27202222b8bddfda18ce55"
+    },
+    {
+      "path": "src/data/sampleMetadata.ts",
+      "sha256": "a4fc03f8ed3949d63f6a6aff243d1eb3a1ea05714c6554f6a584066690580010"
+    },
+    {
+      "path": "src/hooks/useEscapeKey.test.ts",
+      "sha256": "2b16866a7eddf3de3f547356fc8654c45e5b6aea5d2856207e9d6b4e33e9a142"
+    },
+    {
+      "path": "src/hooks/useEscapeKey.ts",
+      "sha256": "cbcf90910cdbba50a9b9968a1efdf3107aa56589d0ecb75a39c09f189c3d684c"
+    },
+    {
+      "path": "src/hooks/useFocusTrap.test.ts",
+      "sha256": "0e3ebcbb29845a5523634f441f55615de6f9911657abee3d73d390310c850860"
+    },
+    {
+      "path": "src/hooks/useFocusTrap.ts",
+      "sha256": "11c693ff0ecae7a1bbf10644fca9d6aa6b77c1b40c7051fa319015cd32974f1b"
+    },
+    {
+      "path": "src/hooks/useRegisteredVideo.test.ts",
+      "sha256": "70e4db2fb3a063ea5a1f82631f9bcc1e6f6b98576ac092a802b1cb532e419124"
+    },
+    {
+      "path": "src/hooks/useRegisteredVideo.ts",
+      "sha256": "1618322a85909e9634816aebe3e96c4032716339336df69b1400e2edd78a4fb5"
+    },
+    {
+      "path": "src/lib/appError.test.ts",
+      "sha256": "319f5d1362ffd7ac7737bb2619ee75cb5e9a115a90fc1c5865355cb812cb8b01"
+    },
+    {
+      "path": "src/lib/appError.ts",
+      "sha256": "2b8ab15a618a3ebc89ef5e6c7c42c3a9fb09a19c36aa2934e2f7fe7669ada68f"
+    },
+    {
+      "path": "src/lib/globalErrorListener.mutations.test.ts",
+      "sha256": "92f5007f17a468ade8f6d06536478cf6b77c9f587ac76e2536d660c78f4ddf7b"
+    },
+    {
+      "path": "src/lib/globalErrorListener.test.ts",
+      "sha256": "d4f8996b4cb3bf786dbf0f1d37b83654463006f8bcb98939f8918d93489f0ddd"
+    },
+    {
+      "path": "src/lib/globalErrorListener.ts",
+      "sha256": "7c30b37cdce0983f267d57127b434f9583d104ad82911ee4da42ab4f4b8be051"
+    },
+    {
+      "path": "src/lib/issueReportBody.test.ts",
+      "sha256": "24264cc6b0bb5e45eb2f420b82c5c9871c45ce762551470e1d422f73a116953e"
+    },
+    {
+      "path": "src/lib/issueReportBody.ts",
+      "sha256": "4a5a06931d8e8b2fa2be0ad9abbb7c1dd37aa31996eb43c722cba696522bbfbd"
+    },
+    {
+      "path": "src/lib/preventBrowserShortcuts.test.ts",
+      "sha256": "d1b01179fc5fbdb1c86542e09510c3cff75d0736ada5fe0c57bec817188eb16d"
+    },
+    {
+      "path": "src/lib/preventBrowserShortcuts.ts",
+      "sha256": "661669e471a7f9934aa8cbd3d14bc9092838981aa12ab7a52d1fe85f65f1c268"
+    },
+    {
+      "path": "src/lib/systemInfo.test.ts",
+      "sha256": "680c57b6eae21bf4e0405a5d86db7208f28dce7923df3d0874ce905d472a68f5"
+    },
+    {
+      "path": "src/lib/systemInfo.ts",
+      "sha256": "819e4b381a22e02fb52818d11f47c8dbdd790310d0e32dfd80d4f0a3b1747d1f"
+    },
+    {
+      "path": "src/main.tsx",
+      "sha256": "b68938d537c4f3ffe67c13917a5c3bd68c94d421b153c8f5fc07260a38ff2590"
+    },
+    {
+      "path": "src/screens/ClipRangeView.module.css",
+      "sha256": "c17b7d52e35520874b523e1e8b6592f3b6a0937eee3ac54b52153aa0f22ea546"
+    },
+    {
+      "path": "src/screens/ClipRangeView.test.tsx",
+      "sha256": "08e1269b043c3ab9182ec3a277f2bce6662e905f3012bf50d6fd217f6efb78c6"
+    },
+    {
+      "path": "src/screens/ClipRangeView.tsx",
+      "sha256": "5f1c01facbd41c73803478b9c2770b0dd5a2170070b97046f4c35c9b12726b69"
+    },
+    {
+      "path": "src/screens/ClipsScreen.module.css",
+      "sha256": "b02d676366172e24e6a521dad71fa241bcf2569948630554342bf1c4632bd815"
+    },
+    {
+      "path": "src/screens/ClipsScreen.test.tsx",
+      "sha256": "08f7c8c7b00e1f59826cb494a6127beada9d54699258f8219dd1ab214241a0c7"
+    },
+    {
+      "path": "src/screens/ClipsScreen.tsx",
+      "sha256": "9184953fe87135e633da19c0784d746d417854063ed14e2e2a77110ea186a876"
+    },
+    {
+      "path": "src/screens/CompleteScreen.module.css",
+      "sha256": "06a63b711d174d645f062c50d51dbe9b66dfcb34119a78a1635b228f8d639e0d"
+    },
+    {
+      "path": "src/screens/CompleteScreen.test.tsx",
+      "sha256": "a708558c6d449c24f0b04af34ff70dc759a0158ee972f7f91c334c5c11c38dee"
+    },
+    {
+      "path": "src/screens/CompleteScreen.tsx",
+      "sha256": "e33b6cd4034cda5a9db7ad2e43b93073b8347740678557a0625942874e93f91b"
+    },
+    {
+      "path": "src/screens/DetectingScreen.module.css",
+      "sha256": "275cf8a6311953be89db35820bbd42ff30afe1f05d4f613610cfa65eb06c0a41"
+    },
+    {
+      "path": "src/screens/DetectingScreen.mutations.test.tsx",
+      "sha256": "b63a0d01424b40a8a6516b6581c2ff7ac1eb7db7c227d44436eda30de0692d35"
+    },
+    {
+      "path": "src/screens/DetectingScreen.test.tsx",
+      "sha256": "ea2b188e32da295c7019acb017146f616bb0f17d073db0e37edfd6c443007a76"
+    },
+    {
+      "path": "src/screens/DetectingScreen.tsx",
+      "sha256": "b512605bbdcf76894ab8ff4ca58c6175d33b8f5920ca23350446970265a9caf9"
+    },
+    {
+      "path": "src/screens/DetectionParamsPanel.module.css",
+      "sha256": "49d34fac106be884489541c2d4e9c9111cd48d1a14bcfee1bdef3888dadf2018"
+    },
+    {
+      "path": "src/screens/DetectionParamsPanel.test.tsx",
+      "sha256": "9b97568ad5e2e7d6a5342bdfa3497121ff6805433dc795f04f4c1c49910c1844"
+    },
+    {
+      "path": "src/screens/DetectionParamsPanel.tsx",
+      "sha256": "42820bc922fa07a2803333f1886bb0f06874c42d76628c66e68f7df4ce9d3493"
+    },
+    {
+      "path": "src/screens/DropScreen.module.css",
+      "sha256": "66665846843b300a6b66fba866ad349f6c702b0da79692e72ef4dffc27e23ab2"
+    },
+    {
+      "path": "src/screens/DropScreen.test.tsx",
+      "sha256": "56d09e559640d9e764969bcc265c930e9b7c1acbda322dd10b26a650573a871e"
+    },
+    {
+      "path": "src/screens/DropScreen.tsx",
+      "sha256": "182b5adb4bc0417a252e9fa84cf82d589f6aa0c1464a259cd6fd6f4e61cbe5b7"
+    },
+    {
+      "path": "src/screens/ExportScreen.module.css",
+      "sha256": "b7db6528f2dfa4f9a96dbf8cf4dacadbaf04eabd050dbb3540000940a3569af1"
+    },
+    {
+      "path": "src/screens/ExportScreen.mutations.test.tsx",
+      "sha256": "854f4ac66509a5d1df9814c983f11a0e5c78ac84d8f5f0bbd678066be3f61e84"
+    },
+    {
+      "path": "src/screens/ExportScreen.test.tsx",
+      "sha256": "9e8a1e8f39c4624b792048abf05e80a3cc82099d1bf08ebf0db1e3b8d56287ce"
+    },
+    {
+      "path": "src/screens/ExportScreen.tsx",
+      "sha256": "fb9fd21dee0349c8c6bb009e465018c30cf11b30e5f5e10bb6326d65febe4847"
+    },
+    {
+      "path": "src/screens/IndicatorsScreen.module.css",
+      "sha256": "22effe6196e40b24eebde0b1710ce4aa2f9425e5def0f51cbc4ec27c4181d11f"
+    },
+    {
+      "path": "src/screens/IndicatorsScreen.test.tsx",
+      "sha256": "00af02f936908c0db9b38630437a895105dab0572cad800d11d5f7cc64bafa99"
+    },
+    {
+      "path": "src/screens/IndicatorsScreen.tsx",
+      "sha256": "fc98138e8d9e9841b91db9fb1f79251371b9a44ea339c903c11035bb11e529e6"
+    },
+    {
+      "path": "src/screens/MinimapScreen.interactions.mutations.test.tsx",
+      "sha256": "674c347a6436785922caef3aeec9c1db8a60534cdcb1a9499aa5efe506fe6788"
+    },
+    {
+      "path": "src/screens/MinimapScreen.module.css",
+      "sha256": "b16b57844e5b7e5a451aa57c02bbe2de4b38906b6aa50d414e2eacb6477905f1"
+    },
+    {
+      "path": "src/screens/MinimapScreen.mutations.test.tsx",
+      "sha256": "f906179e1ebd0e69bd144355e9cda02b2a0a39e540f38884c427ef6ce9826b5c"
+    },
+    {
+      "path": "src/screens/MinimapScreen.test.tsx",
+      "sha256": "7d7eff79bbef619602c86e58a8a01d015004820490ef662ea2dfee9e67235118"
+    },
+    {
+      "path": "src/screens/MinimapScreen.tsx",
+      "sha256": "4d12106596eeb73ba609ccd61b7d0001269e32a371347f4135bdf58954797061"
+    },
+    {
+      "path": "src/screens/PreviewScreen.module.css",
+      "sha256": "afbf0128ba47ee8dbbe9597990a0928b74e227f453b5b8c06a6a1a997cd4db4e"
+    },
+    {
+      "path": "src/screens/PreviewScreen.mutations.test.tsx",
+      "sha256": "18c6c4a901bff9a01637c24cd6ad8d21ec24613eb600a82a20550ea52bd01f4f"
+    },
+    {
+      "path": "src/screens/PreviewScreen.test.tsx",
+      "sha256": "f2d910307f5d7379678b33f5375dbde9de731cd72296f3472773328446fea09e"
+    },
+    {
+      "path": "src/screens/PreviewScreen.tsx",
+      "sha256": "443ae68d0a8fd6040a8716d9e565d06a0f86f11123879b64e21ffc6936f7f2f8"
+    },
+    {
+      "path": "src/screens/reducers/detecting.test.ts",
+      "sha256": "71dd28e77315957722279919f2a46fcfe35f5015402176c07e3927c7842ec122"
+    },
+    {
+      "path": "src/screens/reducers/detecting.ts",
+      "sha256": "080c9e8fcc8efa5b3705c6446eb4be58e06896eacd04c5bf8d91b88327859f1c"
+    },
+    {
+      "path": "src/screens/reducers/drop.test.ts",
+      "sha256": "7411704e9040623d6686940f3f6394763da0c3a42a48c02855c7dc78af58d9e1"
+    },
+    {
+      "path": "src/screens/reducers/drop.ts",
+      "sha256": "55cafab0e4770b37adc5ca13a2abedc72f2c0e44aa8bf3f2840c3419c837025e"
+    },
+    {
+      "path": "src/screens/reducers/export.test.ts",
+      "sha256": "1ec7bd2b75838cfcaefeca1d4ce0db62cd8df400fedbd8fbf47f1edca0270e56"
+    },
+    {
+      "path": "src/screens/reducers/export.ts",
+      "sha256": "cf050eba2ede30cf310db72abc093f15ad23a653d8a00cfb12e537bd1649279e"
+    },
+    {
+      "path": "src/screens/reducers/minimap.test.ts",
+      "sha256": "db66ab2e4b373e5a5607ea530d256f9dd6908a0ff789ab8d364a583ee29b5afd"
+    },
+    {
+      "path": "src/screens/reducers/minimap.ts",
+      "sha256": "e281284b60b81afea85fa535634522421bd294403d681b7fe12049452db07983"
+    },
+    {
+      "path": "src/screens/types.ts",
+      "sha256": "af67301ae7f2d52e00e21a80a4da561e126abf69e4c067f795302940cbf7aef2"
+    },
+    {
+      "path": "src/state/appStateStore.initial.test.ts",
+      "sha256": "5eed4ab8c57ac5aefbf699732508a45fef1ba1156637a2961d8c93f96f4612fd"
+    },
+    {
+      "path": "src/state/appStateStore.test.ts",
+      "sha256": "b77c6089d1362da61657776300510d2e87cad7bf23eddfcc0b99bdf5e0410ab5"
+    },
+    {
+      "path": "src/state/appStateStore.ts",
+      "sha256": "efaa1d2486f75f6bf6cdf1686c187166d14ab6264f0dc3d4f9030cd4d199a97c"
+    },
+    {
+      "path": "src/state/clipsStore.test.ts",
+      "sha256": "fbc91a0bee824d31cccd123874c25bf78a29fef8992a61e674f28160968cdaf5"
+    },
+    {
+      "path": "src/state/clipsStore.ts",
+      "sha256": "700b96a22da53a21ba8332cb2833747e63caee3443394ff90b3f35d2f6aa27b4"
+    },
+    {
+      "path": "src/state/errorStore.test.ts",
+      "sha256": "4807daaa75ba2a8d71e6d533ada563c3a48072faab67ba980b3cae8ef0df50bc"
+    },
+    {
+      "path": "src/state/errorStore.ts",
+      "sha256": "ac68a4fbe0992e3684671bf3ba5a7503d42c1c0624ab199cd21a795bea382c73"
+    },
+    {
+      "path": "src/state/indicatorsStore.test.ts",
+      "sha256": "230c597f34903e5706aa1baa8cf2917867c33671966f81c18fb37fafbb0d89af"
+    },
+    {
+      "path": "src/state/indicatorsStore.ts",
+      "sha256": "38a8e6f0774fc1abe016c5faec9c4886634d5facf91439e4e5aa398025d9e46b"
+    },
+    {
+      "path": "src/state/metadataStore.mutations.test.ts",
+      "sha256": "56d1bf384d9194d43ea21d6390c14e7c82b5e57be46ea647a4cc0211ab20811d"
+    },
+    {
+      "path": "src/state/metadataStore.test.ts",
+      "sha256": "c169f9cc5f3668db312007cdf263b94d8e7cb6042916f0c620ae5a4bbfae37ca"
+    },
+    {
+      "path": "src/state/metadataStore.ts",
+      "sha256": "99ccf5d5f77272709b4e8159cc371014157c358749629c71535b0f9a6532b770"
+    },
+    {
+      "path": "src/state/recentStore.test.ts",
+      "sha256": "5aba4311591a8028062d64ca4d778de9162d93708fc052b4ceceb909a8bd4b1c"
+    },
+    {
+      "path": "src/state/recentStore.ts",
+      "sha256": "b4439ed6e3d948e2617d918d77674d14f8160e396c9661381dc9e815eac103a2"
+    },
+    {
+      "path": "src/styles/a11y.css",
+      "sha256": "73aa095170c1ddc5b159d653970985659631906187009d7158ad6686b51410af"
+    },
+    {
+      "path": "src/styles/path-display.module.css",
+      "sha256": "b433b2857bc27c8dc6763d3c6597c32b41883bed8de3c2dc03702400f291d4f0"
+    },
+    {
+      "path": "src/styles/screen-layout.module.css",
+      "sha256": "a7754c063a68e0d9e11e714741e34fcf05de6b51ab67d3190ac9e6056b4f50f9"
+    },
+    {
+      "path": "src/styles/tokens.css",
+      "sha256": "4fb7d597de4e0b4e0ffb99a102e767b59abc0f016c3aae747d152025fa5ecfad"
+    },
+    {
+      "path": "src/styles/tokens.test.ts",
+      "sha256": "c79ad3c2cd818b935d6dc5ff1c324f6b7497b748bdd4dadae091235f413cdef8"
+    },
+    {
+      "path": "src/test-setup.ts",
+      "sha256": "f12af7f127eb2f8330738b812019d43b7497ba1757786e223b0214b7688591e2"
+    },
+    {
+      "path": "src/types/__tests__/schema-validity.test.ts",
+      "sha256": "465d2aceb2cf7a73c79476b599592a8e5007b7506a367c97948ab8d4477d1296"
+    },
+    {
+      "path": "src/types/__tests__/zod-schema-integrity.test.ts",
+      "sha256": "21703fec3ad3f91afb97986fbdded634111b9392e2c87af2b40413cb5918316e"
+    },
+    {
+      "path": "src/types/metadata.generated.ts",
+      "sha256": "2ae5be9340821bd8770c0c71025f1958885211f9bba00fee59256ffefcca71cb"
+    },
+    {
+      "path": "src/types/metadata.schema.test.ts",
+      "sha256": "39848a789ee670e6c6d48629998f555b34c94d4e665c9a2321e980972b2a6a5d"
+    },
+    {
+      "path": "src/types/metadata.schema.ts",
+      "sha256": "a54923ef004f7d6b6eaebe813c1e1da1a668ef6571953049ef953297c5741f8c"
+    },
+    {
+      "path": "src/types/metadata.ts",
+      "sha256": "b1d28f5c8258afc80582bbb30995ca639a86da840de9c5827559305d6bec6952"
+    },
+    {
+      "path": "src/utils/boundary.test.ts",
+      "sha256": "0d697137171b04b2d2de5ab8f5c333e9a70cfbe2a265602ee6563b499bb82453"
+    },
+    {
+      "path": "src/utils/boundary.ts",
+      "sha256": "db66c08c70d75fb981d1efdb3985ec4d18b5dd6f5c7f339fb8a4dc6debcdb067"
+    },
+    {
+      "path": "src/utils/brightness.test.ts",
+      "sha256": "4959f63f24c2f6d493d8f79f2e223d3ab4e90f352abbbd5ae86dc161a77cae1a"
+    },
+    {
+      "path": "src/utils/brightness.ts",
+      "sha256": "88042102569d6f8a6753b3499a1e5e1832e88fc1a8e5b2512474e78231d699a9"
+    },
+    {
+      "path": "src/utils/clipWindow.test.ts",
+      "sha256": "72c745a67e17eb2d679cf2e7f0259da68da09cb52a32902d58d61bb494d7f073"
+    },
+    {
+      "path": "src/utils/clipWindow.ts",
+      "sha256": "27d1351b76ae501806a7a141fae34f1600d8bd9ea1ad05e33441547e3b70555a"
+    },
+    {
+      "path": "src/utils/detectOutputDir.test.ts",
+      "sha256": "f655490921b975c7ef5bb30d73f8e6493d658e71eebe309140882dac94794675"
+    },
+    {
+      "path": "src/utils/detectOutputDir.ts",
+      "sha256": "612bc6ca690bad40857834e213fd3afb5d67312452c84aefef5177c0fac16283"
+    },
+    {
+      "path": "src/utils/detection.test.ts",
+      "sha256": "85168d50960a4c5215e1b1adaaf71b8b8bb2757ed774960c5a110406f7a3ffc3"
+    },
+    {
+      "path": "src/utils/detection.ts",
+      "sha256": "e0502c8d69f9e785a578842d7b2726b2304f7d0fcf8f0c4281c4824214a194d5"
+    },
+    {
+      "path": "src/utils/filename.test.ts",
+      "sha256": "e6dd6fa4321ea062cb20e89d6437fc5ba6e3cbf59ea9f4ee83e5f8f13a09e9b7"
+    },
+    {
+      "path": "src/utils/filename.ts",
+      "sha256": "a75a6057505358ff4f0665a81a42c87894aa4d7f53248b6af6be820fd7b8a92a"
+    },
+    {
+      "path": "src/utils/namePatternSandbox.test.ts",
+      "sha256": "d9767a9ee1c20a24ab9bef918cf2b8cfaa02d9aaf50b71056a348374e1a2b0aa"
+    },
+    {
+      "path": "src/utils/namePatternSandbox.ts",
+      "sha256": "20f9acd01c351cad2f53ce6dad7995fc2f79d25b7b4dfc8531e9b2e868b7da5a"
+    },
+    {
+      "path": "src/utils/path.test.ts",
+      "sha256": "18893ba9345930cbdb9aab4235143b50bcd8c73f82dd266559307b568fe5bb51"
+    },
+    {
+      "path": "src/utils/path.ts",
+      "sha256": "ef7817878a16ab693f67f90d1f3531095e553a4d5091dbdde862e1ea93264dc6"
+    },
+    {
+      "path": "src/utils/region.test.ts",
+      "sha256": "8fff46bd24f6f9e85bb6220382519b8a70b76fd580b4199e6f2ebc02b5a7cdc6"
+    },
+    {
+      "path": "src/utils/region.ts",
+      "sha256": "27d4068b58e72c938d300150d54074adf6d7731080e31cfcefc01af175834c1d"
+    },
+    {
+      "path": "src/utils/signals.test.ts",
+      "sha256": "7518d0cd5796a84914bb1f3e8800ac80596f71b1cd67702c89f261064fc27f17"
+    },
+    {
+      "path": "src/utils/signals.ts",
+      "sha256": "c14321ea53b8419ebc1e7e343cd9ed4d84e2e57d649f120c575bee573da8b3c6"
+    },
+    {
+      "path": "src/utils/time.test.ts",
+      "sha256": "dadf4757ce7666df101b07bc96c94d749f4bdd8b7f3a255f75d8ed9fdff8cad2"
+    },
+    {
+      "path": "src/utils/time.ts",
+      "sha256": "921fb5f5aa2803036389b4774ec6ac68fe4a8a7252ea00995ef20c859320ca32"
+    },
+    {
+      "path": "src/vite-env.d.ts",
+      "sha256": "4bbea37a58195e70750d20ff55b005c527a1ae5f2e29cc723bfaa2a9959a48dc"
+    },
+    {
+      "path": "src/vitest-axe.d.ts",
+      "sha256": "05a0badd44534c772a3226fa2b621b9f6076695345d8563d8948f8241f7399bb"
+    },
+    {
+      "path": "tsconfig.json",
+      "sha256": "7e00c4e771d9264efde87d833e7d1c53a92be8a251c889be701b02a92d245c34"
+    },
+    {
+      "path": "vite.config.ts",
+      "sha256": "b3d76de8202faedf7b8459bb5b9e2064f439fdd17f3eedc3bd58281f74c7c80a"
+    },
+    {
+      "path": "../schemas/metadata.schema.json",
+      "sha256": "0c734b3ab6db53fc0794cdbbb823fda87cd3358316e6fb409eac873e2189a525"
+    }
+  ],
+  "fullRun": {
+    "completedAt": "2026-12-18T17:48:15.808Z",
+    "mutants": 10105,
+    "killed": 5179,
+    "survived": 979,
+    "NoCoverage": 128,
+    "Ignored": 6,
+    "CompileError": 3800,
+    "Survived": 979,
+    "Killed": 5179,
+    "Timeout": 9,
+    "RuntimeError": 4
+  },
+  "carriedFrom": "2026-12-18T17:48:15.808Z",
+  "gate": {
+    "applied": true,
+    "base": "950906c45470d22a44688a04134cfcbbcc94812b",
+    "source": "diff",
+    "notice": null,
+    "skippedReason": null
+  }
+}

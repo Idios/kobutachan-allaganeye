@@ -6,7 +6,8 @@ against results WITHOUT filtering, and validates against manual splits.
 Run with: pytest -m slow tests/test_scorebar_regression.py -v
 
 Requires:
-- ALLAGANEYE_SAMPLE_VIDEO_DIR set
+- the local ``test-data/`` video set (``ALLAGANEYE_SAMPLE_VIDEO_DIR``
+  overrides the default ``test-data/`` root).
 """
 
 import json
@@ -21,41 +22,37 @@ from allaganeye.commands.split_matches import run_split
 from allaganeye.config import SplitConfig
 from allaganeye.video.detector import detect_match_boundaries
 from allaganeye.video.probe import ProbeResult, probe_video
+from tests.sample_paths import TEST_DATA_DIR
 
 
 # --- Helpers ---
 
 
-def _find_source_mkv(subdir: Path) -> Path | None:
-    mkvs = sorted(subdir.glob("*.mkv"))
-    if not mkvs:
-        return None
-    return max(mkvs, key=lambda p: p.stat().st_size)
+def _sample_dir() -> Path:
+    env_path = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR")
+    return Path(env_path) if env_path else TEST_DATA_DIR
 
 
-def _count_manual_splits(subdir: Path) -> int:
-    pattern = re.compile(r"^\d{8}_\d+\.mp4$")
-    return sum(1 for f in subdir.iterdir() if pattern.match(f.name))
+def _count_manual_splits(base: Path, name: str) -> int:
+    pattern = re.compile(rf"^obs-{re.escape(name)}_\d+\.mp4$")
+    if not base.is_dir():
+        return 0
+    return sum(1 for f in base.iterdir() if pattern.match(f.name))
 
 
 # --- Fixtures ---
 
 # Target recordings with >= 3 manual splits (reliable comparison)
-_TARGET_SUBDIRS = ["20260116", "20260118", "20260119"]
+_TARGET_DATES = ["20260116", "20260118", "20260119"]
 
 
 def _discover_targets() -> list[tuple[str, Path]]:
-    env_path = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR")
-    if not env_path:
-        return []
-    base = Path(env_path)
+    base = _sample_dir()
     targets = []
-    for name in _TARGET_SUBDIRS:
-        subdir = base / name
-        if subdir.is_dir():
-            mkv = _find_source_mkv(subdir)
-            if mkv:
-                targets.append((name, mkv))
+    for name in _TARGET_DATES:
+        mkv = base / f"obs-{name}.mkv"
+        if mkv.is_file():
+            targets.append((name, mkv))
     return targets
 
 
@@ -247,8 +244,7 @@ class TestDetectionCount:
     ):
         """Detected count is within +/-2 of manual split count."""
         name, _ = target_recording
-        subdir = Path(os.environ["ALLAGANEYE_SAMPLE_VIDEO_DIR"]) / name
-        manual_count = _count_manual_splits(subdir)
+        manual_count = _count_manual_splits(_sample_dir(), name)
         if manual_count < 3:
             pytest.skip(f"Incomplete manual splits ({manual_count})")
 
@@ -264,8 +260,7 @@ class TestDetectionCount:
     ):
         """Scorebar filtering does not lose real matches vs no filtering."""
         name, _ = target_recording
-        subdir = Path(os.environ["ALLAGANEYE_SAMPLE_VIDEO_DIR"]) / name
-        manual_count = _count_manual_splits(subdir)
+        manual_count = _count_manual_splits(_sample_dir(), name)
         if manual_count < 3:
             pytest.skip(f"Incomplete manual splits ({manual_count})")
 

@@ -10,10 +10,9 @@ def test_tmp_repo_has_git_dir(tmp_repo: Path) -> None:
     assert (tmp_repo / ".git").is_dir()
 
 
-def test_tmp_repo_has_scripts_and_hooks(tmp_repo: Path) -> None:
-    assert (tmp_repo / "scripts" / "cleanup-worktrees.sh").exists()
+def test_tmp_repo_has_scripts(tmp_repo: Path) -> None:
     assert (tmp_repo / "scripts" / "cleanup-claude-branches.sh").exists()
-    assert (tmp_repo / ".claude" / "hooks" / "stop.sh").exists()
+    assert (tmp_repo / "scripts" / "format-cleanup-log.sh").exists()
 
 
 def test_schema_loads(cleanup_schema: dict) -> None:
@@ -27,25 +26,20 @@ def test_make_claude_branch_and_run_hook(make_claude_branch, run_hook) -> None:
     """
     make_claude_branch("scaffold-test", merged=True, age_seconds=86400 * 2)
     result = run_hook("scripts/cleanup-claude-branches.sh")
-    # NOTE: At this point cleanup-claude-branches.sh still uses literal output
-    # (NDJSON migration happens in Task 4). This smoke test asserts only that
-    # the script runs and the fixture wiring works, not the output format.
     assert result.exit_code == 0
 
 
-def test_format_cleanup_log_smoke(
-    tmp_path, run_hook, make_worktree_dir, tmp_repo, bash_exe
-):
-    """End-to-end: NDJSON from cleanup-worktrees.sh -> format-cleanup-log.sh ->
+def test_format_cleanup_log_smoke(make_claude_branch, tmp_repo, bash_exe):
+    """End-to-end: NDJSON from cleanup-claude-branches.sh -> format-cleanup-log.sh ->
     human-readable lines.
     """
     import subprocess
 
-    make_worktree_dir("foo", state="empty")
+    make_claude_branch("fmt-smoke", merged=True, age_seconds=86400 * 2)
     cleanup = subprocess.run(
         [
             bash_exe,
-            (tmp_repo / "scripts" / "cleanup-worktrees.sh").as_posix(),
+            (tmp_repo / "scripts" / "cleanup-claude-branches.sh").as_posix(),
             "--apply",
         ],
         cwd=tmp_repo,
@@ -61,8 +55,8 @@ def test_format_cleanup_log_smoke(
         text=True,
         check=True,
     )
-    assert "[cleanup-worktrees] removed foo" in fmt.stdout
-    assert "[cleanup-worktrees] summary:" in fmt.stdout
+    assert "[cleanup-claude-branches] deleted claude/fmt-smoke" in fmt.stdout
+    assert "[cleanup-claude-branches] summary:" in fmt.stdout
 
 
 def test_resolved_bash_is_not_wsl_launcher(bash_exe: str) -> None:
@@ -120,4 +114,9 @@ def test_resolver_derives_git_bash_from_git_exe(monkeypatch, tmp_path) -> None:
         "which",
         lambda cmd: str(git_exe) if cmd == "git" else None,
     )
-    assert hooks_conftest._resolve_bash() == str(derived_bash)
+    # `_resolve_bash()` returns a resolved path (`Path(git).resolve()` 起点) so the
+    # expected value must be resolved too; otherwise a short name / junction in
+    # `tmp_path` (8.3 names, symlinked temp dirs) makes the two strings differ.
+    resolved = hooks_conftest._resolve_bash()
+    assert resolved is not None
+    assert Path(resolved).resolve() == derived_bash.resolve()

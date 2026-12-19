@@ -57,12 +57,35 @@ function pickFirstAcceptedPath(paths: readonly string[]): string | null {
   return null;
 }
 
+interface E2ESeamWindow extends Window {
+  __ALLAGANEYE_E2E_OPEN_DIALOG__?: () => Promise<string | null>;
+  __ALLAGANEYE_E2E_EMIT_DRAG__?: (event: TauriDragDropEvent) => void;
+}
+
+function e2eWindow(): E2ESeamWindow {
+  return window as E2ESeamWindow;
+}
+
 async function defaultDragSubscriber(
   cb: (e: TauriDragDropEvent) => void,
 ): Promise<UnlistenFn> {
-  return getCurrentWebview().onDragDropEvent((event) => {
+  const unlisten = await getCurrentWebview().onDragDropEvent((event) => {
     cb(event.payload as TauriDragDropEvent);
   });
+  // Keep the env check inline so production builds can drop the seam branch.
+  // Assign after subscribe succeeds so a rejected subscription leaves no hook.
+  if (import.meta.env.VITE_E2E_SEAM === '1') {
+    e2eWindow().__ALLAGANEYE_E2E_EMIT_DRAG__ = cb;
+  }
+  return () => {
+    if (
+      import.meta.env.VITE_E2E_SEAM === '1' &&
+      e2eWindow().__ALLAGANEYE_E2E_EMIT_DRAG__ === cb
+    ) {
+      delete e2eWindow().__ALLAGANEYE_E2E_EMIT_DRAG__;
+    }
+    unlisten();
+  };
 }
 
 /** #571: format file size as GB with one decimal (mirrors SelectedCard). */
@@ -203,36 +226,44 @@ export function DropScreen({
     let unlisten: UnlistenFn | null = null;
     let cancelled = false;
     void (async () => {
-      const u = await subscribe((e) => {
-        // phase が idle 以外は drag を ignore (probing 中の干渉防止 +
-        // probeError card 表示中に dragState が裏で更新されないように)。
-        if (phase !== 'idle') {
-          if (e.type === 'leave') setDragState('idle');
-          return;
-        }
-        switch (e.type) {
-          case 'enter':
-            setDragState(
-              pickFirstAcceptedPath(e.paths) ? 'over-valid' : 'over-invalid',
-            );
-            return;
-          case 'over':
-            // 'over' は paths を含まないことが多い (Tauri 2 仕様)。
-            // 'enter' で決めた dragState を維持する。
-            return;
-          case 'leave':
-            setDragState('idle');
-            return;
-          case 'drop': {
-            const path = pickFirstAcceptedPath(e.paths);
-            setDragState('idle');
-            if (!path) return; // invalid drop は phase 遷移しない
-            dispatch({ type: 'DND_DROPPED' });
-            void probeAndDispatch(path);
+      let u: UnlistenFn;
+      try {
+        u = await subscribe((e) => {
+          // phase が idle 以外は drag を ignore (probing 中の干渉防止 +
+          // probeError card 表示中に dragState が裏で更新されないように)。
+          if (phase !== 'idle') {
+            if (e.type === 'leave') setDragState('idle');
             return;
           }
-        }
-      });
+          switch (e.type) {
+            case 'enter':
+              setDragState(
+                pickFirstAcceptedPath(e.paths) ? 'over-valid' : 'over-invalid',
+              );
+              return;
+            case 'over':
+              // 'over' は paths を含まないことが多い (Tauri 2 仕様)。
+              // 'enter' で決めた dragState を維持する。
+              return;
+            case 'leave':
+              setDragState('idle');
+              return;
+            case 'drop': {
+              const path = pickFirstAcceptedPath(e.paths);
+              setDragState('idle');
+              if (!path) return; // invalid drop は phase 遷移しない
+              dispatch({ type: 'DND_DROPPED' });
+              void probeAndDispatch(path);
+              return;
+            }
+          }
+        });
+      } catch (err) {
+        // Drag-drop is an enhancement; a failed subscription must not become
+        // an unhandled rejection or leave an E2E seam hook behind.
+        console.warn('[DropScreen] drag-drop subscription failed:', err);
+        return;
+      }
       if (cancelled) u();
       else unlisten = u;
     })();
@@ -364,6 +395,7 @@ export function DropScreen({
                       className={styles.browseButton}
                       disabled={phase === 'selecting' || phase === 'probing'}
                       onClick={pickAndProbe}
+                      data-testid="browse-button"
                     >
                       参照…
                     </button>
@@ -453,6 +485,10 @@ export function DropScreen({
 }
 
 async function defaultOpenDialog(): Promise<string | null> {
+  if (import.meta.env.VITE_E2E_SEAM === '1') {
+    const override = e2eWindow().__ALLAGANEYE_E2E_OPEN_DIALOG__;
+    if (override) return await override();
+  }
   const result = await open({
     multiple: false,
     filters: [
@@ -517,10 +553,20 @@ function SelectedCard({ info, onConfirm, onCancel }: SelectedCardProps) {
       </div>
       <DetectionParamsPanel />
       <div className={styles.actions}>
-        <button type="button" className={styles.cancelButton} onClick={onCancel}>
+        <button
+          type="button"
+          className={styles.cancelButton}
+          onClick={onCancel}
+          data-testid="drop-cancel-button"
+        >
           キャンセル
         </button>
-        <button type="button" className={styles.okButton} onClick={onConfirm}>
+        <button
+          type="button"
+          className={styles.okButton}
+          onClick={onConfirm}
+          data-testid="drop-confirm-button"
+        >
           OK — 検知開始
         </button>
       </div>

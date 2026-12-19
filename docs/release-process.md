@@ -2,9 +2,9 @@
 
 ## バージョニング
 
-SemVer に従い、各レイヤーを minor バージョンで区切る。
+SemVer に従い、各レイヤーを minor バージョンで区切る（**原則**）。例外として **0.4.0 はハイライト機能（L4 + L6 + L7）を 1 minor にまとめる**（**2026-09-04 のロードマップ Q2.5** で決定。2026-11-10 に本マトリクスをそれに追随させた。§コアレイヤーの表を参照）。
 
-### コアレイヤー（L1〜L6）
+### コアレイヤー（L1〜L7）
 
 | レイヤー | バージョン | タグ | 目標日 |
 | --- | --- | --- | --- |
@@ -12,8 +12,15 @@ SemVer に従い、各レイヤーを minor バージョンで区切る。
 | L2: 配布・統合 | 0.2.0 | `v0.2.0` | 2026-04-26 |
 | L3 (new): 配信形式対応 + 性能改善 | 0.3.0 | `v0.3.0` | TBD |
 | L4 (former L3): メタデータ化 | 0.4.0 | `v0.4.0` | TBD |
-| L5 (former L4): 価値評価 | 0.5.0 | `v0.5.0` | TBD |
-| L6 (former L5): 自動編集 | 0.6.0 | `v0.6.0` | TBD |
+| L6 (former L4): 価値評価 | 0.4.0 | `v0.4.0` | TBD（L4 と同時） |
+| L7 (former L5): 自動編集 | 0.4.0 | `v0.4.0` | TBD（同上） |
+| L5: OBS プラグイン統合 | 0.5.0 | `v0.5.0` | TBD |
+
+> **本表がリリース割当の SSoT**。**割当を変えるときは本表を先に更新する**。他の doc（`AGENTS.md` / ロードマップ / `design-overview.md`）が割当に触れるときは本表と一致させ、食い違ったら本表が正とする。行の並びはリリース順である（番号順とは一致しない — 0.4.0 に L4/L6/L7 をまとめるため）。
+>
+> **レイヤー番号の変遷 (2026-11-10)**: L5（OBS プラグイン統合）を L4 と**2026-05-18〜11-10 の L5**の間に挿入した。これに伴い **2026-05-18〜11-10 の L5 → L6 / 同 L6 → L7 / 同 L7 → L8** に繰り下げた（遡って読むときは「その時点の番号」で読み替える。対応表は `AGENTS.md` §段階的アーキテクチャに 1 箇所だけ置く）。
+>
+> **0.4.0 = ハイライト機能**（L4 メタデータ化 + L6 価値評価 + L7 自動編集）を 1 リリースにまとめる。**0.5.0 = L5（OBS プラグイン）**。
 
 L2 は以下のスコープを 1 リリースに統合する:
 
@@ -22,21 +29,21 @@ L2 は以下のスコープを 1 リリースに統合する:
 - 開発プロセス刷新 (L2-0: ハイブリッド skill 方式への移行、レビュープロセス改善)
 - allaganeye-guard の運用連携ドキュメント整備 (#458 / #459 — プログラム結合は行わない、`docs/guard-integration.md` 参照)
 
-### 拡張レイヤー（L7）
+### 拡張レイヤー（L8）
 
-L2 完了後の拡張フェーズ。L3 (new)〜L6 (former L5) の開発で新たな課題が判明した場合、スコープを見直す。
+L2 完了後の拡張フェーズ。L3 (new)〜L7 (former L5) の開発で新たな課題が判明した場合、スコープを見直す。
 
 | レイヤー | バージョン | タグ | 目標日 | 主な内容 |
 | --- | --- | --- | --- | --- |
-| L7 (former L6): プライバシー・精密分割 | 0.7.0 | `v0.7.0` | TBD | プレイヤー名ぼかし (#63)、再エンコード分割 (#28) |
+| L8 (former L6): プライバシー・精密分割 | 0.6.0 | `v0.6.0` | TBD | プレイヤー名ぼかし (#63)、再エンコード分割 (#28) |
 
-> L7 (former L6) は暫定計画。L6 (former L5) リリース時に deferred issue を全件レビューし、スコープを確定する。
+> L8 (former L6) は暫定計画。**L5（OBS、0.5.0）リリース時に** deferred issue を全件レビューし、スコープを確定する。
 
 パッチ（バグ修正）は `0.x.1`, `0.x.2` で対応。
 
 ## ブランチ戦略
 
-`develop-x.x.x` を日常の統合先とし、`main` はリリース時のみ更新する。L2 以降は単一ワークツリー + 作業ブランチで運用する (詳細は `docs/l2-workflow.md` 参照)。
+`develop-x.x.x` を日常の統合先とし、`main` はリリース時のみ更新する。開発は **WSL2 + Windows の二拠点並列開発** + 作業ブランチで運用する (詳細は [`docs/l2-workflow.md` §二拠点並列開発](l2-workflow.md#二拠点並列開発-wsl2--windows) 参照)。
 
 ```text
 main (リリースタグ時のみ更新、L1: v0.1.0-preview / v0.1.1 / L2: v0.2.0 / v0.2.1 タグ済み)
@@ -44,7 +51,7 @@ main (リリースタグ時のみ更新、L1: v0.1.0-preview / v0.1.1 / L2: v0.2
  └── develop-0.3.0 (L3 開発の統合先)
       ├── claude/l3-minimap-*        ← minimap 切抜き (#481, parent #753)
       ├── claude/l3-perf-*           ← export 並列 (#761 #762) / detect 高速化 (#576)
-      ├── claude/l3-vtuber-*         ← VTuber 動画対応 (2026-07-17 再開 #895 timeline 再設計。release 割当は /release Step 0c 判断)
+      ├── claude/l3-vtuber-*         ← VTuber 動画対応 (2026-07-17 再開 #895 timeline 再設計。release 割当は release Step 0c 判断)
       └── claude/<issue-N>-<slug>    ← 個別 issue 消化
 ```
 
@@ -59,25 +66,26 @@ main (リリースタグ時のみ更新、L1: v0.1.0-preview / v0.1.1 / L2: v0.2
 ### PR フロー
 
 ```text
-claude/<scope>-* → 実機検証 → PR → /review-pr (受け入れ条件チェック) → develop-x.x.x へマージ
+claude/<scope>-* → 実機検証 → PR → review-pr (受け入れ条件チェック) → develop-x.x.x へマージ
 ```
 
 レビュー・マージは**単一セッション内で skill を呼び分けて**実施する。実機検証は PR 作成前に行う。セッション間ハンドオフは不要 (詳細は `docs/l2-workflow.md`)。
 
 ## タグ運用
 
-- リリース判断後、`/release` skill が `develop-x.x.0` から `release/v<新バージョン>` を切り、`release/v<新バージョン> → main` の PR を作成・マージする (実例: v0.3.0 = PR [#924](https://github.com/Idios/kobutachan-allaganeye/pull/924))
+- リリース判断後、`release` skill が `develop-x.x.0` から `release/v<新バージョン>` を切り、`release/v<新バージョン> → main` の PR を作成・マージする (実例: v0.3.0 = PR [#924](https://github.com/Idios/kobutachan-allaganeye/pull/924))
 - `main` の HEAD にタグを打つ
 - タグ形式: `v<major>.<minor>.<patch>`
 - **CHANGELOG 見出し日付 = タグを打つ日 (JST)** — `CHANGELOG.md` の `## [x.y.z] - YYYY-MM-DD` の日付は、そのバージョンの**タグを打つ日**を `Asia/Tokyo` で表した値とする (裁定 D6、#948)
   - 基準タイムゾーンは `Asia/Tokyo` に**ハードコードする**。GitHub Actions runner は既定 UTC なので、明示変換しない実装は JST 深夜のタグ打ちで 1 日ずれた日付を「正」として比較してしまう。過去 4 タグ中 2 件が該当する (v0.1.1 = 2026-04-20 02:55 JST / v0.2.1 = 2026-05-17 08:43 JST の 2 件は UTC 日付が前日になる)
   - **00:00-09:00 JST のタグ打ちは許容する** (spec §8.2 O-5 の決着)。運用側で時間帯を縛らず、検査側の `Asia/Tokyo` 変換で吸収する
-  - タグを打つ直前に見出し日付を当日へ更新し、**リリース PR の head (`release/vX.Y.Z`) へ commit する** (`main` は保護ブランチなのでマージ後には直せない)。手順は [`.claude/skills/release/SKILL.md`](../.claude/skills/release/SKILL.md) §Step 4
+  - タグを打つ直前に見出し日付を当日へ更新し、**リリース PR の head (`release/vX.Y.Z`) へ commit する** (`main` は保護ブランチなのでマージ後には直せない)。手順は [`.agents/skills/release/SKILL.md`](../.agents/skills/release/SKILL.md) §Step 4
   - 機械検査は [`scripts/check_version_consistency.py`](../scripts/check_version_consistency.py) の `--tag` 指定時のみ発火する。基準日は **annotated tag の `taggerdate` のみ**を `--changelog-date-from` で渡す。`head_commit.timestamp` へ fallback しない — あれは「タグが指す commit の日時」であってタグを打った日時ではなく、commit とタグ push が日を跨ぐと規約とズレた値を「正」として通してしまうため。`taggerdate` が取れない場合 (lightweight tag) は fail させ、`git tag -a` で打ち直す
   - **検査対象外の集合**は同スクリプトの `check_changelog_heading()` docstring に列挙してある
 - コマンド: `git tag -a v0.x.0 -m "Release v0.x.0: <レイヤー名>"` (**annotated tag**。`taggerdate` が日付検査の**唯一の基準**になるため lightweight tag は使わない (取れなければ fail し、commit 日時へは fallback しない))
-- `git push origin v0.x.0` すると [`.github/workflows/release.yml`](../.github/workflows/release.yml) が発火し、Windows Portable ZIP (`allaganeye-v<version>-windows.zip`) のビルドと GitHub Release への成果物自動添付を実行する (#461)
-  - ビルドは [`scripts/build-portable-zip.ps1`](../scripts/build-portable-zip.ps1) で PyInstaller `--onedir` により Python interpreter + 全依存 (numpy / scipy / opencv-python-headless / typer / allaganeye 本体) を frozen application 化 (`scripts/installer/requirements-pyinstaller.txt` で pyinstaller / hooks-contrib version pin、CI `actions/setup-python@v5` で Python 3.11.9 pin) し、FFmpeg LGPLv3 shared (BtbN FFmpeg-Builds win64-lgpl-shared、libdav1d 入り) を同梱する (#752)
+- `git push origin v0.x.0` すると [`.github/workflows/release-publish.yml`](../.github/workflows/release-publish.yml) が発火し、Windows Portable ZIP (`allaganeye-v<version>-windows.zip`) のビルドと GitHub Release への成果物自動添付を実行する (#461)
+  - ビルドと version 整合検査の実体は reusable workflow [`.github/workflows/release-build.yml`](../.github/workflows/release-build.yml) にある (`workflow_call`)。**タグ push 専用の公開 job を `release.yml` に戻してはいけない** — PR / ブランチ push の run に skipped job が現れ、マージ欄が赤く描画されるため (#1103)
+  - ビルドは [`scripts/build-portable-zip.ps1`](../scripts/build-portable-zip.ps1) で PyInstaller `--onedir` により Python interpreter + 全依存 (numpy / scipy / opencv-python-headless / typer / allaganeye 本体) を frozen application 化 (`scripts/installer/requirements-pyinstaller.txt` で pyinstaller / hooks-contrib version pin、CI は uv で Python 3.11.18 pin) し、FFmpeg LGPLv3 shared (BtbN FFmpeg-Builds win64-lgpl-shared、libdav1d 入り) を同梱する (#752)
     - ダウンロードする外部バイナリ (FFmpeg) はスクリプト内に **SHA256 ダイジェストをハードコードして検証** する。ダイジェスト不一致時はビルドを fail。FFmpeg は BtbN の **monthly snapshot タグ** (`autobuild-YYYY-MM-{28,29,30,31}-*`、~24 ヶ月 retention) と特定アセット名を URL にピン留めして再現性を確保する (`latest` タグは日次更新の可動ポインタなので不可、daily 中間タグは ~14 日で GC されるため不可。詳細 #705)
       - PyInstaller bundle の bump 手順は [`docs/developer-setup.md` §「PyInstaller フローでの version pin (#752 以降)」](developer-setup.md) を参照
     - 外部バイナリを更新する場合はスクリプト先頭の `$FFmpegBuildTag` / `$FFmpegAssetName` / `$*Sha256` 定数を更新する
@@ -86,13 +94,13 @@ claude/<scope>-* → 実機検証 → PR → /review-pr (受け入れ条件チ�
   - 同 job は tag push 時に **CHANGELOG 見出し日付**と**バンプ方向** (直前のリリースより新しいこと) も検査する (#948 / #918)。いずれも `--tag` 指定時のみ発火するため、**PR / `workflow_dispatch` / branch push では 1 度も走らない**
 - Actions タブから `Release` workflow を `workflow_dispatch` で起動すると、**ビルド + smoke test の検証**ができる。**Release も ZIP artifact も生成されない** (#922)
   - dispatch でも走るのは build に加えて baseline 計測 / launcher `--version` smoke / fixture への detect smoke / integrity fall-through (exit 7) の 4 step (それぞれ `|| github.event_name == 'workflow_dispatch'` を持つ)。「build が通るか」だけではない
-  - `actions/upload-artifact@v4` の 2 step はいずれも `if: matrix.shell == 'pwsh' && (github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')))` で gate されており、`workflow_dispatch` はどちらの条件にも該当しない (`.github/workflows/release.yml`)。build 自体は走るが成果物は upload されない
+  - `actions/upload-artifact@v4` の 2 step はいずれも `if: matrix.shell == 'pwsh' && (github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')))` で gate されており、`workflow_dispatch` はどちらの条件にも該当しない (`.github/workflows/release-build.yml`)。build 自体は走るが成果物は upload されない
   - **Portable ZIP を実際に手に入れたい場合の経路は 3 つ**:
     1. **ローカルで作る** — §手動リリース手順 (CI 迂回) の [`scripts/build-portable-zip.ps1`](../scripts/build-portable-zip.ps1) を直接実行する
-    2. **リリース PR の CI から取る** — `release.yml` の `pull_request` trigger は base…head の全 diff で評価されるため、リリース PR では起動し `upload-artifact` の `pull_request` 分岐が成立する (実測: PR #924 の `build-windows (pwsh)` job)。取るのは `allaganeye-windows-v<version>` の方 (同時に上がる `allaganeye-baseline-v<version>` は `baseline.json` のみ)。**ただしこの artifact は展開済み payload で、1 / 3 の ZIP が持つ最上位 `allaganeye-v<version>/` ディレクトリを含まない** — 「展開 = インストール」の確認に使うときは形が違う点に注意 (`release` job が再 zip して wrapper を復元している)
+    2. **リリース PR の CI から取る** — `release.yml` の `pull_request` trigger は base…head の全 diff で評価されるため、リリース PR では起動し `upload-artifact` の `pull_request` 分岐が成立する (実測: PR #924 の `build / build-windows (pwsh)` job。job 名は reusable workflow 化 (#1103) により `<呼び出し job id> / <job 名>` の形で表示される)。取るのは `allaganeye-windows-v<version>` の方 (同時に上がる `allaganeye-baseline-v<version>` は `baseline.json` のみ)。**ただしこの artifact は展開済み payload で、1 / 3 の ZIP が持つ最上位 `allaganeye-v<version>/` ディレクトリを含まない** — 「展開 = インストール」の確認に使うときは形が違う点に注意 (`release` job が再 zip して wrapper を復元している)
     3. **タグ push 後の Release 添付から取る** — `refs/tags/v*` の push で自動作成される GitHub Release に添付される
-- **タグ push 後に `version-check` が落ちた場合の打ち直し手順**は [`.claude/skills/release/SKILL.md`](../.claude/skills/release/SKILL.md) §タグ push 後に `version-check` が落ちた場合の打ち直し にある (旧タグ削除 / ルール 5 経由の main PR / 日付再更新の再帰)
-- `/release` スキルは develop → main PR 作成・CHANGELOG 更新の支援に使う (Release 作成自体は上記 workflow が担う)
+- **タグ push 後に `version-check` が落ちた場合の打ち直し手順**は [`.agents/skills/release/SKILL.md`](../.agents/skills/release/SKILL.md) §タグ push 後に `version-check` が落ちた場合の打ち直し にある (旧タグ削除 / ルール 5 経由の main PR / 日付再更新の再帰)
+- `release` スキルは develop → main PR 作成・CHANGELOG 更新の支援に使う (Release 作成自体は上記 workflow が担う)
 
 ## CHANGELOG entry の記述規約 (#952)
 
@@ -109,7 +117,7 @@ claude/<scope>-* → 実機検証 → PR → /review-pr (受け入れ条件チ�
 **書かない (entry 不要、裁定 R7 / 2026-08-11)**: 利用者から見た振る舞いが変わらないもの。
 
 - CI job / ガード / チェックスクリプトの新設・変更
-- 開発者向け doc (`docs/developer-setup.md` / `docs/l2-workflow.md` 等)、skill (`.claude/skills/**`)、hook
+- 開発者向け doc (`docs/developer-setup.md` / `docs/l2-workflow.md` 等)、skill (`.agents/skills/**`)、hook
 - テスト、lint / 型チェックの版 pin、内部 refactor
 
 これらの記録は **PR 本文と issue** に残る。CHANGELOG に重複させない。`### Internal` 節は過去バージョン (0.1.1 / 0.2.0 / 0.3.0) の歴史記録として残すが、**新規バージョンでは使わない** — 上記のとおり Release 本文に丸ごと出てしまい、読者には意味を持たないため。
@@ -145,8 +153,8 @@ claude/<scope>-* → 実機検証 → PR → /review-pr (受け入れ条件チ�
 
 本規約は宣言だけでは発火しないので、以下の 3 箇所に紐づける。
 
-1. **[`.claude/skills/release/SKILL.md`](../.claude/skills/release/SKILL.md) §Step 3 項目 2** — `## [Unreleased]` を `## [<新バージョン>] - YYYY-MM-DD` へ改名する手順に、本節への参照と `check_changelog_style.py` の実行を含める。**改名を飛ばすと `check_version_consistency.py --tag` が「該当版の節がありません」で落ちる**ので、この手順は避けて通れない
-2. **[`.github/pull_request_template.md`](../.github/pull_request_template.md) §関連ドキュメント / マトリクス更新** — PR 作成時に「CHANGELOG entry の要否を判断した」ことを記録する。**この box は CI の counting 対象外である** (#936 / #967 で確定した blast radius は `## 受け入れ条件` と `#### Self-Test Report` の 2 群のみ)。したがってこれは**人手ゲート**であり、未記入でも `validate-checklist` は赤にならない
+1. **[`.agents/skills/release/SKILL.md`](../.agents/skills/release/SKILL.md) §Step 3 項目 2** — `## [Unreleased]` を `## [<新バージョン>] - YYYY-MM-DD` へ改名する手順に、本節への参照と `check_changelog_style.py` の実行を含める。**改名を飛ばすと `check_version_consistency.py --tag` が「該当版の節がありません」で落ちる**ので、この手順は避けて通れない
+2. **[`.github/pull_request_template.md`](../.github/pull_request_template.md) §実機検証・補足記録（Fast-Track は `## 概要 (Fast-Track)`）** — PR 作成時に「CHANGELOG entry の要否を判断した」ことを plain bullet で記録する（`validate-checklist` の checkbox counting 対象外であり、人手ゲートとして機能する）
 3. **機械検査**: [`scripts/check_changelog_style.py`](../scripts/check_changelog_style.py) — CI (`ci.yml` の `changelog-style` job) が走査対象セクションを検査する。**3 点セットの ③ (発火側の red 実証) を担うのはこれだけ**で、1 と 2 は読まれる場所の確保にすぎない
 
 ### 非実施時の記録義務
@@ -211,7 +219,7 @@ required に指定する check は以下の 8 件。
 | 同上 | `true` | 通る (exit 0) |
 | 既存ブランチへの追加 push | `true` | **reject** (同じ `GH013`)。`do_not_enforce_on_create` は**作成時しか免除しない** |
 
-**この 3 行目が効く箇所が [`/release` SKILL.md](../.claude/skills/release/SKILL.md) §Step 4 (CHANGELOG 見出し日付の commit) である。** 初版 (2026-08-20) では対象を `main` のみに絞ってこれを回避していたが、**Step 4 を PR 経由へ改めたうえで `release/*` を保護対象へ加えた** (Idios 判断 2026-08-20)。`do_not_enforce_on_create: true` はブランチ作成 (`git push -u origin release/vX.Y.Z`) を通すために必須。
+**この 3 行目が効く箇所が [`release` SKILL.md](../.agents/skills/release/SKILL.md) §Step 4 (CHANGELOG 見出し日付の commit) である。** 初版 (2026-08-20) では対象を `main` のみに絞ってこれを回避していたが、**Step 4 を PR 経由へ改めたうえで `release/*` を保護対象へ加えた** (Idios 判断 2026-08-20)。`do_not_enforce_on_create: true` はブランチ作成 (`git push -u origin release/vX.Y.Z`) を通すために必須。
 
 `develop-*` は**まだ保護していない**。裁定 D4 により patch release のリリース PR head は `develop-<version>` であり、そこへの Step 4 の直接 commit が現行手順として残っているため。`develop-*` も保護する場合は、**Step 4 を patch release でも PR 経由に統一するのが前提**になる。
 
@@ -236,11 +244,11 @@ gh api 'repos/Idios/kobutachan-allaganeye/rulesets?includes_parents=true'
 - **required の 8 件を report できるのは、head 側が現行の workflow を持つ PR だけ。** `pull_request` の workflow は merge ref (base + head) から読まれるため、`develop-*` / `release/*` から出す通常のリリース PR は問題ない。一方 **`main` から直接切った branch を head にする PR (hotfix 等) は、`main` 上の workflow にまだ無い job が never-reported になり恒久的にマージ不能になる**。実例: 2026-08-20 時点の `main` の `ci.yml` には `doc-code-refs` / `feature-announcement` / `screenshot-freshness` が無く、`markdownlint.yml` も paths filter を持ったままである (v0.3.1 のリリース PR で解消する)
 - **required の 8 件以外は red でもマージを止めない。** `hook-test` / `doc-tauri-commands-drift` / `doc-error-hint-drift` / `doc-code-refs` / `shellcheck` / `version-check` / `cargo audit` / `npm audit` / `dependency review` は informational
 - **対象 ref に列挙しないブランチは無保護。** 将来 `hotfix/*` 等を切る場合は本節と workflow の両方を更新しないと素通りする
-- **ruleset は repo 外設定なので、GitHub 側で誰かが無効化しても diff に現れない。** 上記の確認コマンドを `/release` Step 0 で実行することが唯一の検知経路
+- **ruleset は repo 外設定なので、GitHub 側で誰かが無効化しても diff に現れない。** 上記の確認コマンドを `release` Step 0 で実行することが唯一の検知経路
 
 ## レイヤーリリース受け入れゲート
 
-各リリース (minor / patch) (`release/vX.Y.Z → main`) の実行前に、本節のチェックリストを全件達成する。共通項目はすべてのリリース (minor / patch) に適用、レイヤー固有項目は対応するバージョンで適用する。`/release` skill の Step 0 で本節を参照する (`.claude/skills/release/SKILL.md`)。
+各リリース (minor / patch) (`release/vX.Y.Z → main`) の実行前に、本節のチェックリストを全件達成する。共通項目はすべてのリリース (minor / patch) に適用、レイヤー固有項目は対応するバージョンで適用する。`release` skill の Step 0 で本節を参照する (`.agents/skills/release/SKILL.md`)。
 
 > **patch release にも適用する** (裁定 D5)。本節は当初「minor リリース」限定の文面だったため、patch release (v0.M.N → v0.M.(N+1)) では §共通項目 が 1 度も読まれない状態だった。§Patch release の Track 構造 で patch を正式運用に組み込んだ以上、共通項目は minor / patch の双方で達成する。
 
@@ -248,13 +256,14 @@ gh api 'repos/Idios/kobutachan-allaganeye/rulesets?includes_parents=true'
 
 - [ ] `develop-x.x.0` 上で対象スコープの全 PR がマージ済み
 - [ ] CI 全ジョブ (Python / GUI frontend / GUI Rust / Pester) が**リリース PR の HEAD** (`release/vX.Y.Z` tip) で緑 — develop tip は release ブランチに載せた出荷直前 commit を含まないため基準にしない
-- [ ] **タグ打ち直前の security 再チェックを実施した** ([`/release` SKILL.md](../.claude/skills/release/SKILL.md) §Step 5) — `security-audit.yml` の 3 job (`cargo audit` / `pip audit` / `npm audit`) が**リリース PR の HEAD** で緑、かつ Dependabot の open alert がゼロまたは Idios が既知として了承済み。実施しなかった場合はリリース PR 本文に `security 再チェック: 非実施 (理由: …)` を 1 行残す。**この工程が見ていない集合**は同 §Step 5 に列挙してある (再チェックからタグまでの窓は 0 にできない / alert は既定ブランチしか scan しない / cron は最悪 24h 遅延) (#950)
+- [ ] **タグ打ち直前の security 再チェックを実施した** ([`release` SKILL.md](../.agents/skills/release/SKILL.md) §Step 5) — `security-audit.yml` の 3 job (`cargo audit` / `pip audit` / `npm audit`) が**リリース PR の HEAD** で緑、かつ Dependabot の open alert がゼロまたは Idios が既知として了承済み。実施しなかった場合はリリース PR 本文に `security 再チェック: 非実施 (理由: …)` を 1 行残す。**この工程が見ていない集合**は同 §Step 5 に列挙してある (再チェックからタグまでの窓は 0 にできない / alert は既定ブランチしか scan しない / cron は最悪 24h 遅延) (#950)
 - [ ] required status checks の ruleset が生きている (`gh api 'repos/Idios/kobutachan-allaganeye/rulesets?includes_parents=true'` が非空で、[§ブランチ保護と required status checks](#ブランチ保護と-required-status-checks-947) の 8 件を含む) — ruleset は repo 外設定で diff に現れないため、無効化を検知できるのはこの確認だけ (#947)
 - [ ] [バージョン保持箇所](versioning.md#バージョン管理場所)が**全箇所**`x.y.0` に更新されている (`python scripts/check_version_consistency.py` が exit 0)
 - [ ] `CHANGELOG.md` に対象バージョンセクションが存在 (**日付 = タグ打ち日 JST** (§タグ運用) / 主要変更点 / breaking changes)
 - [ ] 対象バージョンセクションの entry が **§CHANGELOG entry の記述規約 に適合**している — 掲載範囲が利用者から見た振る舞いの変化に限られ、3 部構成 (太字機能名 + issue 番号 / 使い方 2-3 行 / 詳細リンク) で書かれ、内部用語が spec 側へ寄せられていること (`python scripts/check_changelog_style.py` が exit 0。ただし同 script は**語彙と節の形しか見ず、entry の欠落や内容の正しさは見ない**ので、読者視点の適合はここで人が確認する)
 - [ ] `deferred` ラベル付き issue を全件レビュー済 (close、または次バージョン `deferred` 維持判断、または当該バージョンに引き取り)
 - [ ] 対象レイヤースコープの `P1-high` issue 全 close + `P2-medium` issue 全 close または `deferred` ラベル付与
+- [ ] **Python 依存が宣言 / CI / 配布 ZIP で同一版** — `constraints.txt` の exact pin が CI (`.github/workflows/ci.yml` の `-c constraints.txt`) と Portable ZIP build (`scripts/build-portable-zip.ps1` の `-c constraints.txt`) の双方で効いていることを確認する。新しい 4.x が出ても ZIP だけ版が動かないようにするための確認 (#916)。major 移行 (cv2 5.x 等) は bit-exact baseline の再取得を伴うので、この確認とは別に issue で判断する ([#951](https://github.com/Idios/kobutachan-allaganeye/issues/951))
 
 ### v0.2.0 (L2: GUI サポート + ゼロ環境構築配布) 固有項目
 
@@ -270,13 +279,13 @@ gh api 'repos/Idios/kobutachan-allaganeye/rulesets?includes_parents=true'
 
 - [ ] 2026-06-10 full audit の監査 P1 対応 ([audit-remediation spec](./superpowers/specs/2026-06-10-audit-remediation-design.md) Wave 1) が全クローズ: [#812](https://github.com/Idios/kobutachan-allaganeye/issues/812) / [#813](https://github.com/Idios/kobutachan-allaganeye/issues/813) / [#814](https://github.com/Idios/kobutachan-allaganeye/issues/814) / [#815](https://github.com/Idios/kobutachan-allaganeye/issues/815) / [#816](https://github.com/Idios/kobutachan-allaganeye/issues/816) / [#817](https://github.com/Idios/kobutachan-allaganeye/issues/817) / [#818](https://github.com/Idios/kobutachan-allaganeye/issues/818)。G4 は [#805](https://github.com/Idios/kobutachan-allaganeye/issues/805) の段階1 (metadata 痕跡) で消化済みのため、#805 自体の close は本ゲートの対象外 (残 scope は #805 を参照)
 
-§v0.3.0 以降のレイヤー固有ゲート枠組み の表が挙げていた v0.3.0 の想定ゲート項目を、リリース PR [#924](https://github.com/Idios/kobutachan-allaganeye/pull/924) で以下のとおり確定した (同節末尾の「確定後は本 doc に追記して恒久化する」に従う)。
+§v0.3.0 以降のバージョン固有ゲート枠組み の表が挙げていた v0.3.0 の想定ゲート項目を、リリース PR [#924](https://github.com/Idios/kobutachan-allaganeye/pull/924) で以下のとおり確定した (同節末尾の「確定後は本 doc に追記して恒久化する」に従う)。
 
 **自動ゲート (G)** — リリース PR の HEAD を独立ワークツリーに checkout して実行する。実行前後で `HEAD` が一致することを guard で確認し、実行中に flip した場合は結果を無効として再実行する ([worktree の branch flip は長時間ゲートを silent に無効化する](l2-workflow.md))。各ゲートは **collect 件数が 0 でないこと**も確認する (`pyproject.toml` の `addopts = "-m 'not slow and not baseline_regen'"` により、marker 指定を省いたコマンドは全件 deselect されて「0 件実行のまま緑」になる)。
 
-- [ ] **G1: OBS baseline bit-exact 回帰** — `pytest -m "slow_detect and not baseline_regen" tests/test_v030_baseline_regression.py`。5 本の OBS 録画 (obs-20260116 / 118 / 119 / 127 / 209) の検知結果が pin 済み baseline と一致すること。**本ゲートに masked / VTuber の動画は含まれない** (`_CLASS_A_BASELINES` は OBS のみ)。§v0.3.0 以降のレイヤー固有ゲート枠組み の表にある「masked baseline 検知 ground truth 一致」という当初想定の表現は実態と異なるため、masked の根拠は下記の注記を参照
+- [ ] **G1: OBS baseline bit-exact 回帰** — `pytest -m "slow_detect and not baseline_regen" tests/test_v030_baseline_regression.py`。5 本の OBS 録画 (obs-20260116 / 118 / 119 / 127 / 209) の検知結果が pin 済み baseline と一致すること。**本ゲートに masked / VTuber の動画は含まれない** (`_CLASS_A_BASELINES` は OBS のみ)。§v0.3.0 以降のバージョン固有ゲート枠組み の表にある「masked baseline 検知 ground truth 一致」という当初想定の表現は実態と異なるため、masked の根拠は下記の注記を参照
 - [ ] **G2: minimap 領域提案の回帰** — `pytest -m "slow_detect and not baseline_regen" tests/test_areamap_slow.py`。エリアマップ window の seed 検出と per-match consensus の提案精度を検証する。**crop / encode 経路は対象外**で、切り抜き映像そのものの妥当性は M3 で目視確認する。**9 件が collect され、SKIP ゼロで PASS することを確認する** (marker を省くと `pyproject.toml` の `addopts = "-m 'not slow and not baseline_regen'"` により全件 deselect され、無検証のままゲートが通る)。GT 動画が実機から欠けている場合、該当ケースは hard fail ではなく SKIP になる ([#992](https://github.com/Idios/kobutachan-allaganeye/issues/992))。SKIP が出たときは検証されていない GT があるということなので、`tests/baselines/source-videos.sha256.json` の台帳から動画を復元して再実行する (§サンプル動画/GT データの保全 は [`docs/testing-guide.md`](testing-guide.md) 参照)。欠落を許容する判断をした場合のみ `tests/test_areamap_slow.py` の `_KNOWN_MISSING_GT_IDS` に理由付きで記録し、その旨をリリース PR 本文に残す
-- [ ] **G3: VTuber timeline GT 回帰** — `pytest -m "slow_detect and not baseline_regen" tests/test_vtuber_gt_regression.py`。6 配信者 / GT 67 試合に対する recall と spurious を検証する。`--vtuber` を当該リリースで公開扱いにする場合は必須 (`/release` Step 0c で判断)。**検出ロジック / GT データ / ハーネスのいずれかを触った commit の後は再実行する**。`allaganeye/commands/split_matches.py` の `_VTUBER_ALGO_VERSION` の bump が再実行要否の目印になる
+- [ ] **G3: VTuber timeline GT 回帰** — `pytest -m "slow_detect and not baseline_regen" tests/test_vtuber_gt_regression.py`。6 配信者 / GT 67 試合に対する recall と spurious を検証する。`--vtuber` を当該リリースで公開扱いにする場合は必須 (`release` Step 0c で判断)。**検出ロジック / GT データ / ハーネスのいずれかを触った commit の後は再実行する**。`allaganeye/commands/split_matches.py` の `_VTUBER_ALGO_VERSION` の bump が再実行要否の目印になる
 
 > **masked 検出の根拠**: v0.3.2 (#925) で **pin 済み baseline 回帰ゲートを追加** —
 > `pytest -m "slow_detect and not baseline_regen" tests/test_masked_baseline_regression.py`
@@ -294,37 +303,58 @@ gh api 'repos/Idios/kobutachan-allaganeye/rulesets?includes_parents=true'
 - [ ] **M2: Portable ZIP 起動回帰** — 配布 ZIP を展開し、`allaganeye.bat` の引数なしダブルクリック (GUI 起動) と `allaganeye.bat --version` (CLI 起動) の両方を確認する。タグ push 前はリリース PR の CI artifact、タグ push 後は Release 添付の本番 ZIP で二段確認する
 - [ ] **M3: minimap crop の目視確認** — `minimap --region` で切り抜いた MP4 を再生し、エリアマップが意図した領域に収まっていることを確認する (G2 は提案モードのみを検証するため、crop 経路はここでしか担保されない)
 
+### v0.4.0 (L4 + L6 + L7) 固有項目
+
+0.4.0 は L4（KO / ASSIST イベント）/ L6（rule-based スコア）/ L7（スコア駆動の切り抜き）を 1 リリースにまとめる。自動ゲートは **collect 件数が 0 でないこと**も確認する (`pyproject.toml` の `addopts = "-m 'not slow and not baseline_regen'"` により、marker を省くと全件 deselect されて緑になる)。
+
+**自動ゲート (G)**
+
+- [ ] **G4: KO / ASSIST の GT 回帰** — `pytest -m slow tests/test_indicators_gt.py`。KO / ASSIST 別に recall >= 0.8 / precision >= 0.8、collect > 0 を確認する
+- [ ] **G5: L6 スコアの GT 回帰** — `pytest tests/test_highlight_scoring_gt.py`。既定窓 ±10 秒の rho / precision@10 が pin 済み下限以上であること
+- [ ] **G6: clips の実書き出し** — `pytest -m slow tests/test_clips_slow.py`。`copy` / `h264` の尺が許容内であること
+- [ ] **G7: 既存 baseline の回帰** — 0.3.0 の G1–G3（OBS / masked / VTuber）を再実行する
+
+**手動検証 (M)**
+
+- [ ] **M4: Indicators / Clips 画面の実機確認** — 実録画で KO / ASSIST を検出し、スコア順 / 発生順 / 上位 N 件 / 1 件切り抜きを通す。手順は [`docs/l2-e2e-checklist.md`](l2-e2e-checklist.md) T1.7–T1.9 を使う
+- [ ] **M5: Portable ZIP 起動回帰** — `allaganeye.bat` 引数なし（GUI）と `--version`（CLI）。[`docs/l2-e2e-checklist.md`](l2-e2e-checklist.md) T1.1–T1.2 と同じ手順
+- [ ] **M6: 生成クリップの目視** — 映像 / 音声 / 尺に破綻がないこと。T1.8–T1.9 で生成した MP4 を対象にする
+- [ ] **M7: metadata 互換** — pre-0.4.0 の `metadata.json` が読める。`highlights[]` は optional で、無い場合は `clips` が `events[]` から再計算する
+
+**既知の制限**: 遮蔽された ASSIST（#1122、2026-12-12 に D5 で close）は recall 26/27 = 0.963 の範囲で取りこぼす。G4 の 0.8 ゲートは満たす。
+
 ### v0.3.0 以降のレイヤー固有ゲート枠組み
 
-各レイヤー固有のチェックリストは「v0.x.0 (L?) 固有項目」節として §レイヤーリリース受け入れゲート 配下に追加していく。各レイヤー特有の品質ゲートを当該リリース直前のレビューで確定する。
+各バージョン固有のチェックリストは「v0.x.0 (L?) 固有項目」節として §レイヤーリリース受け入れゲート 配下に追加していく（見出しは `release` skill が検索する `v0.x.0 (L?)` の形に揃える。0.4.0 なら `v0.4.0 (L4 + L6 + L7) 固有項目`）。リリース単位の品質ゲートを当該リリース直前のレビューで確定する。
 
-| バージョン | レイヤー | 想定ゲート項目 |
+| バージョン | 対象 | 想定ゲート項目 |
 | --- | --- | --- |
 | v0.3.0 | L3 (new): 配信形式対応 + 性能改善 | **確定済 → 前節「v0.3.0 (L3) 固有項目」の G1-G3 / M1-M3 を参照**。当初の想定は「masked baseline 検知 ground truth 一致 + minimap 切抜き検証 + export 並列で encoder 出力 visual spot check + Portable ZIP 起動回帰」だったが、確定時に masked baseline が未整備であること (→ [#925](https://github.com/Idios/kobutachan-allaganeye/issues/925)) と minimap の自動ゲートが提案モードのみを覆うことが判明し、実態に合わせて再定義した |
-| v0.4.0 | L4 (former L3): メタデータ化 | キルログ OCR / 音声認識統合の精度ベンチ、metadata schema 拡張の互換性検証 |
-| v0.5.0 | L5 (former L4): 価値評価 | ローカル ML model 評価指標、サンプル動画群での評価分布 |
-| v0.6.0 | L6 (former L5): 自動編集 | クリップ生成成功率、投稿提案の妥当性レビュー |
+| v0.4.0 | L4 + L6 + L7（ハイライト機能） | **確定済 → 前節「v0.4.0 (L4 + L6 + L7) 固有項目」の G4-G7 / M4-M7 を参照** |
+| v0.5.0 | L5: OBS プラグイン統合 | OBS 上での完結性（split / export が OBS から実行できる）、GUI / CLI との設定・出力同一性。**Portable ZIP 哲学は評価軸**であり合否条件にはしない（例外を採る場合は理由を明記する） |
+| v0.6.0 | L8 (former L6): プライバシー・精密分割 | ぼかし品質、再エンコード分割の互換性 |
 
-各レイヤー固有のゲート項目は、当該リリース PR の PR 本文または「v0.x.0 (L?) 固有項目」節で確定する。確定後は本 doc に追記して恒久化する。
+各バージョン固有のゲート項目は、当該リリース PR の PR 本文または「v0.x.0 (L?) 固有項目」節で確定する。確定後は本 doc に追記して恒久化する。
 
 ## レイヤー間の移行手順
 
-各レイヤー完了時:
+各リリース完了時:
 
-1. **§レイヤーリリース受け入れゲート** のチェックリストを全件達成 (共通項目 + 当該レイヤー固有項目)
+1. **§レイヤーリリース受け入れゲート** のチェックリストを全件達成 (共通項目 + 当該バージョンの固有項目)
 2. `develop-x.x.0` から `release/vX.Y.Z` を切り、`release/vX.Y.Z → main` のリリース PR を作成・マージ
 3. `main` にタグを打つ (`v0.x.0`)
-4. GitHub Release を作成（変更内容サマリ付き、`release.yml` 自動 or `docs/release-process.md` §手動リリース手順）
-5. `main` から次バージョンの `develop-x.x.0` ブランチを作成し、その時点で[バージョン保持箇所](versioning.md#バージョン管理場所)を**全箇所**まとめて `x.y.0` に更新（`.dev` 等の pre-release 識別子は付けない。PyPI 未公開のため不要）。更新後に `python scripts/check_version_consistency.py` で全箇所一致を確認する
-6. 次レイヤーの Issue を作成し、作業開始
+4. GitHub Release を作成（変更内容サマリ付き、`release-publish.yml` 自動 or `docs/release-process.md` §手動リリース手順）
+5. `main` から次バージョンの `develop-x.x.0` ブランチを作成して `origin` へ push し、その時点で[バージョン保持箇所](versioning.md#バージョン管理場所)を**全箇所**まとめて `x.y.0` に更新（`.dev` 等の pre-release 識別子は付けない。PyPI 未公開のため不要）。更新後に `python scripts/check_version_consistency.py` で全箇所一致を確認する。あわせて `git fetch origin` 後に `cd gui && npm run test:mutation -- --plan` を実行し、`gui/scripts/mutation.mjs` の `DEFAULT_SINCE` 自動解決が新しい `origin/develop-x.y.0` を指すこと（または既定フォールバック値の更新要否）を確認する（#1203）
+6. 次バージョンで対象となるレイヤー / 機能の Issue を作成し、作業開始（0.4.0 は L4 + L6 + L7 の 3 層が対象）
 
 ## 手動リリース手順 (CI 迂回)
 
-通常のリリースは `git push origin v<x.y.z>` をトリガーに [`.github/workflows/release.yml`](../.github/workflows/release.yml) が自動実行する (上記 §タグ運用 参照)。本節は CI が一時的に使えない場合 (GitHub Actions 障害、`release.yml` 自体の不具合など) の代替手順として、手動でビルド + Release 作成を行う方法を記載する (#461)。
+通常のリリースは `git push origin v<x.y.z>` をトリガーに [`.github/workflows/release-publish.yml`](../.github/workflows/release-publish.yml) が自動実行する (上記 §タグ運用 参照)。本節は CI が一時的に使えない場合 (GitHub Actions 障害、`release-publish.yml` / `release-build.yml` 自体の不具合など) の代替手順として、手動でビルド + Release 作成を行う方法を記載する (#461)。
 
 ### 前提
 
-- ローカル環境に Python 3.11.9 + PowerShell (Windows PowerShell 5.1 以上 or pwsh 7+) + Git がインストール済み ([Developer Setup](developer-setup.md) §1)
+- **Windows 側で実施する**（配布物 `scripts/build-portable-zip.ps1` は Windows 専用 Portable ZIP ビルド）
+- ローカル環境 (Windows) に Python 3.11.18 + PowerShell (Windows PowerShell 5.1 以上 or pwsh 7+) + Git がインストール済み ([Developer Setup](developer-setup.md) §1)
 - `develop-x.x.x` で全テスト pass、`release/vX.Y.Z → main` PR マージ済み
 - 公開対象バージョン (`x.y.z`) と[バージョン保持箇所](versioning.md#バージョン管理場所)が**全箇所**一致していること (`python scripts/check_version_consistency.py --tag vx.y.z` が exit 0。CI を迂回する手順のため `version-check` job の代わりに手元で実行する)
 
@@ -351,7 +381,7 @@ gh api 'repos/Idios/kobutachan-allaganeye/rulesets?includes_parents=true'
    python scripts/extract_release_notes.py x.y.z release-notes.md
    ```
 
-1. **タグ push 時に `release.yml` が誤発火しないよう Actions を一時無効化**:
+1. **タグ push 時に `release-publish.yml` が誤発火しないよう Actions を一時無効化**:
    GitHub Web UI: `Settings > Actions > General > Actions permissions` → `Disable actions`。自動 Release 作成と手動 Release 作成の重複を防ぐため。
 
 1. **タグを打って push**:
@@ -374,9 +404,9 @@ gh api 'repos/Idios/kobutachan-allaganeye/rulesets?includes_parents=true'
 
 ### 注意事項
 
-- 手動リリース後、次回の通常 push で `release.yml` の `pull_request` トリガーや `version-check` / `build-windows` ジョブが正常動作するか確認する (Actions タブから `Release` workflow を `workflow_dispatch` で dry-run 起動すると **ビルドの通過だけ**を確認できる。artifact は上がらない — §タグ運用 参照)
+- 手動リリース後、次回の通常 push で `release.yml` の `pull_request` トリガーと `release-build.yml` の `version-check` / `build-windows` ジョブが正常動作するか確認する (Actions タブから `Release` workflow を `workflow_dispatch` で dry-run 起動すると **ビルドの通過だけ**を確認できる。artifact は上がらない — §タグ運用 参照)
 - 同梱バイナリ (Python / FFmpeg) の更新は手動ビルドでも自動ビルドでも更新箇所が同じ ([`docs/developer-setup.md` §9](developer-setup.md) のチェックリストに従う)
-- 手動 Release は通常時は不要。CI 復旧後は `release.yml` 経由に戻す
+- 手動 Release は通常時は不要。CI 復旧後は `release-publish.yml` 経由に戻す
 
 ## Patch release の Track 構造
 
@@ -385,7 +415,7 @@ v0.M.N → v0.M.(N+1) の patch release を **Track A-D 構造**で並列化す�
 ### 適用条件
 
 - security alert / Dependabot patch
-- deferred UX 吸収 (`/release` skill Step 0c (M9) で「次 patch 吸収」と判定された issue 群)
+- deferred UX 吸収 (`release` skill Step 0c (M9) で「次 patch 吸収」と判定された issue 群)
 - CI / build gate 追加
 - 緊急 bug fix の集約
 
@@ -403,11 +433,11 @@ minor release (v0.M.0 → v0.(M+1).0) や major refactor は本 Track 構造の�
 
 Track A / B / C は worktree 別 / 並列着手可能。Track D は他全 Track のマージ後に直列実行する (version bump が他 PR と base 衝突しないようにするため)。
 
-### `/release` skill との連携
+### `release` skill との連携
 
 Step 0a 受け入れゲート → Step 0b deferred 全件取得 → Step 0c 1 件ずつ (a) 次release吸収 / (b) deferred 継続 / (c) close 分類。Step 0c で (a) と分類された issue 群が **Track B 吸収候補** となり、spec PR (Track 0) の table に記録される。
 
-詳細な Step 0c 運用は [`.claude/skills/release/SKILL.md`](../.claude/skills/release/SKILL.md) を参照。
+詳細な Step 0c 運用は [`.agents/skills/release/SKILL.md`](../.agents/skills/release/SKILL.md) を参照。
 
 ### 参考: v0.2.1 patch release (2026-05-16)
 

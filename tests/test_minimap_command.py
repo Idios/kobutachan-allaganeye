@@ -998,9 +998,9 @@ def test_mkdir_failure_after_writeback(
         ],
     )
 
-    # OSError -> exit 1 (厳密に 1、raw OSError 素通りでない)
-    assert result.exit_code == 1, (
-        f"mkdir failure should exit exactly 1, got {result.exit_code}"
+    # OSError -> exit 5 (export / clips と同じ入力エラー、ae-eval6 runner-04)
+    assert result.exit_code == 5, (
+        f"mkdir failure should exit exactly 5, got {result.exit_code}"
     )
 
     # raw OSError ではなく typer.Exit でラップされている (素通り防止)
@@ -1092,10 +1092,13 @@ def test_cas_pass_mkdir_fail_coords_persist(
         ],
     )
 
-    # mkdir failure -> exit 1
-    assert result.exit_code == 1, (
-        f"mkdir failure (after CAS pass) should exit 1, got {result.exit_code}\n"
+    # mkdir failure -> exit 5 (export / clips と同じ入力エラー)
+    assert result.exit_code == 5, (
+        f"mkdir failure (after CAS pass) should exit 5, got {result.exit_code}\n"
         f"stdout={result.stdout}"
+    )
+    assert '"type": "error"' in result.stdout or '"type":"error"' in result.stdout, (
+        f"--json must emit a planning error line: {result.stdout}"
     )
 
     # R2-2 invariant: write happened before mkdir, so coordinates must be on disk

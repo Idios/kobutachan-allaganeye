@@ -50,6 +50,8 @@ allaganeye-vX.Y.Z\
 
 出力先には MP4 と一緒に `metadata.json` も書き出されます。これは検知結果（各試合の開始・終了時刻とその分類）を記録したファイルです。後述の `export` / `minimap` コマンドは、動画ではなくこの `metadata.json` を入力に取ります。
 
+録画形式が特殊な場合（チャット欄を画像でマスクした録画 / ゲーム画面が画面全体でない配信レイアウトの録画）は、動画を選んだあとの **[詳細設定]** の「検知経路」で「マスク録画」/「配信レイアウト」に切り替えられます。既定の「標準」のままでも、暗転が 1 件も見つからない録画ではマスク向けの検知が自動で試されます。
+
 > 複数の動画を一度に処理することはできません。1 つずつ渡してください。
 
 ## 3. セキュリティ警告が出た場合
@@ -103,13 +105,13 @@ Allagan Eye は FF14 フロントラインの一般的な録画に合わせて�
 
 | 症状 | よくある原因 | 対処 |
 | --- | --- | --- |
-| 試合の途中で分断される | 試合中のリスポーン暗転を誤検知 | 最小暗転時間を長くする |
+| 試合の途中で分断される | 試合中のリスポーン暗転を誤検知 | GUI は [詳細設定] の「最小暗転時間 (秒)」、CLI は `detect` / `split` の `--min-blackout-duration`（効果の範囲は [パラメータ調整ガイド](tuning-guide.md) を参照） |
 | 別々の試合がくっついている | 試合間の暗転が検知閾値より明るい | 暗転輝度の閾値を上げる |
-| 短い試合だけ出力されない | 最小試合時間で除外された | 最小試合時間を下げる |
+| 短い試合だけ出力されない | 最小試合時間で除外された | GUI は [詳細設定] の「最小試合時間 (秒)」を下げる、CLI は `detect` / `split` に `--min-match-duration` を付ける |
 | **録画末尾の区間だけ MP4 が出ない** | 試合後のロビー・街と判定された（`post_match`） | `--keep-trailing` を付ける（[§4](#4-録画の冒頭末尾が試合中だった場合) 参照）。最小試合時間を下げても直りません |
-| **チャット欄を画像でマスクした録画で検知できない** | 既定の検知が想定する画面と異なる | `detect` / `split` に `--masked` を付ける |
-| **配信レイアウト（ゲーム画面が画面全体でない）で検知できない** | 同上 | `detect` / `split` に `--vtuber` を付ける |
-| 試合が 1 つも検知されない | 閾値が合わない、または上記 2 つの録画形式 | まず `--masked` / `--vtuber` を試し、それでも駄目なら [パラメータ調整ガイド](tuning-guide.md) を参照 |
+| **チャット欄を画像でマスクした録画で検知できない** | 既定の検知が想定する画面と異なる | GUI は [詳細設定] の検知経路で「マスク録画」、CLI は `detect` / `split` に `--masked` を付ける |
+| **配信レイアウト（ゲーム画面が画面全体でない）で検知できない** | 同上 | GUI は [詳細設定] の検知経路で「配信レイアウト」、CLI は `detect` / `split` に `--vtuber` を付ける |
+| 試合が 1 つも検知されない | 閾値が合わない、または上記 2 つの録画形式 | まず検知経路（GUI の [詳細設定] / CLI の `--masked` / `--vtuber`）を試し、それでも駄目なら [パラメータ調整ガイド](tuning-guide.md) を参照 |
 | 処理が遅い | サンプリング間隔・並列度の問題 | [パラメータ調整ガイド](tuning-guide.md) を参照 |
 | 読み込み画面が長い環境で境界が検出されない | 暗転が UI 要素で分断される | 現バージョンでは未対応。[Issue 起票](https://github.com/Idios/kobutachan-allaganeye/issues/new) で報告してください |
 
@@ -147,6 +149,20 @@ Allagan Eye は FF14 フロントラインの一般的な録画に合わせて�
     rem 提案された領域で切り抜く
     allaganeye.bat minimap "%USERPROFILE%\Desktop\matches\metadata.json" --region 1520,780,380,380
 
+    rem KO / ASSIST インジケータの発生時刻を検出する
+    rem 通常は detect / split が既定で一緒に検出するので、既存 metadata の再走査用
+    allaganeye.bat indicators "%USERPROFILE%\Desktop\matches\metadata.json"
+
+    rem L4 イベントの前後を切り抜く (既定は前後 10 秒。束ね幅は max(gap, pre+post) で、前後込みで重なるイベントは 1 本に束ねる)
+    allaganeye.bat clips "%USERPROFILE%\Desktop\matches\metadata.json"
+    allaganeye.bat clips "%USERPROFILE%\Desktop\matches\metadata.json" --pre 5 --post 15
+
+    rem スコア上位 5 場面をまとめて切り抜く (1 ハイライト = 1 クリップ。--rank は --gap を使わない)
+    allaganeye.bat clips "%USERPROFILE%\Desktop\matches\metadata.json" --rank --top 5
+
+    rem 秒数を厳密に守りたいときは再エンコード (既定の copy はキーフレームに丸められる)
+    allaganeye.bat clips "%USERPROFILE%\Desktop\matches\metadata.json" --codec h264
+
     rem フレーム輝度を CSV に出す（しきい値の調整用）
     allaganeye.bat debug-brightness "C:\Users\あなた\Videos\動画.mkv"
 
@@ -155,6 +171,8 @@ Allagan Eye は FF14 フロントラインの一般的な録画に合わせて�
     ```
 
 `export` と `minimap` は動画ではなく `metadata.json` を入力に取ります。先に `detect` または `split` を実行して `metadata.json` を作ってください。ミニマップ切り抜きは GUI（観測完了画面の `⬦ ミニマップ切抜き`）からも実行できます。
+
+KO / ASSIST の検出は `detect` / `split` が既定で実行します（`indicators` は既存 metadata を再走査するときだけ）。検出は画面下の**戦意値ゲージ**が見えている録画が前提です。見えていない録画では 0 件になることがあり、GUI の KO / ASSIST 画面で探索領域を手動指定できます。
 
 主要オプションと出力形式の詳細は以下を参照してください:
 

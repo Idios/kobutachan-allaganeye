@@ -5,6 +5,9 @@ on:
     paths:
       - 'gui/src-tauri/Cargo.lock'
       - 'gui/src-tauri/Cargo.toml'
+      # #1163: ignore 台帳だけを編集する PR も検査する (paths に無いと本 workflow が
+      # 起動せず、ignore の書式ミスが CI で検出されないまま merged される)。
+      - 'gui/src-tauri/.cargo/audit.toml'
       - 'gui/package-lock.json'
       - 'gui/package.json'
       # #868: Python manifest が抜けていたため、Python 依存だけを変更する PR では
@@ -48,11 +51,38 @@ jobs:
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked --version "^0.22"
 
-      - name: Run cargo audit
+      # `--deny warnings` だけだと **ignore 台帳が vulnerability も黙らせられる**
+      # (cargo-audit 0.22 の `--ignore` / `audit.toml` は category で絞れず、
+      # vulnerability 用の ignore を禁じる設定も無い)。そこで 2 pass にし、
+      # vulnerability 側は ignore 台帳の**外**で検査する (#1163)。
+      - name: Assert no ignore ledger at the repo root
+        # cargo-audit が読むのは `<cwd>/.cargo/audit.toml` と `$CARGO_HOME/audit.toml`
+        # (後者は 2026-12-01 に実測)。repo root に台帳を置くと次の step (cwd = root)
+        # に ignore が効いて vulnerability gate が黙るため、置かれていないことを
+        # 機械的に確かめる。台帳の正は `gui/src-tauri/.cargo/audit.toml` だけ。
+        run: |
+          if [ -e .cargo/audit.toml ]; then
+            echo "::error::repo root に .cargo/audit.toml を置かないでください (ignore が vulnerability 側の検査にも効きます)。ignore 台帳は gui/src-tauri/.cargo/audit.toml です"
+            exit 1
+          fi
+
+      - name: Run cargo audit (vulnerabilities, ignore ledger not applied)
+        # cwd = repo root なので `<cwd>/.cargo/audit.toml` は存在せず、ignore 0 件で
+        # 監査される (親 dir の `.cargo/audit.toml` は読まれない — 実測)。
+        # `--deny` 無しでも vulnerability は fail する (既定)。
+        run: cargo audit --file gui/src-tauri/Cargo.lock
+
+      - name: Run cargo audit (warnings, with the ignore ledger)
         working-directory: gui/src-tauri
-        # default: vulnerability 検出時のみ fail。warning (unmaintained / unsound)
-        # は通過させる (現状 19 件の deferred warnings が存在、tauri 上流 patch 待ち)
-        run: cargo audit
+        # `--deny warnings`: unmaintained / unsound / yanked でも fail させる。
+        # 既知の 10 件は `.cargo/audit.toml` で理由 + 追跡 issue (#1170) 付きで
+        # ignore 済みなので、**ignore に無い advisory が出たときだけ** red になる
+        # (「解消済み or 理由付き許容」の機械強制)。
+        #
+        # 注意: `working-directory` を変えると台帳が読まれず全件 red になる
+        # (cargo-audit 0.22 は crate 直下の `audit.toml` や親 dir の
+        # `.cargo/audit.toml` を読まない — 実測)。
+        run: cargo audit --deny warnings
 
   dependency-review:
     name: dependency review (GitHub Advisory DB)
@@ -129,13 +159,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      # **matrix で OS が変わるので、両 OS で 3.11.18 を取れる手段が必要。**
+      # setup-python は Linux 26.04 用の 3.11.18 を持つが **win32 用を持たない**ため、
+      # ここでは uv で入れて venv に閉じ込める。CI と Portable ZIP 同梱の Python と
+      # 同じ patch を監査するのが狙い (#1119)。venv にするのは、uv の管理下の
+      # base 環境が PEP 668 (externally-managed) で `pip install` を拒否するため。
+      # 代償として setup-python の `cache: pip` が使えなくなり、この job は毎回 install する。
+      - uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.11.9"
-          cache: "pip"
-          cache-dependency-path: |
-            pyproject.toml
-            constraints.txt
+          version: "0.13.8"
+
+      - name: Set up Python 3.11.18 (uv venv)
+        run: |
+          uv venv --python 3.11.18 --seed "$RUNNER_TEMP/ci-venv"
+          if [ -d "$RUNNER_TEMP/ci-venv/Scripts" ]; then venv_bin="$RUNNER_TEMP/ci-venv/Scripts"; else venv_bin="$RUNNER_TEMP/ci-venv/bin"; fi
+          echo "$venv_bin" >> "$GITHUB_PATH"
+          "$venv_bin/python" -V
 
       # **本 job は「実際に install した環境」を監査する。** manifest を静的に
       # 読む方式にしないのは、GitHub の dependency graph が Python について
@@ -147,10 +186,11 @@ jobs:
       # dependency-review job も Python 依存については原理的に発火しない。
       # 実環境を audit する本 job だけがその穴を塞ぐ。詳細は
       # docs/ci-security-audit.md を参照。
-      # runner 同梱の toolchain を先に上げる。actions/setup-python@v5 の
-      # Python 3.11.9 は **pip 24.0 / setuptools 65.5.0** を積んでおり、
-      # setuptools 65.5.0 は PYSEC-2022-43012 / PYSEC-2025-49 / PYSEC-2026-1918 /
-      # PYSEC-2026-3447 の 4 件に該当する (2026-08-20 に実 runner で観測)。
+      # runner / uv 同梱の toolchain を先に上げる。以前の `setup-python` の Python 3.11.9 は
+      # **pip 24.0 / setuptools 65.5.0** を積んでおり、setuptools 65.5.0 は
+      # PYSEC-2022-43012 / PYSEC-2025-49 / PYSEC-2026-1918 / PYSEC-2026-3447 の 4 件に
+      # 該当した (2026-08-20 に実 runner で観測)。今の uv 版 3.11.18 は pip 26.x を積むが、
+      # 同梱物の版は供給側の都合で変わるので、ここで明示的に上げておく。
       # これは repo の依存ではなく runner 環境の問題なので、`--ignore-vuln` で
       # 黙らせるのではなく上げて直す。放置すると「常に赤い pip-audit」になり、
       # override が常態化して gate が死ぬ。
@@ -229,4 +269,19 @@ jobs:
         # Dependabot (medium も alert 化) と CI green が乖離するため下げた。npm audit に
         # ignore 機構は無いので、将来 dev-only moderate が出た場合は `--omit=dev` 併用
         # か対応可否を本コメントに記録する。
+        #
+        # 2026-11-13 追記: 上記の「将来 dev-only moderate」が発生した
+        # (GHSA-g3hv-75wg-m249 / minimatch >= 7.0.0 < 11.0.1、medium、
+        #  eslint -> @eslint/config-array と typescript-eslint -> typescript-estree
+        #  経由の dev 依存)。eslint 10.x / typescript-eslint 8.72 台はどちらも
+        # minimatch ^10 に依存しており upstream fix は無い。`--omit=dev` は
+        # dev 依存全体を監査対象外にして gate を黙らせるので採らず、
+        # `gui/package.json` の `overrides` で minimatch を patched の 11.0.8 に
+        # 固定した。判断と検証の記録は docs/ci-security-audit.md
+        # §「minimatch の GHSA-g3hv-75wg-m249 対応」を参照。
+        #
+        # 2026-12-16 追記: 新規 advisory (minimatch GHSA-3924-r96c-gp9w low /
+        # semver GHSA-rfgr-cjwv-66j6 moderate) で再び fail したため、overrides を
+        # minimatch 11.0.10 / semver 6.3.2 (typescript-estree 配下は 7.8.6) へ更新した。
+        # 記録は docs/ci-security-audit.md §「minimatch / semver の 2026-12 advisory 対応」を参照。
         run: npm audit --audit-level=moderate

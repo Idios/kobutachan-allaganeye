@@ -3,7 +3,8 @@
 Usage:
     python tests/generate_baselines.py
 
-Requires ALLAGANEYE_SAMPLE_VIDEO_DIR to be set.
+Requires the local ``test-data/`` video set (``ALLAGANEYE_SAMPLE_VIDEO_DIR``
+overrides the default ``test-data/`` root).
 Runs detection WITH scorebar filtering (src_resolution from probe)
 and saves the filtered match set to tests/baselines/<name>.json (#529).
 
@@ -25,30 +26,19 @@ from allaganeye.video.detector import detect_match_boundaries
 from allaganeye.video.probe import probe_video
 
 _BASELINES_DIR = Path(__file__).parent / "baselines"
-_TARGET_SUBDIRS = ["20260116", "20260118", "20260119"]
-
-
-def _find_source_mkv(subdir: Path) -> Path | None:
-    mkvs = sorted(subdir.glob("*.mkv"))
-    if not mkvs:
-        return None
-    return max(mkvs, key=lambda p: p.stat().st_size)
+_DEFAULT_SAMPLE_DIR = Path(__file__).resolve().parent.parent / "test-data"
+_TARGET_DATES = ["20260116", "20260118", "20260119"]
 
 
 def main() -> None:
     env_path = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR")
-    if not env_path:
-        print("ERROR: ALLAGANEYE_SAMPLE_VIDEO_DIR not set")
-        return
-
-    base = Path(env_path)
+    base = Path(env_path) if env_path else _DEFAULT_SAMPLE_DIR
     _BASELINES_DIR.mkdir(exist_ok=True)
 
-    for name in _TARGET_SUBDIRS:
-        subdir = base / name
-        mkv = _find_source_mkv(subdir)
-        if mkv is None:
-            print(f"SKIP {name}: no MKV found")
+    for name in _TARGET_DATES:
+        mkv = base / f"obs-{name}.mkv"
+        if not mkv.is_file():
+            print(f"SKIP {name}: {mkv.name} not found")
             continue
 
         print(f"Processing {name}: {mkv.name} ...")

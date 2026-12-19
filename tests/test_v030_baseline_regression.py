@@ -22,10 +22,10 @@ _COMPARE_SCRIPT = _REPO_ROOT / "scripts" / "compare-baseline.py"
 
 # Class A baselines: bit-exact projection (matches+gaps).
 _CLASS_A_BASELINES = [
-    ("obs-20260116", "20260116/2026-01-16 22-12-57.mkv"),
-    ("obs-20260119", "20260119/2026-01-19 22-09-07.mkv"),
-    ("obs-20260127", "20260127/2026-01-27 21-59-15.mkv"),
-    ("obs-20260209", "2026-02-09 23-12-24.mkv"),
+    ("obs-20260116", "obs-20260116.mkv"),
+    ("obs-20260119", "obs-20260119.mkv"),
+    ("obs-20260127", "obs-20260127.mkv"),
+    ("obs-20260209", "obs-20260209.mkv"),
 ]
 
 
@@ -66,7 +66,7 @@ def test_class_a_bit_exact(label, relpath, sample_video_dir, tmp_output_dir):
 # legitimately detects the 0.8s blackout at ~6184 that legacy fps filter
 # missed (#560 root cause fix).  After regenerate, the new path must
 # bit-exact match the new baseline.
-_CLASS_B_BASELINE = ("obs-20260118", "20260118/2026-01-18 22-15-18.mkv")
+_CLASS_B_BASELINE = ("obs-20260118", "obs-20260118.mkv")
 
 
 def test_class_b_regenerated(sample_video_dir, tmp_output_dir):
@@ -126,13 +126,13 @@ def test_vendor_golden_brightness(vendor, timestamps, sample_video_dir, tmp_outp
     """
     import platform
 
-    video = sample_video_dir / "20260116" / "2026-01-16 22-12-57.mkv"
+    video = sample_video_dir / "obs-20260116.mkv"
     if not video.exists():
         pytest.skip(f"video not found: {video}")
 
-    # Skip if vendor not available (CI fallback)
-    if vendor == "nvidia" and platform.system() != "Windows":
-        pytest.skip("NVIDIA GPU only validated on Windows Idios env")
+    # Skip if Windows-only GPU vendor is not available (CI fallback)
+    if vendor in ("nvidia", "amd") and platform.system() != "Windows":
+        pytest.skip(f"{vendor.upper()} GPU only validated on Windows Idios env")
 
     chunks_csv = ",".join(str(t) for t in timestamps)
     cmd = [
@@ -147,7 +147,8 @@ def test_vendor_golden_brightness(vendor, timestamps, sample_video_dir, tmp_outp
         "--codec",
         "av1",
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    # 4 chunks * (_CHUNK_TIMEOUT_S=120s + _probe_single_frame=30s) = 600s worst case.
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=720)
     # exit 0 = all PASS, exit 1 = FAIL, exit 2 = script error.
     if result.returncode == 2:
         pytest.skip(f"validate script error for vendor={vendor}: {result.stderr}")
@@ -159,11 +160,11 @@ def test_vendor_golden_brightness(vendor, timestamps, sample_video_dir, tmp_outp
 
 # Split bit-exact baselines (#779 generated; P2-22 / #844 wires the gate).
 _SPLIT_BASELINES = [
-    ("obs-20260116", "20260116/2026-01-16 22-12-57.mkv"),
-    ("obs-20260118", "20260118/2026-01-18 22-15-18.mkv"),
-    ("obs-20260119", "20260119/2026-01-19 22-09-07.mkv"),
-    ("obs-20260127", "20260127/2026-01-27 21-59-15.mkv"),
-    ("obs-20260209", "2026-02-09 23-12-24.mkv"),
+    ("obs-20260116", "obs-20260116.mkv"),
+    ("obs-20260118", "obs-20260118.mkv"),
+    ("obs-20260119", "obs-20260119.mkv"),
+    ("obs-20260127", "obs-20260127.mkv"),
+    ("obs-20260209", "obs-20260209.mkv"),
 ]
 
 

@@ -12,6 +12,7 @@ Mode:
 from __future__ import annotations
 
 import signal
+import json
 import sys
 import threading
 from pathlib import Path
@@ -22,8 +23,14 @@ import typer
 from allaganeye.exceptions import (
     AllaganEyeError,
     ConfigValidationError,
+    MetadataConflictError,
 )
 from allaganeye.export.encoder import enumerate_h264_encoders
+from allaganeye.export.paths import (
+    display_os_error,
+    os_path as _os_path,
+    path_error_note,
+)
 from allaganeye.export.pool import (
     ExportMatch,
     export_matches,
@@ -440,7 +447,7 @@ def register(app: typer.Typer) -> None:
                     "not writing",
                     err=True,
                 )
-                raise typer.Exit(code=6)
+                raise typer.Exit(code=MetadataConflictError.exit_code)
         try:
             write_metadata_atomic(metadata_path, payload)
         except AllaganEyeError as e:
@@ -453,13 +460,24 @@ def register(app: typer.Typer) -> None:
         # persist invariant: "encode 失敗でも座標は残す" applies equally to mkdir
         # failures). mkdir also runs after the CAS check so a conflict exit-6
         # never creates an empty output directory as a side-effect (F1 fix,
-        # Round 1). mkdir failure surfaces as exit 1 (same convention as
-        # export.py).
+        # Round 1). mkdir failure surfaces as exit 5 with a `--json` error line
+        # (same convention as export.py / clips, ae-eval6 runner-04).
         try:
-            eff_output_dir.mkdir(parents=True, exist_ok=True)
-        except OSError:
-            _report_unexpected_error(verbose=False, quiet=quiet, show_hint=False)
-            raise typer.Exit(code=1) from None
+            _os_path(eff_output_dir).mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            detail = (
+                f"cannot create output directory {eff_output_dir}: "
+                f"{display_os_error(exc)}{path_error_note(eff_output_dir, exc)}"
+            )
+            if json_mode:
+                if hasattr(sys.stdout, "reconfigure"):
+                    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+                sys.stdout.write(
+                    json.dumps({"type": "error", "message": detail}, ensure_ascii=False)
+                    + "\n"
+                )
+            typer.echo(f"Error: {detail}", err=True)
+            raise typer.Exit(code=5) from None
 
         cancel_event = threading.Event()
 

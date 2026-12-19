@@ -36,6 +36,7 @@ if str(_REPO_ROOT) not in sys.path:
 
 from allaganeye.ffmpeg_path import find_ffmpeg  # noqa: E402
 from allaganeye.video.detector import (  # noqa: E402
+    SEEK_LEAD_SECONDS,
     _BLACKOUT_THRESHOLD_UPPER_MARGIN,
     _FRAME_SIZE,
     _SAMPLE_HEIGHT,
@@ -55,6 +56,18 @@ import numpy as np  # noqa: E402
 # Matches every showinfo line, capturing its pts_time value.
 # Pattern: n: <int> pts: <int> pts_time:<float>
 _PTS_RE = re.compile(r"n:\s*\d+\s+pts:\s*-?\d+\s+pts_time:(-?[\d.]+)")
+
+# Dual seek bounds pre-roll decode to ~SEEK_LEAD_SECONDS (5s) + 0.5s window.
+# Including _probe_single_frame's 30s timeout, worst case per chunk is 150s and
+# 4 chunks = 600s, safely below the outer pytest subprocess timeout (720s).
+_CHUNK_TIMEOUT_S = 120.0
+
+
+def _seek_split(chunk_start: float) -> tuple[float, float]:
+    """Split ``chunk_start`` into (input_seek, output_seek) matching detector.py."""
+    input_seek = max(0.0, chunk_start - SEEK_LEAD_SECONDS)
+    output_seek = chunk_start - input_seek
+    return input_seek, output_seek
 
 
 def _classify_chunk(chunk_start: float, duration: float) -> str:
@@ -86,23 +99,22 @@ def _validate_duration_against_chunks(duration: float, chunks: list[float]) -> N
         sys.exit(2)
 
 
-def _parse_first_emitted_pts_time(stderr_text: str, chunk_start: float) -> float | None:
-    """Extract pts_time of the first *emitted* showinfo frame. None if absent.
+def _parse_first_emitted_pts_time(stderr_text: str, output_seek: float) -> float | None:
+    """Extract relative pts_time of the first *emitted* showinfo frame. None if absent.
 
-    Output seek (``-ss`` after ``-i``) trims at the muxer stage AFTER the
-    filter graph, so showinfo logs every decoded frame from t=0 and the
-    ``n: 0`` line is always the video's first frame (= container start_time,
-    the constant 0.021 that #804 reported).  The first frame the muxer
-    actually emits is the first showinfo line with
-    ``pts_time >= chunk_start`` (strict: no negative tolerance -- a printed
-    value just below chunk_start belongs to a frame the muxer dropped, and
-    selecting it would pair its PTS with the brightness of the NEXT frame,
-    forging PASS evidence; showinfo's %.6g rounding never prints a >=
-    chunk_start frame below it at these magnitudes).
+    Under dual seek (``-ss <input_seek> -i <video> -ss <output_seek>`` without
+    ``-copyts``), ffmpeg's default accurate seek resets the timeline to 0 at
+    ``input_seek``, so showinfo logs frames starting at ``pts_time:0`` relative
+    to ``input_seek`` (absorbing any non-zero container ``start_time``).  The
+    first frame the muxer emits after the output seek is the first showinfo
+    line with ``pts_time >= output_seek`` (strict: no negative tolerance, so a
+    dropped frame just below ``output_seek`` is never paired with the next
+    frame's brightness).  The caller reconstructs the absolute timestamp via
+    ``input_seek + rel_pts``.
     """
     for m in _PTS_RE.finditer(stderr_text):
         pts = float(m.group(1))
-        if pts >= chunk_start:
+        if pts >= output_seek:
             return pts
     return None
 
@@ -113,7 +125,7 @@ def _build_ffmpeg_cmd(
     vendor: str,
     codec: str,
 ) -> list[str]:
-    """Build ffmpeg cmd for showinfo + new path (output seek + passthrough)."""
+    """Build ffmpeg cmd for showinfo + production dual-seek path."""
     hwaccel_args: list[str] = []
     decoder: str | None = None
     if vendor != "cpu":
@@ -130,14 +142,18 @@ def _build_ffmpeg_cmd(
         decoder and _VENDOR_HWACCEL_MAP.get(vendor) in _HWACCELS_NEED_HWDOWNLOAD
     )
     vf_prefix = "hwdownload,format=nv12," if needs_hwdownload else ""
+    input_seek, output_seek = _seek_split(chunk_start)
 
     return [
         find_ffmpeg(),
+        "-nostdin",
         *hwaccel_args,
+        "-ss",
+        str(input_seek),
         "-i",
         str(video),
         "-ss",
-        str(chunk_start),
+        str(output_seek),
         "-t",
         "0.5",
         "-fps_mode",
@@ -159,25 +175,30 @@ def _run_chunk(
     codec: str,
     source_fps: float,
 ) -> tuple[float | None, float | None, float]:
-    """Run ffmpeg and return (emit_pts, emit_brightness, probe_brightness).
+    """Run ffmpeg (dual seek) and return (emit_pts, emit_brightness, probe_brightness).
 
-    Output seek decodes from t=0, so the decode budget grows with chunk_start
-    (codex #804): timeout scales as ``60 + chunk_start`` (decode is normally
-    faster than realtime; this is a generous cap, not an estimate).  On
-    timeout the chunk degrades to a FAIL row instead of crashing the run.
+    Matches production ``detector.py`` / ``gpu_detector.py`` dual seek, so
+    pre-roll decode is bounded to ``SEEK_LEAD_SECONDS`` regardless of
+    ``chunk_start`` and each chunk uses ``_CHUNK_TIMEOUT_S``.  Because ffmpeg
+    resets timestamps after input seek (without ``-copyts``), showinfo emits
+    timestamps relative to ``input_seek``; ``emit_pts`` adds ``input_seek`` back
+    to reconstruct the absolute timestamp.  On timeout the chunk degrades to a
+    FAIL row instead of crashing the run.
     """
+    input_seek, output_seek = _seek_split(chunk_start)
     cmd = _build_ffmpeg_cmd(video, chunk_start, vendor, codec)
     try:
-        proc = subprocess.run(cmd, capture_output=True, timeout=60.0 + chunk_start)
+        proc = subprocess.run(cmd, capture_output=True, timeout=_CHUNK_TIMEOUT_S)
     except subprocess.TimeoutExpired:
         print(
             f"WARN: ffmpeg timed out for chunk_start {chunk_start} "
-            f"(decode-from-0 exceeded {60.0 + chunk_start:.0f}s)",
+            f"(dual seek exceeded {_CHUNK_TIMEOUT_S:.0f}s)",
             file=sys.stderr,
         )
         return None, None, _probe_single_frame(video, chunk_start)
     stderr_text = proc.stderr.decode(errors="replace")
-    emit_pts = _parse_first_emitted_pts_time(stderr_text, chunk_start)
+    rel_pts = _parse_first_emitted_pts_time(stderr_text, output_seek)
+    emit_pts = None if rel_pts is None else input_seek + rel_pts
 
     if proc.returncode != 0 or len(proc.stdout) < _FRAME_SIZE:
         emit_brightness: float | None = None

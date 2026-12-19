@@ -1,0 +1,2281 @@
+{
+  "version": 2,
+  "scenarios": [
+    {
+      "name": "base",
+      "matches": [
+        {
+          "index": 1,
+          "start_time": 100,
+          "end_time": 400
+        },
+        {
+          "index": 2,
+          "start_time": 500,
+          "end_time": 900
+        }
+      ],
+      "events": [
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 200,
+          "end": 201,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 203,
+          "end": 204,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "assist_indicator",
+          "timestamp": 350,
+          "end": 351,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "assist_indicator",
+          "timestamp": 345,
+          "end": 346,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1,
+          "clip_start": 340,
+          "clip_end": 346
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 700,
+          "end": 701,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 2
+        },
+        {
+          "signal_id": "assist_indicator",
+          "timestamp": 720,
+          "end": 721,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 2
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 830,
+          "end": 831,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 2
+        },
+        {
+          "signal_id": "assist_indicator",
+          "timestamp": 850,
+          "end": 851,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 2,
+          "clip_start": 840,
+          "clip_end": 842
+        },
+        {
+          "signal_id": "unknown_signal",
+          "timestamp": 800,
+          "end": 801,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 2
+        },
+        {
+          "signal_id": "assist_indicator",
+          "timestamp": 950,
+          "end": 951,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 2
+        },
+        {
+          "signal_id": "assist_indicator",
+          "timestamp": 735,
+          "end": 736,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 2,
+          "clip_start": 730,
+          "clip_end": 734
+        }
+      ],
+      "highlights": [
+        {
+          "index": 1,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.95,
+          "event_positions": [
+            1,
+            2
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 2,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.9,
+          "event_positions": [
+            4
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 3,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.8,
+          "event_positions": [
+            3
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 4,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.7,
+          "event_positions": [
+            5,
+            6,
+            11
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 5,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.6,
+          "event_positions": [
+            8
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 6,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.65,
+          "event_positions": [
+            7
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 7,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.5,
+          "event_positions": [
+            10
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 8,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.1,
+          "event_positions": [
+            999
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "name": "default",
+          "pre": 10,
+          "post": 10,
+          "top": null,
+          "expected": [
+            {
+              "match_index": 1,
+              "start": 190.0,
+              "end": 214.0,
+              "event_indexes": [
+                1,
+                2
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.95,
+              "rank": 1,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 340.0,
+              "end": 346.0,
+              "event_indexes": [
+                4
+              ],
+              "signal_ids": [
+                "assist_indicator"
+              ],
+              "score": 0.9,
+              "rank": 2,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 346.0,
+              "end": 361.0,
+              "event_indexes": [
+                3
+              ],
+              "signal_ids": [
+                "assist_indicator"
+              ],
+              "score": 0.8,
+              "rank": 3,
+              "excluded_events": []
+            },
+            {
+              "match_index": 2,
+              "start": 730.0,
+              "end": 734.0,
+              "event_indexes": [
+                5,
+                6,
+                11
+              ],
+              "signal_ids": [],
+              "score": 0.7,
+              "rank": 4,
+              "excluded_events": [
+                {
+                  "position": 5,
+                  "timestamp": 700.0
+                },
+                {
+                  "position": 6,
+                  "timestamp": 720.0
+                },
+                {
+                  "position": 11,
+                  "timestamp": 735.0
+                }
+              ]
+            },
+            {
+              "match_index": 2,
+              "start": 820.0,
+              "end": 840.0,
+              "event_indexes": [
+                7
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.65,
+              "rank": 5,
+              "excluded_events": []
+            },
+            {
+              "match_index": 2,
+              "start": 840.0,
+              "end": 842.0,
+              "event_indexes": [
+                8
+              ],
+              "signal_ids": [],
+              "score": 0.6,
+              "rank": 6,
+              "excluded_events": [
+                {
+                  "position": 8,
+                  "timestamp": 850.0
+                }
+              ]
+            },
+            {
+              "match_index": 2,
+              "start": 790.0,
+              "end": 811.0,
+              "event_indexes": [
+                9
+              ],
+              "signal_ids": [
+                "unknown_signal"
+              ],
+              "score": 0.0,
+              "rank": 7,
+              "excluded_events": []
+            }
+          ]
+        },
+        {
+          "name": "short_top3",
+          "pre": 3,
+          "post": 3,
+          "top": 3,
+          "expected": [
+            {
+              "match_index": 1,
+              "start": 197.0,
+              "end": 207.0,
+              "event_indexes": [
+                1,
+                2
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.95,
+              "rank": 1,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 340.0,
+              "end": 346.0,
+              "event_indexes": [
+                4
+              ],
+              "signal_ids": [
+                "assist_indicator"
+              ],
+              "score": 0.9,
+              "rank": 2,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 347.0,
+              "end": 354.0,
+              "event_indexes": [
+                3
+              ],
+              "signal_ids": [
+                "assist_indicator"
+              ],
+              "score": 0.8,
+              "rank": 3,
+              "excluded_events": []
+            }
+          ]
+        },
+        {
+          "name": "top2_default",
+          "pre": 10,
+          "post": 10,
+          "top": 2,
+          "expected": [
+            {
+              "match_index": 1,
+              "start": 190.0,
+              "end": 214.0,
+              "event_indexes": [
+                1,
+                2
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.95,
+              "rank": 1,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 340.0,
+              "end": 346.0,
+              "event_indexes": [
+                4
+              ],
+              "signal_ids": [
+                "assist_indicator"
+              ],
+              "score": 0.9,
+              "rank": 2,
+              "excluded_events": []
+            }
+          ]
+        },
+        {
+          "name": "top10_short",
+          "pre": 3,
+          "post": 3,
+          "top": 10,
+          "expected": [
+            {
+              "match_index": 1,
+              "start": 197.0,
+              "end": 207.0,
+              "event_indexes": [
+                1,
+                2
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.95,
+              "rank": 1,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 340.0,
+              "end": 346.0,
+              "event_indexes": [
+                4
+              ],
+              "signal_ids": [
+                "assist_indicator"
+              ],
+              "score": 0.9,
+              "rank": 2,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 347.0,
+              "end": 354.0,
+              "event_indexes": [
+                3
+              ],
+              "signal_ids": [
+                "assist_indicator"
+              ],
+              "score": 0.8,
+              "rank": 3,
+              "excluded_events": []
+            },
+            {
+              "match_index": 2,
+              "start": 730.0,
+              "end": 734.0,
+              "event_indexes": [
+                5,
+                6,
+                11
+              ],
+              "signal_ids": [],
+              "score": 0.7,
+              "rank": 4,
+              "excluded_events": [
+                {
+                  "position": 5,
+                  "timestamp": 700.0
+                },
+                {
+                  "position": 6,
+                  "timestamp": 720.0
+                },
+                {
+                  "position": 11,
+                  "timestamp": 735.0
+                }
+              ]
+            },
+            {
+              "match_index": 2,
+              "start": 827.0,
+              "end": 834.0,
+              "event_indexes": [
+                7
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.65,
+              "rank": 5,
+              "excluded_events": []
+            },
+            {
+              "match_index": 2,
+              "start": 840.0,
+              "end": 842.0,
+              "event_indexes": [
+                8
+              ],
+              "signal_ids": [],
+              "score": 0.6,
+              "rank": 6,
+              "excluded_events": [
+                {
+                  "position": 8,
+                  "timestamp": 850.0
+                }
+              ]
+            },
+            {
+              "match_index": 2,
+              "start": 797.0,
+              "end": 804.0,
+              "event_indexes": [
+                9
+              ],
+              "signal_ids": [
+                "unknown_signal"
+              ],
+              "score": 0.0,
+              "rank": 7,
+              "excluded_events": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "containment",
+      "matches": [
+        {
+          "index": 1,
+          "start_time": 0,
+          "end_time": 600
+        }
+      ],
+      "events": [
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 100,
+          "end": 101,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 112,
+          "end": 113,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1,
+          "clip_start": 105,
+          "clip_end": 108
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 96,
+          "end": 97,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1,
+          "clip_start": 77.2,
+          "clip_end": 82.6
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 150,
+          "end": 151,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        }
+      ],
+      "highlights": [
+        {
+          "index": 1,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.9,
+          "event_positions": [
+            1
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 2,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.5,
+          "event_positions": [
+            2
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 3,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.8,
+          "event_positions": [
+            3
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 4,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.4,
+          "event_positions": [
+            4
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "name": "containment_default",
+          "pre": 10,
+          "post": 10,
+          "top": null,
+          "expected": [
+            {
+              "match_index": 1,
+              "start": 90.0,
+              "end": 111.0,
+              "event_indexes": [
+                1
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.9,
+              "rank": 1,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 77.2,
+              "end": 82.6,
+              "event_indexes": [
+                3
+              ],
+              "signal_ids": [],
+              "score": 0.8,
+              "rank": 2,
+              "excluded_events": [
+                {
+                  "position": 3,
+                  "timestamp": 96.0
+                }
+              ]
+            },
+            {
+              "match_index": 1,
+              "start": 105.0,
+              "end": 108.0,
+              "event_indexes": [
+                2
+              ],
+              "signal_ids": [],
+              "score": 0.5,
+              "rank": 3,
+              "excluded_events": [
+                {
+                  "position": 2,
+                  "timestamp": 112.0
+                }
+              ]
+            },
+            {
+              "match_index": 1,
+              "start": 140.0,
+              "end": 161.0,
+              "event_indexes": [
+                4
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.4,
+              "rank": 4,
+              "excluded_events": []
+            }
+          ]
+        },
+        {
+          "name": "containment_tail",
+          "pre": 0,
+          "post": 30,
+          "top": 4,
+          "expected": [
+            {
+              "match_index": 1,
+              "start": 100.0,
+              "end": 131.0,
+              "event_indexes": [
+                1
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.9,
+              "rank": 1,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 77.2,
+              "end": 82.6,
+              "event_indexes": [
+                3
+              ],
+              "signal_ids": [],
+              "score": 0.8,
+              "rank": 2,
+              "excluded_events": [
+                {
+                  "position": 3,
+                  "timestamp": 96.0
+                }
+              ]
+            },
+            {
+              "match_index": 1,
+              "start": 105.0,
+              "end": 108.0,
+              "event_indexes": [
+                2
+              ],
+              "signal_ids": [],
+              "score": 0.5,
+              "rank": 3,
+              "excluded_events": [
+                {
+                  "position": 2,
+                  "timestamp": 112.0
+                }
+              ]
+            },
+            {
+              "match_index": 1,
+              "start": 150.0,
+              "end": 181.0,
+              "event_indexes": [
+                4
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.4,
+              "rank": 4,
+              "excluded_events": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "non_adjacent",
+      "matches": [
+        {
+          "index": 1,
+          "start_time": 0,
+          "end_time": 600
+        }
+      ],
+      "events": [
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 200,
+          "end": 201,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 250,
+          "end": 251,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1,
+          "clip_start": 195,
+          "clip_end": 198
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 215,
+          "end": 216.5,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        }
+      ],
+      "highlights": [
+        {
+          "index": 1,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.9,
+          "event_positions": [
+            1
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 2,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.8,
+          "event_positions": [
+            2
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 3,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.7,
+          "event_positions": [
+            3
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "name": "non_adjacent_default",
+          "pre": 10,
+          "post": 10,
+          "top": null,
+          "expected": [
+            {
+              "match_index": 1,
+              "start": 190.0,
+              "end": 208.0,
+              "event_indexes": [
+                1
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.9,
+              "rank": 1,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 195.0,
+              "end": 198.0,
+              "event_indexes": [
+                2
+              ],
+              "signal_ids": [],
+              "score": 0.8,
+              "rank": 2,
+              "excluded_events": [
+                {
+                  "position": 2,
+                  "timestamp": 250.0
+                }
+              ]
+            },
+            {
+              "match_index": 1,
+              "start": 208.0,
+              "end": 226.5,
+              "event_indexes": [
+                3
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.7,
+              "rank": 3,
+              "excluded_events": []
+            }
+          ]
+        },
+        {
+          "name": "non_adjacent_top2",
+          "pre": 10,
+          "post": 10,
+          "top": 2,
+          "expected": [
+            {
+              "match_index": 1,
+              "start": 190.0,
+              "end": 211.0,
+              "event_indexes": [
+                1
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.9,
+              "rank": 1,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 195.0,
+              "end": 198.0,
+              "event_indexes": [
+                2
+              ],
+              "signal_ids": [],
+              "score": 0.8,
+              "rank": 2,
+              "excluded_events": [
+                {
+                  "position": 2,
+                  "timestamp": 250.0
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "excluded",
+      "matches": [
+        {
+          "index": 1,
+          "start_time": 0,
+          "end_time": 1200
+        }
+      ],
+      "events": [
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 842.7,
+          "end": 844.1,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1,
+          "clip_start": 832.7,
+          "clip_end": 838.1
+        },
+        {
+          "signal_id": "assist_indicator",
+          "timestamp": 834.7,
+          "end": 836.1,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 847.2,
+          "end": 848.3,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        }
+      ],
+      "highlights": [
+        {
+          "index": 1,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.9,
+          "event_positions": [
+            1,
+            2,
+            3
+          ],
+          "signal_ids": [
+            "assist_indicator",
+            "ko_indicator"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "name": "excluded_default",
+          "pre": 10,
+          "post": 10,
+          "top": null,
+          "expected": [
+            {
+              "match_index": 1,
+              "start": 832.7,
+              "end": 838.1,
+              "event_indexes": [
+                1,
+                2,
+                3
+              ],
+              "signal_ids": [
+                "assist_indicator"
+              ],
+              "score": 0.9,
+              "rank": 1,
+              "excluded_events": [
+                {
+                  "position": 1,
+                  "timestamp": 842.7
+                },
+                {
+                  "position": 3,
+                  "timestamp": 847.2
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "nested_manual",
+      "matches": [
+        {
+          "index": 1,
+          "start_time": 0,
+          "end_time": 600
+        }
+      ],
+      "events": [
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 200,
+          "end": 201,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1,
+          "clip_start": 120,
+          "clip_end": 300
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 210,
+          "end": 211,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1,
+          "clip_start": 130,
+          "clip_end": 280
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 220,
+          "end": 221,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1,
+          "clip_start": 131,
+          "clip_end": 230
+        }
+      ],
+      "highlights": [
+        {
+          "index": 1,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.9,
+          "event_positions": [
+            1
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 2,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.8,
+          "event_positions": [
+            2
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 3,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.7,
+          "event_positions": [
+            3
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "name": "nested_default",
+          "pre": 10,
+          "post": 10,
+          "top": null,
+          "expected": [
+            {
+              "match_index": 1,
+              "start": 120.0,
+              "end": 300.0,
+              "event_indexes": [
+                1
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.9,
+              "rank": 1,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 130.0,
+              "end": 280.0,
+              "event_indexes": [
+                2
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.8,
+              "rank": 2,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 131.0,
+              "end": 230.0,
+              "event_indexes": [
+                3
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.7,
+              "rank": 3,
+              "excluded_events": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tie_top",
+      "matches": [
+        {
+          "index": 1,
+          "start_time": 0,
+          "end_time": 944.066667
+        }
+      ],
+      "events": [
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 10,
+          "end": 10,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 25,
+          "end": 25,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 18,
+          "end": 18,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1,
+          "clip_start": 18,
+          "clip_end": 19
+        }
+      ],
+      "highlights": [
+        {
+          "index": 1,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.5,
+          "event_positions": [
+            1
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 2,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.5,
+          "event_positions": [
+            2
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 3,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.5,
+          "event_positions": [
+            3
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "name": "tie_top3",
+          "pre": 10,
+          "post": 20,
+          "top": 3,
+          "expected": [
+            {
+              "match_index": 1,
+              "start": 0.0,
+              "end": 18.0,
+              "event_indexes": [
+                1
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.5,
+              "rank": 1,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 18.0,
+              "end": 19.0,
+              "event_indexes": [
+                3
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.5,
+              "rank": 2,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 19.0,
+              "end": 45.0,
+              "event_indexes": [
+                2
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.5,
+              "rank": 3,
+              "excluded_events": []
+            }
+          ]
+        },
+        {
+          "name": "tie_all",
+          "pre": 10,
+          "post": 20,
+          "top": null,
+          "expected": [
+            {
+              "match_index": 1,
+              "start": 0.0,
+              "end": 18.0,
+              "event_indexes": [
+                1
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.5,
+              "rank": 1,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 18.0,
+              "end": 19.0,
+              "event_indexes": [
+                3
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.5,
+              "rank": 2,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 19.0,
+              "end": 45.0,
+              "event_indexes": [
+                2
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.5,
+              "rank": 3,
+              "excluded_events": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "fallback_share",
+      "matches": [
+        {
+          "index": 1,
+          "start_time": 0,
+          "end_time": 944.066667
+        }
+      ],
+      "events": [
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 100,
+          "end": 100,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 104,
+          "end": 104,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "assist_indicator",
+          "timestamp": 108,
+          "end": 108,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "assist_indicator",
+          "timestamp": 112,
+          "end": 112,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "assist_indicator",
+          "timestamp": 116,
+          "end": 116,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "assist_indicator",
+          "timestamp": 119,
+          "end": 119,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "assist_indicator",
+          "timestamp": 122,
+          "end": 122,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 300,
+          "end": 300,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 303,
+          "end": 303,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 306,
+          "end": 306,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 308.9,
+          "end": 308.9,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        }
+      ],
+      "highlights": [
+        {
+          "index": 1,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.5,
+          "event_positions": [
+            99
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "name": "fallback_top1",
+          "pre": 10,
+          "post": 10,
+          "top": 1,
+          "expected": [
+            {
+              "match_index": 1,
+              "start": 90.0,
+              "end": 132.0,
+              "event_indexes": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "signal_ids": [
+                "assist_indicator",
+                "ko_indicator"
+              ],
+              "score": 0.763,
+              "rank": 1,
+              "excluded_events": []
+            }
+          ]
+        },
+        {
+          "name": "fallback_all",
+          "pre": 10,
+          "post": 10,
+          "top": null,
+          "expected": [
+            {
+              "match_index": 1,
+              "start": 90.0,
+              "end": 132.0,
+              "event_indexes": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+              ],
+              "signal_ids": [
+                "assist_indicator",
+                "ko_indicator"
+              ],
+              "score": 0.763,
+              "rank": 1,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 290.0,
+              "end": 318.9,
+              "event_indexes": [
+                8,
+                9,
+                10,
+                11
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.763,
+              "rank": 2,
+              "excluded_events": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "invalid_subset",
+      "matches": [
+        {
+          "index": 1,
+          "start_time": 0,
+          "end_time": 600
+        }
+      ],
+      "events": [
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 200,
+          "end": 201,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 300,
+          "end": 301,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 400,
+          "end": 401,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        }
+      ],
+      "highlights": [
+        {
+          "index": 1,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.9,
+          "event_positions": [
+            1,
+            4
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 2,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.5,
+          "event_positions": [
+            2
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "name": "invalid_subset_top2",
+          "pre": 10,
+          "post": 10,
+          "top": 2,
+          "expected": [
+            {
+              "match_index": 1,
+              "start": 290.0,
+              "end": 311.0,
+              "event_indexes": [
+                2
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.5,
+              "rank": 1,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 190.0,
+              "end": 211.0,
+              "event_indexes": [
+                1
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.0,
+              "rank": 2,
+              "excluded_events": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "manual_outside_match",
+      "matches": [
+        {
+          "index": 1,
+          "start_time": 100,
+          "end_time": 400
+        }
+      ],
+      "events": [
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 200,
+          "end": 201,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1,
+          "clip_start": 1000,
+          "clip_end": 1100
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 210,
+          "end": 211,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        }
+      ],
+      "highlights": [
+        {
+          "index": 1,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.9,
+          "event_positions": [
+            1,
+            2
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "name": "manual_outside_match_rank",
+          "pre": 10,
+          "post": 10,
+          "top": null,
+          "expected": [
+            {
+              "match_index": 1,
+              "start": 190.0,
+              "end": 221.0,
+              "event_indexes": [
+                1,
+                2
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.9,
+              "rank": 1,
+              "excluded_events": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "malformed_events",
+      "matches": [
+        {
+          "index": 1,
+          "start_time": 0,
+          "end_time": 600
+        }
+      ],
+      "events": [
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 100,
+          "end": 101,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 200,
+          "match_index": 1,
+          "score": 0.9
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 300,
+          "end": 301,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1.5
+        },
+        {
+          "signal_id": "",
+          "timestamp": 400,
+          "end": 401,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 250,
+          "end": null,
+          "match_index": 1,
+          "score": 0.9
+        },
+        {
+          "signal_id": 123,
+          "timestamp": 265,
+          "end": 266,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        }
+      ],
+      "highlights": [
+        {
+          "index": 1,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.9,
+          "event_positions": [
+            1
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 2,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.8,
+          "event_positions": [
+            2
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 3,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.7,
+          "event_positions": [
+            3
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 4,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.6,
+          "event_positions": [
+            4
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 5,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.55,
+          "event_positions": [
+            5
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 6,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.5,
+          "event_positions": [
+            6
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 7,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.45,
+          "event_positions": [
+            1
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "name": "malformed_default",
+          "pre": 10,
+          "post": 10,
+          "top": null,
+          "expected": [
+            {
+              "match_index": 1,
+              "start": 90.0,
+              "end": 111.0,
+              "event_indexes": [
+                1
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.9,
+              "rank": 1,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 190.0,
+              "end": 210.0,
+              "event_indexes": [
+                2
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.8,
+              "rank": 2,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 240.0,
+              "end": 260.0,
+              "event_indexes": [
+                5
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.55,
+              "rank": 3,
+              "excluded_events": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "sandwich",
+      "matches": [
+        {
+          "index": 1,
+          "start_time": 0.0,
+          "end_time": 600.0
+        }
+      ],
+      "events": [
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 79.2,
+          "end": 86.5,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "assist_indicator",
+          "timestamp": 108.1,
+          "end": 109.6,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1,
+          "clip_start": 108.1,
+          "clip_end": 109.6
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 118.6,
+          "end": 120.0,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        }
+      ],
+      "highlights": [
+        {
+          "index": 1,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.4,
+          "event_positions": [
+            1
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 2,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.3,
+          "event_positions": [
+            2
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 3,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.25,
+          "event_positions": [
+            3
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "name": "sandwich_0_45",
+          "pre": 0,
+          "post": 45,
+          "top": null,
+          "expected": [
+            {
+              "match_index": 1,
+              "start": 79.2,
+              "end": 118.6,
+              "event_indexes": [
+                1
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.4,
+              "rank": 1,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 108.1,
+              "end": 109.6,
+              "event_indexes": [
+                2
+              ],
+              "signal_ids": [
+                "assist_indicator"
+              ],
+              "score": 0.3,
+              "rank": 2,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 118.6,
+              "end": 165.0,
+              "event_indexes": [
+                3
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.25,
+              "rank": 3,
+              "excluded_events": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "zero_width_equal",
+      "matches": [
+        {
+          "index": 1,
+          "start_time": 0.0,
+          "end_time": 300.0
+        }
+      ],
+      "events": [
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 100.0,
+          "end": 100.0,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        },
+        {
+          "signal_id": "ko_indicator",
+          "timestamp": 100.0,
+          "end": 100.0,
+          "score": 0.9,
+          "evidence": {
+            "samples": 15
+          },
+          "match_index": 1
+        }
+      ],
+      "highlights": [
+        {
+          "index": 1,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.9,
+          "event_positions": [
+            1
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        },
+        {
+          "index": 2,
+          "match_index": 1,
+          "start": 0.0,
+          "end": 1.0,
+          "score": 0.5,
+          "event_positions": [
+            2
+          ],
+          "signal_ids": [
+            "ko_indicator"
+          ]
+        }
+      ],
+      "cases": [
+        {
+          "name": "zero_width_equal_default",
+          "pre": 10,
+          "post": 10,
+          "top": null,
+          "expected": [
+            {
+              "match_index": 1,
+              "start": 90.0,
+              "end": 110.0,
+              "event_indexes": [
+                1
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.9,
+              "rank": 1,
+              "excluded_events": []
+            },
+            {
+              "match_index": 1,
+              "start": 90.0,
+              "end": 110.0,
+              "event_indexes": [
+                2
+              ],
+              "signal_ids": [
+                "ko_indicator"
+              ],
+              "score": 0.5,
+              "rank": 2,
+              "excluded_events": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

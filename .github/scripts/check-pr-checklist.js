@@ -233,8 +233,9 @@ function scanRequiredSections(body) {
   const sectionStack = []; // 対象節の入れ子を保持する ({ level, kind })。入れ子が閉じたら外側へ復帰する
   let found = false;
   let selfTestFound = false; // Self-Test Report 節が存在したか (fail-closed の判定に使う)
+  let fastTrackFound = false; // Fast-Track 見出し (`概要 (Fast-Track)`) が可視の ATX heading として存在したか
   let selfTestItems = 0; // Self-Test Report 節内の checkbox 件数 (0 件も red にする)
-  const selfTestRows = []; // Self-Test Report 節内の task 行本文 (#945 の Fable 行走査に使う)
+  const selfTestRows = []; // Self-Test Report 節内の task 行本文 (#945 の俯瞰レビュー行走査に使う)
   let unchecked = 0;
   let checked = 0;
 
@@ -354,6 +355,9 @@ function scanRequiredSections(body) {
       while (sectionStack.length && level <= sectionStack[sectionStack.length - 1].level) {
         sectionStack.pop();
       }
+      if (/^概要[ \t]*\(fast-track\)[ \t]*$/i.test(text)) {
+        fastTrackFound = true;
+      }
       const hit = REQUIRED_SECTION_PATTERNS.find((pattern) => pattern.re.test(text));
       if (hit) {
         sectionStack.push({ level, kind: hit.kind });
@@ -390,7 +394,7 @@ function scanRequiredSections(body) {
     if (!inListContext) lastListIndent = null;
   }
 
-  return { unchecked, checked, found, selfTestFound, selfTestItems, selfTestRows };
+  return { unchecked, checked, found, selfTestFound, fastTrackFound, selfTestItems, selfTestRows };
 }
 
 /**
@@ -399,27 +403,31 @@ function scanRequiredSections(body) {
  * 参照があるため #936 の scope 拡大後も維持している。
  */
 function countAcceptanceCriteriaCheckboxes(body) {
-  const { unchecked, checked, found, selfTestFound, selfTestItems, selfTestRows } =
+  const { unchecked, checked, found, selfTestFound, fastTrackFound, selfTestItems, selfTestRows } =
     scanRequiredSections(body);
   return {
     unchecked,
     checked,
     hasAnySection: found,
     hasSelfTestSection: selfTestFound,
+    hasFastTrackSection: fastTrackFound,
     selfTestItems,
     selfTestRows,
   };
 }
 
-const FABLE_LABEL_RE = /Fable[ 	　]*俯瞰レビュー/;
+// モデル非依存の「俯瞰レビュー」欄を task 行先頭のラベル位置で検出する (#945 / #1234 / #1236)。
+// 他の Self-Test 行の注記内で「俯瞰レビュー」に言及しても 2 本重複と誤検知しないよう先頭アンカーする。
+const OVERVIEW_LABEL_RE = /^(?:[-*+]|\d+[.)])[ \t]+\[[xX\s]\][ \t]+(?:\*\*|`)?俯瞰レビュー/;
 // 未記入 placeholder の検出は **既知のトークンのみ**を見る。
 // 「山括弧が 1 組でもあれば未記入」とすると、正当な回答に含まれる <URL> や型名まで
 // 弾いて false-red になる (Codex adversarial-review round 2 [low])。
-const FABLE_PLACEHOLDER_RE = /finding[ 	]*N|消化[ 	]*M|残[ 	]*K|理由:[ 	]*\.\.\.|置き換える/;
+const OVERVIEW_PLACEHOLDER_RE =
+  /finding[ \t]*N|消化[ \t]*M|残[ \t]*K|理由:[ \t]*\.\.\.|手段\/モデル:[ \t]*(?:\.\.\.|<使用した手段・モデル>)|置き換える/;
 
 function isDocPath(p) {
-  // `.claude/skills/**/*.md` のような**振る舞いを規定する prompt** も documentation 側に含める。
-  // Fable の担当は「文書・方針・プロセス」(CLAUDE.md §Fable と Codex の棲み分け) であり、
+  // `.agents/skills/**/*.md` のような**振る舞いを規定する prompt** も documentation 側に含める。
+  // 俯瞰レビューの担当は「文書・方針・プロセス」(AGENTS.md §俯瞰レビューと Codex の棲み分け) であり、
   // skill prompt の改訂はまさにその対象。したがって拡張子 .md は一律 doc として扱う (#945 で明示)。
   return p.startsWith('docs/') || p.toLowerCase().endsWith('.md');
 }
@@ -428,16 +436,202 @@ function isSpecOrPlanPath(p) {
   return p.startsWith('docs/superpowers/specs/') || p.startsWith('docs/superpowers/plans/');
 }
 
-/** 起動条件: (a) doc-only PR / (b) specs・plans への新規ファイル追加 */
-function launchConditionApplies(files) {
-  if (!Array.isArray(files) || files.length === 0) return false;
-  const docOnly = files.every((f) => isDocPath(f.filename));
-  const addedSpecOrPlan = files.some((f) => f.status === 'added' && isSpecOrPlanPath(f.filename));
-  return docOnly || addedSpecOrPlan;
+function isExcludedFromOverviewRatio(p) {
+  // 通常の機能 PR で CHANGELOG だけ大きく追記した場合や Step 4 の日付単独 PR での誤発火を防ぐ (#1234)。
+  return p === 'CHANGELOG.md';
+}
+
+function fileChangedLines(f) {
+  if (typeof f.changes === 'number' && Number.isFinite(f.changes) && f.changes >= 0) {
+    return f.changes;
+  }
+  const add = typeof f.additions === 'number' && Number.isFinite(f.additions) && f.additions >= 0 ? f.additions : 0;
+  const del = typeof f.deletions === 'number' && Number.isFinite(f.deletions) && f.deletions >= 0 ? f.deletions : 0;
+  return add + del;
+}
+
+const OVERVIEW_DOC_LINES_THRESHOLD = 50;
+
+// check_scope.py の _SIZE_EXCLUDED_PATTERNS / MAX_PHASE_FILES / MAX_PHASE_LINES と同一基準 (declaration-catalog: phase-split-thresholds / fast-track-pr-criteria)。
+const MAX_PHASE_FILES = 30;
+const MAX_PHASE_LINES = 1000;
+const MAX_FAST_TRACK_LINES = 150;
+
+const SIZE_EXCLUDED_PATTERNS = [
+  /^tests\//,
+  /^gui\/src\/.*\.(?:test|spec)\.[^/]+$/,
+  /^gui\/src\/test-setup\.ts$/,
+  /^gui\/src-tauri\/tests\//,
+  /^scripts\/tests\//,
+  /^\.github\/scripts\/.*\.test\.[^/]+$/,
+  /^gui\/mutation-baseline\.json$/,
+  /^gui\/mutator\.accepted\.json$/,
+  /^image\/screenshot-manifest\.json$/,
+  /^allaganeye\/metadata_types\.py$/,
+  /^gui\/src\/types\/metadata\.generated\.ts$/,
+  /^docs\/superpowers\//,
+  /^docs\/archive\//,
+  /^docs\/audits\//,
+];
+
+function isExcludedFromSizeCount(filename) {
+  const norm = String(filename || '').replace(/\\/g, '/').replace(/^(?:\.\/)+/, '');
+  return SIZE_EXCLUDED_PATTERNS.some((re) => re.test(norm));
+}
+
+function computeEffectiveSize(files) {
+  let effectiveFiles = 0;
+  let effectiveAddedLines = 0;
+  for (const f of files || []) {
+    if (!f || !f.filename) continue;
+    if (f.status === 'removed' || isExcludedFromSizeCount(f.filename)) continue;
+    effectiveFiles += 1;
+    const add =
+      typeof f.additions === 'number' && Number.isFinite(f.additions) && f.additions >= 0
+        ? f.additions
+        : 0;
+    effectiveAddedLines += add;
+  }
+  return { effectiveFiles, effectiveAddedLines };
+}
+
+const SCOPE_CHECK_ROW_RE = /^(?:[-*+]|\d+[.)])[ \t]+\[[xX\s]\][ \t]+.*check_scope\.py/;
+const SCOPE_PLACEHOLDER_RE =
+  /origin\/<[^>\r\n]+>|<理由>|(?:理由|reason)[ \t]*[:：][ \t]*(?:\.\.\.|…|<[^>\r\n]*>)/i;
+const ALLOW_LARGE_FLAG_RE = /(?:^|[\s`])--allow-large(?=[\s`]|$)/;
+const ALLOW_LARGE_EXPLICIT_REASON_RE =
+  /(?:理由|reason)[ \t]*[:：][ \t]*([^\r\n)`]{3,})/i;
+
+/**
+ * 規模・スコープ検査 (Fast-Track 実質追加行数上限・俯瞰レビュー非該当 / Phase 分割閾値 + `--allow-large` 理由記録 / check_scope.py 行の未記入防止)。
+ *
+ * - Fast-Track (`## 概要 (Fast-Track)`) を可視の ATX 見出しとして宣言しているのに、実質追加行数が 150 行以上あるか、
+ *   または俯瞰レビュー起動条件に該当している場合は fail-closed。
+ * - 実質対象ファイル数 > 30 または実質追加行数 > 1,000 の大規模 PR では、Self-Test Report 内に
+ *   `check_scope.py` 行を置き、`--allow-large` と明示的な `理由: <承認理由>` を記載していなければ fail-closed。
+ * - Self-Test Report に `check_scope.py` 行がある場合、テンプレートの placeholder (`origin/<base>`, `<理由>`, `理由: ...`) が
+ *   残っていれば fail-closed (`origin/develop-0.4.0...HEAD` のような Git 差分記法は弾かない)。
+ *
+ * @returns {{ ok: true } | { ok: false, reason: string }}
+ */
+function validateScopeAndSizeGate(hasFastTrackSection, selfTestRows, files) {
+  const { effectiveFiles, effectiveAddedLines } = computeEffectiveSize(files);
+  const scopeRows = (selfTestRows || []).filter((r) => SCOPE_CHECK_ROW_RE.test(r));
+
+  if (scopeRows.length > 1) {
+    return {
+      ok: false,
+      reason: `Self-Test Report 節に \`check_scope.py\` の行が ${scopeRows.length} 本あります。1 本にしてください。`,
+    };
+  }
+  if (scopeRows.length === 1 && SCOPE_PLACEHOLDER_RE.test(scopeRows[0])) {
+    return {
+      ok: false,
+      reason:
+        '`check_scope.py` 行が未記入です (テンプレートの placeholder が残っています)。' +
+        '実際に `python3 scripts/check_scope.py --base origin/<実ブランチ>` を実行し、出力および `--allow-multi-scope` / `--allow-large` 使用時は `理由: <具体理由>` を記入してください。',
+    };
+  }
+
+  if (hasFastTrackSection) {
+    if (effectiveAddedLines >= MAX_FAST_TRACK_LINES) {
+      return {
+        ok: false,
+        reason:
+          `Fast-Track 定型本文 (\`## 概要 (Fast-Track)\`) が使われていますが、実質追加行数が ${effectiveAddedLines} 行 (>= ${MAX_FAST_TRACK_LINES} 行) あります。` +
+          '通常 (Standard) の PR テンプレートへ切り替えてください (`docs/l2-workflow.md` §PR body 規約)。',
+      };
+    }
+    const launch = evaluateLaunchCondition(files);
+    if (launch.applies) {
+      return {
+        ok: false,
+        reason:
+          `Fast-Track 定型本文 (\`## 概要 (Fast-Track)\`) が使われていますが、俯瞰レビュー起動条件 (${launch.reasons.join(' / ')}) に該当する PR は Fast-Track の対象外です。` +
+          '通常 (Standard) の PR テンプレートを使用し、俯瞰レビューを実施してください (`docs/l2-workflow.md` §PR body 規約)。',
+      };
+    }
+  }
+
+  const exceedsFiles = effectiveFiles > MAX_PHASE_FILES;
+  const exceedsLines = effectiveAddedLines > MAX_PHASE_LINES;
+  if (exceedsFiles || exceedsLines) {
+    const exceeded = [
+      exceedsFiles ? `effective files ${effectiveFiles} > ${MAX_PHASE_FILES}` : null,
+      exceedsLines ? `effective added lines ${effectiveAddedLines} > ${MAX_PHASE_LINES}` : null,
+    ]
+      .filter(Boolean)
+      .join(', ');
+    if (scopeRows.length === 0) {
+      return {
+        ok: false,
+        reason:
+          `Phase 分割基準 (${exceeded}) を超えていますが、Self-Test Report 節に \`check_scope.py\` の記録行がありません。` +
+          'Phase 分割を行うか、ユーザー承認済みの場合は `--allow-large` と `理由: <承認理由>` を Self-Test Report の `check_scope.py` 行に記載してください。',
+      };
+    }
+    const row = scopeRows[0];
+    const hasFlag = ALLOW_LARGE_FLAG_RE.test(row);
+    const reasonMatch = row.match(ALLOW_LARGE_EXPLICIT_REASON_RE);
+    if (!hasFlag || !reasonMatch || !reasonMatch[1].trim()) {
+      return {
+        ok: false,
+        reason:
+          `Phase 分割基準 (${exceeded}) を超えていますが、\`check_scope.py\` 行に \`--allow-large\` と \`理由: <ユーザー承認内容>\` が記載されていません。` +
+          'Phase 分割を行うか、`--allow-large (理由: <承認理由>)` を明記してください。',
+      };
+    }
+  }
+
+  return { ok: true };
 }
 
 /**
- * Fable 俯瞰レビュー行の semantic 検査 (#945)。
+ * 俯瞰レビューの起動条件 (#945 / #1234 / Stage 1-1 軽微 doc 除外):
+ *   (a) CHANGELOG.md を除く全変更ファイルが doc かつ doc 変更行数が 50 行以上
+ *   (b) docs/superpowers/{specs,plans}/ への新規ファイル追加 (行数不問)
+ *   (c) CHANGELOG.md を除く変更ファイルのうち doc ファイル数が過半かつ doc 変更行数が 50 行以上
+ *   (d) CHANGELOG.md を除く doc 変更行数が 50 行以上かつ全変更行数の 50% 以上
+ *
+ * @returns {{ applies: boolean, reasons: string[] }}
+ */
+function evaluateLaunchCondition(files) {
+  if (!Array.isArray(files) || files.length === 0) {
+    return { applies: false, reasons: [] };
+  }
+  const reasons = [];
+  const addedSpecOrPlan = files.some((f) => f.status === 'added' && isSpecOrPlanPath(f.filename));
+  const ratioFiles = files.filter((f) => !isExcludedFromOverviewRatio(f.filename));
+
+  let docOnly = false;
+  let docMajority = false;
+  let docLineDominant = false;
+  if (ratioFiles.length > 0) {
+    const docFiles = ratioFiles.filter((f) => isDocPath(f.filename));
+    const docLines = docFiles.reduce((sum, f) => sum + fileChangedLines(f), 0);
+    const totalLines = ratioFiles.reduce((sum, f) => sum + fileChangedLines(f), 0);
+    const meetsDocThreshold = docLines >= OVERVIEW_DOC_LINES_THRESHOLD;
+    docOnly = docFiles.length === ratioFiles.length && meetsDocThreshold;
+    docMajority =
+      docFiles.length < ratioFiles.length && docFiles.length * 2 > ratioFiles.length && meetsDocThreshold;
+    docLineDominant =
+      docFiles.length < ratioFiles.length && meetsDocThreshold && totalLines > 0 && docLines * 2 >= totalLines;
+  }
+
+  if (docOnly) reasons.push(`(a) doc-only PR (${OVERVIEW_DOC_LINES_THRESHOLD} 行以上)`);
+  if (addedSpecOrPlan) reasons.push('(b) specs/plans への新規追加');
+  if (docMajority) reasons.push(`(c) doc ファイル過半 (${OVERVIEW_DOC_LINES_THRESHOLD} 行以上)`);
+  if (docLineDominant) reasons.push(`(d) doc 変更行数 ${OVERVIEW_DOC_LINES_THRESHOLD} 行以上かつ 50% 以上`);
+
+  return { applies: reasons.length > 0, reasons };
+}
+
+function launchConditionApplies(files) {
+  return evaluateLaunchCondition(files).applies;
+}
+
+/**
+ * 俯瞰レビュー行の semantic 検査 (#945 / #1236 モデル非依存化)。
  *
  * **走査対象は Self-Test Report 節の task 行だけ** (`selfTestRows`)。本文全体から
  * 最初に見つかった 1 行を見る実装では、節の外に準拠した decoy 行を置いたり、
@@ -450,19 +644,19 @@ function launchConditionApplies(files) {
  *
  * @returns {{ ok: true } | { ok: false, reason: string }}
  */
-function validateFableRow(selfTestRows, files) {
-  const rows = (selfTestRows || []).filter((r) => FABLE_LABEL_RE.test(r));
+function validateOverviewReviewRow(selfTestRows, files) {
+  const rows = (selfTestRows || []).filter((r) => OVERVIEW_LABEL_RE.test(r));
 
   // 行の不在は **起動条件に該当する PR でのみ** red。該当しない PR にまで行の存在を
-  // 強制すると、Fable と無関係な PR が本欄の有無で落ちる。
+  // 強制すると、俯瞰レビューと無関係な PR が本欄の有無で落ちる。
   // 該当 PR での削除は塞がる = round 2 [high] の bypass は閉じている。
   if (rows.length === 0) {
     if (launchConditionApplies(files)) {
       return {
         ok: false,
         reason:
-          'Fable 俯瞰レビューの起動条件に該当する PR ですが、Self-Test Report 節に ' +
-          '`Fable 俯瞰レビュー` の行がありません。テンプレートの行を削除・改変しないでください ' +
+          '俯瞰レビューの起動条件に該当する PR ですが、Self-Test Report 節に ' +
+          '`俯瞰レビュー` の行がありません。テンプレートの行を削除・改変しないでください ' +
           '(節の外に置いた行は数えません)。',
       };
     }
@@ -471,17 +665,17 @@ function validateFableRow(selfTestRows, files) {
   if (rows.length > 1) {
     return {
       ok: false,
-      reason: `Self-Test Report 節に \`Fable 俯瞰レビュー\` の行が ${rows.length} 本あります。1 本にしてください。`,
+      reason: `Self-Test Report 節に \`俯瞰レビュー\` の行が ${rows.length} 本あります。1 本にしてください。`,
     };
   }
   const row = rows[0];
 
-  if (FABLE_PLACEHOLDER_RE.test(row)) {
+  if (OVERVIEW_PLACEHOLDER_RE.test(row)) {
     return {
       ok: false,
       reason:
-        'Fable 俯瞰レビュー行が未記入です (テンプレートの placeholder が残っています)。' +
-        '`実施 (finding <実数> 件 / 消化 <実数> 件 / 残 <実数> 件)` か `非実施 (理由: ...)` に置き換えてください。',
+        '俯瞰レビュー行が未記入です (テンプレートの placeholder が残っています)。' +
+        '`実施 (手段/モデル: <使用した手段・モデル> / finding <実数> 件 / 消化 <実数> 件 / 残 <実数> 件)` か `非実施 (理由: ...)` に置き換えてください。',
     };
   }
 
@@ -489,7 +683,7 @@ function validateFableRow(selfTestRows, files) {
     return {
       ok: false,
       reason:
-        'Fable 俯瞰レビュー行に `未実施` / `未実行` と書かれています。' +
+        '俯瞰レビュー行に `未実施` / `未実行` と書かれています。' +
         '本欄の語彙は `実施` または `非実施` の 2 つだけです (`非実施` は起動条件に該当しなかったことを意味します)。',
     };
   }
@@ -497,7 +691,7 @@ function validateFableRow(selfTestRows, files) {
   const declaredHijisshi = /非実施/.test(row);
   const declaredJisshi = !declaredHijisshi && /実施/.test(row);
   if (!declaredJisshi && !declaredHijisshi) {
-    return { ok: false, reason: 'Fable 俯瞰レビュー行が `実施` / `非実施` のどちらでもありません。' };
+    return { ok: false, reason: '俯瞰レビュー行が `実施` / `非実施` のどちらでもありません。' };
   }
 
   if (declaredJisshi) {
@@ -514,18 +708,15 @@ function validateFableRow(selfTestRows, files) {
   }
 
   // 非実施 — 起動条件に該当していないことを変更ファイルで裏取りする (files は完全前提)
-  const docOnly = files.every((f) => isDocPath(f.filename));
-  const addedSpecOrPlan = files.some((f) => f.status === 'added' && isSpecOrPlanPath(f.filename));
-  if (docOnly || addedSpecOrPlan) {
-    const which = [docOnly ? '(a) doc-only PR' : null, addedSpecOrPlan ? '(b) specs/plans への新規追加' : null]
-      .filter(Boolean)
-      .join(' / ');
+  const launch = evaluateLaunchCondition(files);
+  if (launch.applies) {
+    const which = launch.reasons.join(' / ');
     return {
       ok: false,
       reason:
-        `Fable 俯瞰レビューの起動条件 ${which} に該当していますが \`非実施\` と記入されています。` +
-        '`Agent(subagent_type=allaganeye-fable-consult)` を実行し ' +
-        '`実施 (finding N 件 / 消化 M 件 / 残 K 件)` を実数で記入してください。',
+        `俯瞰レビューの起動条件 ${which} に該当していますが \`非実施\` と記入されています。` +
+        '独立セッション / 別モデルで俯瞰レビュー（docs/overview-review-guide.md の観点）を実行し ' +
+        '`実施 (手段/モデル: ... / finding N 件 / 消化 M 件 / 残 K 件)` を実数で記入してください。',
     };
   }
   return { ok: true };
@@ -535,10 +726,44 @@ function validateFableRow(selfTestRows, files) {
 // 互換のため維持。内部に await はないが、yml 側 `await` を可能にするため Promise 返却が必要。
 async function checkPrChecklist({ github, context, core }) {
   const pr = context.payload.pull_request;
-  const body = pr.body || '';
+  // #1102: PR 本文は **event payload のスナップショットではなく API の最新**を読む。
+  // rerun は元イベントの payload を再生するため、本文を直した後の再実行が古い内容で
+  // 評価され、同じ理由で永久に red のままになる (実例: PR #1087 の run 40429109702 は
+  // attempt 2 でも未チェック 1 件で failure。同時点の本文は未チェック 0 件)。
+  // 取得に失敗した場合は payload に fallback する — fallback 先は修正前と同じ挙動であり、
+  // fail-closed にすると GitHub API の一時障害で全 PR (Dependabot 含む) が red になる。
+  let body = pr.body || '';
+  try {
+    const canFetch =
+      github &&
+      github.rest &&
+      github.rest.pulls &&
+      typeof github.rest.pulls.get === 'function' &&
+      context.repo &&
+      pr.number;
+    if (canFetch) {
+      const res = await github.rest.pulls.get({
+        owner: context.repo.owner,
+        repo: context.repo.repo,
+        pull_number: pr.number,
+      });
+      const fresh = res && res.data ? res.data.body : undefined;
+      if (typeof fresh === 'string' || fresh === null) body = fresh || '';
+    }
+  } catch (e) {
+    core.info(
+      `PR 本文の最新取得に失敗したため event payload の本文で評価します: ${e.message}`
+    );
+  }
   const isBot = Boolean(pr.user && pr.user.type === 'Bot');
-  const { unchecked, checked, hasSelfTestSection, selfTestItems, selfTestRows } =
-    countAcceptanceCriteriaCheckboxes(body);
+  const {
+    unchecked,
+    checked,
+    hasSelfTestSection,
+    hasFastTrackSection,
+    selfTestItems,
+    selfTestRows,
+  } = countAcceptanceCriteriaCheckboxes(body);
 
   if (unchecked > 0) {
     core.setFailed(
@@ -575,7 +800,7 @@ async function checkPrChecklist({ github, context, core }) {
     return;
   }
 
-  // #945: Fable 行の semantic 検査。checkbox の消化だけでは「実行せずに緑」を防げない。
+  // #945: 俯瞰レビュー行の semantic 検査。checkbox の消化だけでは「実行せずに緑」を防げない。
   // **files が完全に取れなければ fail-closed**。required status check で silent skip は
   // false-green (Codex adversarial-review round 2 [medium])。workflow 側で
   // `permissions: pull-requests: read` を宣言済み。
@@ -607,15 +832,23 @@ async function checkPrChecklist({ github, context, core }) {
   if (!files || files.length === 0) {
     core.setFailed(
       `PR の変更ファイル一覧を取得できませんでした (${fileError || 'empty file list'})。` +
-        'Fable 俯瞰レビュー欄の検査が成立しないため fail-closed で落としています。' +
+        '俯瞰レビュー欄の検査が成立しないため fail-closed で落としています。' +
         'job を再実行するか、workflow の `permissions: pull-requests: read` を確認してください。'
     );
     return;
   }
-  const fable = validateFableRow(selfTestRows, files);
-  if (!fable.ok) {
+  const overview = validateOverviewReviewRow(selfTestRows, files);
+  if (!overview.ok) {
     core.setFailed(
-      `${fable.reason} 詳細は .claude/skills/review-pr/SKILL.md §「optional 俯瞰レビュー」を参照。`
+      `${overview.reason} 詳細は .agents/skills/review-pr/SKILL.md §「optional 俯瞰レビュー」を参照。`
+    );
+    return;
+  }
+
+  const scopeAndSize = validateScopeAndSizeGate(hasFastTrackSection, selfTestRows, files);
+  if (!scopeAndSize.ok) {
+    core.setFailed(
+      `${scopeAndSize.reason} 詳細は docs/l2-workflow.md §「PR 作成 Pre-flight」/ §「PR body 規約」を参照。`
     );
     return;
   }
@@ -625,8 +858,12 @@ async function checkPrChecklist({ github, context, core }) {
 
 module.exports = checkPrChecklist;
 module.exports.countAcceptanceCriteriaCheckboxes = countAcceptanceCriteriaCheckboxes;
-module.exports.validateFableRow = validateFableRow;
-// #946: `check-preflight-freshness.js` が「GitHub が隠す範囲」の判定を共有するために使う。
-// 同じ近似を 2 本持つと、片方だけ renderer 実測に追従して乖離する (#967 が潰した乖離 14 件と
-// 同じ構図)。判定は 1 箇所に置く。
+module.exports.validateOverviewReviewRow = validateOverviewReviewRow;
+module.exports.validateScopeAndSizeGate = validateScopeAndSizeGate;
+module.exports.computeEffectiveSize = computeEffectiveSize;
+module.exports.isExcludedFromSizeCount = isExcludedFromSizeCount;
+module.exports.launchConditionApplies = launchConditionApplies;
 module.exports.stripInlineComments = stripInlineComments;
+module.exports.MAX_PHASE_FILES = MAX_PHASE_FILES;
+module.exports.MAX_PHASE_LINES = MAX_PHASE_LINES;
+module.exports.MAX_FAST_TRACK_LINES = MAX_FAST_TRACK_LINES;

@@ -23,6 +23,15 @@ describe('exportReducer', () => {
     expect(exportReducer('running', { type: 'EXPORT_ERROR' })).toBe('error');
   });
 
+  // #1175: kill_tracked_processes が [中断] を経ずに呼ばれ、start_export が
+  // summary.cancelled=true で resolve した場合 (minimap と同じ
+  // belt-and-suspenders)。これが無いと running のまま永久スタックする。
+  it('goes running -> idle on CANCEL_CONFIRMED (defensive: skip-CANCEL_CLICKED path)', () => {
+    expect(exportReducer('running', { type: 'CANCEL_CONFIRMED' })).toBe(
+      'idle',
+    );
+  });
+
   it('goes cancelling -> idle on CANCEL_CONFIRMED', () => {
     expect(exportReducer('cancelling', { type: 'CANCEL_CONFIRMED' })).toBe(
       'idle',
@@ -56,5 +65,8 @@ describe('exportReducer', () => {
     expect(exportReducer('completed', { type: 'CANCEL_CLICKED' })).toBe(
       'completed',
     );
+    // #1175: an unrelated event while running must not fall through to the
+    // CANCEL_CONFIRMED guard (keeps that guard from matching everything).
+    expect(exportReducer('running', { type: 'RESTART' })).toBe('running');
   });
 });

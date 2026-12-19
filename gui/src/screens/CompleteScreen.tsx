@@ -113,8 +113,17 @@ export function CompleteScreen() {
   // #944 §D: masked fallback は 0 暗転時に自動発火するが、GUI へは何も伝えて
   // いなかった (`masked_fallback_used` は schema にあるのにどこにも描画されて
   // いない)。ユーザーは通常経路との違いを知る手段が無かった。
+  // #1136: 明示的に「マスク録画」を選んだ場合 (`masked=true`) も resolved な
+  // `masked_fallback_used` は true になるため、文言を分けないと「選んだのに
+  // 自動で切り替えたと書かれる」矛盾になる。
   const maskedFallbackUsed =
     metadata.detection_params?.masked_fallback_used === true;
+  const maskedRequestedExplicitly = metadata.detection_params?.masked === true;
+
+  // #1141 review: §1.2 -- 試合 0 件で disabled になる導線 (ミニマップ / KO /
+  // ASSIST / クリップ) に理由を出す。条件は 3 つとも同じ 1 つ。
+  const noMatches = metadata.matches.length === 0;
+  const noMatchesReason = '試合が検出されていません。先に動画を検出してください';
 
   return (
     <div className={styles.screen} data-testid="complete-screen">
@@ -124,11 +133,25 @@ export function CompleteScreen() {
           className={styles.fallbackNotice}
           role="status"
           data-testid="complete-masked-fallback-notice"
+          data-detection-path={
+            maskedRequestedExplicitly ? 'masked-explicit' : 'masked-auto'
+          }
         >
-          通常の検知で暗転が見つからなかったため、<b>マスク録画向けの経路</b>
-          （CLI の <code>--masked</code> 相当）に自動で切り替えて検知しました。
-          結果が期待と違う場合は、CLI で <code>--masked</code> や{' '}
-          <code>--vtuber</code> を明示して再検知してください。
+          {maskedRequestedExplicitly ? (
+            <>
+              選択した <b>マスク録画</b> の経路（<code>--masked</code> 相当）で
+              検知しました。結果が期待と違う場合は、[詳細設定] の検知しきい値を
+              調整するか、配信レイアウトの録画なら検知経路で「配信レイアウト」を
+              選んで再検知してください。
+            </>
+          ) : (
+            <>
+              通常の検知で暗転が見つからなかったため、<b>マスク録画向けの経路</b>
+              （<code>--masked</code> 相当）に自動で切り替えて検知しました。
+              結果が期待と違う場合は、[詳細設定] の検知経路で「マスク録画」または
+              「配信レイアウト」を選んで再検知してください。
+            </>
+          )}
         </div>
       )}
       <div className={styles.topBar}>
@@ -216,15 +239,66 @@ export function CompleteScreen() {
           >
             ⬦ 全試合書き出し
           </button>
-          <button
-            type="button"
-            className={styles.exportAllButton}
-            onClick={() => navigate('minimap')}
-            disabled={metadata.matches.length === 0}
-            aria-label="ミニマップ切抜き"
+          <DisabledTooltip
+            disabled={noMatches}
+            reason={noMatchesReason}
+            inlineHint
           >
-            ⬦ ミニマップ切抜き
-          </button>
+            {(p) => (
+              <button
+                type="button"
+                className={styles.exportAllButton}
+                onClick={() => navigate('minimap')}
+                disabled={noMatches}
+                aria-label="ミニマップ切抜き"
+                {...p}
+              >
+                ⬦ ミニマップ切抜き
+              </button>
+            )}
+          </DisabledTooltip>
+          {/* #1106 Phase 2: KO / ASSIST 検出画面への導線。キャリブレーションは
+              試合区間内のフレームで行うため、試合 0 件では実行できない
+              (ミニマップ切抜きと同じ disabled 条件)。 */}
+          <DisabledTooltip
+            disabled={noMatches}
+            reason={noMatchesReason}
+            inlineHint
+          >
+            {(p) => (
+              <button
+                type="button"
+                className={styles.exportAllButton}
+                onClick={() => navigate('indicators')}
+                disabled={noMatches}
+                aria-label="KO / ASSIST を検出"
+                {...p}
+              >
+                ⬦ KO / ASSIST を検出
+              </button>
+            )}
+          </DisabledTooltip>
+          {/* #1131 Phase B2: KO / ASSIST の前後を切り抜く画面への導線。
+              候補 (`metadata.events`) は indicators の実行後にしか無いが、
+              未検出のときは画面側が「先に検出してください」を出す。 */}
+          <DisabledTooltip
+            disabled={noMatches}
+            reason={noMatchesReason}
+            inlineHint
+          >
+            {(p) => (
+              <button
+                type="button"
+                className={styles.exportAllButton}
+                onClick={() => navigate('clips')}
+                disabled={noMatches}
+                aria-label="クリップ切り抜き"
+                {...p}
+              >
+                ⬦ クリップ切り抜き
+              </button>
+            )}
+          </DisabledTooltip>
           <button
             type="button"
             className={styles.closeButton}

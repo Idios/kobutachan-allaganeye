@@ -372,6 +372,28 @@ UNCHECKED_PROSE: dict[tuple[str, ...], str] = {
         "「Documented values」+「Free string: readers must accept unknown values」= "
         "意図的な open enum。閉じた集合として検査すると将来の detector 追加で false-red になる"
     ),
+    ("$defs", "IndicatorLayout", "properties", "scale"): (
+        "「1080p 参照レイアウトに対する倍率」は同梱テンプレートとの比であり、payload 単体では"
+        "検証できない (正の値であることは schema の exclusiveMinimum: 0 が機械化済み)。"
+        "比の意味付けの正は docs/superpowers/specs/2026-11-12-l4-ko-assist-indicator-appearance.md"
+    ),
+    ("$defs", "IndicatorLayout", "properties", "source"): (
+        "「Documented values」+「Free string: readers must accept unknown values」= "
+        "CaptureRegion.source と同じ意図的な open enum。閉じた集合として検査すると将来の"
+        "解決経路追加 (ユーザー指定領域 fallback 等) で false-red になる。"
+        "unknown 値を受容すること自体は tests/test_indicators.py の"
+        "test_layout_payload_accepts_unknown_source が pin している"
+    ),
+    ("$defs", "HighlightEvent", "properties", "clip_start"): (
+        "「両方揃って初めて有効」「束ねない」は **consumer が守る解釈の契約**で、writer の"
+        "payload 単体では違反状態を作れない (writer は常に両方書くか両方書かないか)。"
+        "片方だけ / 逆転区間を無視する挙動は tests/test_clips.py の"
+        "test_half_specified_clip_window_is_ignored / test_invalid_clip_window_is_ignored と、"
+        "gui/src/utils/clipWindow.ts の overrideWindowFor のテストが pin している"
+    ),
+    ("$defs", "HighlightEvent", "properties", "clip_end"): (
+        "clip_start と同一の主張 (ペアで有効 / end > start) の再掲。同上"
+    ),
     ("$defs", "CaptureRegions"): (
         "coarse がどの検出器由来かの説明 (OBS は FULL_FRAME 等) は検出経路の記述であり、"
         "payload の形の契約ではない。検出経路の pin は tests/test_capture_region.py 側"
@@ -388,6 +410,40 @@ UNCHECKED_PROSE: dict[tuple[str, ...], str] = {
     ("$defs", "Gap"): ("properties/gaps と同一の主張 (min_gap=300.0) の再掲。同上"),
     ("$defs", "Match", "properties", "start_time"): (
         "「>= 0」は minimum: 0 で JSON Schema 側が既に機械化済み。散文ではない"
+    ),
+    ("properties", "events"): (
+        "「Consumers must ignore unknown fields / unknown signal_id」は **reader の義務**で"
+        "あり、writer が出す payload では違反状態を構成できない。writer 側の許容は"
+        "additionalProperties: true が機械化しており、reader 側は GUI の"
+        "IndicatorsScreen.test.tsx が pin している"
+    ),
+    ("$defs", "HighlightEvent"): (
+        "「signal_id is a free string (NOT an enum)」と「consumers must ignore ...」は"
+        "properties/events と同じ **reader の義務** + 意図的な open enum。"
+        "open enum を開いた集合で assert すると信号追加のたびに false-red になる"
+    ),
+    ("$defs", "HighlightEvent", "properties", "signal_id"): (
+        "「Documented values」+「readers must ignore unknown values」= CaptureRegion.source /"
+        "IndicatorLayout.source と同じ意図的な open enum。unknown 値を受容すること自体は"
+        "tests/test_indicators_events.py の test_signal_id_is_not_an_enum が pin している"
+    ),
+    ("$defs", "HighlightEvent", "properties", "timestamp"): (
+        "「absolute seconds from the start of the source recording」は payload 単体では"
+        "検証できない (試合相対との区別には GT 突合が要る)。値が 0 以上であることは"
+        "schema の minimum: 0 が機械化済み。時刻基準の正は"
+        "docs/superpowers/specs/2026-11-16-l4-event-output-format-design.md"
+    ),
+    ("$defs", "HighlightEvent", "properties", "match_index"): (
+        "「Always present so consumers only handle one shape」は schema の required が"
+        "既に機械化しており、producer 側は test_producer_emits_exactly_the_documented_keys"
+        "がキー集合を pin している"
+    ),
+    ("$defs", "Highlight", "properties", "start"): (
+        "「absolute seconds from the start of the source recording」は"
+        "HighlightEvent.timestamp と同じ時間基準で、payload 単体では検証できない。"
+        "値が 0 以上であることは schema の minimum: 0 が機械化済み。"
+        "生成元は `to_highlights` が `Streak.start` を写すことを"
+        "tests/test_highlight_selection.py が pin している"
     ),
 }
 
@@ -749,6 +805,28 @@ def test_resolver_rejects_dirty_pattern(
         resolve_output_path(
             _export_match(), pattern, output_dir=out_dir, source_video=source
         )
+
+
+def test_resolver_rejects_reserved_temp_file_name(tmp_path: Path) -> None:
+    """ae-eval7 Codex P2: 一時ファイル命名規則に一致する最終名を予約として拒否する。"""
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    source = tmp_path / "sample.mkv"
+    source.write_bytes(b"SRC")
+    pattern = ".allaganeye-part.match_{idx:03}.0123456789ab.part.mp4"
+    with pytest.raises(ConfigValidationError) as exc_info:
+        resolve_output_path(
+            _export_match(), pattern, output_dir=out_dir, source_video=source
+        )
+    assert "reserved temporary-file name" in str(exc_info.value)
+    # 接頭辞が同じだけの普通の名前は通す
+    ok = resolve_output_path(
+        _export_match(),
+        ".allaganeye-part.note.mp4",
+        output_dir=out_dir,
+        source_video=source,
+    )
+    assert ok.name == ".allaganeye-part.note.mp4"
 
 
 def test_backslash_traversal_never_escapes_the_output_dir(tmp_path: Path) -> None:
@@ -1202,22 +1280,28 @@ def _assert_os_treats_as_one_file(tmp_path: Path, a: str, b: str) -> None:
 def test_resolve_output_paths_rejects_win32_folded_identity_collision(
     tmp_path: Path, second: str
 ):
-    """A trailing dot / space is dropped by Win32 but kept by ``PurePath``."""
+    """A trailing dot / space is dropped by Win32 but kept by ``PurePath``.
+
+    ae-eval5 runner-05: 末尾のドット/空白はパス長で挙動が変わるため sandbox で
+    事前に拒否する (旧: 重複検出で衝突を検出していた)。
+    """
     out_dir = tmp_path / "out"
     source = tmp_path / "in.mp4"
     # The pattern is bare ``{type}`` so the trailing character stays last.
     matches = make_pair("clip.mp4", second)
-    # ... and the two renderings differ as text, so a string-keyed check --
-    # the very thing this section replaced -- would not have caught them.
     assert second != "clip.mp4"
-    _assert_each_passes_containment(matches, "{type}", out_dir, source)
     _assert_os_treats_as_one_file(tmp_path, "clip.mp4", second)
+
+    with pytest.raises(ConfigValidationError) as exc:
+        resolve_output_path(
+            matches[1], "{type}", output_dir=out_dir, source_video=source
+        )
+    assert exc.value.exit_code == 5
+    assert "trailing dot/space" in str(exc.value)
 
     with pytest.raises(ConfigValidationError) as exc:
         resolve_output_paths(matches, "{type}", output_dir=out_dir, source_video=source)
     assert exc.value.exit_code == 5
-    assert "'clip.mp4'" in str(exc.value)
-    assert repr(second) in str(exc.value)
 
 
 @pytest.mark.skipif(
@@ -1240,6 +1324,27 @@ def test_resolve_output_paths_keeps_trailing_dot_pair_legal_on_posix(
 
 @pytest.mark.skipif(
     sys.platform != "win32", reason="Win32 strips trailing dots/spaces; POSIX does not"
+)
+def test_resolve_output_paths_rejects_windows_trailing_dot_or_space_name_pattern(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    """ae-eval5 runner-05: 末尾の空白/ドットは Windows ではパス長で挙動が変わる。"""
+    monkeypatch.setattr(pool_module, "_IS_WINDOWS", True)
+    matches = make_matches(1)
+    for pattern in ("clip{idx:03}.mp4 ", "clip{idx:03}.mp4."):
+        with pytest.raises(ConfigValidationError) as exc_info:
+            resolve_output_paths(
+                matches,
+                pattern,
+                output_dir=tmp_path,
+                source_video=tmp_path / "in.mp4",
+            )
+        assert "trailing dot/space" in str(exc_info.value)
+
+
+@pytest.mark.skipif(
+    sys.platform != "win32",
+    reason="Win32 strips trailing dots/spaces; POSIX keeps them literal",
 )
 def test_resolve_output_paths_keeps_dots_only_component_distinct(
     tmp_path: Path,
@@ -1327,6 +1432,159 @@ def test_colon_stays_legal_off_windows(tmp_path: Path):
         source_video=tmp_path / "in.mp4",
     )
     assert got == [out_dir / "a:b", out_dir / "c:d"]
+
+
+def test_render_and_sandbox_resolves_via_shared_path_helper(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ae-eval6 X2: 出力先チェックの解決も書き込みと同じ変換 (`os_path`) を通る。
+
+    素の `Path.resolve()` は 260 文字超でジャンクションをたどらず、`-o` の外への
+    脱出と元動画の上書きを素通りさせる。3 つの解決すべてが `resolve_for_check` を
+    経由することを固定する (LongPathsEnabled=1 の CI でも退行を検出できる)。
+    """
+    from allaganeye.export import paths as paths_module
+
+    calls: list[Path] = []
+    original = paths_module.resolve_for_check
+
+    def spy(path: Path) -> Path:
+        calls.append(path)
+        return original(path)
+
+    monkeypatch.setattr(pool_module, "resolve_for_check", spy)
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    source = tmp_path / "in.mp4"
+    source.write_bytes(b"SRC")
+    resolve_output_paths(
+        make_pair("a", "b"),
+        "{type}",
+        output_dir=out_dir,
+        source_video=source,
+    )
+    assert calls == [
+        out_dir,
+        out_dir / "a",
+        source,
+        out_dir,
+        out_dir / "b",
+        source,
+    ]
+
+
+def test_display_path_helpers_strip_extended_prefix() -> None:
+    r"""ae-eval7 gf7-01 / runner7-02: 表示用ヘルパは `\\?\` を外し、正しいパスを出す。"""
+    from allaganeye.export.paths import display_os_error, strip_extended_prefix
+
+    assert str(strip_extended_prefix(Path("\\\\?\\C:\\x\\y"))) == "C:\\x\\y"
+    assert (
+        str(strip_extended_prefix(Path("\\\\?\\UNC\\srv\\share\\x")))
+        == "\\\\srv\\share\\x"
+    )
+    err = OSError(13, "Permission denied", "\\\\?\\C:\\x\\out.mp4")
+    assert display_os_error(err) == "[Errno 13] Permission denied: C:\\x\\out.mp4"
+    unc = PermissionError(13, "Permission denied", "\\\\?\\UNC\\srv\\share\\x.mp4")
+    assert (
+        display_os_error(unc) == "[Errno 13] Permission denied: \\\\srv\\share\\x.mp4"
+    )
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows extended path OSError")
+def test_display_os_error_reads_real_long_path_as_extended_stripped(
+    tmp_path: Path,
+) -> None:
+    """ae-eval7 gf7-01: 実際の長いパス OSError で壊れた表示にならない。"""
+    from allaganeye.export.paths import display_os_error, os_path
+
+    target = tmp_path / ("a" * 260)
+    with pytest.raises(OSError) as exc_info:
+        os.stat(os_path(target))
+    exc = exc_info.value
+    shown = display_os_error(exc)
+    assert "\\\\?\\" not in shown
+    assert "\\\\\\" not in shown
+    assert shown.endswith(str(target))
+    winerror = getattr(exc, "winerror", None)
+    if winerror is not None:
+        assert shown.startswith(f"[WinError {winerror}] {exc.strerror}: ")
+
+
+def test_path_error_note_distinguishes_too_long_and_invalid_characters() -> None:
+    """ae-eval7 runner7-03 / ADV-02: WinError 123 は短いパスなら invalid と案内する。"""
+    from allaganeye.export.paths import path_error_note
+
+    too_long = OSError(22, "filename or extension is too long")
+    too_long.winerror = 206  # type: ignore[attr-defined]
+    assert "path is too long" in path_error_note(Path("C:/short"), too_long)
+    if os.name == "nt":
+        invalid = OSError(22, "syntax invalid")
+        invalid.winerror = 123  # type: ignore[attr-defined]
+        assert "invalid characters" in path_error_note(Path("C:/a<b"), invalid)
+        long_invalid = Path("C:/" + "a" * 260)
+        assert "path is too long" in path_error_note(long_invalid, invalid)
+    assert path_error_note(Path("C:/short"), OSError(5, "access denied")) == ""
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows long paths")
+def test_os_path_uses_utf16_units_for_emoji_paths(tmp_path: Path) -> None:
+    """ae-eval6 runner-02: 絵文字で UTF-16 長が 240 を超えるパスに接頭辞を付ける。"""
+    from allaganeye.export.paths import os_path, strip_extended_prefix
+
+    target = tmp_path / (chr(0x1F600) * 110)
+    assert len(str(target)) < 240
+    assert len(str(target).encode("utf-16-le")) // 2 >= 240
+    extended = os_path(target)
+    assert str(extended).startswith("\\\\?\\")
+    assert os_path(extended) == extended
+    assert str(strip_extended_prefix(extended)) == str(target)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows junction")
+def test_resolver_rejects_junction_escape_from_long_output_dir(tmp_path: Path) -> None:
+    """ae-eval6 X2: 260 文字超の `-o` の中のジャンクションを通る出力を拒否する。
+
+    書き込みは `\\\\?\\` 付きでジャンクションをたどるため、確認だけが素の`
+    `resolve()` でジャンクションを見落とすと、元動画が exit 0 で上書きされる。
+    """
+    import subprocess
+
+    from allaganeye.export.paths import os_path
+
+    short_out = tmp_path / "out"
+    short_out.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    source = outside / "src.mp4"
+    source.write_bytes(b"ORIGINAL")
+    link = short_out / "esc"
+    made = subprocess.run(
+        ["cmd", "/c", "mklink", "/J", str(link), str(outside)],
+        capture_output=True,
+    )
+    if made.returncode != 0:
+        pytest.skip(f"junction creation failed: {made.stderr!r}")
+    long_parent = tmp_path / ("d" * 90) / ("e" * 90) / ("f" * 40)
+    long_out = long_parent / "out"
+    os_path(long_parent).mkdir(parents=True, exist_ok=True)
+    os_path(short_out).rename(os_path(long_out))
+    assert len(str(long_out)) > 260
+    try:
+        with pytest.raises(ConfigValidationError):
+            resolve_output_paths(
+                [_export_match()],
+                "esc/src.mp4",
+                output_dir=long_out,
+                source_video=source,
+            )
+        assert os_path(source).read_bytes() == b"ORIGINAL"
+    finally:
+        link_moved = long_out / "esc"
+        try:
+            os.rmdir(os_path(link_moved))
+        except OSError:
+            pass
+        shutil.rmtree(os_path(tmp_path / ("d" * 90)), ignore_errors=True)
 
 
 # ---------------------------------------------------------------------------

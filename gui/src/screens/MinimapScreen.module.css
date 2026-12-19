@@ -1,69 +1,3 @@
-.screen {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 24px;
-  gap: 16px;
-  position: relative;
-}
-
-/* #944 §D: 他 5 画面と同じ header 構成 (戻るボタン + 入力ファイル path +
-   画面名 caption + 目的 title)。ExportScreen.module.css の同名クラスに揃える。 */
-.header {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.backButton {
-  font-family: var(--ae-font-ui);
-  font-size: 11px;
-  letter-spacing: 1px;
-  color: var(--ae-gold-dim);
-  background: none;
-  border: 1px solid var(--ae-gold-dim);
-  border-radius: 2px;
-  padding: 6px 12px;
-  cursor: pointer;
-}
-
-.backButton:hover {
-  color: var(--ae-gold-bright);
-  border-color: var(--ae-gold-bright);
-}
-
-.headerFileName {
-  font-family: var(--ae-font-body);
-  font-size: 13px;
-  color: var(--ae-text-bright);
-  margin-bottom: 4px;
-}
-
-.caption {
-  font-family: var(--ae-font-ui);
-  font-size: 9px;
-  letter-spacing: 3px;
-  color: var(--ae-gold-dim);
-  text-transform: uppercase;
-}
-
-.title {
-  font-family: var(--ae-font-ui);
-  font-size: 20px;
-  color: var(--ae-gold-bright);
-  margin-top: 2px;
-  letter-spacing: 1px;
-}
-
-.purpose {
-  font-family: var(--ae-font-body);
-  font-size: 12px;
-  color: var(--ae-text-dim);
-  margin-top: 4px;
-  max-width: 60ch;
-}
-
 .videoPane {
   flex: 1;
   min-height: 0;
@@ -71,7 +5,7 @@
   align-items: center;
   justify-content: center;
   background: rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(var(--ae-gold-rgb, 210 170 90), 0.18);
+  border: 1px solid rgba(var(--ae-gold-rgb), 0.18);
 }
 
 .videoWrapper {
@@ -101,14 +35,14 @@
 /* The rubber-band rect drawn during drag */
 .dragRect {
   position: absolute;
-  border: 2px solid var(--ae-gold, #d2aa5a);
+  border: 2px solid var(--ae-gold);
   background: rgba(210, 170, 90, 0.15);
   pointer-events: none;
 }
 
 .loading {
-  color: var(--ae-text-dim, #888);
-  font-family: var(--ae-font-ui, sans-serif);
+  color: var(--ae-text-dim);
+  font-family: var(--ae-font-ui);
   font-size: 13px;
 }
 
@@ -126,22 +60,22 @@
   flex-direction: row;
   align-items: center;
   gap: 6px;
-  font-family: var(--ae-font-ui, sans-serif);
+  font-family: var(--ae-font-ui);
   font-size: 13px;
-  color: var(--ae-text, #ddd);
+  color: var(--ae-text);
 }
 
 .regionField span {
   min-width: 14px;
-  color: var(--ae-text-dim, #888);
+  color: var(--ae-text-dim);
 }
 
 .regionField input[type='number'] {
   width: 72px;
   background: rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(var(--ae-gold-rgb, 210 170 90), 0.3);
-  color: var(--ae-text, #ddd);
-  font-family: var(--ae-font-mono, monospace);
+  border: 1px solid rgba(var(--ae-gold-rgb), 0.3);
+  color: var(--ae-text);
+  font-family: var(--ae-font-mono);
   font-size: 13px;
   padding: 3px 6px;
   border-radius: 2px;
@@ -149,17 +83,17 @@
 }
 
 .regionField input[type='number']:focus {
-  outline: 1px solid rgba(var(--ae-gold-rgb, 210 170 90), 0.7);
+  outline: 1px solid rgba(var(--ae-gold-rgb), 0.7);
 }
 
 /* Validation error */
 .regionError {
-  font-family: var(--ae-font-ui, sans-serif);
+  font-family: var(--ae-font-ui);
   font-size: 12px;
   /* #932: `--ae-error` は tokens.css に存在しない token だった。fallback が
      付いていたので描画自体はされていたが、アプリ全体のエラー色
      (`--ae-danger`) から外れた赤が 1 箇所だけ紛れ込んでいた。 */
-  color: var(--ae-danger, #c87058);
+  color: var(--ae-danger);
   padding: 4px 0;
 }
 
@@ -172,15 +106,15 @@
 }
 
 .detectingText {
-  font-family: var(--ae-font-ui, sans-serif);
+  font-family: var(--ae-font-ui);
   font-size: 13px;
-  color: var(--ae-text-dim, #888);
+  color: var(--ae-text-dim);
 }
 
 .detectNotice {
-  font-family: var(--ae-font-ui, sans-serif);
+  font-family: var(--ae-font-ui);
   font-size: 12px;
-  color: var(--ae-text-dim, #888);
+  color: var(--ae-text-dim);
   padding: 4px 0;
 }
 
@@ -190,23 +124,30 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  background: var(--ae-bg-deep, rgba(0, 0, 0, 0.35));
-  border: 1px solid rgba(var(--ae-gold-rgb, 210 170 90), 0.13);
+  background: var(--ae-bg-deep);
+  border: 1px solid rgba(var(--ae-gold-rgb), 0.13);
   padding: 12px;
 }
 
 .settingsCaption {
-  font-family: var(--ae-font-ui, sans-serif);
+  font-family: var(--ae-font-ui);
   font-size: 9px;
   letter-spacing: 2px;
-  color: var(--ae-gold-dim, #9a7e3a);
+  color: var(--ae-gold-dim);
   text-transform: uppercase;
 }
 
 .settingsLabel {
-  font-family: var(--ae-font-mono, monospace);
+  font-family: var(--ae-font-mono);
   font-size: 10px;
-  color: var(--ae-text-dim, #888);
+  color: var(--ae-text-dim);
+}
+
+/* #1137 -- ラベル + help トリガーを横に並べる行。 */
+.labelRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-bottom: 4px;
 }
 
@@ -217,10 +158,10 @@
 
 .outDirInput {
   flex: 1;
-  background: var(--ae-bg, #181510);
-  border: 1px solid rgba(var(--ae-gold-rgb, 210 170 90), 0.27);
-  color: var(--ae-text, #ddd);
-  font-family: var(--ae-font-mono, monospace);
+  background: var(--ae-bg);
+  border: 1px solid rgba(var(--ae-gold-rgb), 0.27);
+  color: var(--ae-text);
+  font-family: var(--ae-font-mono);
   font-size: 11px;
   padding: 6px 8px;
   outline: none;
@@ -228,29 +169,29 @@
 
 .pickButton {
   background: transparent;
-  border: 1px solid rgba(var(--ae-gold-rgb, 210 170 90), 0.27);
-  color: var(--ae-gold, #d2aa5a);
+  border: 1px solid rgba(var(--ae-gold-rgb), 0.27);
+  color: var(--ae-gold);
   padding: 6px 12px;
-  font-family: var(--ae-font-ui, sans-serif);
+  font-family: var(--ae-font-ui);
   font-size: 10px;
   cursor: pointer;
 }
 
 .nameInput {
   width: 100%;
-  background: var(--ae-bg, #181510);
-  border: 1px solid rgba(var(--ae-gold-rgb, 210 170 90), 0.27);
-  color: var(--ae-text, #ddd);
-  font-family: var(--ae-font-mono, monospace);
+  background: var(--ae-bg);
+  border: 1px solid rgba(var(--ae-gold-rgb), 0.27);
+  color: var(--ae-text);
+  font-family: var(--ae-font-mono);
   font-size: 11px;
   padding: 6px 8px;
   outline: none;
 }
 
 .nameHint {
-  font-family: var(--ae-font-mono, monospace);
+  font-family: var(--ae-font-mono);
   font-size: 9px;
-  color: var(--ae-text-dim, #888);
+  color: var(--ae-text-dim);
   margin-top: 4px;
 }
 
@@ -271,21 +212,21 @@
 .progressHeader {
   display: flex;
   justify-content: space-between;
-  font-family: var(--ae-font-mono, monospace);
+  font-family: var(--ae-font-mono);
   font-size: 10px;
-  color: var(--ae-text-dim, #888);
+  color: var(--ae-text-dim);
 }
 
 .progressLabel {
-  color: var(--ae-gold-bright, #e8c870);
-  font-family: var(--ae-font-ui, sans-serif);
+  color: var(--ae-gold-bright);
+  font-family: var(--ae-font-ui);
   letter-spacing: 2px;
 }
 
 .progressBar {
   height: 8px;
-  background: var(--ae-bg, #181510);
-  border: 1px solid rgba(var(--ae-gold-rgb, 210 170 90), 0.2);
+  background: var(--ae-bg);
+  border: 1px solid rgba(var(--ae-gold-rgb), 0.2);
   position: relative;
   overflow: hidden;
 }
@@ -295,59 +236,32 @@
   left: 0;
   top: 0;
   bottom: 0;
-  background: linear-gradient(90deg, var(--ae-gold-dim, #9a7e3a), var(--ae-gold-bright, #e8c870));
+  background: linear-gradient(90deg, var(--ae-gold-dim), var(--ae-gold-bright));
   transition: width 0.2s;
 }
 
 .progressFillDone {
-  background: linear-gradient(90deg, var(--ae-cyan, #5ad), var(--ae-cyan-bright, #7ef));
+  background: linear-gradient(90deg, var(--ae-cyan), var(--ae-cyan-bright));
 }
 
 .progressTime {
   display: flex;
   justify-content: space-between;
   margin-top: 4px;
-  font-family: var(--ae-font-mono, monospace);
+  font-family: var(--ae-font-mono);
   font-size: 9px;
-  color: var(--ae-text-dim, #888);
-}
-
-.primaryButton {
-  width: 100%;
-  padding: 12px 16px;
-  background: linear-gradient(180deg, var(--ae-gold, #d2aa5a), var(--ae-gold-dim, #9a7e3a));
-  border: none;
-  color: var(--ae-bg, #181510);
-  font-family: var(--ae-font-ui, sans-serif);
-  font-size: 13px;
-  letter-spacing: 3px;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.primaryButton:disabled {
-  background: var(--ae-gold-dim, #9a7e3a);
-  cursor: default;
+  color: var(--ae-text-dim);
 }
 
 .cancelButton {
   padding: 10px 18px;
   background: transparent;
-  border: 1px solid var(--ae-danger, #e05555);
-  color: var(--ae-danger, #e05555);
-  font-family: var(--ae-font-ui, sans-serif);
+  border: 1px solid var(--ae-danger);
+  color: var(--ae-danger);
+  font-family: var(--ae-font-ui);
   font-size: 11px;
   letter-spacing: 2px;
   cursor: pointer;
-}
-
-.errorMessage {
-  padding: 8px;
-  background: rgba(200, 112, 88, 0.1);
-  border: 1px solid var(--ae-danger, #e05555);
-  color: var(--ae-danger, #e05555);
-  font-family: var(--ae-font-mono, monospace);
-  font-size: 11px;
 }
 
 /* ── Per-match list section ───────────────────────────────────────────── */
@@ -355,8 +269,8 @@
 .listSection {
   display: flex;
   flex-direction: column;
-  background: var(--ae-bg-deep, rgba(0, 0, 0, 0.35));
-  border: 1px solid rgba(var(--ae-gold-rgb, 210 170 90), 0.13);
+  background: var(--ae-bg-deep);
+  border: 1px solid rgba(var(--ae-gold-rgb), 0.13);
   padding: 10px;
   min-height: 0;
   max-height: 320px;
@@ -372,10 +286,10 @@
 }
 
 .listCaption {
-  font-family: var(--ae-font-ui, sans-serif);
+  font-family: var(--ae-font-ui);
   font-size: 9px;
   letter-spacing: 2px;
-  color: var(--ae-gold-dim, #9a7e3a);
+  color: var(--ae-gold-dim);
 }
 
 .listBulkActions {
@@ -385,10 +299,10 @@
 
 .listBulkButton {
   background: transparent;
-  border: 1px solid rgba(var(--ae-gold-rgb, 210 170 90), 0.27);
-  color: var(--ae-gold, #d2aa5a);
+  border: 1px solid rgba(var(--ae-gold-rgb), 0.27);
+  color: var(--ae-gold);
   padding: 2px 8px;
-  font-family: var(--ae-font-ui, sans-serif);
+  font-family: var(--ae-font-ui);
   font-size: 9px;
   letter-spacing: 1px;
   cursor: pointer;
@@ -412,15 +326,15 @@
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
-  border-bottom: 1px solid rgba(var(--ae-gold-rgb, 210 170 90), 0.07);
-  font-family: var(--ae-font-mono, monospace);
+  border-bottom: 1px solid rgba(var(--ae-gold-rgb), 0.07);
+  font-family: var(--ae-font-mono);
   font-size: 10px;
-  color: var(--ae-text, #ddd);
+  color: var(--ae-text);
 }
 
 .listCheckbox {
   margin: 0 4px 0 0;
-  accent-color: var(--ae-gold, #d2aa5a);
+  accent-color: var(--ae-gold);
   cursor: pointer;
 }
 
@@ -430,7 +344,7 @@
 }
 
 .listMark {
-  color: var(--ae-gold, #d2aa5a);
+  color: var(--ae-gold);
   width: 16px;
 }
 
@@ -439,21 +353,21 @@
 }
 
 .postMatchBadge {
-  font-family: var(--ae-font-ui, sans-serif);
+  font-family: var(--ae-font-ui);
   font-size: 8px;
   letter-spacing: 1.2px;
   padding: 1px 5px;
-  border: 1px solid var(--ae-text-dim, #888);
-  color: var(--ae-text-dim, #888);
+  border: 1px solid var(--ae-text-dim);
+  color: var(--ae-text-dim);
   flex-shrink: 0;
 }
 
 .listMarkDone {
-  color: var(--ae-cyan, #5ad);
+  color: var(--ae-cyan);
 }
 
 .listMarkError {
-  color: var(--ae-danger, #e05555);
+  color: var(--ae-danger);
 }
 
 .listName {
@@ -464,13 +378,13 @@
 }
 
 .listDur {
-  color: var(--ae-text-dim, #888);
+  color: var(--ae-text-dim);
 }
 
 .listProgress {
   width: 60px;
   height: 3px;
-  background: var(--ae-bg, #181510);
+  background: var(--ae-bg);
   position: relative;
 }
 
@@ -479,17 +393,17 @@
   left: 0;
   top: 0;
   bottom: 0;
-  background: var(--ae-gold, #d2aa5a);
+  background: var(--ae-gold);
 }
 
 .listProgressFillDone {
-  background: var(--ae-cyan, #5ad);
+  background: var(--ae-cyan);
 }
 
 .listError {
-  font-family: var(--ae-font-mono, monospace);
+  font-family: var(--ae-font-mono);
   font-size: 9px;
-  color: var(--ae-danger, #e05555);
+  color: var(--ae-danger);
   margin-left: 8px;
   max-width: 240px;
   overflow: hidden;
@@ -510,8 +424,8 @@
 }
 
 .conflictPanel {
-  background: var(--ae-bg, #181510);
-  border: 1px solid rgba(var(--ae-gold-rgb, 210 170 90), 0.4);
+  background: var(--ae-bg);
+  border: 1px solid rgba(var(--ae-gold-rgb), 0.4);
   padding: 24px;
   max-width: 440px;
   width: 90%;
@@ -521,16 +435,16 @@
 }
 
 .conflictTitle {
-  font-family: var(--ae-font-ui, sans-serif);
+  font-family: var(--ae-font-ui);
   font-size: 14px;
-  color: var(--ae-gold-bright, #e8c870);
+  color: var(--ae-gold-bright);
   margin: 0;
 }
 
 .conflictMessage {
-  font-family: var(--ae-font-mono, monospace);
+  font-family: var(--ae-font-mono);
   font-size: 12px;
-  color: var(--ae-text, #ddd);
+  color: var(--ae-text);
   margin: 0;
 }
 
@@ -542,10 +456,19 @@
 
 .conflictButton {
   background: transparent;
-  border: 1px solid rgba(var(--ae-gold-rgb, 210 170 90), 0.27);
-  color: var(--ae-gold, #d2aa5a);
+  border: 1px solid rgba(var(--ae-gold-rgb), 0.27);
+  color: var(--ae-gold);
   padding: 8px 16px;
-  font-family: var(--ae-font-ui, sans-serif);
+  font-family: var(--ae-font-ui);
   font-size: 11px;
   cursor: pointer;
+}
+
+.cancelNote {
+  padding: 8px;
+  background: rgba(var(--ae-bg-rgb), 0.4);
+  border: 1px solid rgba(var(--ae-gold-rgb), 0.18);
+  color: var(--ae-text-dim);
+  font-family: var(--ae-font-body);
+  font-size: 12px;
 }

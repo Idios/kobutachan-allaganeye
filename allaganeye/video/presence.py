@@ -168,13 +168,19 @@ def localize_present_at(video_path: Path, timestamp: float) -> PresenceSample:
 
 
 def _grid_timestamps(duration: float, stride: float) -> list[float]:
-    """Inclusive 0..duration grid at ``stride`` spacing (duration endpoint kept)."""
+    """Half-open [0, duration) grid at ``stride`` spacing (excludes exact EOF)."""
     if stride <= 0:
         raise ValueError("stride must be > 0")
-    n = int(duration // stride)
-    times = [round(i * stride, 6) for i in range(n + 1)]
-    if not times or times[-1] < duration:
-        times.append(round(duration, 6))
+    if duration <= 0:
+        return []
+    times: list[float] = []
+    i = 0
+    while True:
+        t = round(i * stride, 6)
+        if i > 0 and t >= duration - 1e-6:
+            break
+        times.append(t)
+        i += 1
     return times
 
 
@@ -299,7 +305,7 @@ def detect_matches_by_presence(
             start = 0.0
         else:
             start = refine_boundary(m.start, m.start - stride, present_at, tol=tol)
-        if m.end + stride > duration:
+        if m.end + stride >= duration:
             end = duration
         else:
             end = refine_boundary(m.end, m.end + stride, present_at, tol=tol)

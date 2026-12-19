@@ -180,6 +180,151 @@ cache には `.detection_cache.json` top-level (`masked_fallback_used` と同型
 で保存される。GUI は読み取り時 zod `CaptureRegionsSchema` (optional) で検証し、`[適用]`
 (`normalizeForPersistence`) でも保持する (GUI 側 consumer は未実装、round-trip のみ)。
 
+### `indicator_layout` オブジェクト (#1106 作業項目 5)
+
+`allaganeye indicators` が解決した KO / ASSIST インジケータの探索領域
+(`allaganeye/video/indicators.py::IndicatorLayout` の serialize 形)。座標は
+`capture_regions` と同じ**正規化 `[0,1]`**。ここに保存した値がある限り、
+次回実行時のキャリブレーションを省略する。
+
+| フィールド | 型 | 必須 | 意味 |
+| --- | --- | --- | --- |
+| `anchor_x` | number [0,1] | ✓ | アンカーテンプレート（戦意値ゲージのバー左キャップ）左上の正規化 x |
+| `anchor_y` | number [0,1] | ✓ | 同 y |
+| `scale` | number > 0 | ✓ | 1080p 参照レイアウトに対する HUD 倍率（1.0 = 同梱テンプレートと同じスケール） |
+| `support` | integer >= 1 | ✓ | キャリブレーションで合意したフレーム数 |
+| `confidence` | number [0,1] | ✓ | 合意フレームの平均マッチスコア |
+| `source` | string | ✓ | 由来。文書化値: `"anchor"`（自動解決）/ `"user"`（`--region` で指定したバー矩形から逆算）。free string のため読み手は unknown 値を受容 |
+
+**テキスト帯（探索窓）は保存しない。** アンカー位置と `scale` から相対幾何で一意に決まる
+ため、値を重複保存すると片方だけ更新されてずれる（SSoT 違反）。導出は
+`IndicatorLayout.text_band()` が担う。
+
+**書き込みパス別の挙動**:
+
+| 経路 | 書き込み |
+| --- | --- |
+| `allaganeye indicators`（`--write`、既定） | ✓ 解決結果を書く（キャッシュ再利用時も同じ値を書き直す） |
+| `allaganeye indicators --no-write` | ✗ 書かない |
+| `allaganeye detect` / `split`（`--indicators`、既定 ON） | ✓ 境界と同じ **1 回の atomic write**。検知キャッシュ hit + 既存結果が妥当なら再利用 |
+| `allaganeye split --from-metadata` | ✓ 元 metadata の値を preserve（再検知しないため） |
+
+`--expected-mtime` による CAS guard は `capture_regions` と同じ（不一致なら exit 6）。
+不正な値（範囲外 / 型違い / キー欠落）は `InputFileError`（exit 2）で落とす。壊れた値を
+「それらしく」補正すると、探索窓が静かにずれたまま検出を続けるため。
+
+> **GUI 側の扱い**: write-back で `metadata.json` の mtime が変わるので、GUI は
+> 実行成功（`wrote_metadata === true`）後に `metadataStore.refreshFromDiskPreservingEdits()`
+> で mtime とこの値を disk から取り込む（未適用の match 編集は保持）。手順と理由は
+> [ui-interaction-spec.md §2.7](ui-interaction-spec.md) を参照。
+
+**`source: "user"` の意味**: `allaganeye indicators --region X,Y,W,H` でユーザーが
+**ゲージバーの外枠**を指定したときの値。バー幅から `scale`、左上から `anchor_*` を逆算する
+(`layout_from_bar_region`)。この経路では合意フレームが無いので `support` は 1、
+`confidence` は 0.0 になる（「測った信頼度」ではないことを示す）。自動解決が想定外 HUD で
+失敗したときの fallback であり、次回以降は同じ矩形を再指定せずに済む。
+
+### `events` 配列 (#127 / #1106 作業項目 4)
+
+`allaganeye indicators --write`（既定）が書く L4 のイベント列。**毎回全件置換**する
+（差分マージはしない。検出条件が変われば結果集合ごと変わるため）。ただし
+`clip_start` / `clip_end` はユーザーの手作業なので、`signal_id` + `timestamp` が
+一致するイベントへ引き継ぐ（#1139）。結果が無い
+metadata.json（未実行 / `skipped` / `failed`）は持たない（optional）。**この文書は意味の要約で、形の正は
+`schemas/metadata.schema.json` の `$defs/HighlightEvent`**、設計の正は
+[event output format design](superpowers/specs/2026-11-16-l4-event-output-format-design.md)。
+
+| フィールド | 型 | 必須 | 意味 |
+| --- | --- | --- | --- |
+| `signal_id` | string | ✓ | 信号識別子。文書化値: `"ko_indicator"` / `"assist_indicator"`。**enum ではない**（未知値は読み手が無視する） |
+| `timestamp` | number >= 0 | ✓ | 表示区間の開始。**元録画先頭からの絶対秒**（0.01 秒丸め） |
+| `end` | number >= 0 | ✓ | 同終端。点イベントとして使う読み手は無視してよい |
+| `score` | number [0,1] | ✓ | 検出の確信度（区間内の最大テンプレートマッチスコア） |
+| `evidence` | object | ✓ | 検出根拠。文書化キーは `samples`（連続ヒットした走査サンプル数）。追加キーは自由 |
+| `match_index` | integer >= 1 または null | ✓ | 属する試合の `matches[].index`。試合外は `null`（イベント自体は捨てない） |
+| `clip_start` | number >= 0 | | ユーザー指定のクリップ開始（絶対秒、#1139）。`clip_end` と揃って初めて有効。試合区間と交わらない区間は無視して自動範囲に戻る（通常表示 / `--rank` 共通、ae-eval5 N17） |
+| `clip_end` | number >= 0 | | ユーザー指定のクリップ終端（同じ時間基準）。揃っていれば `allaganeye clips` は `--pre` / `--post` ではなくこの区間を切り抜く（通常表示は束ね対象外。`--rank` は同じハイライトの手動範囲の包絡（最初の開始〜最後の終了）をクリップ区間にする。詳細は [cli-spec.md](cli-spec.md) の `--rank`） |
+
+**互換ルール**: producer はフィールドを追加してよい（event item は
+`additionalProperties: true`）。consumer は未知フィールドと未知の `signal_id` を
+無視する。既存フィールドの意味・型・単位は破壊的に変えない。
+
+**書き込みパス別の挙動**:
+
+| 経路 | 書き込み |
+| --- | --- |
+| `allaganeye indicators`（`--write`、既定） | ✓ 全件置換で書く（`indicator_layout` と同じ write） |
+| `allaganeye indicators --no-write` | ✗ 書かない |
+| `allaganeye detect` / `split`（`--indicators`、既定 ON） | ✓ 境界と同じ **1 回の atomic write** |
+| `allaganeye split --from-metadata` | ✓ 元 metadata の値を preserve |
+| `allaganeye export` / `minimap` | ✗ 書かない |
+
+### `indicator_status`（string enum、#1141）
+
+KO / ASSIST ステージの結果。`events[]` の有無だけでは「未実行」「詳細設定 OFF で検出」「走査に失敗」を区別できないため、writer が結果を 1 値で残す。**形の正は `schemas/metadata.schema.json` の `properties.indicator_status`**。
+
+| 値 | 意味 | `events[]` | `warnings[]` |
+| --- | --- | --- | --- |
+| `"detected"` | 走査が完了した（検知キャッシュからの再利用を含む） | 書かれる（0 件なら空配列） | 変化なし |
+| `"skipped"` | 検出を無効にして走らなかった（`--no-indicators` / GUI 詳細設定 OFF） | 書かれない | 変化なし |
+| `"failed"` | 走査を試みて失敗した | 書かれない | `indicators_failed` が入る |
+| キー欠落 | このフィールドを書かない writer が作った metadata（未実行と OFF を区別できない） | — | — |
+
+**events 優先（2026-11-22 確定）**: `indicator_status` は `events[]` が**無い**ときに「なぜ無いか」を表す値であり、`events[]` の有無が優先する。妥当な `indicator_layout` / `events[]` を持つ metadata を検知キャッシュの再利用で引き継ぐときは、前回値が `skipped` / `failed` でも `detected` に昇格する（イベントが残っていることが走査済みの根拠）。GUI も同じ規則で、`events[]` があれば status に関わらず結果を表示する。`split --from-metadata` は再走査しないため値をそのまま preserve する（昇格しない）。
+
+**書き込みパス別の挙動**:
+
+| 経路 | 書き込み |
+| --- | --- |
+| `allaganeye detect` / `split`（`--indicators`、既定） | ✓ `detected`（失敗時は `failed`） |
+| 同 `--no-indicators` | ✓ `skipped` |
+| 検知キャッシュ hit + 既存結果の再利用 | ✓ `detected` |
+| `allaganeye indicators`（`--write`、既定） | ✓ `detected` |
+| `allaganeye indicators --no-write` | ✗ 書かない |
+| `allaganeye split --from-metadata` | ✓ 元 metadata の値を preserve（未知の値は落とす） |
+
+**GUI 側の扱い**: `gui/src/types/metadata.schema.ts` の zod で enum 検証し、クリップ画面と KO / ASSIST 画面が空状態 / idle の案内文を切り替える（[ui-interaction-spec.md](ui-interaction-spec.md) §2.7.0 / §2.8.0）。キー欠落は「結果なし（未実行と区別できない旧 metadata）」として扱う（後方互換）。
+
+> **GUI 側の扱い**: root 直下のキーなので `[適用]`（`normalizeForPersistence`）は
+> root を spread で保持し、match 配列を組み直しても `events` は落ちない。
+> `events` は zod `HighlightEventSchema`（event は passthrough）で読み、
+> 未知の `signal_id` は画面に描画しない。
+
+### `highlights` 配列 (#135)
+
+L6 の rule-based スコアで束ねたハイライト（ストリーク）列。`events[]` を書く経路が
+**同じ atomic write** で書く。**この文書は意味の要約で、形の正は
+`schemas/metadata.schema.json` の `$defs/Highlight`**、設計の正は
+[L7 scored highlight selection design](superpowers/specs/2026-12-12-l7-scored-highlight-selection-design.md)。
+
+| フィールド | 型 | 必須 | 意味 |
+| --- | --- | --- | --- |
+| `index` | integer >= 1 | ✓ | **スコア降順の 1 始まり順位**。`events[]` の位置ではない |
+| `match_index` | integer >= 1 または null | ✓ | 属する試合。全イベントが試合外なら `null` |
+| `start` | number >= 0 | ✓ | 活動区間の開始（最初のイベント開始）。絶対秒 |
+| `end` | number >= 0 | ✓ | 活動区間の終端（最後のイベント終了）。前後マージンは含まない |
+| `score` | number [0,1] | ✓ | L6 の rule-based スコア（小数 3 桁） |
+| `event_positions` | integer[] >= 1 | ✓ | 構成する `events[]` の **1 始まりの位置**（スコア順ではない） |
+| `signal_ids` | string[] | ✓ | 含まれる信号（重複なし、出現順） |
+
+**互換ルール**: root では optional。pre-0.4.0 の metadata.json は持たない。
+読み手は `highlights[]` が無いとき `events[]` から再計算してよい（`clips` は既定窓
+±10 秒で再計算する）。未知フィールドは無視する。
+
+**書き込みパス別の挙動**:
+
+| 経路 | 書き込み |
+| --- | --- |
+| `allaganeye indicators`（`--write`、既定） | ✓ `events[]` と同じ write |
+| `allaganeye indicators --no-write` | ✗ 書かない |
+| `allaganeye detect` / `split`（`--indicators`、既定 ON） | ✓ 境界・`events[]` と同じ **1 回の atomic write** |
+| `allaganeye split --from-metadata` | ✓ 妥当な値を preserve。無い / 壊れている場合は `events[]` から既定窓で再計算 |
+| `allaganeye export` / `minimap` | ✗ 書かない |
+
+**GUI 側の扱い**: `highlights[]` があればクリップ画面がスコア順 / 発生順の切替と
+「上位 N 件」を提供する。無い場合は発生順のまま（スコア列は非表示）。
+TS 側でスコアを再計算しない（Python の純関数が SSoT）。
+
 ### `Gap` オブジェクト (`gaps[]`)
 
 試合間の 5 分以上の空白 (5 分未満は含まれない、`min_gap=300.0` による)。
@@ -417,6 +562,21 @@ interface MetadataWarning {
 | code | severity | context | 意味 | 備考 |
 | --- | --- | --- | --- | --- |
 | `post_match_trailing_dropped` | `warn` | `{start, end}` (秒) | 試合後の trailing セグメント (ロビー / 市街) が、早期候補ウィンドウで scorebar を検出できなかったため削除された ([#805](https://github.com/Idios/kobutachan-allaganeye/issues/805))。`context.start` / `context.end` が削除された区間の境界 | **【段階2 で emission 停止・deprecated】** #805 段階2 で `post_match` フラグ (#805 段階2) に置換され、`build_warnings` はこの code を **emit しなくなった**。フレッシュな detect / split 実行では本エントリは生成されない。ただし code は `WARNING_CODES` registry に残置されており (後方互換)、旧 metadata.json に含まれる本エントリを `sanitize_warnings` で引き続き読み取れる。旧フォーマット (本警告を含む metadata.json) を `split --from-metadata` で読んだ場合でも crash しない (forward-compat reader が pass-through) |
+| `indicators_failed` | `warn` | `{error: string}` | `detect --indicators` / `split --indicators` で KO / ASSIST の検出だけが失敗した ([#1141](https://github.com/Idios/kobutachan-allaganeye/issues/1141))。`context.error` が原因 (キャリブレーション不能 / ffmpeg 失敗等) のメッセージ | **境界検出の結果は `matches[]` に残り、exit code も境界検出の成否で決まる** (イベント列だけが欠落する)。`events[]` / `indicator_layout` を伴わない metadata.json になる |
+
+## `indicator_layout` / `events` の書き手 (#1141)
+
+3 つの経路が同じ形を書く (フィールドの意味は [`docs/cli-spec.md`](cli-spec.md) §indicators コマンドを参照):
+
+| 経路 | 書き方 |
+| --- | --- |
+| `allaganeye indicators <metadata.json>` | 既存 metadata への write-back (`--write` が既定) |
+| `allaganeye detect <video> --indicators` | 境界と**同じ 1 回の atomic write** |
+| `allaganeye split <video> --indicators` | 同上 |
+
+`split --from-metadata` は再検知しないため、元 metadata の 2 フィールドを**そのまま引き継ぐ**。また `detect` / `split` は**検知キャッシュが hit し、既存 metadata.json の 2 フィールドが妥当なときは走査を省いて再利用**する（同じ動画・同じ出力先で前回成功している証拠がある場合のみ）。
+
+`indicator_status` も同じ 3 経路が書く（`--no-indicators` は `skipped`、失敗は `failed`、再利用は `detected`）。値の意味と preserve 規則は §`indicator_status` を参照。
 
 ## `minimap_regions` フィールド (#481)
 

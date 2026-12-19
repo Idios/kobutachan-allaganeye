@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,6 +23,11 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({
 }));
 
 import { ExportScreen, deriveDefaultOutDir } from './ExportScreen';
+import {
+  CODEC_HELP,
+  NAME_PATTERN_HELP,
+  OUTPUT_DIR_HELP,
+} from '../constants/helpText';
 import { useAppStateStore } from '../state/appStateStore';
 import { useMetadataStore } from '../state/metadataStore';
 
@@ -71,6 +76,21 @@ describe('deriveDefaultOutDir', () => {
     expect(
       deriveDefaultOutDir('\\\\?\\UNC\\server\\share\\clip.mkv'),
     ).toBe('\\\\server\\share');
+  });
+
+  // #1172: 動画がドライブ直下にあるとき、parent が "E:" だけになる。`E:` は
+  // Windows ではドライブ相対 (= そのドライブのカレントディレクトリ) なので、
+  // 区切り文字を残して絶対パスにする。
+  it('keeps the separator when the video sits directly under a drive root', () => {
+    expect(deriveDefaultOutDir('E:\\rec.mkv')).toBe('E:\\');
+    expect(deriveDefaultOutDir('E:/rec.mkv')).toBe('E:/');
+    expect(deriveDefaultOutDir('\\\\?\\E:\\rec.mkv')).toBe('E:\\');
+  });
+
+  // 区切り直前が「2 文字のドライブ」でない `...:` はドライブ扱いしない
+  // (POSIX では ':' をファイル名に使える)。
+  it('only treats a bare two-character drive as a drive root', () => {
+    expect(deriveDefaultOutDir('/tmp/x:/y.mkv')).toBe('/tmp/x:');
   });
 });
 
@@ -223,6 +243,95 @@ describe('ExportScreen (Phase 4 #466)', () => {
     expect(exportCalls.length).toBe(1);
     expect(screen.getByRole('button', { name: /フォルダを開く/ }))
       .toBeInTheDocument();
+  });
+
+  // #1193: 手入力の `E:` や相対パスは開始時に拒否する (start_export を呼ばず、
+  // 理由を idle のまま表示する)。これが無いと CLI がプロセス cwd 基準で解決する。
+  it('[書き出し開始] rejects a non-absolute output dir without invoking start_export (#1193)', async () => {
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    fireEvent.change(screen.getByLabelText('output directory'), {
+      target: { value: 'E:' },
+    });
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    expect(
+      invokeMock.mock.calls.filter((c) => c[0] === 'start_export'),
+    ).toHaveLength(0);
+    const alerts = await screen.findAllByRole('alert');
+    expect(
+      alerts.some((el) => el.textContent?.includes('出力先は絶対パスで指定してください')),
+    ).toBe(true);
+    expect(alerts.some((el) => el.textContent?.includes('作業フォルダ基準'))).toBe(
+      true,
+    );
+    expect(screen.getByTestId('export-screen').dataset.phase).toBe('idle');
+  });
+
+  it('[書き出し開始] accepts a POSIX absolute output dir', async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'start_export') {
+        return Promise.resolve({
+          success: 1,
+          failure: 0,
+          skipped: 0,
+          cancelled: false,
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    fireEvent.change(screen.getByLabelText('output directory'), {
+      target: { value: '/tmp/export-out' },
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    await waitFor(() => {
+      const calls = invokeMock.mock.calls.filter((c) => c[0] === 'start_export');
+      expect(calls).toHaveLength(1);
+      expect(
+        (calls[0][1] as { req: { outputDir: string } }).req.outputDir,
+      ).toBe('/tmp/export-out');
+    });
+  });
+
+  // #1193 P3: 拒否後に出力先を直したら、理由表示は即座に消える。
+  it('clears the reject reason when the output dir is edited (#1193)', async () => {
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    const outDir = screen.getByLabelText('output directory');
+    fireEvent.change(outDir, { target: { value: 'E:' } });
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    expect(
+      await screen.findByText(/出力先は絶対パスで指定してください/),
+    ).toBeInTheDocument();
+    fireEvent.change(outDir, { target: { value: 'E:\\videos' } });
+    await waitFor(() =>
+      expect(screen.queryByText(/出力先は絶対パスで指定してください/)).toBeNull(),
+    );
+  });
+
+  // #1193: 非 validation の開始失敗 (#1182) が残った状態で出力先を非絶対にしても、
+  // validation ブロックは出ない (理由の二重表示をしない)。
+  it('does not render a duplicate validation block for a non-validation start error (#1193)', async () => {
+    const message = 'python export subprocess exited unexpectedly';
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'start_export') {
+        return Promise.reject({
+          code: 'subprocess.exit_failed',
+          message,
+          hint: 'h',
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('output directory'), {
+      target: { value: 'E:' },
+    });
+    expect(screen.getAllByText(message)).toHaveLength(1);
   });
 
   it('completes even when some matches fail (per-match error via progress events)', async () => {
@@ -530,6 +639,105 @@ describe('ExportScreen (Phase 4 #466)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('export-screen').dataset.phase).toBe('error');
     });
+  });
+
+  // #1182: reject の理由を error phase に出す (Rust の AppError.message をそのまま)。
+  it('shows the AppError message when start_export rejects (#1182)', async () => {
+    const message =
+      'python export subprocess exited unexpectedly (status: Some(2)) without emitting summary: error: source video not found: E:/rec.mp4';
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'start_export') {
+        return Promise.reject({
+          code: 'subprocess.exit_failed',
+          message,
+          hint: 'run the CLI once to see the traceback',
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(
+      screen.getByText('すべての試合の書き出しが失敗しました'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/run the CLI once to see the traceback/),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('export-screen').dataset.phase).toBe('error');
+  });
+
+  it.each([
+    ['a String reject', 'boom: source video not found'],
+    ['an Error reject', new Error('spawn failed')],
+  ])('shows the reason for %s (#1182, toErrorState)', async (_label, reject) => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'start_export') return Promise.reject(reject);
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    const expected = reject instanceof Error ? reject.message : reject;
+    expect(await screen.findByText(expected)).toBeInTheDocument();
+  });
+
+  it('clears the reject reason when 設定変更して再試行 is pressed (#1182)', async () => {
+    const message = 'reason that must disappear on retry';
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'start_export') {
+        return Promise.reject({ code: 'subprocess.exit_failed', message });
+      }
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    await screen.findByText(message);
+    await user.click(screen.getByRole('button', { name: /設定変更して再試行/ }));
+    expect(screen.queryByText(message)).toBeNull();
+    expect(screen.getByTestId('export-screen').dataset.phase).toBe('idle');
+  });
+
+  it('does not carry a previous reason into a summary-path failure (#1182)', async () => {
+    const message = 'reason from the previous attempt';
+    let starts = 0;
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'start_export') {
+        starts += 1;
+        if (starts === 1) {
+          return Promise.reject({ code: 'subprocess.exit_failed', message });
+        }
+        return Promise.resolve({ success: 0, failure: 1, skipped: 0, cancelled: false });
+      }
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    await screen.findByText(message);
+    await user.click(screen.getByRole('button', { name: /設定変更して再試行/ }));
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    expect(
+      await screen.findByText('すべての試合の書き出しが失敗しました'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(message)).toBeNull();
+  });
+
+  it('keeps the fixed text only when the summary reports failures (#1182)', async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'start_export') {
+        return Promise.resolve({ success: 0, failure: 1, skipped: 0, cancelled: false });
+      }
+      return Promise.resolve(undefined);
+    });
+    render(<ExportScreen />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
+    expect(
+      await screen.findByText('すべての試合の書き出しが失敗しました'),
+    ).toBeInTheDocument();
   });
 
   // #678 Lane II-b §2.1 — handleOpenFolder catch path: AppError struct +
@@ -1078,7 +1286,8 @@ describe('ExportScreen sample mode (Task 1.7)', () => {
 
   it('disables コーデック buttons', () => {
     render(<ExportScreen />);
-    const codecBtns = screen.getAllByLabelText(/コーデック/i);
+    // #1137: help トリガー (`コーデックの説明`) と区別するため選択肢の完全名で引く。
+    const codecBtns = screen.getAllByRole('button', { name: /^コーデック: / });
     expect(codecBtns.length).toBeGreaterThanOrEqual(1);
     codecBtns.forEach((b) => expect(b).toBeDisabled());
   });
@@ -1552,4 +1761,59 @@ describe('ExportScreen name-pattern preview warnings (#964)', () => {
     expect(within(warn).getByText(/同じファイル/)).toBeInTheDocument();
     expect(within(warn).getByText(/\{idx\}/)).toBeInTheDocument();
   });
+});
+
+// #1137 -- 設定項目の help (docs/ui-interaction-spec.md §1.7)。
+describe('ExportScreen field help (#1137)', () => {
+  const TRIGGERS: Array<[string, string]> = [
+    ['export-outdir-help', '出力先の説明'],
+    ['export-name-pattern-help', '命名規則の説明'],
+    ['export-codec-help', 'コーデックの説明'],
+  ];
+
+  it('renders a help trigger for each of the three settings', () => {
+    render(<ExportScreen />);
+    for (const [testId, name] of TRIGGERS) {
+      expect(screen.getByTestId(`${testId}-trigger`)).toHaveAccessibleName(name);
+    }
+  });
+
+  it('reveals the shared output-dir / name-pattern / codec explanations on hover', async () => {
+    const user = userEvent.setup();
+    render(<ExportScreen />);
+    await user.hover(screen.getByTestId('export-outdir-help-trigger'));
+    expect(
+      screen.getByTestId('export-outdir-help-popover'),
+    ).toHaveTextContent(OUTPUT_DIR_HELP);
+    await user.hover(screen.getByTestId('export-name-pattern-help-trigger'));
+    expect(
+      screen.getByTestId('export-name-pattern-help-popover'),
+    ).toHaveTextContent(NAME_PATTERN_HELP);
+    await user.hover(screen.getByTestId('export-codec-help-trigger'));
+    expect(screen.getByTestId('export-codec-help-popover')).toHaveTextContent(
+      CODEC_HELP,
+    );
+  });
+
+  it('opens on keyboard focus and closes on Escape', async () => {
+    const user = userEvent.setup();
+    render(<ExportScreen />);
+    const trigger = screen.getByTestId('export-codec-help-trigger');
+    act(() => {
+      trigger.focus();
+    });
+    expect(screen.getByTestId('export-codec-help-popover')).toHaveTextContent(
+      'キーフレーム単位で切るため',
+    );
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('export-codec-help-popover')).toBeNull();
+  });
+
+  it('has no axe violations with a help popover open', async () => {
+    const { container } = render(<ExportScreen />);
+    act(() => {
+      screen.getByTestId('export-outdir-help-trigger').focus();
+    });
+    expect(await axe(container)).toHaveNoViolations();
+  }, 15000);
 });

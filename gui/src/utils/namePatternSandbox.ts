@@ -144,14 +144,14 @@ function samePathCaseInsensitive(a: WinPath, b: WinPath): boolean {
   return a.parts.every((seg, i) => seg.toLowerCase() === b.parts[i].toLowerCase());
 }
 
-/** component 単位の identity fold (pool.py `_identity_key` の TS mirror)。 */
+/**
+ * component 単位の identity fold (pool.py `_identity_key` の TS mirror)。
+ *
+ * 末尾のドット・空白は per-row 検証で先に `invalidWindowsName` として拒否される
+ * (ae-eval5 runner-05 / ae-eval6 adversarial-07) ため、ここでは fold しない。
+ */
 function identityKey(candidate: WinPath): string {
-  return candidate.parts
-    .map((part) => {
-      const trimmed = part.replace(/[. ]+$/, '');
-      return (trimmed || part).toLowerCase();
-    })
-    .join('/');
+  return candidate.parts.map((part) => part.toLowerCase()).join('/');
 }
 
 /** per-row 検証結果。collision 判定のため通過行は identity を保持する。 */
@@ -188,14 +188,23 @@ export function computeNamePatternIssues(opts: {
 
   const results: RowResult[] = rows.map((row) => {
     const rendered = formatMatchFilename(pattern, row.index, row.type, row.startSec);
-    const candidate = winJoin(root, rendered);
+    const rawCandidate = winJoin(root, rendered);
+    // ae-eval7 gf7-04 / differential-07: Windows の解決はドット・空白だけの
+    // component を空として畳み込む (`...` / `. .` は出力先自身になる)。
+    const candidate = {
+      ...rawCandidate,
+      parts: rawCandidate.parts.filter((part) => !/^[. ]+$/.test(part)),
+    };
     // 1. containment (CLI: resolved == root または外 → escape)
     if (!isStrictlyInside(root, candidate)) {
+      const atRoot = samePathCaseInsensitive(candidate, root);
       return {
         issue: {
           kind: 'escape',
           sampleName: rendered,
-          message: `"${rendered}" は出力先フォルダの外に解決されます。書き出し時に拒否されます ('..' / 絶対パス / ドライブ相対を除いてください。{type} は metadata の値をそのまま使うため注意)`,
+          message: atRoot
+            ? `"${rendered}" は出力先フォルダ自身に解決されます。書き出し時に拒否されます (ファイル名を指定してください。{type} は metadata の値をそのまま使うため注意)`
+            : `"${rendered}" は出力先フォルダの外に解決されます。書き出し時に拒否されます ('..' / 絶対パス / ドライブ相対を除いてください。{type} は metadata の値をそのまま使うため注意)`,
         },
       };
     }
@@ -209,7 +218,31 @@ export function computeNamePatternIssues(opts: {
         },
       };
     }
-    // 3. Windows 不正名 (CLI: `:` は resolved component 内で禁止 / 予約デバイス名)
+    // 3. Windows 不正名 (CLI: `:` は resolved component 内で禁止 / 末尾のドット・空白 / 予約デバイス名)
+    // ae-eval6 adversarial-07: 末尾のドット・空白は CLI (`_render_and_sandbox`) が
+    // rendered の component に対して拒否する。GUI プレビューも同じ規則で警告する。
+    const finalPart = rendered.replace(/\\/g, '/').split('/').at(-1)!;
+    if (/^\.allaganeye-part\..+\.[0-9a-f]{12}\.part(?:\..*)?$/.test(finalPart)) {
+      return {
+        issue: {
+          kind: 'invalidWindowsName',
+          sampleName: rendered,
+          message: `"${rendered}" はツールの一時ファイル名（.allaganeye-part.<名前>.<12桁hex>.part...）に一致します。この名前は書き出し中の一時ファイル用に予約されています。書き出し時に拒否されます`,
+        },
+      };
+    }
+    for (const part of rendered.replace(/\\/g, '/').split('/')) {
+      if (!part || /^[. ]+$/.test(part)) continue;
+      if (part.endsWith('.') || part.endsWith(' ')) {
+        return {
+          issue: {
+            kind: 'invalidWindowsName',
+            sampleName: rendered,
+            message: `"${rendered}" は Windows で使えない名前です — フォルダ名・ファイル名の末尾にドットか空白があります (Windows が開くときに取り除くため、別名と衝突します)。書き出し時に拒否されます`,
+          },
+        };
+      }
+    }
     for (const part of candidate.parts) {
       if (part.includes(':')) {
         return {

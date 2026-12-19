@@ -129,6 +129,51 @@ class CaptureRegions(TypedDict):
     fallback_reason: str | None
 
 
+class IndicatorLayout(TypedDict):
+    """
+    KO / ASSIST インジケータ検出の探索領域 (#1106 作業項目 5; serialized allaganeye/video/indicators.py::IndicatorLayout via layout_to_payload / layout_from_payload). `anchor_*` はアンカーテンプレート (戦意値ゲージのバー左キャップ) の左上を正規化したもので、テキストバンドはこれと `scale` から一意に求まる (値を重複保存しない). `scale` は 1080p 参照レイアウトに対する倍率。Optional at the root: 未実行の metadata.json は持たない (次回再解決する).
+    """
+
+    anchor_x: float
+    anchor_y: float
+    scale: float
+    support: int
+    confidence: float
+    source: str
+
+
+class HighlightEvent(TypedDict):
+    """
+    One detected highlight interval (L4, #127). Serialized by allaganeye/video/indicators.py::event_to_payload. `signal_id` is a free string (NOT an enum) so adding a signal never breaks the schema; documented values today are "ko_indicator" and "assist_indicator". `timestamp` / `end` are absolute seconds from the start of the source recording, not match-relative. Unknown fields are allowed on purpose (forward compat): consumers must ignore fields they do not know and `signal_id` values they do not recognize.
+    """
+
+    signal_id: str
+    timestamp: float
+    end: float
+    score: float
+    evidence: dict[str, Any]
+    match_index: int | None
+    clip_start: NotRequired[float]
+    clip_end: NotRequired[float]
+
+
+EventPosition: TypeAlias = int
+
+
+class Highlight(TypedDict):
+    """
+    One L6 scored highlight streak (#135). Produced by allaganeye/highlights/scoring.py::to_highlights / Highlight.to_payload. `index` is the score-descending 1-based rank (not an `events[]` position); `event_positions` are 1-based positions in `events[]`. `start` / `end` are the activity interval (first event start .. last event end) without `--pre` / `--post`. Unknown fields are allowed (forward compat).
+    """
+
+    index: int
+    match_index: int | None
+    start: float
+    end: float
+    score: float
+    event_positions: list[EventPosition]
+    signal_ids: list[str]
+
+
 class Metadata(TypedDict):
     """
     metadata.json contract between allaganeye CLI and the L2a Tauri GUI (#463). Machine-readable source of truth (#612). The human-readable counterpart lives in docs/metadata-spec.md; refine-style semantic constraints (e.g. end_time >= start_time) are enforced by zod (GUI) and InputFileError checks (CLI), not by this schema.
@@ -150,3 +195,7 @@ class Metadata(TypedDict):
     brightness_samples: NotRequired[BrightnessSamples]
     capture_regions: NotRequired[CaptureRegions]
     minimap_regions: NotRequired[list[MinimapRegionEntry]]
+    indicator_layout: NotRequired[IndicatorLayout]
+    indicator_status: NotRequired[Literal["detected", "skipped", "failed"]]
+    events: NotRequired[list[HighlightEvent]]
+    highlights: NotRequired[list[Highlight]]

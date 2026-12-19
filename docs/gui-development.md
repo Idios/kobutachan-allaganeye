@@ -6,12 +6,13 @@ Allagan Eye の L2a GUI は [Tauri 2](https://v2.tauri.app/) + [React 19](https:
 
 ## 前提条件
 
-| ツール | 最小バージョン | インストール方法 (Windows) |
-| --- | --- | --- |
-| Node.js | 22 LTS | [nodejs.org](https://nodejs.org/) / `winget install OpenJS.NodeJS.LTS` |
-| Rust | 1.80+ | [rustup.rs](https://rustup.rs/) (`rustup-init.exe`) |
-| Microsoft C++ Build Tools | Visual Studio 2022 相当 | `rustup` 初回実行時に案内あり / [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) |
-| WebView2 Runtime | 同梱 (Windows 11) | Windows 10 の場合は [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) から入手 |
+エンドユーザー配布は Windows 専用 (#451) だが、日常の GUI 開発・単体テスト・mutation testing・ヘッドレス GUI E2E は **WSL2 (Ubuntu 24.04)** を主拠点とし、WebView2 / Windows API / 実機 GPU 確認は **Windows** で行う（責務分担の正: [`docs/l2-workflow.md` §二拠点並列開発](l2-workflow.md#二拠点並列開発-wsl2--windows)）。
+
+| ツール | 最小バージョン | WSL2 (Ubuntu 24.04 — 日常開発) | Windows (実機確認・Portable ZIP ビルド) |
+| --- | --- | --- | --- |
+| Node.js | 22 LTS（**mutation testing 実行時は 24+ 必須**、`docs/testing-guide.md` 参照） | NodeSource `setup_24.x` (`nodejs`、npm 同梱) | [nodejs.org](https://nodejs.org/) / `winget install OpenJS.NodeJS.LTS` |
+| Rust | 1.80+ | [rustup.rs](https://rustup.rs/) (`curl ... \| sh`) | [rustup.rs](https://rustup.rs/) (`rustup-init.exe`) |
+| ネイティブビルドツール / WebView | — | `build-essential`, `libwebkit2gtk-4.1-dev`, `webkit2gtk-driver`, `xvfb`, `tauri-driver` 等（一覧は [`docs/wsl-gui-test.md`](wsl-gui-test.md) §1） | Visual Studio 2022 C++ Build Tools + WebView2 Runtime（Windows 11 同梱） |
 
 ## セットアップ
 
@@ -33,10 +34,12 @@ Tauri CLI が以下を並列起動する:
 
 1. Vite dev server (`http://127.0.0.1:1420`)
 2. `cargo run` で Rust バックエンドをビルド・実行
-3. WebView2 ウィンドウが Vite dev server をロード
+3. WebView2（Windows）または WebKitGTK（WSL2 / WSLg）ウィンドウが Vite dev server をロード
 
 ファイル編集で HMR (hot module replacement) が発動する。Rust 側の変更は再ビルドが必要。
 
+> **WSL2 で `npm run tauri dev` を起動するときの `.venv` 要件**: Rust 側 `gui/src-tauri/src/lib.rs` の `resolve_python_fallback` は Linux 上で `PATH` から `python3` を解決する。そのため WSL2 で `detect` / `export` / `minimap` / `indicators` / `clips` 等の CLI サブコマンドを伴う動作確認を行うときは、**起動前に `.venv` を activate しておく**（`source "$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/activate"`）。また GUI 変更の評価自体は目視で済ませず、`scripts/wsl-gui-e2e.sh --workflow`（ヘッドレス、`.venv` 自動解決付き）を使うこと（`AGENTS.md` §Iron Law 6）。
+>
 > **開発時は 1 インスタンスのみ実行可能** (#504): Vite dev server の port 1420 が `strictPort: true` で固定されているため、同時に 2 本目の `npm run tauri dev` を起動しようとすると `Port 1420 is already in use` で失敗する。配布版 (`tauri build` 後の .exe) は Vite を使わず axum HTTP サーバも ephemeral port を使うため、**複数起動の制約はない**。
 
 ## ビルド確認 (smoke test)
@@ -76,8 +79,8 @@ GUI のスタイルは CSS 変数 + CSS Modules で統一。詳細は [`ui-archi
 | 区分 | 対象 |
 | --- | --- |
 | `src/components/**` | 共通 UI コンポーネント (最大の区分) |
-| `src/screens/**` (`reducers/` 含む) | 6 画面と phase reducer |
-| `src/state/**` | Zustand store (`appStateStore` / `metadataStore` / `recentStore`) |
+| `src/screens/**` (`reducers/` 含む) | 8 画面と phase reducer |
+| `src/state/**` | Zustand store (`appStateStore` / `metadataStore` / `indicatorsStore` / `recentStore`) |
 | `src/utils/**` / `src/lib/**` / `src/hooks/**` | path 操作・WebView ショートカット抑止・カスタム hook 等 |
 | `src/types/**` / `src/styles/**` / `src/__tests__/**` | 生成型の契約検査・CSS token・横断 smoke |
 
@@ -87,17 +90,22 @@ cd gui && find src -name '*.test.ts' -o -name '*.test.tsx' | wc -l
 
 ## CI 構成
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) に 12 ジョブが定義されている:
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) に 17 ジョブが定義されている:
 
 | ジョブ | OS | 役割 |
 | --- | --- | --- |
 | `python` | ubuntu-latest | ruff / pyright / pytest |
-| `hook-test` | ubuntu-latest | `.claude/hooks/` のシェルフック検証 |
+| `python-windows-path-sandbox` | windows-latest | Windows path sandbox / metadata contracts / doc-code-refs / Windows 専用の non-slow テスト全件（export・minimap のケース衝突、ffmpeg 未検出時の Windows 向け案内文、Git Bash 解決。#32） |
+| `hook-test` | ubuntu-latest | `tests/hooks/`（ブランチ掃除スクリプト）・`schemas/cleanup-output.schema.json`・`tests/scripts/test_*.sh`（shell harness）検証 |
 | `gui-frontend` | ubuntu-latest | npm ci → lint → typecheck → build → `gui/dist/` をアーティファクト保存 |
-| `gui-rust` | windows-latest | `gui-frontend` のアーティファクトを取得して `cargo check` |
+| `mutation-baseline` | ubuntu-latest | mutation baseline が現行 GUI source をカバーしているか検査 |
+| `gui-rust` | windows-latest | `cargo test --lib --no-default-features` |
+| `gui-rust-linux` | ubuntu-latest | Linux WebKitGTK 依存を入れて `cargo test --lib --no-default-features`（WSL2 E2E と同経路） |
 | `doc-tauri-commands-drift` | ubuntu-latest | Tauri command 一覧と doc の drift 検出 |
 | `doc-error-hint-drift` | ubuntu-latest | エラーヒント文言と doc の drift 検出 |
 | `doc-code-refs` | ubuntu-latest | doc → code 参照 (link / symbol / spawn 網羅) の解決検査 (#912 / #910) |
+| `doc-agent-migration-sweep` | ubuntu-latest | エージェント移行 sweep の旧用語残存検査 |
+| `doc-declaration-catalog` | ubuntu-latest | `docs/declaration-catalog.md` の自己整合検査 |
 | `feature-announcement` | ubuntu-latest | 同梱 README.txt / 入口 doc に CLI サブコマンドの告知漏れが無いかの検査 (#944) |
 | `screenshot-freshness` | ubuntu-latest | README スクショが現行 GUI source から撮られているかの検査 (#944) |
 | `changelog-style` | ubuntu-latest | CHANGELOG entry の記述規約検査 (内部用語 / `### Internal` 節、#952) |
@@ -106,15 +114,21 @@ cd gui && find src -name '*.test.ts' -o -name '*.test.tsx' | wc -l
 
 `gui-rust` が Windows runner なのは **L2 の Windows 専用ターゲット (#451) に合わせるため**。`gui-frontend` を ubuntu 分離しているのはコスト最適化 (Windows runner は低速)。
 
+`python-windows-path-sandbox` は Windows 専用の non-slow テストを全件実行する（対象の一覧と範囲は [`docs/testing-guide.md`](testing-guide.md) §「クロスプラットフォームテストの実行範囲」を参照）。macOS の CI と、Windows で ffmpeg / GPU を使うテストの CI は現行の対象外である。
+
+Linux 向けのビルド・単体テストは `gui-rust-linux` が ubuntu-latest で検証する。WSL2 + Xvfb + WebDriver で実バイナリを操作する GUI E2E (`scripts/wsl-gui-e2e.sh --workflow`) が **GUI 変更の評価の標準機構** で、
+[`docs/wsl-gui-test.md`](wsl-gui-test.md) と skill `gui-eval` を参照 (CI ではなくローカル開発者向け)。mock / unit test や `npm run tauri dev` の目視だけで GUI 評価を完了扱いにしない (`AGENTS.md` §Iron Law 6)。
+
 ## アーキテクチャ概要
 
 全体像・シーケンス図は `plans/` の bootstrap 計画 (`twinkling-sauteeing-sunset.md` 相当、PR #483 のアーカイブ) を参照。要点:
 
 - **UI 層**: React 19 + TypeScript が `gui/src/` 配下。state 管理は [Zustand](https://github.com/pmndrs/zustand) (#482 で決定)。
 - **IPC**: `@tauri-apps/api` の `invoke('command', args)` / `listen('event', cb)` で Rust 側と通信。
-- **Rust 層**: `gui/src-tauri/` が Cargo crate。plugin として `dialog` / `fs` / `shell` を有効化。axum HTTP サーバ (動画配信用) は #465 Phase 3 で実装。
-- **外部バイナリ**: `allaganeye` CLI・`ffmpeg` は `tauri-plugin-shell` + `tokio::process::Command` で子プロセス起動。stdout/stderr の両方を行単位で event emit し、exit code もフロントに返す。
+- **Rust 層**: `gui/src-tauri/` が Cargo crate。plugin として `dialog` / `fs` を有効化（`tauri-plugin-shell` は `#742` で撤去済み）。axum HTTP サーバ (動画配信用) は #465 Phase 3 で実装。
+- **外部バイナリ**: `allaganeye` CLI・`ffmpeg`・`ffprobe` 等は Rust バックエンドから `tokio::process::Command` で子プロセス起動する（`tauri-plugin-shell` へ移行しない根拠と全 spawn site の一覧は [`docs/process-tree-orphan-audit.md`](process-tree-orphan-audit.md) を参照）。stdout/stderr の両方を行単位で event emit し、exit code もフロントに返す。
 - **設計源流**: [`docs/design/phase0-tauri-reference.md`](design/phase0-tauri-reference.md) に Phase 0 で検証済みの全実装断片がある。
+- **CLI オプションの GUI 到達性**: GUI が公開する設定と意図的に非公開の設定（理由付き）の一覧は [`docs/ui-interaction-spec.md`](ui-interaction-spec.md) §「CLI オプションと GUI 到達性の対応表」が正 (#1138)。
 
 ## トラブルシュート
 
@@ -131,9 +145,16 @@ cd gui && find src -name '*.test.ts' -o -name '*.test.tsx' | wc -l
 dev server の port 競合。以下のいずれか:
 
 - 別の `npm run (tauri) dev` が同時起動中 → どちらか 1 つに絞る
-- 過去セッションの残留プロセス (TaskStop / Ctrl+C 後に子プロセスが残るケース) → PowerShell で PID 特定 + kill:
+- 過去セッションの残留プロセス (TaskStop / Ctrl+C 後に子プロセスが残るケース) → PID 特定 + kill:
+
+```bash
+# WSL2 / Linux
+ss -ltnp 'sport = :1420'    # または lsof -i :1420
+kill <pid>
+```
 
 ```powershell
+# Windows (PowerShell)
 netstat -ano | findstr ":1420"
 Stop-Process -Id <pid> -Force
 ```
