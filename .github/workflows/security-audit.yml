@@ -8,6 +8,7 @@ on:
       # #1163: ignore 台帳だけを編集する PR も検査する (paths に無いと本 workflow が
       # 起動せず、ignore の書式ミスが CI で検出されないまま merged される)。
       - 'gui/src-tauri/.cargo/audit.toml'
+      - 'gui/src-tauri/osv-scanner.toml'
       - 'gui/package-lock.json'
       - 'gui/package.json'
       # #868: Python manifest が抜けていたため、Python 依存だけを変更する PR では
@@ -25,7 +26,10 @@ on:
   #
   # **`schedule` は既定ブランチ (main) 上の workflow ファイルでしか有効にならない**
   # (GitHub の仕様)。develop-* へ merge しただけでは定期実行は始まらず、main へ
-  # 入るまで 1 度も走らない。
+  # 入るまで 1 度も走らない。`schedule` 実行時のみ matrix で `main` と
+  # `develop-0.5.0` の両方を検査する。開発ブランチを切り替えたときは
+  # `.github/dependabot.yml` の `target-branch` と本ファイルの各 job の
+  # `target_ref` の両方を更新する (`tests/test_dependabot_config.py` が同期検査)。
   #
   # この cron が見ていない集合: cron 間隔以内でしか検知できない (daily なので
   # 最悪 24h 遅延する)。タグ打ち直前の窓を 0 にはできない。
@@ -39,11 +43,17 @@ permissions:
 
 jobs:
   cargo-audit:
-    name: cargo audit (Rust)
+    name: cargo audit (Rust)${{ matrix.target_ref != '' && format(' ({0})', matrix.target_ref) || '' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target_ref: ${{ fromJSON(github.event_name == 'schedule' && '["main", "develop-0.5.0"]' || '[""]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.target_ref }}
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -122,7 +132,7 @@ jobs:
           fail-on-scope: runtime, development, unknown
 
   pip-audit:
-    name: pip audit (Python)
+    name: pip audit (Python, ${{ matrix.os }}${{ matrix.target_ref != '' && format(', {0}', matrix.target_ref) || '' }})
     # **OS matrix にしている理由**: Python の依存解決は環境マーカーで OS ごとに
     # 変わる。ubuntu だけで監査すると、**出荷物にしか入らない Windows 限定の
     # transitive が永久に無検査**になる。実例:
@@ -139,6 +149,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        target_ref: ${{ fromJSON(github.event_name == 'schedule' && '["main", "develop-0.5.0"]' || '[""]') }}
     defaults:
       run:
         shell: bash
@@ -158,6 +169,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.target_ref }}
 
       # **matrix で OS が変わるので、両 OS で 3.11.18 を取れる手段が必要。**
       # setup-python は Linux 26.04 用の 3.11.18 を持つが **win32 用を持たない**ため、
@@ -247,11 +260,17 @@ jobs:
         run: pip-audit --progress-spinner off -r scripts/installer/requirements-pyinstaller.txt
 
   npm-audit:
-    name: npm audit (JavaScript)
+    name: npm audit (JavaScript)${{ matrix.target_ref != '' && format(' ({0})', matrix.target_ref) || '' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target_ref: ${{ fromJSON(github.event_name == 'schedule' && '["main", "develop-0.5.0"]' || '[""]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.target_ref }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -285,3 +304,37 @@ jobs:
         # minimatch 11.0.10 / semver 6.3.2 (typescript-estree 配下は 7.8.6) へ更新した。
         # 記録は docs/ci-security-audit.md §「minimatch / semver の 2026-12 advisory 対応」を参照。
         run: npm audit --audit-level=moderate
+
+  osv-scanner:
+    name: osv-scanner (OSV / GHSA)${{ matrix.target_ref != '' && format(' ({0})', matrix.target_ref) || '' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target_ref: ${{ fromJSON(github.event_name == 'schedule' && '["main", "develop-0.5.0"]' || '[""]') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.target_ref }}
+
+      - name: Download and verify osv-scanner v2.8.0
+        env:
+          OSV_SCANNER_VERSION: v2.8.0
+          OSV_SCANNER_SHA256: 8ef2f8645e489d8801cfa658c6e7baca2a51e8972170a09e80bedd4ccb768494
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/osv-scanner" \
+            "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SCANNER_SHA256}  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+
+      - name: Run osv-scanner (gui/package-lock.json)
+        run: |
+          "$RUNNER_TEMP/osv-scanner" scan source --lockfile=gui/package-lock.json
+
+      - name: Run osv-scanner (gui/src-tauri/Cargo.lock)
+        # gui/src-tauri/osv-scanner.toml は既知の tauri 推移依存 10 件 (#1170) のみ許容。
+        # gui/package-lock.json 側には適用しない。
+        run: |
+          "$RUNNER_TEMP/osv-scanner" scan source --lockfile=gui/src-tauri/Cargo.lock --config=gui/src-tauri/osv-scanner.toml
