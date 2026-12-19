@@ -11,7 +11,7 @@ tauri-build = { version = "=2.6.1", features = [] }
 tauri = { version = "=2.11.1", features = ["protocol-asset"] }
 tauri-plugin-dialog = "=2.7.1"
 tauri-plugin-fs = "=2.5.1"
-serde = { version = "=1.0.228", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 # #767 -- "full" feature set から実使用分のみに絞ってビルドコストを削減
 # (cargo dep graph 縮小)。grep で確認した実使用箇所:
