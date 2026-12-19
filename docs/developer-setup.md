@@ -279,7 +279,7 @@ pip install -e ".[dev]" -c constraints.txt
 
 ### lint ツールの版を CI と揃える (#907)
 
-`ruff` と `pyright` は `pyproject.toml` の dev extras で **exact pin** してあります (`ruff==0.16.1` / `pyright==1.1.411`)。
+`ruff` と `pyright` は `pyproject.toml` の dev extras で **exact pin** してあります (`ruff==0.16.5` / `pyright==1.1.414`)。
 
 **範囲指定 (`>=0.16,<0.17` 等) では足りません。** CI は毎回まっさらな環境へ `pip install -e ".[dev]" -c constraints.txt` するため、範囲内の新リリースが出た瞬間に CI だけが上がり、ローカルは古い範囲内バージョンのまま残ります。これは pin が潰そうとしている drift そのものです。`pyright` は patch リリースで診断が変わるため特に危険です。
 
@@ -320,13 +320,13 @@ ERROR: Could not install packages due to an OSError: [Errno 2] No such file or d
 
 **原因はディスク不足でもパッケージ破損でもなくパス長です。**
 
-数え方を明示します。以下「suffix」は **site-packages の直後の区切り文字を含めた**部分の長さです。**pyright 1.1.411 で全 6344 ファイルを走査した最長 suffix は 127 文字**でした。
+数え方を明示します。以下「suffix」は **site-packages の直後の区切り文字を含めた**部分の長さです。**pyright 1.1.414 で全 6344 ファイルを走査した最長 suffix は 127 文字**でした。
 
 ```text
 \pyright\dist\dist\typeshed-fallback\stubs\oauthlib\oauthlib\oauth2\rfc6749\grant_types\resource_owner_password_credentials.pyi
 ```
 
-**エラーに出るパスが最長とは限りません** (install 順で最初に失敗したものが表示されます)。上の 127 は pyright 1.1.411 の実測値で、版が変われば変わります。次のコマンドで測り直せます。
+**エラーに出るパスが最長とは限りません** (install 順で最初に失敗したものが表示されます)。上の 127 は pyright 1.1.414 の実測値で、版が変われば変わります。次のコマンドで測り直せます。
 
 ```bash
 python -c "import pathlib,pyright; r=pathlib.Path(pyright.__file__).parent; sp=r.parent; print(max(len(str(f)[len(str(sp)):]) for f in r.rglob('*')), r)"

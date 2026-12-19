@@ -4,7 +4,7 @@
 
 - **公開 URL**: <https://idios.github.io/kobutachan-allaganeye/>
 - **ビルド**: `.github/workflows/pages.yml`（Jekyll / `github-pages` gem）
-- **デプロイ元 branch**: `main` と `develop-0.4.0`（push 時）、PR 時はビルド検証のみ。サイト内の GitHub リンクは `main` を既定にし、CI では deploy 元 commit の SHA を使う
+- **デプロイ元 branch**: `main` のみ（push 時）、PR 時はビルド検証のみ。サイト内の GitHub リンクは `main` を既定にし、CI では deploy 元 commit の SHA を使う
 - **サイト設定**: `_config.yml`（`url` / `baseurl` / 公開対象 / 除外）
 
 ## 仕組み
@@ -39,11 +39,11 @@ deploy job は `actions/configure-pages` で Pages の設定を読みます。Pa
 
 | イベント | 動作 |
 | --- | --- |
-| `main` / `develop-0.4.0` への push | Jekyll build → GitHub Pages へ deploy |
+| `main` への push | Jekyll build → GitHub Pages へ deploy |
 | Pull request | Jekyll build のみ（deploy なし） |
 | `workflow_dispatch` | 手動で build + deploy |
 
-`develop-0.5.0` など次の開発ブランチを切ったら、`pages.yml` の `on.push.branches` に追加するか、リリース後は `main` のみに絞ってください。branch が複数 deploy する場合、最後に完了した run の内容がサイトに残ります。
+GitHub Environment `github-pages` のデプロイ許可ブランチも `main` のみに限定しています。開発ブランチでの事前確認は PR の build job と `_site` artifact で行い、公開サイトの更新はリリース（`main` への push）に揃えます。
 
 ## 公開対象と除外
 
@@ -96,7 +96,7 @@ jekyll serve --baseurl ""
 | --- | --- |
 | サイトが 404 | Settings → Pages の Source が GitHub Actions か。`_config.yml` の `url` / `baseurl` がリポジトリ名と一致しているか |
 | build が失敗する | 追加した Markdown に Liquid の式展開構文が入っていないか。`pages.yml` のログで Jekyll のエラー行を確認 |
-| deploy が失敗する | Settings → Pages の Source が GitHub Actions か。`develop-0.4.0` / `main` のどちらから deploy したか |
+| deploy が失敗する | Settings → Pages の Source が GitHub Actions か。`main` 以外（許可されていない branch）から deploy していないか |
 | ページ内リンクが 404 | リンク先の実ファイル名（大文字小文字含む）と、そのファイルが `exclude` されていないか |
 | Mermaid が表示されない | ブラウザの開発者ツールで CDN への通信を確認。`site.js` の `MERMAID_VERSION` が jsDelivr に存在するか |
-| 古い内容が表示される | Pages の deploy 完了を待つ。`develop-0.4.0` と `main` の両方が deploy 対象なので、最後に完了した run が反映される |
+| 古い内容が表示される | `main` への push 後の deploy 完了を待つ。反映対象は `main` の最新 run |
