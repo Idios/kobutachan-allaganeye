@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
      scripts/check_changelog_style.py は `## [Unreleased]` があればそこだけを
      走査するため、空節を残すとリリース節が**検査対象から外れて緑になる**。 -->
 
-## [Unreleased]
+## [0.4.0] - 2026-12-19
 
 ### Added
 

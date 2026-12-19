@@ -1,6 +1,6 @@
 [package]
 name = "allaganeye-gui"
-version = "0.3.2"
+version = "0.4.0"
 description = "Allagan Eye GUI shell (Tauri 2 + React)"
 edition = "2021"
 
