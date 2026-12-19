@@ -140,7 +140,7 @@ export ALLAGANEYE_SAMPLE_VIDEO_DIR=test-data
 
 ### VTuber 検証用 VOD (`ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER`)
 
-L3 の VTuber/masked 系 slow テスト（`tests/test_l3_phase2_parity.py` / `tests/test_vtuber_region_e2e.py` / `tests/test_vtuber_ground_truth.py` / `tests/test_vtuber_gt_regression.py` / `tests/test_areamap_slow.py` の masked ケース）は、`ALLAGANEYE_SAMPLE_VIDEO_DIR` とは別の VOD 置き場を `ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER` で参照する（未設定時の既定: `test-data/`）。
+L3 の VTuber/masked 系 slow テスト（`tests/test_l3_phase2_parity.py` / `tests/test_vtuber_region_e2e.py` / `tests/test_vtuber_gt_regression.py` / `tests/test_areamap_slow.py` の masked ケース）は、`ALLAGANEYE_SAMPLE_VIDEO_DIR` とは別の VOD 置き場を `ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER` で参照する（未設定時の既定: `test-data/`）。
 
 - 配置: `test-data/vtuber-*.mp4`（配信者別の FF14 FL VOD）と `test-data/masked-*.mkv`（masked 録画）。未配置の場合、該当テストは skip される
 - 空文字で設定した場合も未設定と同様に既定 path (`test-data/`) へフォールバックする（`os.environ.get(...) or` 規約で統一）
