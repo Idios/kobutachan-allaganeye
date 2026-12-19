@@ -40,7 +40,7 @@ updates:
   # 費用対効果が高い。
   - package-ecosystem: "github-actions"
     directory: "/"
-    target-branch: "develop-0.4.0"
+    target-branch: "develop-0.5.0"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 3
@@ -49,7 +49,7 @@ updates:
 
   - package-ecosystem: "npm"
     directory: "/gui"
-    target-branch: "develop-0.4.0"
+    target-branch: "develop-0.5.0"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 3
@@ -62,7 +62,7 @@ updates:
   # bit-exact baseline の provenance なので、動かすと baseline 再取得が要る。
   - package-ecosystem: "pip"
     directory: "/"
-    target-branch: "develop-0.4.0"
+    target-branch: "develop-0.5.0"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 3
