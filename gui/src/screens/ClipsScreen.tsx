@@ -38,7 +38,24 @@ import { toErrorState } from '../lib/appError';
 import { useAppStateStore } from '../state/appStateStore';
 import { useClipsStore, type ClipsRequest } from '../state/clipsStore';
 import { useMetadataStore } from '../state/metadataStore';
-import type { Highlight, HighlightEvent } from '../types/metadata.generated';
+import {
+  buildHighlightScoreMap,
+  collectClipCandidates,
+  computeRepresentativeMap,
+  describeEmptyCandidates,
+  groupClipCandidates,
+  isAlreadyExistsError,
+  parseGapSafe,
+  parseMarginsSafe,
+  parseTopCount,
+  validateGap,
+  validateMargins,
+  type ClipCandidate,
+  type ClipCandidateGroup,
+  type ClipEmptyReason,
+  type ClipEmptyState,
+  type HighlightScore,
+} from '../utils/clipsHelpers';
 import {
   DEFAULT_GAP_SECONDS,
   DEFAULT_MARGIN_SECONDS,
@@ -60,11 +77,20 @@ import styles from './ClipsScreen.module.css';
 
 // 範囲算出の規則は `../utils/clipWindow.ts` (CLI `plan_clips` の鏡)。
 export { DEFAULT_GAP_SECONDS, DEFAULT_MARGIN_SECONDS, planClipWindows };
-
-const SECONDS_RE = /^\d+(\.\d+)?$/;
-
-/** 上位 N は 10 進の整数だけを受ける (`1e1` / `0x3` を数値として受け入れない)。 */
-const TOP_COUNT_RE = /^\d+$/;
+// 純粋ヘルパーは `../utils/clipsHelpers.ts` へ移設（既存テスト互換のため再公開）。
+export {
+  buildHighlightScoreMap,
+  collectClipCandidates,
+  describeEmptyCandidates,
+  groupClipCandidates,
+  validateGap,
+  validateMargins,
+  type ClipCandidate,
+  type ClipCandidateGroup,
+  type ClipEmptyReason,
+  type ClipEmptyState,
+  type HighlightScore,
+};
 
 /**
  * #1137 -- 設定項目の help 本文 (docs/ui-interaction-spec.md §1.7)。
@@ -92,9 +118,6 @@ const SORT_HELP =
 const TOP_HELP =
   'スコア上位の何件を切り抜くかです。空欄なら通常の候補一覧で 1 件ずつ切り抜きます。数値を入れると 1 ハイライト = 1 クリップで、その件数をまとめて切り抜けます。入力できるのは 1 以上の整数です。';
 
-/** CLI が既存出力を拒否したときの文言 (allaganeye/commands/clips.py)。 */
-const ALREADY_EXISTS_MARKER = 'clip output(s) already exist';
-
 interface CutParams {
   pre: number;
   post: number;
@@ -111,256 +134,6 @@ type LastAction =
       params: CutParams;
     }
   | { type: 'top'; count: number; params: CutParams };
-
-/** 切り抜き候補が 0 件のときの理由 (#1141)。 */
-export type ClipEmptyReason =
-  | 'indicator-failed'
-  | 'indicator-skipped'
-  | 'not-scanned'
-  | 'no-events'
-  | 'no-usable-events';
-
-export interface ClipEmptyState {
-  reason: ClipEmptyReason;
-  message: string;
-  /** 補足 (失敗理由 / OFF の可能性等)。表示しないときは null。 */
-  detail: string | null;
-  /** 次の行動を促すボタンの可視名 (`isSample` のときは描画しない)。 */
-  actionLabel: string;
-}
-
-/**
- * 候補 0 件の原因を 1 つに潰さず切り分ける (#1141)。
- *
- * 「イベントが無い」には ① 検出が失敗した ② 詳細設定で OFF のまま検出した
- * ③ まだ検出していない ④ 検出したが 0 件 ⑤ 検出したが全部使えない
- * の 5 通りがあり、どれも「先に KO / ASSIST を検出してください」では誤誘導になる
- * (②③ は詳細設定の場所、① は失敗の事実を伝える必要がある)。
- */
-export function describeEmptyCandidates(args: {
-  /** `metadata.events` が配列として存在するか (キー欠落と空配列を区別する)。 */
-  eventsKeyPresent: boolean;
-  eventCount: number;
-  indicatorStatus: 'detected' | 'skipped' | 'failed' | null;
-  /** `warnings[]` の `indicators_failed.context.error` (あれば)。 */
-  failureDetail: string | null;
-}): ClipEmptyState {
-  const {
-    eventsKeyPresent,
-    eventCount,
-    indicatorStatus,
-    failureDetail,
-  } = args;
-  if (!eventsKeyPresent && indicatorStatus === 'failed') {
-    return {
-      reason: 'indicator-failed',
-      message: 'KO / ASSIST の検出に失敗しました（試合の分割は完了しています）。',
-      detail: failureDetail,
-      actionLabel: '⬦ KO / ASSIST を検出',
-    };
-  }
-  if (!eventsKeyPresent && indicatorStatus === 'skipped') {
-    return {
-      reason: 'indicator-skipped',
-      message:
-        '詳細設定で KO / ASSIST 検出を OFF のまま検出したため、イベントがありません。',
-      detail: 'ここから検出すると metadata.json に結果が書き込まれます。',
-      actionLabel: '⬦ KO / ASSIST を検出',
-    };
-  }
-  if (!eventsKeyPresent) {
-    return {
-      reason: 'not-scanned',
-      message: 'まだ KO / ASSIST を検出していません。',
-      detail:
-        'この metadata.json は KO / ASSIST の結果を持っていません（詳細設定で OFF のまま検出した場合もここに出ます）。',
-      actionLabel: '⬦ KO / ASSIST を検出',
-    };
-  }
-  if (eventCount === 0) {
-    return {
-      reason: 'no-events',
-      message: 'KO / ASSIST は検出されませんでした（0 件）。',
-      detail:
-        '戦意値ゲージが映っていない区間だけだった可能性があります。再検出できます。',
-      actionLabel: '⬦ KO / ASSIST を再検出',
-    };
-  }
-  return {
-    reason: 'no-usable-events',
-    message: '切り抜ける KO / ASSIST がありません。',
-    detail: '検出されたイベントはすべて試合区間の外か、未対応の種類です。',
-    actionLabel: '⬦ KO / ASSIST の一覧を見る',
-  };
-}
-
-// ── Pure helpers (exported for tests) ───────────────────────────────────────
-
-export interface ClipCandidate {
-  event: HighlightEvent;
-  /**
-   * `metadata.events` の **1 始まりの位置**。CLI `--event-index` にそのまま渡す
-   * (絞り込んでもクリップ番号は振り直されない)。
-   */
-  position: number;
-}
-
-export interface ClipCandidateGroup {
-  matchIndex: number;
-  candidates: ClipCandidate[];
-}
-
-/** イベント位置 -> L6 スコアとハイライト順位 (#135)。 */
-export interface HighlightScore {
-  score: number;
-  rank: number;
-}
-
-/**
- * `metadata.highlights[]` を `events[]` の 1 始まり位置で引ける Map にする。
- *
- * 同じイベントが複数のハイライトに含まれる壊れた metadata では、高い方の
- * スコアを採る (CLI の `rank_clips` と同じ規則)。
- */
-export function buildHighlightScoreMap(
-  highlights: readonly Highlight[] | undefined,
-): Map<number, HighlightScore> {
-  const out = new Map<number, HighlightScore>();
-  if (!highlights) return out;
-  for (const highlight of highlights) {
-    for (const position of highlight.event_positions) {
-      const previous = out.get(position);
-      if (previous === undefined || highlight.score > previous.score) {
-        out.set(position, { score: highlight.score, rank: highlight.index });
-      }
-    }
-  }
-  return out;
-}
-
-
-
-/**
- * `metadata.events` から切り抜き候補を作る。
- *
- * - 未知の `signal_id` は落とす (#127 §4-3: 未知信号は既定で無視)
- * - `match_index` が null の区間は落とす (CLI も試合区間へクランプできないため対象外)
- * - **`position` は元の並びのまま** (描画順で振り直さない)
- */
-export function collectClipCandidates(
-  events: readonly HighlightEvent[] | undefined,
-): ClipCandidate[] {
-  if (!events) return [];
-  const out: ClipCandidate[] = [];
-  events.forEach((event, index) => {
-    if (signalLabel(event.signal_id) === null) return;
-    if (event.match_index === null) return;
-    out.push({ event, position: index + 1 });
-  });
-  return out;
-}
-
-/** 候補を `match_index` ごとにまとめる (試合 index 昇順)。
- *
- * `scores` を渡すと各グループ内を **スコア降順 -> 時刻順** に並べる
- * (`ClipsScreen` の「スコア順」)。渡さないときは従来どおり時刻順。
- */
-export function groupClipCandidates(
-  candidates: readonly ClipCandidate[],
-  scores?: ReadonlyMap<number, HighlightScore>,
-): ClipCandidateGroup[] {
-  const byMatch = new Map<number, ClipCandidate[]>();
-  for (const candidate of candidates) {
-    const matchIndex = candidate.event.match_index;
-    if (matchIndex === null) continue;
-    const bucket = byMatch.get(matchIndex);
-    if (bucket) bucket.push(candidate);
-    else byMatch.set(matchIndex, [candidate]);
-  }
-  const entries = [...byMatch.entries()];
-  if (scores) {
-    // #1229 review 2-9: スコア順は試合の中だけでなく全体で見る。グループを
-    // 「その試合の最高スコア」で降順に並べ、録画全体の 1 位が先頭に来るようにする。
-    const best = (bucket: ClipCandidate[]): number =>
-      Math.max(...bucket.map((candidate) => scores.get(candidate.position)?.score ?? -1));
-    entries.sort(([aIndex, a], [bIndex, b]) => {
-      const diff = best(b) - best(a);
-      return diff !== 0 ? diff : aIndex - bIndex;
-    });
-  } else {
-    entries.sort(([a], [b]) => a - b);
-  }
-  return entries.map(([matchIndex, bucket]) => ({
-      matchIndex,
-      candidates: [...bucket].sort((a, b) => {
-        if (scores) {
-          const aScore = scores.get(a.position)?.score ?? -1;
-          const bScore = scores.get(b.position)?.score ?? -1;
-          if (aScore !== bScore) return bScore - aScore;
-        }
-        return a.event.timestamp - b.event.timestamp;
-      }),
-    }));
-}
-
-/**
- * 前後秒数フォームの client-side 検証。CLI は 0 以上の有限値しか受け付けない
- * (負値 / nan / inf は exit 5)。問題なければ null。
- */
-export function validateMargins(
-  preText: string,
-  postText: string,
-): string | null {
-  for (const [label, text] of [
-    ['前', preText],
-    ['後', postText],
-  ] as const) {
-    if (!SECONDS_RE.test(text.trim())) {
-      return `${label} は 0 以上の秒数で入力してください (例: 10)`;
-    }
-  }
-  return null;
-}
-
-/**
- * 束ね幅 (`--gap`) の client-side 検証。CLI は 0 以上の有限値しか受け付けない。
- * 問題なければ null。
- */
-export function validateGap(gapText: string): string | null {
-  if (!SECONDS_RE.test(gapText.trim())) {
-    return '束ね は 0 以上の秒数で入力してください (例: 5)';
-  }
-  return null;
-}
-
-/** 表示用の寛容なパース。入力途中は 0 として扱う (実行時は `validateGap` が先に弾く)。 */
-function parseGapSafe(gapText: string): number {
-  return SECONDS_RE.test(gapText.trim()) ? Number(gapText.trim()) : 0;
-}
-
-/**
- * 表示用の寛容なパース。入力途中 (`""` / `"-"` など) でも行の表示を壊さないよう、
- * 不正値は 0 として扱う (実行時は `validateMargins` が先に弾く)。
- */
-function parseMarginsSafe(
-  preText: string,
-  postText: string,
-): { pre: number; post: number } {
-  const read = (text: string) =>
-    SECONDS_RE.test(text.trim()) ? Number(text.trim()) : 0;
-  return { pre: read(preText), post: read(postText) };
-}
-
-function isAlreadyExistsError(
-  error: { message?: string; code?: string | null } | null | undefined,
-): boolean {
-  if (error === null || error === undefined) return false;
-  if (error.code === 'io.already_exists') return true;
-  return (
-    typeof error.message === 'string' &&
-    error.message.includes(ALREADY_EXISTS_MARKER)
-  );
-}
 
 // ── Component ───────────────────────────────────────────────────────────────
 
@@ -462,20 +235,15 @@ export function ClipsScreen() {
     [allEvents],
   );
 
-  const trimmedTop = topText.trim();
-  const parsedTop = TOP_COUNT_RE.test(trimmedTop) ? Number(trimmedTop) : Number.NaN;
   // スコア情報の無い metadata では maxTop が 0 になるので上位 N は無効。
   // 保存された clipTopText が残っていても入力欄は隠れるため、行の表示・番号・
   // 書き出しが食い違わないよう topCount を null に戻す (Codex review 2026-12-15)。
   const maxTop = normalizedHighlights.length;
-  const topCount =
-    Number.isInteger(parsedTop) && parsedTop >= 1 && parsedTop <= maxTop
-      ? parsedTop
-      : null;
-  const topError =
-    hasHighlights && trimmedTop !== '' && topCount === null
-      ? `上位 N 件は 1 以上 ${maxTop} 以下の整数で指定してください`
-      : null;
+  const { topCount, topError } = parseTopCount({
+    topText,
+    maxTop,
+    hasHighlights,
+  });
   // #1229 R5 / D-C(a) + ae-eval3 M2/M3: 上位 N 表示は **1 行 = 1 ハイライト
   // 単位クリップ**。CLI `plan_highlight_clips` + `rank_clips` の鏡で区間と
   // 番号 (ファイル番号) を決めるので、表示・プレビュー・一括の書き出しが一致し、
@@ -601,25 +369,10 @@ export function ClipsScreen() {
   // 代表は**画面に出ている候補だけ**から選ぶ (未知 signal の非表示イベントが
   // 代表になると、見えている行がすべて無効になる)。共有は区間の一致ではなく
   // 計画のグループで判定する (同じ手動範囲の 2 行は CLI でも別クリップ)。
-  const representative = useMemo(() => {
-    // 画面の表示順 (グループ内の並び) で先頭を選ぶ (ae-eval4 N16)。
-    // candidates の元順で選ぶと、スコア順で並べ替えたとき代表行が
-    // 無効行より下に表示されることがある。
-    const ordered = groups.flatMap((group) => group.candidates);
-    const keyToFirst = new Map<number, number>();
-    for (const candidate of ordered) {
-      if (!windows.has(candidate.position)) continue;
-      const key = clipPlan.groups.get(candidate.position) ?? candidate.position;
-      if (!keyToFirst.has(key)) keyToFirst.set(key, candidate.position);
-    }
-    const map = new Map<number, number>();
-    for (const candidate of ordered) {
-      if (!windows.has(candidate.position)) continue;
-      const key = clipPlan.groups.get(candidate.position) ?? candidate.position;
-      map.set(candidate.position, keyToFirst.get(key)!);
-    }
-    return map;
-  }, [groups, windows, clipPlan]);
+  const representative = useMemo(
+    () => computeRepresentativeMap(groups, windows, clipPlan.groups),
+    [groups, windows, clipPlan],
+  );
 
   /** 行の「実際の区間」。クランプの結果 0 幅なら null (クリップにならない)。 */
   function windowFor(position: number): { start: number; end: number } | null {
