@@ -1,15 +1,15 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-20T08:09:13.421Z",
-  "head": "8b731fc89d0ee53876a87045fd7676a188096c2f",
+  "completedAt": "2026-12-20T09:39:11.784Z",
+  "head": "8e9d44a199cb73895bd477b9fd0bd49399c95638",
   "mode": "full",
   "status": 0,
   "sources": {
-    "count": 147,
-    "hash": "40fb2715549ad9d38d6b53618fd5b457add6441fbfbf29f15f6cb58bdfd0a04d"
+    "count": 148,
+    "hash": "8e1b71e0a3659e43b60921cbdf3379da436988ce74f9de1eafd16a18c65a22df"
   },
   "config": {
-    "hash": "69f7255209abc5089920277acc6e6e39fedb0cb6dcd7e61e274298c49101c87d"
+    "hash": "f30119256756cb5cc06eb7a50bd5109e992cca0da99ad3781d81f656d2f96c5f"
   },
   "entries": [
     {
@@ -18,7 +18,7 @@
     },
     {
       "path": "mutator.config.ts",
-      "sha256": "1293ef7596ff2028c1fd843c43f00bc46b607265f0d411e43868dcd1a8cb66dd"
+      "sha256": "8a79a3f6853fa43df216a48ce160eebd536a014ce34bf34ee19055873c4eb4a0"
     },
     {
       "path": "package-lock.json",
@@ -661,6 +661,10 @@
       "sha256": "b1d28f5c8258afc80582bbb30995ca639a86da840de9c5827559305d6bec6952"
     },
     {
+      "path": "src/types/tauri-bindings.generated.ts",
+      "sha256": "2aeff2310f74df034f41588a7d3608d43f9670ac4a6b70a5c4d160b612817011"
+    },
+    {
       "path": "src/utils/boundary.test.ts",
       "sha256": "0d697137171b04b2d2de5ab8f5c333e9a70cfbe2a265602ee6563b499bb82453"
     },
@@ -770,7 +774,7 @@
     }
   ],
   "fullRun": {
-    "completedAt": "2026-12-20T08:09:13.421Z",
+    "completedAt": "2026-12-20T09:39:11.784Z",
     "mutants": 10406,
     "killed": 5358,
     "survived": 1033,
@@ -785,7 +789,7 @@
   "carriedFrom": null,
   "gate": {
     "applied": true,
-    "base": "4d6a9c4f56320e0c40da8a028baa114159e118e1",
+    "base": "2a46fc36c03dec83751ee9df6e8d09a0db811af3",
     "source": "squash-ancestor",
     "notice": null,
     "skippedReason": null
