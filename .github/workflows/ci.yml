@@ -393,23 +393,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Check tauri-commands.md drift vs lib.rs (name-level set-diff)
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11.18"
+
+      # scripts/check_tauri_commands_drift.py は標準ライブラリのみで動くため
+      # pip install を持たない。gui/src-tauri/src/**/*.rs の #[tauri::command] と
+      # docs/tauri-commands.md の名前集合を突合する (exit 1 = drift / exit 2 = 構造エラー)。
+      - name: Check tauri-commands.md drift vs gui/src-tauri/src/**/*.rs (name-level set-diff)
         shell: bash
-        run: |
-          set -euo pipefail
-          # 1. lib.rs から #[tauri::command] 直後の関数名を抽出 (sync/async 両対応、awk で grep -P 不要)
-          awk '/^#\[tauri::command\]/{getline; sub(/^.*fn[[:space:]]+/, ""); sub(/[(].*$/, ""); print}' \
-            gui/src-tauri/src/lib.rs | sort -u > /tmp/lib_commands.txt
-          # 2. doc table 1 列目の command 名を抽出 (`backtick` 囲み)
-          grep -E "^\| [0-9]+ \|" docs/tauri-commands.md \
-            | awk -F'|' '{print $3}' | tr -d '` ' | sort -u > /tmp/doc_commands.txt
-          # 3. set 比較 — rename / 誤コピー / 行数だけ合致するケースも検出
-          if ! diff -u /tmp/lib_commands.txt /tmp/doc_commands.txt; then
-            echo "::error::docs/tauri-commands.md drift: command name mismatch. Update docs/tauri-commands.md to match gui/src-tauri/src/lib.rs (issue #619)."
-            exit 1
-          fi
-          LIB_COUNT=$(wc -l < /tmp/lib_commands.txt)
-          echo "OK: $LIB_COUNT tauri commands documented (name-level match)"
+        run: python scripts/check_tauri_commands_drift.py
 
   doc-error-hint-drift:
     runs-on: ubuntu-latest

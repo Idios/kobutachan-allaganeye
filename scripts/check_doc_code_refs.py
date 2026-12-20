@@ -153,7 +153,9 @@ _ARCH_DOC = "docs/system-architecture.md"
 # CLI spawn を持ちうる Rust の走査範囲。lib.rs 以外へ spawn が移動しても
 # 気づけるように、src-tauri 配下を再帰的に見る (process_util/ 等のサブ
 # ディレクトリを取りこぼさないため)。
-_RUST_GLOBS = ("gui/src-tauri/src/**/*.rs", "gui/src-tauri/tests/**/*.rs")
+_RUST_SRC_GLOB = "gui/src-tauri/src/**/*.rs"
+_RUST_TEST_GLOB = "gui/src-tauri/tests/**/*.rs"
+_RUST_GLOBS = (_RUST_SRC_GLOB, _RUST_TEST_GLOB)
 
 # CLI spawn 経路の choke point。
 _RESOLVER = "resolve_allaganeye_command"
@@ -785,7 +787,6 @@ def check_spawn_coverage(repo_root: Path) -> list[Violation]:
     lib_path = repo_root / "gui/src-tauri/src/lib.rs"
     if not _is_file(lib_path):
         raise GuardStructureError(f"{lib_path} が存在しない。")
-    lib_source = _read(lib_path)
 
     violations: list[Violation] = []
 
@@ -799,55 +800,29 @@ def check_spawn_coverage(repo_root: Path) -> list[Violation]:
             )
         )
 
-    # 実測の spawn site と突合。集合ではなく出現順の列で比較する。
-    actual = rust_cli_spawn_sites(lib_source)
-    if sorted(actual) != sorted(declared):
-        violations.append(
-            Violation(
-                "spawn",
-                location,
-                f"§2.3 の宣言 {sorted(declared)} と lib.rs の実測 {sorted(actual)} が不一致",
-            )
-        )
-
-    # 同一 fn に 2 本目の spawn が生えていないか。
-    for name in sorted(set(actual)):
-        if actual.count(name) > 1:
-            violations.append(
-                Violation(
-                    "spawn",
-                    "gui/src-tauri/src/lib.rs",
-                    f"{name} に CLI spawn が {actual.count(name)} 箇所ある "
-                    "(§2.3 の argv 表は 1 fn = 1 行を前提にしている)",
-                )
-            )
-
-    # lib.rs の外へ spawn が移動していないか + choke point が壊れていないか。
-    # **どちらも全 Rust ファイルに対して行う。** lib.rs だけを見ていると、
-    # `fn build_cli_command(spec: &AllaganeyeCommand)` を別 module へ置くだけで、
-    # 5 サイトの集合を一切変えずに 6 本目の spawn を生やせてしまう。
-    rust_paths = sorted(
-        {p for pattern in _RUST_GLOBS for p in _glob(repo_root, pattern) if _is_file(p)}
-    )
-    if not rust_paths:
+    # `gui/src-tauri/src/**/*.rs` を全走査し、分割後のサブモジュールを含めて
+    # CLI spawn site / argv 構築関数 / choke point 漏出を突合する。
+    src_paths = sorted(p for p in _glob(repo_root, _RUST_SRC_GLOB) if _is_file(p))
+    if not src_paths:
         raise GuardStructureError(
-            f"Rust ソースが 1 件も見つからない ({', '.join(_RUST_GLOBS)})。走査が壊れている。"
+            f"Rust ソースが 1 件も見つからない ({_RUST_SRC_GLOB})。走査が壊れている。"
         )
-    for rs_path in rust_paths:
-        rs_source = lib_source if rs_path == lib_path else _read(rs_path)
-        relative = rs_path.relative_to(repo_root).as_posix()
+    test_paths = sorted(p for p in _glob(repo_root, _RUST_TEST_GLOB) if _is_file(p))
 
-        if rs_path != lib_path:
-            outside = rust_cli_spawn_sites(rs_source)
-            if outside:
-                violations.append(
-                    Violation(
-                        "spawn",
-                        relative,
-                        f"lib.rs の外に CLI spawn がある: {sorted(set(outside))}。"
-                        f"{_ARCH_DOC} §2.3 は lib.rs に限定して網羅を主張している",
-                    )
-                )
+    actual: list[str] = []
+    spawn_files: dict[str, list[str]] = {}
+    known_fns: set[str] = set()
+
+    for rs_path in src_paths:
+        rs_source = _read(rs_path)
+        relative = rs_path.relative_to(repo_root).as_posix()
+        sites = rust_cli_spawn_sites(rs_source)
+        for name in sites:
+            actual.append(name)
+            spawn_files.setdefault(name, []).append(relative)
+
+        cleaned = strip_cfg_test_modules(strip_rust_comments_and_strings(rs_source))
+        known_fns.update(rust_fn_names(cleaned))
 
         leaks = allagan_command_signature_leaks(rs_source, allowed=_RESOLVER_FAMILY)
         if leaks:
@@ -861,15 +836,61 @@ def check_spawn_coverage(repo_root: Path) -> list[Violation]:
                 )
             )
 
+    for rs_path in test_paths:
+        rs_source = _read(rs_path)
+        relative = rs_path.relative_to(repo_root).as_posix()
+        outside = rust_cli_spawn_sites(rs_source)
+        if outside:
+            violations.append(
+                Violation(
+                    "spawn",
+                    relative,
+                    f"tests 配下に CLI spawn がある: {sorted(set(outside))}",
+                )
+            )
+        leaks = allagan_command_signature_leaks(rs_source, allowed=_RESOLVER_FAMILY)
+        if leaks:
+            violations.append(
+                Violation(
+                    "spawn",
+                    relative,
+                    f"{_COMMAND_TYPE} が resolver 以外の signature に露出している: "
+                    f"{sorted(leaks)}。spawn の choke point が壊れており、"
+                    "この guard は網羅を保証できない",
+                )
+            )
+
+    # 実測の spawn site と突合。
+    if sorted(actual) != sorted(declared):
+        violations.append(
+            Violation(
+                "spawn",
+                location,
+                f"§2.3 の宣言 {sorted(declared)} と {_RUST_SRC_GLOB} の実測 {sorted(actual)} が不一致",
+            )
+        )
+
+    # 同一 fn に 2 本目の spawn が生えていないか (同ファイル・別ファイル跨ぎ双方)。
+    for name in sorted(spawn_files):
+        files = spawn_files[name]
+        if len(files) > 1:
+            violations.append(
+                Violation(
+                    "spawn",
+                    ", ".join(sorted(set(files))),
+                    f"{name} に CLI spawn が {len(files)} 箇所ある ({files}) "
+                    "(§2.3 の argv 表は 1 fn = 1 行を前提にしている)",
+                )
+            )
+
     # argv 表が指す argv 構築関数が実在すること。
-    known_fns = rust_fn_names(strip_rust_comments_and_strings(lib_source))
     for name in declared_argv_builders(doc_text):
         if name not in known_fns:
             violations.append(
                 Violation(
                     "spawn",
                     location,
-                    f"§2.3 の表が指す `{name}` が lib.rs の fn として存在しない",
+                    f"§2.3 の表が指す `{name}` が {_RUST_SRC_GLOB} の fn として存在しない",
                 )
             )
 

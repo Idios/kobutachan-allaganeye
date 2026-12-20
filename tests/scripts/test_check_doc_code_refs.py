@@ -759,11 +759,7 @@ async fn start_undocumented(app: tauri::AppHandle) {
 
 
 def test_injected_spawn_outside_lib_rs_fails(tmp_path: Path) -> None:
-    """lib.rs 以外の .rs へ spawn が移動したら exit 1 になること.
-
-    sec 2.3 の散文は `lib.rs で` とスコープされているため、別 module へ移すと
-    その一文は真のまま網羅宣言だけが偽になる。
-    """
+    """未宣言の spawn site を別モジュールへ追加しても exit 1 になること。"""
     _make_repo(tmp_path)
     other = tmp_path / "gui" / "src-tauri" / "src" / "process_util"
     other.mkdir(parents=True, exist_ok=True)
@@ -778,6 +774,73 @@ async fn spawn_from_another_module(app: tauri::AppHandle) {
     result = _run_on(tmp_path)
     assert result.returncode == guard.EXIT_DRIFT, result.stdout + result.stderr
     assert "spawn_from_another_module" in result.stderr
+
+
+def test_documented_spawn_and_argv_builder_in_submodule_passes(tmp_path: Path) -> None:
+    """宣言済み spawn site と argv 構築関数をサブモジュールへ移しても exit 0 になること。"""
+    _make_repo(tmp_path)
+    lib = tmp_path / "gui" / "src-tauri" / "src" / "lib.rs"
+    lib.write_text(
+        """
+fn resolve_allaganeye_command(app: &tauri::AppHandle) -> AllaganeyeCommand { todo!() }
+async fn start_detect(app: tauri::AppHandle) {
+    let cmd_spec = resolve_allaganeye_command(&app);
+    let mut cmd = tokio::process::Command::new(&cmd_spec.program);
+}
+""",
+        encoding="utf-8",
+    )
+    export_rs = tmp_path / "gui" / "src-tauri" / "src" / "cli_runner" / "export.rs"
+    export_rs.parent.mkdir(parents=True, exist_ok=True)
+    export_rs.write_text(
+        """
+fn detect_command_args() -> Vec<String> { vec![] }
+async fn start_export(app: tauri::AppHandle) {
+    let cmd_spec = resolve_allaganeye_command(&app);
+    let mut cmd = tokio::process::Command::new(&cmd_spec.program);
+}
+""",
+        encoding="utf-8",
+    )
+    result = _run_on(tmp_path)
+    assert result.returncode == guard.EXIT_OK, result.stdout + result.stderr
+
+
+def test_duplicate_spawn_in_same_fn_across_files_fails(tmp_path: Path) -> None:
+    """同名 fn に 2 本目の spawn が別ファイルに生えたら exit 1 になること。"""
+    _make_repo(tmp_path)
+    other = tmp_path / "gui" / "src-tauri" / "src" / "cli_runner"
+    other.mkdir(parents=True, exist_ok=True)
+    (other / "dup.rs").write_text(
+        """
+async fn start_detect(app: tauri::AppHandle) {
+    let cmd_spec = resolve_allaganeye_command(&app);
+}
+""",
+        encoding="utf-8",
+    )
+    result = _run_on(tmp_path)
+    assert result.returncode == guard.EXIT_DRIFT, result.stdout + result.stderr
+    assert "start_detect" in result.stderr
+    assert "2 箇所" in result.stderr
+
+
+def test_injected_spawn_in_tests_dir_fails(tmp_path: Path) -> None:
+    """gui/src-tauri/tests/ 配下へ CLI spawn を注入したら exit 1 になること。"""
+    _make_repo(tmp_path)
+    tests_dir = tmp_path / "gui" / "src-tauri" / "tests"
+    tests_dir.mkdir(parents=True, exist_ok=True)
+    (tests_dir / "rogue.rs").write_text(
+        """
+async fn rogue_test_spawn(app: tauri::AppHandle) {
+    let cmd_spec = resolve_allaganeye_command(&app);
+}
+""",
+        encoding="utf-8",
+    )
+    result = _run_on(tmp_path)
+    assert result.returncode == guard.EXIT_DRIFT, result.stdout + result.stderr
+    assert "tests 配下に CLI spawn がある" in result.stderr
 
 
 def test_injected_choke_point_extraction_outside_lib_fails(tmp_path: Path) -> None:
