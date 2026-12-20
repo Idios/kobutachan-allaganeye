@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -146,7 +147,7 @@ def test_resolve_hwaccel_returns_none_for_unsupported_codecs(monkeypatch) -> Non
     ],
 )
 def test_command_rejects_invalid_arguments(
-    tmp_path: Path, kwargs: dict, message: str
+    tmp_path: Path, kwargs: dict[str, Any], message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
         build_frame_command(tmp_path / "in.mp4", **kwargs)

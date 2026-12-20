@@ -16,7 +16,7 @@ import json
 import sys
 import threading
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
@@ -392,14 +392,14 @@ def register(app: typer.Typer) -> None:
             source="manual",
         )
         # filtered の match_index -> 新 entry dict
-        new_entries_by_idx: dict[int, dict] = {
+        new_entries_by_idx: dict[int, dict[str, Any]] = {
             idx: {"match_index": idx, "region": norm_region.to_dict()}
             for idx, _, _, _ in filtered_tuples
         }
         filtered_idx_set: set[int] = set(new_entries_by_idx)
         # 既存 minimap_regions を読んでマージ
-        existing_regions: list = list(metadata.get("minimap_regions") or [])
-        preserved: list[dict] = []
+        existing_regions: list[Any] = list(metadata.get("minimap_regions") or [])
+        preserved: list[dict[str, Any]] = []
         for entry in existing_regions:
             if isinstance(entry, dict):
                 try:
@@ -426,7 +426,7 @@ def register(app: typer.Typer) -> None:
                     pass
             return (0, 0)
 
-        minimap_entries: list = sorted(
+        minimap_entries: list[dict[str, Any]] = sorted(
             preserved + list(new_entries_by_idx.values()),
             key=_sort_key,
         )

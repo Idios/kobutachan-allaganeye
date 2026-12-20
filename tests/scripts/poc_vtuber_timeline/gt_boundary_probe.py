@@ -57,6 +57,7 @@ import re
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 # insert(0) (not append): 計測器は「repo 版 allaganeye」を測らなければならない。
 # append にすると allaganeye が site-packages に install された環境で install 版が
@@ -150,7 +151,7 @@ def _check_runs_pin() -> bool:
     return True
 
 
-def analyze_edge(video: Path, anchor, edge: float) -> dict:
+def analyze_edge(video: Path, anchor, edge: float) -> dict[str, Any]:
     t0, t1 = max(0.0, edge - WINDOW_S), edge + WINDOW_S
     probes = probe_gap(video, anchor, t0, t1, stride=1.0)
     # match-evidence flag: present AND not frozen (result 表示は present+moving

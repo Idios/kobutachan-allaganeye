@@ -9,12 +9,13 @@ compares against a reference boundary list (JSON: [{start, end}, ...]).
 from __future__ import annotations
 
 import argparse
+from typing import Any
 import csv
 import json
 from pathlib import Path
 
 
-def load_rows(path: Path) -> list[dict]:
+def load_rows(path: Path) -> list[dict[str, Any]]:
     with open(path, encoding="utf-8") as f:
         rows = []
         for r in csv.DictReader(f):
@@ -54,7 +55,7 @@ def main() -> None:
     stride = rows[1]["t"] - rows[0]["t"] if len(rows) > 1 else 0
 
     # presence run-length encoding
-    runs: list[dict] = []  # {state, t0, t1, n}
+    runs: list[dict[str, Any]] = []  # {state, t0, t1, n}
     for r in rows:
         state = r["found"] and r["conf"] >= args.conf
         if runs and runs[-1]["state"] == state:

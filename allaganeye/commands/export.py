@@ -56,7 +56,7 @@ def _parse_indexes_csv(value: str | None) -> set[int] | None:
     return out
 
 
-def _load_metadata(metadata_path: Path | None, use_stdin: bool) -> dict:
+def _load_metadata(metadata_path: Path | None, use_stdin: bool) -> dict[str, Any]:
     if use_stdin:
         if metadata_path is not None:
             raise typer.BadParameter("--stdin is mutually exclusive with metadata_path")

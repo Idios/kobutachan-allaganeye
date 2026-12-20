@@ -41,6 +41,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 _SCHEMA_VERSION = "1"
 _LABEL_PATTERN = re.compile(r"^obs-\d{8}$")
@@ -80,7 +81,7 @@ _BASELINES: list[dict[str, str]] = [
 ]
 
 
-def validate_split_baseline(data: dict) -> None:
+def validate_split_baseline(data: dict[str, Any]) -> None:
     """Validate the ``obs-<label>.split.json`` schema in-place.
 
     Raises :class:`ValueError` with an error message that mentions the
@@ -153,7 +154,7 @@ def validate_split_baseline(data: dict) -> None:
             )
 
 
-def load_and_validate(path: Path) -> dict:
+def load_and_validate(path: Path) -> dict[str, Any]:
     """Read ``path`` and validate it as a split baseline JSON."""
     data = json.loads(path.read_text(encoding="utf-8"))
     validate_split_baseline(data)
@@ -179,7 +180,7 @@ def _baselines_dir() -> Path:
     return Path(__file__).resolve().parents[1] / "tests" / "baselines" / "v0.3.0"
 
 
-def _generate_one(baseline: dict, sample_dir: Path, out_dir: Path) -> None:
+def _generate_one(baseline: dict[str, Any], sample_dir: Path, out_dir: Path) -> None:
     label = baseline["label"]
     source = sample_dir / baseline["source_relpath"]
     if not source.is_file():
@@ -255,7 +256,7 @@ def _generate_one(baseline: dict, sample_dir: Path, out_dir: Path) -> None:
         if not mp4_files:
             raise RuntimeError(f"[{label}] no match_*.mp4 found in {tmp_path}")
 
-        splits: list[dict] = []
+        splits: list[dict[str, Any]] = []
         for i, mp4 in enumerate(mp4_files, start=1):
             size = mp4.stat().st_size
             sha = _sha256_of_file(mp4)

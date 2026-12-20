@@ -39,6 +39,7 @@ import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 # Make `allaganeye` importable when this script is run directly via
 # `python scripts/highlights_gt_sheets.py` (sys.path[0] is `scripts/` then).
@@ -312,7 +313,7 @@ document.getElementById('build').addEventListener('click', () => {{
     (out / "index.html").write_text(document, encoding="utf-8")
 
 
-def _draft_payload() -> dict:
+def _draft_payload() -> dict[str, Any]:
     """Draft GT for the default window, regenerated from the indicator GT.
 
     The reference groups are a mechanical product of `group_streaks`, so they are

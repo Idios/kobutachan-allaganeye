@@ -56,11 +56,11 @@ def _expand_env(path_str: str) -> Path:
     return Path(re.sub(r"\$\{([A-Z_]+)\}", sub, path_str))
 
 
-def load_manifest(path: Path) -> dict:
+def load_manifest(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def iter_cases(manifest: dict) -> list[Case]:
+def iter_cases(manifest: dict[str, Any]) -> list[Case]:
     out: list[Case] = []
     for v in manifest["videos"]:
         for c in v["cases"]:
@@ -196,7 +196,7 @@ def detect_candidate_a(frames, refs):
 
 
 def build_refs(
-    manifest: dict, exclude_video_id: str | None = None
+    manifest: dict[str, Any], exclude_video_id: str | None = None
 ) -> dict[str, np.ndarray]:
     """GT crop から map_name ごとの参照 grayscale 画像 (幅 A_REF_WIDTH) を作る。"""
     import cv2

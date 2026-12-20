@@ -136,9 +136,9 @@ python-version = "3.11"
 exclude = ["tmp", ".venv", "build", "dist", ".tmp-areamap-poc", ".tmp-822-analysis"]
 
 [tool.ty.rules]
-# 既定 143 ルール (error 110 + warn 33) に加え、opt-in 21 ルールのうち既存違反 0 件の
-# 15 ルールを本 PR (PR 0-4c) で "error" 有効化する。
-# 後続 PR 0-4d で missing-type-argument / truthiness-test-of-none-union を追加し計 160/164 とする。
+# 既定 143 ルール (error 110 + warn 33) に加え、opt-in 21 ルールのうち 16 ルール (計 159/164) を
+# "error" 有効化している (PR 0-4c で 15 ルール、PR 0-4d1 で missing-type-argument を追加)。
+# 後続 PR 0-4d2 で truthiness-test-of-none-union を追加し計 160/164 とする。
 # 除外 4 ルール (ユーザー合意済み):
 #   - missing-override-decorator: typing.override は Python 3.12+ (本 repo は 3.11.18) のため実行時依存増を回避
 #   - redundant-condition-strict: 定数トグル (_ENABLE_BORDERLINE_REFINEMENT) と外部 JSON 防御 isinstance を誤検出
@@ -152,6 +152,7 @@ mismatched-enum-name = "error"
 mismatched-namedtuple-name = "error"
 mismatched-sentinel-name = "error"
 missing-direct-dependency = "error"
+missing-type-argument = "error"
 non-exhaustive-match = "error"
 possibly-missing-attribute = "error"
 possibly-missing-import = "error"

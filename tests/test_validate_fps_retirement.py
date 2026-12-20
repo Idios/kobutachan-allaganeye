@@ -1,5 +1,7 @@
 """Unit tests for scripts/validate-fps-retirement.py (#576 S4.4 / S9.3)."""
 
+from typing import Any
+
 import importlib.util
 import sys
 from pathlib import Path
@@ -198,7 +200,7 @@ class TestRunChunkTimeout:
     def test_timeout_is_bounded_for_dual_seek(self, monkeypatch):
         """4 * (_CHUNK_TIMEOUT_S + 30s probe) must stay below outer timeout (720s)."""
         mod = _load_module()
-        captured: dict = {}
+        captured: dict[str, Any] = {}
 
         def _capture(cmd, **kwargs):
             captured.update(kwargs)

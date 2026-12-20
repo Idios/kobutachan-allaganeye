@@ -663,7 +663,7 @@ class TestScanGpu:
     def test_progress_callback(self, mock_decode):
         """Progress callback is invoked."""
         mock_decode.return_value = ({0.0: 128.0, 1.0: 5.0}, "")
-        calls: list[tuple] = []
+        calls: list[tuple[Any, ...]] = []
 
         scan_gpu(
             Path("test.mp4"),

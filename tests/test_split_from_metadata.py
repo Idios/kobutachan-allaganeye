@@ -8,6 +8,7 @@ where the entry point is a ``metadata.json`` and no detection runs.
 import json
 from pathlib import Path
 from unittest.mock import patch
+from typing import Any
 
 import pytest
 
@@ -33,7 +34,7 @@ PROBE_RESULT: ProbeResult = {
 }
 
 
-def _sample_metadata(source_path: str = "input.mp4") -> dict:
+def _sample_metadata(source_path: str = "input.mp4") -> dict[str, Any]:
     return {
         "source": source_path,
         "source_duration": 1800.0,
@@ -76,7 +77,7 @@ def _sample_metadata(source_path: str = "input.mp4") -> dict:
     }
 
 
-def _write_metadata(tmp_path: Path, payload: dict) -> Path:
+def _write_metadata(tmp_path: Path, payload: dict[str, Any]) -> Path:
     meta_path = tmp_path / "metadata.json"
     meta_path.write_text(json.dumps(payload), encoding="utf-8")
     return meta_path
@@ -858,7 +859,7 @@ def test_run_split_from_metadata_omits_capture_regions_when_source_lacks(tmp_pat
 # -- codex adversarial-review F1: sanitize malformed capture_regions in preserve path --
 
 
-def _make_valid_regions() -> dict:
+def _make_valid_regions() -> dict[str, Any]:
     """Minimal valid CaptureRegions dict for sanitizer tests."""
     return {
         "coarse": {

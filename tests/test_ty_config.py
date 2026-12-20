@@ -4,7 +4,7 @@
 - `pyproject.toml` の dev extras が `ruff==0.17.8` と `ty==1.5.0` を exact pin し、
   `pyright` を含まないこと
 - `[tool.ty.environment].python-version == "3.11"` であること
-- `[tool.ty.rules]` で PR 0-4c 合意の opt-in 15 ルールが `"error"` になっていること
+- `[tool.ty.rules]` で合意済みの opt-in 16 ルール (PR 0-4c の 15 ルール + PR 0-4d1) が `"error"` になっていること
 - `.github/workflows/ci.yml` の `python` job が `ty check` を呼び、`pyright` を呼ばないこと
 """
 
@@ -31,6 +31,7 @@ _EXPECTED_OPT_IN_ERROR_RULES = {
     "mismatched-namedtuple-name",
     "mismatched-sentinel-name",
     "missing-direct-dependency",
+    "missing-type-argument",
     "non-exhaustive-match",
     "possibly-missing-attribute",
     "possibly-missing-import",

@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from unittest.mock import patch
+from typing import Any
 
 import numpy as np
 
@@ -12,7 +13,7 @@ from allaganeye.audio.scan import scan_fanfare_hits
 _SCAN_MODULE = "allaganeye.audio.scan"
 
 
-def _fake_features() -> tuple[list[np.ndarray], LogMelConfig, dict]:
+def _fake_features() -> tuple[list[np.ndarray], LogMelConfig, dict[str, Any]]:
     """Small reference features compatible with LogMelConfig defaults.
 
     Returns a list (as load_features_multi does) with a single ref, which

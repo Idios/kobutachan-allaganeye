@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import json
+from typing import Any
 
 from allaganeye.detection.progress_emitter import (
     ProgressEmitter,
@@ -31,7 +32,7 @@ class _FakeClock:
         self.now += seconds
 
 
-def _read_lines(buf: io.StringIO) -> list[dict]:
+def _read_lines(buf: io.StringIO) -> list[dict[str, Any]]:
     return [json.loads(line) for line in buf.getvalue().splitlines() if line.strip()]
 
 

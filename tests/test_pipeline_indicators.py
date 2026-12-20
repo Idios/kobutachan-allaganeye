@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from unittest.mock import patch
+from typing import Any
 
 import pytest
 from typer.testing import CliRunner
@@ -119,7 +120,7 @@ def _mock_audio_scan():
         yield m
 
 
-def _read(tmp_path: Path) -> dict:
+def _read(tmp_path: Path) -> dict[str, Any]:
     return json.loads((tmp_path / "metadata.json").read_text(encoding="utf-8"))
 
 
@@ -147,12 +148,12 @@ def test_detect_without_indicators_writes_no_event_fields(tmp_path):
 def test_detect_indicators_writes_layout_and_events_in_one_write(tmp_path):
     """境界とイベントが同じ payload / 同じ 1 回の write に載る (受け入れ条件 2)。"""
     config = SplitConfig(output_dir=tmp_path, min_match_duration=60.0)
-    writes: list[dict] = []
+    writes: list[dict[str, Any]] = []
     real_write = __import__(
         "allaganeye.detection.metadata_writer", fromlist=["write_metadata_atomic"]
     ).write_metadata_atomic
 
-    def spy(path: Path, payload: dict) -> None:
+    def spy(path: Path, payload: dict[str, Any]) -> None:
         writes.append(dict(payload))
         real_write(path, payload)
 

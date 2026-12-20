@@ -49,6 +49,7 @@ import math
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -152,11 +153,11 @@ def _center_in_bbox(
     return gx <= cx <= gx + gw and gy <= cy <= gy + gh
 
 
-def _load_gt() -> dict:
+def _load_gt() -> dict[str, Any]:
     return json.loads(_GT_PATH.read_text(encoding="utf-8"))
 
 
-def _gt_entry(gt: dict, video_id: str) -> dict:
+def _gt_entry(gt: dict[str, Any], video_id: str) -> dict[str, Any]:
     return next(v for v in gt["videos"] if v["id"] == video_id)
 
 
@@ -201,7 +202,7 @@ def _asserted_gt_cases(namespace: Mapping[str, object]) -> set[tuple[str, float]
 
 
 def _gt_coverage_problems(
-    gt: dict,
+    gt: dict[str, Any],
     *,
     expected: Mapping[str, Iterable[float]],
     asserted: set[tuple[str, float]],
@@ -253,7 +254,7 @@ def _gt_coverage_problems(
     return problems
 
 
-def _gt_role_problems(gt: dict) -> list[str]:
+def _gt_role_problems(gt: dict[str, Any]) -> list[str]:
     """Role declarations that contradict the manifest labels (#997).
 
     Positive cases need visible=true and a bbox (seed locality asserts against
@@ -301,7 +302,7 @@ def _vtuber_dir_available() -> bool:
     return _VTUBER_DIR.is_dir()
 
 
-def _gt_root_available(video_entry: dict) -> bool:
+def _gt_root_available(video_entry: dict[str, Any]) -> bool:
     """Whether the sample root a GT entry lives under is present on this machine.
 
     A GT entry whose root is absent cannot be audited for file-level availability
@@ -352,11 +353,11 @@ def _gt_video_unusable_reason(video_path: Path) -> str | None:
     return None
 
 
-def _gt_video_available(video_entry: dict) -> bool:
+def _gt_video_available(video_entry: dict[str, Any]) -> bool:
     return _gt_video_unusable_reason(_expand_env(video_entry["video"])) is None
 
 
-def _undecodable_gt_case_times(video_entry: dict) -> list[float]:
+def _undecodable_gt_case_times(video_entry: dict[str, Any]) -> list[float]:
     """Pinned case timestamps at which no frame decodes (#992, Codex round 2).
 
     A stat-only predicate cannot separate a real recording from a non-empty but
@@ -381,7 +382,7 @@ def _undecodable_gt_case_times(video_entry: dict) -> list[float]:
     ]
 
 
-def _require_gt_video(video_entry: dict) -> Path:
+def _require_gt_video(video_entry: dict[str, Any]) -> Path:
     """Resolve a GT entry's video path, skipping the test when it is absent (#992).
 
     The dir-level skipif guards only prove the sample root exists; an individual

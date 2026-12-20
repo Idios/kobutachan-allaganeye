@@ -2960,7 +2960,7 @@ def _detect_with_region_callback(
     timeline_result: object = ...,
     return_result: Literal[True],
     **kwargs: object,
-) -> tuple[list, list[MatchBoundary]]: ...
+) -> tuple[list[Any], list[MatchBoundary]]: ...
 
 
 @overload
@@ -2972,7 +2972,7 @@ def _detect_with_region_callback(
     timeline_result: object = ...,
     return_result: Literal[False] = ...,
     **kwargs: object,
-) -> list: ...
+) -> list[Any]: ...
 
 
 def _detect_with_region_callback(
@@ -3166,7 +3166,7 @@ def test_detect_has_vtuber_param_defaulting_false():
 # ============================================================
 
 
-def _vtuber_filter_capture(seen: dict):
+def _vtuber_filter_capture(seen: dict[str, Any]):
     """Build a filter_blackouts_with_scorebar stand-in that records kwargs.
 
     Mirrors the real signature (allaganeye/video/scorebar.py) so the
@@ -3224,7 +3224,7 @@ def test_vtuber_threads_filter_kwargs_and_gates_trailing_drop(
     band = CaptureRegion(0.1, 0.1, 0.8, 0.2, confidence=0.9, source="tierB")
     mock_resolve.return_value = (band, None)
 
-    seen: dict = {}
+    seen: dict[str, Any] = {}
     with patch(
         "allaganeye.video.scorebar.filter_blackouts_with_scorebar",
         side_effect=_vtuber_filter_capture(seen),
@@ -3267,7 +3267,7 @@ def test_obs_runs_trailing_drop_and_filter_sees_vtuber_false(
     )
     mock_trailing.side_effect = lambda segs, *a, **k: segs
 
-    seen: dict = {}
+    seen: dict[str, Any] = {}
     with patch(
         "allaganeye.video.scorebar.filter_blackouts_with_scorebar",
         side_effect=_vtuber_filter_capture(seen),
@@ -4967,14 +4967,14 @@ def test_vtuber_timeline_receives_stats_passthrough(monkeypatch):
     region = RegionTimeline(
         coarse=band_region_from_localization(anchor, probe_w=1920, probe_h=1080)
     )
-    seen: dict = {}
+    seen: dict[str, Any] = {}
 
     def _recorder(*args, **kwargs):
         seen.update(kwargs)
         return ([{"start": 100.0, "end": 500.0, "type": "fl_match"}], region)
 
     monkeypatch.setattr(vtuber_timeline, "detect_matches_timeline", _recorder)
-    main_stats: dict = {}
+    main_stats: dict[str, Any] = {}
     _detect_with_region_callback(monkeypatch, vtuber=True, stats=main_stats)
     assert seen.get("stats") is main_stats
 
@@ -4983,7 +4983,7 @@ def test_vtuber_timeline_none_falls_back_to_band_crop(monkeypatch):
     """timeline None -> 既存 band-crop path が実行される (縮退 floor)。"""
     from allaganeye.video.capture_region import FULL_FRAME
 
-    called: list = []
+    called: list[Any] = []
     monkeypatch.setattr(
         "allaganeye.video.detector._resolve_detect_region",
         lambda *a, **k: called.append(1) or (FULL_FRAME, "consensus_miss"),
@@ -5015,7 +5015,7 @@ def test_vtuber_timeline_empty_boundaries_fall_back_to_band_crop(monkeypatch):
     empty_region = RegionTimeline(
         coarse=band_region_from_localization(anchor, probe_w=1920, probe_h=1080)
     )
-    called: list = []
+    called: list[Any] = []
     monkeypatch.setattr(
         "allaganeye.video.detector._resolve_detect_region",
         lambda *a, **k: called.append(1) or (FULL_FRAME, "consensus_miss"),

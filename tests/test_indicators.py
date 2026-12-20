@@ -264,7 +264,7 @@ def test_scan_scale_factors_cover_the_measured_hud_range() -> None:
     assert set(_SCAN_SCALE_FACTORS) <= set(_DEFAULT_SCALE_FACTORS)
 
 
-def _classify_from_matches(matches: dict) -> str:
+def _classify_from_matches(matches: dict[str, Any]) -> str:
     """`match_text` の戻り値から `classify_text` と同じ判定を再現する (テスト用)。"""
     passed = [
         (match.score / _MIN_SCORE[match.kind], match)
@@ -561,7 +561,7 @@ def test_layout_from_bar_region_scales_with_the_bar_width() -> None:
     ],
 )
 def test_layout_from_bar_region_rejects_invalid_regions(
-    region: tuple, message: str
+    region: tuple[Any, ...], message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
         layout_from_bar_region(*region)
@@ -694,7 +694,9 @@ def test_layout_payload_scales_with_frame_size() -> None:
         ({"support": 3.5}, "support"),
     ],
 )
-def test_layout_payload_rejects_invalid_values(override: dict, field: str) -> None:
+def test_layout_payload_rejects_invalid_values(
+    override: dict[str, Any], field: str
+) -> None:
     """壊れた payload はその場で落とす (黙って使わない)。"""
     payload = layout_to_payload(
         IndicatorLayout(scale=1.0, x=618.0, y=614.0),
@@ -770,7 +772,9 @@ def test_layout_payload_rejects_non_positive_frame_size() -> None:
         ({"anchor_y": float("-inf")}, "anchor_y"),
     ],
 )
-def test_layout_payload_rejects_non_finite(override: dict, field: str) -> None:
+def test_layout_payload_rejects_non_finite(
+    override: dict[str, Any], field: str
+) -> None:
     """NaN / inf は範囲比較をすり抜けるので有限性を先に検査する。
 
     JSON の `NaN` / `Infinity` / `1e309` は Python の json が読めてしまい、

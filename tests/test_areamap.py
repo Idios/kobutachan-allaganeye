@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -280,7 +281,7 @@ def test_areamap_gt_asserted_cases_ignore_non_gt_parametrize():
     assert slow._asserted_gt_cases(namespace) == {("vid-a", 1.0), ("vid-b", 2.0)}
 
 
-def _toy_gt() -> dict:
+def _toy_gt() -> dict[str, Any]:
     return {
         "videos": [
             {"id": "a", "cases": [{"t": 1.0}, {"t": 2.0}]},

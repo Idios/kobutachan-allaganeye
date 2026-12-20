@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from typing import Any
 
 
 def sha256_file(path: Path) -> str:
@@ -21,7 +22,7 @@ def sha256_file(path: Path) -> str:
 
 
 def diff_split_against_baseline(
-    out_dir: Path, expected_splits: list[dict]
+    out_dir: Path, expected_splits: list[dict[str, Any]]
 ) -> list[str]:
     """Return human-readable mismatch lines; empty list == bit-exact match.
 

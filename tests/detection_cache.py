@@ -60,7 +60,7 @@ def _make_cache_filename(video_path: Path) -> str:
     return f"{video_path.stem}_{path_hash}.json"
 
 
-def _read_cache_file(cache_dir: Path, video_path: Path) -> dict | None:
+def _read_cache_file(cache_dir: Path, video_path: Path) -> dict[str, Any] | None:
     """Read and parse a cache file. Returns None on any failure."""
     path = cache_dir / _make_cache_filename(video_path)
     if not path.is_file():
@@ -72,7 +72,7 @@ def _read_cache_file(cache_dir: Path, video_path: Path) -> dict | None:
         return None
 
 
-def _write_cache_file(cache_dir: Path, video_path: Path, data: dict) -> None:
+def _write_cache_file(cache_dir: Path, video_path: Path, data: dict[str, Any]) -> None:
     """Write cache data to the JSON file."""
     path = cache_dir / _make_cache_filename(video_path)
     try:
@@ -84,12 +84,12 @@ def _write_cache_file(cache_dir: Path, video_path: Path, data: dict) -> None:
 
 
 def _validate_cache_entry(
-    data: dict,
+    data: dict[str, Any],
     video_path: Path,
     fixture_name: str,
-    detection_params: dict,
+    detection_params: dict[str, Any],
     source_hashes: dict[str, str],
-) -> dict | None:
+) -> dict[str, Any] | None:
     """Validate a cache file and return the fixture result, or None."""
     if data.get("cache_version") != _CACHE_VERSION:
         return None
@@ -129,9 +129,9 @@ def read_fixture_cache(
     cache_dir: Path,
     video_path: Path,
     fixture_name: str,
-    detection_params: dict,
+    detection_params: dict[str, Any],
     source_hashes: dict[str, str],
-) -> dict | None:
+) -> dict[str, Any] | None:
     """Load and validate a cache entry for a specific fixture + video.
 
     Returns the cached ``result`` dict, or None on miss / invalid.
@@ -148,9 +148,9 @@ def write_fixture_cache(
     cache_dir: Path,
     video_path: Path,
     fixture_name: str,
-    detection_params: dict,
+    detection_params: dict[str, Any],
     source_hashes: dict[str, str],
-    result: dict,
+    result: dict[str, Any],
 ) -> None:
     """Write a cache entry, merging with existing file if present."""
     stat = video_path.stat()
