@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-20T09:39:11.784Z",
-  "head": "8e9d44a199cb73895bd477b9fd0bd49399c95638",
-  "mode": "full",
+  "completedAt": "2026-12-20T10:29:04.242Z",
+  "head": "1cd7e03c77480be6cf8acac1167b69927a8f3657",
+  "mode": "incremental",
   "status": 0,
   "sources": {
-    "count": 148,
-    "hash": "8e1b71e0a3659e43b60921cbdf3379da436988ce74f9de1eafd16a18c65a22df"
+    "count": 154,
+    "hash": "d272efc19ac68c45932b8a395fbba352d76e1b45154a3e80069c974ccfa941b1"
   },
   "config": {
     "hash": "f30119256756cb5cc06eb7a50bd5109e992cca0da99ad3781d81f656d2f96c5f"
@@ -14,7 +14,7 @@
   "entries": [
     {
       "path": "mutator.accepted.json",
-      "sha256": "a68a9d680f4400dabc0098daac4180a4a2b6c428414590fd71a74c767433bfd3"
+      "sha256": "7e06e0b1df21bf5e63da832731a9c06afecd7785a2f0cd903aef3cb93a1b65b6"
     },
     {
       "path": "mutator.config.ts",
@@ -402,7 +402,7 @@
     },
     {
       "path": "src/screens/ClipsScreen.tsx",
-      "sha256": "9184953fe87135e633da19c0784d746d417854063ed14e2e2a77110ea186a876"
+      "sha256": "be18897605c697c68c6c27c09e16c1964125ea0fe90fb80ba415a08dd7b1a2bc"
     },
     {
       "path": "src/screens/CompleteScreen.module.css",
@@ -430,7 +430,7 @@
     },
     {
       "path": "src/screens/DetectingScreen.tsx",
-      "sha256": "b512605bbdcf76894ab8ff4ca58c6175d33b8f5920ca23350446970265a9caf9"
+      "sha256": "d59c02b3645eef5c95a6d445feb9ba004a37e5b833db50fb1e9af8ea24bfe85a"
     },
     {
       "path": "src/screens/DetectionParamsPanel.module.css",
@@ -470,7 +470,7 @@
     },
     {
       "path": "src/screens/ExportScreen.tsx",
-      "sha256": "fb9fd21dee0349c8c6bb009e465018c30cf11b30e5f5e10bb6326d65febe4847"
+      "sha256": "1ff32c2e8a93aba466269fbf8086ef0efe9dbb2563659710ce3fdc095be426cc"
     },
     {
       "path": "src/screens/IndicatorsScreen.module.css",
@@ -502,7 +502,7 @@
     },
     {
       "path": "src/screens/MinimapScreen.tsx",
-      "sha256": "4d12106596eeb73ba609ccd61b7d0001269e32a371347f4135bdf58954797061"
+      "sha256": "14a0e29d4caf8b4d428c608a750af84c02f07ddd9624d76f60de61e321e2ae67"
     },
     {
       "path": "src/screens/PreviewScreen.module.css",
@@ -665,6 +665,14 @@
       "sha256": "2aeff2310f74df034f41588a7d3608d43f9670ac4a6b70a5c4d160b612817011"
     },
     {
+      "path": "src/utils/batchProgress.test.ts",
+      "sha256": "10174093b49b48f722925ce731ab22ca65f883786c03281e278c1381b750320d"
+    },
+    {
+      "path": "src/utils/batchProgress.ts",
+      "sha256": "3c31664ae71ceacad499fad152ac912d80f6f9b6d031a40c9bf66ea3cc8908ad"
+    },
+    {
       "path": "src/utils/boundary.test.ts",
       "sha256": "0d697137171b04b2d2de5ab8f5c333e9a70cfbe2a265602ee6563b499bb82453"
     },
@@ -689,12 +697,28 @@
       "sha256": "27d1351b76ae501806a7a141fae34f1600d8bd9ea1ad05e33441547e3b70555a"
     },
     {
+      "path": "src/utils/clipsHelpers.test.ts",
+      "sha256": "2cdce083759a4ef028d4a66d1623c77e764d0906d2cede53c8a18456ac737a9b"
+    },
+    {
+      "path": "src/utils/clipsHelpers.ts",
+      "sha256": "3e8177324816764ef5437c7f5fde53b2a300de484445e8b1c36b92b17fb928f7"
+    },
+    {
       "path": "src/utils/detectOutputDir.test.ts",
       "sha256": "f655490921b975c7ef5bb30d73f8e6493d658e71eebe309140882dac94794675"
     },
     {
       "path": "src/utils/detectOutputDir.ts",
       "sha256": "612bc6ca690bad40857834e213fd3afb5d67312452c84aefef5177c0fac16283"
+    },
+    {
+      "path": "src/utils/detectProgress.test.ts",
+      "sha256": "a5e2b045e66f2cda6ab4d3a92a259449066fd3386a80ca1f931314a7d9af1519"
+    },
+    {
+      "path": "src/utils/detectProgress.ts",
+      "sha256": "c578a202f1f792eb70b51dca26083c1623113fac6f6afcb4f110f262fb055020"
     },
     {
       "path": "src/utils/detection.test.ts",
@@ -786,11 +810,11 @@
     "RuntimeError": 7,
     "NoCoverage": 94
   },
-  "carriedFrom": null,
+  "carriedFrom": "2026-12-20T09:39:11.784Z",
   "gate": {
     "applied": true,
-    "base": "2a46fc36c03dec83751ee9df6e8d09a0db811af3",
-    "source": "squash-ancestor",
+    "base": "ade76cdf255d99b2135f4858e04147a7ca66eec9",
+    "source": "diff",
     "notice": null,
     "skippedReason": null
   }

@@ -17,6 +17,21 @@ import {
 import { toErrorState, type ErrorState } from '../lib/appError';
 import { useAppStateStore } from '../state/appStateStore';
 import { useMetadataStore } from '../state/metadataStore';
+import {
+  LIBX264_SLOT,
+  applyMatchProgressEvent,
+  computeBatchProgressMetrics,
+  createInitialMatchStates,
+  deriveDefaultOutDir,
+  formatEncoderBadge,
+  toggleAllExcludedIndexes,
+  toggleExcludedIndex,
+  type BatchProgressPayload,
+  type EncoderSlot,
+  type ExportSummary,
+  type MatchState,
+  type MatchStatus,
+} from '../utils/batchProgress';
 import { formatMatchFilename } from '../utils/filename';
 import { computeNamePatternIssues } from '../utils/namePatternSandbox';
 import { isAbsoluteOutputPath, stripExtendedPathPrefix } from '../utils/path';
@@ -27,58 +42,6 @@ import type { ExportPhase } from './types';
 import styles from './ExportScreen.module.css';
 
 type Codec = 'copy' | 'h264';
-
-type MatchStatus = 'pending' | 'running' | 'done' | 'error' | 'skipped';
-
-interface MatchState {
-  status: MatchStatus;
-  percent: number;
-  error?: string;
-  /**
-   * #591 -- non-null when the GPU encoder failed and the export was
-   * retried with libx264. Surfaced inline so the user understands why
-   * the run is slower than expected for this match.
-   */
-  fallbackNotice?: string;
-}
-
-interface ExportProgressPayload {
-  match_index: number;
-  percent: number;
-  stage: 'encoding' | 'done' | 'error' | 'fallback';
-  message?: string;
-  /** #591 -- e.g. `"h264_nvenc -> libx264"`. Present when stage === 'fallback'. */
-  fallback_from?: string;
-}
-
-/**
- * #761 -- payload returned by `enumerate_h264_encoders` Tauri command.
- * Each slot represents one available H.264 encoder (e.g. NVENC, QSV, AMF,
- * libx264). The frontend displays a badge like "NVENC ×3" when multiple
- * GPU slots are available.
- */
-interface EncoderSlot {
-  slot_index: number;
-  encoder_kind: 'Libx264' | 'Nvenc' | 'Qsv' | 'Amf';
-  display_label: string;
-}
-
-/**
- * #761 -- libx264 fallback used when metadata.json has no system_info
- * (pre-#591 metadata) or the probe came back empty (CPU-only env).
- */
-const LIBX264_SLOT: EncoderSlot = {
-  slot_index: 0,
-  encoder_kind: 'Libx264',
-  display_label: 'libx264 (CPU)',
-};
-
-interface ExportSummary {
-  success: number;
-  failure: number;
-  skipped: number;
-  cancelled: boolean;
-}
 
 /**
  * #466 Phase 4 export screen. Real ffmpeg invocation driven by the Rust
@@ -216,10 +179,7 @@ export function ExportScreen() {
   // #761 -- encoder badge: "NVENC ×3" when multiple GPU slots are available,
   // single label otherwise. Rebuilt from encoderSlots so the H.264 sub label
   // reflects "(NVENC ×3)" / "(NVENC)" / "(QSV)" / "(AMF)" / "(libx264 (CPU))".
-  const encoderBadge =
-    encoderSlots.length > 1
-      ? `${encoderSlots[0].display_label.split(' ')[0]} ×${encoderSlots.length}`
-      : encoderSlots[0].display_label;
+  const encoderBadge = formatEncoderBadge(encoderSlots);
 
   const codecs: { v: Codec; l: string; sub: string }[] = [
     { v: 'copy', l: '無損失 copy', sub: '高速 / 前 I フレーム吸着' },
@@ -231,40 +191,15 @@ export function ExportScreen() {
   ];
 
   function toggleMatchExclusion(matchIndex: number) {
-    setExcludedIndexes((prev) => {
-      const next = new Set(prev);
-      if (next.has(matchIndex)) {
-        next.delete(matchIndex);
-      } else {
-        next.add(matchIndex);
-      }
-      return next;
-    });
+    setExcludedIndexes((prev) => toggleExcludedIndex(prev, matchIndex));
   }
 
   /**
    * #545 review #3 (2026-04-25): 一覧の全選択 / 全解除トグル。
-   * `type_override === 'skip'` (preview で永続 skip 設定済) は対象外
-   * (UI でも個別 checkbox が disabled なので、bulk からも除外する)。
-   *
-   * - select-all: excludedIndexes から bulk 対象 index を全 remove
-   * - deselect-all: bulk 対象 index を全 add
    */
   function toggleSelectAll(selectAll: boolean) {
     if (!metadata) return;
-    setExcludedIndexes((prev) => {
-      const next = new Set(prev);
-      for (const m of metadata.matches) {
-        // #805 Phase 2: post_match は個別 checkbox 同様 bulk からも除外。
-        if (m.type_override === 'skip' || m.post_match) continue;
-        if (selectAll) {
-          next.delete(m.index);
-        } else {
-          next.add(m.index);
-        }
-      }
-      return next;
-    });
+    setExcludedIndexes((prev) => toggleAllExcludedIndexes(prev, metadata.matches, selectAll));
   }
 
   // #466 -- listen for per-match progress updates emitted by Rust.
@@ -280,7 +215,7 @@ export function ExportScreen() {
     // 破れた場合の毎秒 tick で同一 warn が数百件流れるのを 1 件/match に抑制。
     const warnedStray = new Set<number>();
     (async () => {
-      const u = await listen<ExportProgressPayload>('export-progress', (event) => {
+      const u = await listen<BatchProgressPayload>('export-progress', (event) => {
         const p = event.payload;
         // #805 Phase 2 (review R1 #2、P3-1 と同根): post_match 行への迷子
         // event は state ごと無視する。mark の '—' pin (render 側) に加え、
@@ -304,40 +239,7 @@ export function ExportScreen() {
           }
           return;
         }
-        setMatchStates((prev) => {
-          const prior = prev[p.match_index] ?? {
-            status: 'pending' as MatchStatus,
-            percent: 0,
-          };
-          let status: MatchStatus = prior.status;
-          if (p.stage === 'encoding') status = 'running';
-          else if (p.stage === 'done') status = 'done';
-          else if (p.stage === 'error') status = 'error';
-          // #591 -- "fallback" stamps the per-match notice so the UI can
-          // surface why this match is slower (the libx264 attempt restarts
-          // encoding, so percent legitimately rewinds to 0).
-          //
-          // It also forces the row to `running`: a NVENC init failure dies
-          // before a single frame is encoded, so the fallback event is
-          // typically the *first* event for that match. Keeping `prior`
-          // would leave the row at `○` (pending) while showing a "retrying
-          // with libx264" notice -- a contradictory state.
-          else if (p.stage === 'fallback') status = 'running';
-          const fallbackNotice =
-            p.stage === 'fallback'
-              ? p.message ?? `${p.fallback_from ?? 'GPU encoder'} 失敗、libx264 で再試行`
-              : prior.fallbackNotice;
-          return {
-            ...prev,
-            [p.match_index]: {
-              ...prior,
-              status,
-              percent: p.percent,
-              error: p.stage === 'error' ? p.message : prior.error,
-              fallbackNotice,
-            },
-          };
-        });
+        setMatchStates((prev) => applyMatchProgressEvent(prev, p));
       });
       if (disposed) {
         // cleanup が先行した: 取得した listener を即 teardown して return
@@ -391,26 +293,8 @@ export function ExportScreen() {
       return;
     }
 
-    // Initialize per-match state. Skip = `type_override === 'skip'` (永続)
-    // または excludedIndexes に含まれる (ad-hoc UI 選択、#466 review #1)。
-    const nextStates: Record<number, MatchState> = {};
-    for (const m of metadata.matches) {
-      // #805 Phase 2: post_match は export.py 側で常に skip されるため
-      // UI 側も最初から skipped 表示にする。この branch は mark の '—' pin
-      // (render 側) + listener の迷子 event guard により render 出力では
-      // 観測不能な意図的 defense-in-depth — dead branch ではない (review R2 #3、
-      // 除外点 6 箇所の一貫性維持のため残す)。
-      if (
-        m.type_override === 'skip' ||
-        m.post_match ||
-        excludedIndexes.has(m.index)
-      ) {
-        nextStates[m.index] = { status: 'skipped', percent: 0 };
-      } else {
-        nextStates[m.index] = { status: 'pending', percent: 0 };
-      }
-    }
-    setMatchStates(nextStates);
+    // Initialize per-match state. Skip = `type_override === 'skip'` / `post_match` / `excludedIndexes`.
+    setMatchStates(createInitialMatchStates(metadata.matches, excludedIndexes));
     // #545 review #7: 経過 / 残り時間計測の起点。
     const startMs = Date.now();
     setExportStartMs(startMs);
@@ -506,21 +390,21 @@ export function ExportScreen() {
   const error = phase === 'error';
   const cancelling = phase === 'cancelling';
 
-  // #466 review #1: counted = 永続 skip 除外 + ad-hoc exclude 除外
-  // #805 Phase 2: post_match trailing も常に対象外 (機能除外は export.py 側
-  // で Phase 1 済。UI では non-selectable として数にも入れない)。
-  const countedMatches = metadata.matches.filter(
-    (m) =>
-      m.type_override !== 'skip' &&
-      !m.post_match &&
-      !excludedIndexes.has(m.index),
-  );
-  const doneCount = countedMatches.filter(
-    (m) => matchStates[m.index]?.status === 'done',
-  ).length;
-  const errorCount = countedMatches.filter(
-    (m) => matchStates[m.index]?.status === 'error',
-  ).length;
+  const {
+    countedMatches,
+    doneCount,
+    errorCount,
+    overallPercent,
+    elapsedSec,
+    remainingSec,
+  } = computeBatchProgressMetrics({
+    matches: metadata.matches,
+    excludedIndexes,
+    matchStates,
+    startMs: exportStartMs,
+    nowMs,
+    running,
+  });
 
   // #964: name-pattern プレビュー sandbox 警告。行は実際に CLI へ渡る集合
   // (countedMatches) と同一の値 (境界調整済み start / {type}) で展開する。
@@ -535,38 +419,6 @@ export function ExportScreen() {
       startSec: m.edited?.start_time ?? m.start_time,
     })),
   });
-  // #545 review #7 / 5 回目テスト #4 (2026-04-25):
-  // 旧実装は `doneCount / total * 100` で「完了ファイル数のみ」ベースだった
-  // ため、1 ファイル目 encode 中は overall progress が 0% 固定で動かず、
-  // 「左下の進捗バーが機能していない」というユーザー体験になっていた。
-  // ffmpeg は `out_time_ms` を 1 秒間隔で emit するので Rust 側から
-  // export-progress event の `percent` (per-file %) が届く。これを overall
-  // に合算して滑らかに動かす。
-  const totalPercentSum = countedMatches.reduce((acc, m) => {
-    const s = matchStates[m.index];
-    if (!s) return acc;
-    if (s.status === 'done') return acc + 100;
-    if (s.status === 'running') return acc + s.percent;
-    // pending / skipped / error は 0 として扱う
-    return acc;
-  }, 0);
-  const overallPercent = countedMatches.length === 0
-    ? 0
-    : Math.round(totalPercentSum / countedMatches.length);
-
-  // #545 review #7 / 5 回目テスト #4: 経過 / 残り時間 (秒)。
-  // - 経過: `nowMs - exportStartMs` (running 中は 1s tick で更新)
-  // - 残り: `(elapsed / progress) * remaining` の線形推定。progress は
-  //   per-file 進捗込みの fractional unit (0..countedMatches.length)。
-  //   進捗 0 のとき null (= 表示は `—`)、完了 / 中断時も null。
-  const elapsedSec =
-    exportStartMs === null ? null : Math.max(0, (nowMs - exportStartMs) / 1000);
-  const totalProgressUnits = totalPercentSum / 100;
-  const remainingUnits = Math.max(0, countedMatches.length - totalProgressUnits);
-  const remainingSec =
-    !running || elapsedSec === null || totalProgressUnits === 0
-      ? null
-      : (elapsedSec / totalProgressUnits) * remainingUnits;
 
   return (
     <div className={screenLayout.screen} data-testid="export-screen" data-phase={phase}>
@@ -1117,35 +969,5 @@ export function ExportScreen() {
   );
 }
 
-/**
- * #680: source video の親ディレクトリを default 出力先に。
- * 旧実装 (#466 review #2) は `<parent>/output` を返していたが、Export 画面
- * 到達時点では `<parent>/output` が物理的に存在しない (Rust 側
- * `start_detect` は detect 出力先のみ create_dir_all する) ため、ユーザーが
- * 「存在しないフォルダが default にプリセットされている」と混乱した。
- * <parent> のみへ変更し、必ず存在するフォルダを default とする。
- *
- * #545 review #2 (2026-04-25): Windows の `\\?\` extended-length path prefix
- * は `stripExtendedPathPrefix` で取り除いてから親 dir を切り出す。
- * (なお Tauri 側からの flow としては `appStateStore.setSelectedVideoPath`
- * が pipeline 上の strip ポイントなので通常 prefix は来ないが、defense-in-depth
- * として deriveDefaultOutDir 内でも適用しておく。)
- *
- * #1172: 動画がドライブ直下 (`E:\rec.mkv` 等) のとき、切り出した親は `E:`
- * だけになる。Windows の `E:` はドライブ相対 (= そのドライブのカレント
- * ディレクトリ) を意味し、GUI プロセスの cwd に依存して解決されるため、
- * 区切り文字を残して絶対パス (`E:\` / `E:/`) を返す。
- */
-export function deriveDefaultOutDir(videoSource: string | null): string {
-  if (!videoSource) return '';
-  const normalized = stripExtendedPathPrefix(videoSource);
-  const idx = Math.max(
-    normalized.lastIndexOf('/'),
-    normalized.lastIndexOf('\\'),
-  );
-  if (idx <= 0) return '';
-  const parent = normalized.slice(0, idx);
-  // #1172: parent がドライブだけのときは区切り文字を残す。
-  if (/^[A-Za-z]:$/.test(parent)) return normalized.slice(0, idx + 1);
-  return parent;
-}
+// Re-export for existing callers and tests (`deriveDefaultOutDir` moved to `../utils/batchProgress.ts`).
+export { deriveDefaultOutDir };

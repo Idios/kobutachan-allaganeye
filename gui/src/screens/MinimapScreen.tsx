@@ -37,32 +37,29 @@ import { NamePatternWarnings } from '../components/NamePatternWarnings';
 import { fmtMatchDuration, fmtTime } from '../utils/time';
 import { formatMatchFilename } from '../utils/filename';
 import { computeNamePatternIssues } from '../utils/namePatternSandbox';
+import {
+  applyMatchProgressEvent,
+  computeBatchProgressMetrics,
+  computeOverlayDragRect,
+  createInitialMatchStates,
+  deriveDefaultOutDir,
+  describeMinimapStartDisabledReason,
+  selectBestMinimapProposal,
+  toggleAllExcludedIndexes,
+  toggleExcludedIndex,
+  type BatchProgressPayload,
+  type ExportSummary,
+  type MatchState,
+  type MatchStatus,
+  type MinimapProposalItem,
+  type OverlayDragRect,
+} from '../utils/batchProgress';
 import { isAbsoluteOutputPath, stripExtendedPathPrefix } from '../utils/path';
 import { elementRectToSourcePx, validateRegionPx, type RegionPx } from '../utils/region';
-import { deriveDefaultOutDir } from './ExportScreen';
 import { minimapReducer } from './reducers/minimap';
 import styles from './MinimapScreen.module.css';
 
 // ── Types ───────────────────────────────────────────────────────────────────
-
-type MatchStatus = 'pending' | 'running' | 'done' | 'error' | 'skipped';
-
-interface MatchState {
-  status: MatchStatus;
-  percent: number;
-  error?: string;
-  /** #899 -- NVENC 失敗で libx264 へ retry したときの per-match notice。 */
-  fallbackNotice?: string;
-}
-
-interface MinimapProgressPayload {
-  match_index: number;
-  percent: number;
-  stage: 'encoding' | 'done' | 'error' | 'fallback';
-  message?: string;
-  /** #899 -- e.g. `"h264_nvenc -> libx264"`. Present when stage === 'fallback'. */
-  fallback_from?: string;
-}
 
 /**
  * #1137 -- プレビューする試合 select の help 本文 (§1.7)。
@@ -107,7 +104,7 @@ export function MinimapScreen() {
   const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null);
   const [dragCur, setDragCur] = useState<{ x: number; y: number } | null>(null);
   // Overlay-relative rect for visual rubber band (updated in onMouseMove)
-  const [dragRect, setDragRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const [dragRect, setDragRect] = useState<OverlayDragRect | null>(null);
 
   // Auto-detect state
   const [detecting, setDetecting] = useState(false);
@@ -175,7 +172,7 @@ export function MinimapScreen() {
     let disposed = false;
     const warnedStray = new Set<number>();
     (async () => {
-      const u = await listen<MinimapProgressPayload>('minimap-progress', (event) => {
+      const u = await listen<BatchProgressPayload>('minimap-progress', (event) => {
         const p = event.payload;
         // Drop stray events for post_match rows (same as ExportScreen review R1 #2)
         const strayTarget = useMetadataStore
@@ -191,38 +188,7 @@ export function MinimapScreen() {
           }
           return;
         }
-        setMatchStates((prev) => {
-          const prior = prev[p.match_index] ?? { status: 'pending' as MatchStatus, percent: 0 };
-          let status: MatchStatus = prior.status;
-          if (p.stage === 'encoding') status = 'running';
-          else if (p.stage === 'done') status = 'done';
-          else if (p.stage === 'error') status = 'error';
-          // #899 -- `-vf crop` 経路の NVENC encode 失敗で libx264 へ retry した
-          // とき、Rust 側は stage="fallback" / percent=0 を emit する。通知を
-          // per-match に刻み「なぜ巻き戻って遅くなったのか」を UI から辿れる
-          // ようにする (libx264 で encode がやり直しになるので percent が 0 に
-          // 戻ること自体は正しい)。
-          //
-          // status も running へ倒す: NVENC の初期化失敗は 1 frame も encode
-          // せずに落ちるため fallback がその match の最初の event になるのが
-          // 通常ケースで、prior (= pending) を保つと「○ (未着手) なのに
-          // libx264 で再試行中と書いてある」矛盾表示になる。
-          else if (p.stage === 'fallback') status = 'running';
-          const fallbackNotice =
-            p.stage === 'fallback'
-              ? (p.message ?? `${p.fallback_from ?? 'GPU encoder'} 失敗、libx264 で再試行`)
-              : prior.fallbackNotice;
-          return {
-            ...prev,
-            [p.match_index]: {
-              ...prior,
-              status,
-              percent: p.percent,
-              error: p.stage === 'error' ? p.message : prior.error,
-              fallbackNotice,
-            },
-          };
-        });
+        setMatchStates((prev) => applyMatchProgressEvent(prev, p));
       });
       if (disposed) {
         u();
@@ -278,13 +244,9 @@ export function MinimapScreen() {
   const onOverlayMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!dragStart) return;
     const overlayRect = e.currentTarget.getBoundingClientRect();
-    setDragCur({ x: e.clientX, y: e.clientY });
-    setDragRect({
-      left: Math.min(dragStart.x, e.clientX) - overlayRect.left,
-      top: Math.min(dragStart.y, e.clientY) - overlayRect.top,
-      width: Math.abs(e.clientX - dragStart.x),
-      height: Math.abs(e.clientY - dragStart.y),
-    });
+    const cur = { x: e.clientX, y: e.clientY };
+    setDragCur(cur);
+    setDragRect(computeOverlayDragRect(dragStart, cur, overlayRect));
   };
 
   const onOverlayMouseUp = () => {
@@ -298,12 +260,8 @@ export function MinimapScreen() {
     const { frameW, frameH } = getFrameDims();
     if (frameW > 0 && frameH > 0) {
       const rect = v.getBoundingClientRect();
-      const sel = {
-        x: Math.min(dragStart.x, dragCur.x) - rect.left,
-        y: Math.min(dragStart.y, dragCur.y) - rect.top,
-        w: Math.abs(dragCur.x - dragStart.x),
-        h: Math.abs(dragCur.y - dragStart.y),
-      };
+      const drag = computeOverlayDragRect(dragStart, dragCur, rect);
+      const sel = { x: drag.left, y: drag.top, w: drag.width, h: drag.height };
       const px = elementRectToSourcePx(sel, { width: rect.width, height: rect.height }, v.videoWidth, v.videoHeight);
       setRegion(px);
       setRegionError(validateRegionPx(px, frameW, frameH));
@@ -342,21 +300,14 @@ export function MinimapScreen() {
     setDetecting(true);
     setDetectNotice(null);
     try {
-      const proposals = await invoke<Array<{
-        matchIndex: number;
-        region: RegionPx | null;
-        confidence: number;
-        scattered: boolean;
-      }>>('detect_minimap_regions', {
+      const proposals = await invoke<MinimapProposalItem[]>('detect_minimap_regions', {
         req: {
           metadataPath: filePath,
           // Use real excluded set (wired in Task 11)
           excludedIndexes: Array.from(excluded),
         },
       });
-      const withRegion = proposals.filter((p) => p.region !== null);
-      const current = withRegion.find((p) => p.matchIndex === frameMatchIndex);
-      const best = current ?? [...withRegion].sort((a, b) => b.confidence - a.confidence)[0];
+      const best = selectBestMinimapProposal(proposals, frameMatchIndex);
       if (best?.region) {
         setRegion(best.region);
         const v = videoRef.current;
@@ -400,32 +351,13 @@ export function MinimapScreen() {
 
   function toggleMatchExclusion(matchIndex: number) {
     setDetectNotice(null);
-    setExcluded((prev) => {
-      const next = new Set(prev);
-      if (next.has(matchIndex)) {
-        next.delete(matchIndex);
-      } else {
-        next.add(matchIndex);
-      }
-      return next;
-    });
+    setExcluded((prev) => toggleExcludedIndex(prev, matchIndex));
   }
 
   function toggleSelectAll(selectAll: boolean) {
     if (!metadata) return;
     setDetectNotice(null);
-    setExcluded((prev) => {
-      const next = new Set(prev);
-      for (const m of metadata.matches) {
-        if (m.type_override === 'skip' || m.post_match) continue;
-        if (selectAll) {
-          next.delete(m.index);
-        } else {
-          next.add(m.index);
-        }
-      }
-      return next;
-    });
+    setExcluded((prev) => toggleAllExcludedIndexes(prev, metadata.matches, selectAll));
   }
 
   // ── Crop execution ────────────────────────────────────────────────────────
@@ -471,26 +403,14 @@ export function MinimapScreen() {
     dispatch({ type: 'START_CLICKED' });
 
     // Initialize per-match states
-    const nextStates: Record<number, MatchState> = {};
-    if (metadata) {
-      for (const m of metadata.matches) {
-        if (m.type_override === 'skip' || m.post_match || excluded.has(m.index)) {
-          nextStates[m.index] = { status: 'skipped', percent: 0 };
-        } else {
-          nextStates[m.index] = { status: 'pending', percent: 0 };
-        }
-      }
-    }
-    setMatchStates(nextStates);
+    setMatchStates(metadata ? createInitialMatchStates(metadata.matches, excluded) : {});
     const startMs = Date.now();
     setCropStartMs(startMs);
     setNowMs(startMs);
 
     const regionStr = `${region.x},${region.y},${region.w},${region.h}`;
     try {
-      const summary = await invoke<{ success: number; failure: number; skipped: number; cancelled: boolean }>(
-        'start_minimap',
-        {
+      const summary = await invoke<ExportSummary>('start_minimap', {
           req: {
             metadataPath: filePath,
             region: regionStr,
@@ -504,8 +424,7 @@ export function MinimapScreen() {
               : (useMetadataStore.getState().loadedMtimeMs ?? undefined),
             overwrite,
           },
-        },
-      );
+      });
       if (summary.cancelled) {
         setCancelNotice(true);
         dispatch({ type: 'CANCEL_CONFIRMED' });
@@ -561,28 +480,21 @@ export function MinimapScreen() {
 
   // ── Derived state ─────────────────────────────────────────────────────────
 
-  const countedMatches = (metadata?.matches ?? []).filter(
-    (m) => m.type_override !== 'skip' && !m.post_match && !excluded.has(m.index),
-  );
-
-  const doneCount = countedMatches.filter(
-    (m) => matchStates[m.index]?.status === 'done',
-  ).length;
-  const errorCount = countedMatches.filter(
-    (m) => matchStates[m.index]?.status === 'error',
-  ).length;
-  const totalPercentSum = countedMatches.reduce((acc, m) => {
-    const s = matchStates[m.index];
-    if (!s) return acc;
-    if (s.status === 'done') return acc + 100;
-    if (s.status === 'running') return acc + s.percent;
-    return acc;
-  }, 0);
-  const overallPercent = countedMatches.length === 0
-    ? 0
-    : Math.round(totalPercentSum / countedMatches.length);
-
-  const elapsedSec = cropStartMs === null ? null : Math.max(0, (nowMs - cropStartMs) / 1000);
+  const {
+    countedMatches,
+    doneCount,
+    errorCount,
+    overallPercent,
+    elapsedSec,
+    remainingSec,
+  } = computeBatchProgressMetrics({
+    matches: metadata?.matches ?? [],
+    excludedIndexes: excluded,
+    matchStates,
+    startMs: cropStartMs,
+    nowMs,
+    running,
+  });
 
   // #964: name-pattern プレビュー sandbox 警告。行は実際に CLI へ渡る集合
   // (countedMatches) と同一の値 (境界調整済み start / {type}) で展開する。
@@ -596,31 +508,19 @@ export function MinimapScreen() {
       startSec: m.edited?.start_time ?? m.start_time,
     })),
   });
-  const totalProgressUnits = totalPercentSum / 100;
-  const remainingUnits = Math.max(0, countedMatches.length - totalProgressUnits);
-  const remainingSec =
-    !running || elapsedSec === null || totalProgressUnits === 0
-      ? null
-      : (elapsedSec / totalProgressUnits) * remainingUnits;
 
   // Button disable condition: isSample | detecting | running | !region | regionError | 0 eligible
-  const startDisabled =
-    isSample || detecting || running || cancelling || !region || regionError !== null || countedMatches.length === 0;
-  const startReason = isSample
-    ? sampleReason
-    : detecting
-      ? '自動検出中です'
-      : !region
-        ? '領域を指定してください'
-        : regionError
-          ? `領域エラー: ${regionError}`
-          : countedMatches.length === 0
-            ? '切り抜き対象が 0 件です'
-            : running
-              ? '切り抜き中です'
-              : cancelling
-                ? '中断処理中です'
-                : '';
+  const startReason = describeMinimapStartDisabledReason({
+    isSample,
+    sampleReason,
+    detecting,
+    region,
+    regionError,
+    countedCount: countedMatches.length,
+    running,
+    cancelling,
+  });
+  const startDisabled = startReason !== '';
 
   const r = region ?? { x: 0, y: 0, w: 0, h: 0 };
 
