@@ -300,7 +300,9 @@ def check_exit_codes(root: Path) -> list[str]:
 def _compare_cli_options(
     code_opts: set[str], doc_opts: set[str], command: str | None = None
 ) -> list[str]:
-    prefix = f"cli-options: {command}" if command else "cli-options"
+    prefix = (
+        f"cli-options: {command}" if command is not None and command else "cli-options"
+    )
     problems: list[str] = []
     for opt in sorted(code_opts - doc_opts):
         problems.append(

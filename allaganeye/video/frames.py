@@ -67,7 +67,7 @@ def resolve_hwaccel(codec: str | None) -> HwaccelSpec | None:
     未知の codec / GPU なしのときは **CPU に倒す** (推測で decoder を渡すと
     ffmpeg が即死し、そのチャンクだけ欠損する)。
     """
-    if not codec:
+    if codec is None or not codec:
         return None
     vendors = probe_gpu_vendors()
     vendor = next(

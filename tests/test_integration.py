@@ -47,7 +47,7 @@ def _discover_split_targets() -> list[tuple[str, Path, list[Path]]]:
     Called at import time so that pytest can parameterize fixtures.
     Returns an empty list when the sample directory is missing.
     """
-    env_path = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR")
+    env_path = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR", "")
     base = Path(env_path) if env_path else TEST_DATA_DIR
     if not base.is_dir():
         return []

@@ -31,7 +31,7 @@ _TARGET_DATES = ["20260116", "20260118", "20260119"]
 
 
 def main() -> None:
-    env_path = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR")
+    env_path = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR", "")
     base = Path(env_path) if env_path else _DEFAULT_SAMPLE_DIR
     _BASELINES_DIR.mkdir(exist_ok=True)
 

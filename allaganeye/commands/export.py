@@ -260,7 +260,7 @@ def register(app: typer.Typer) -> None:
                 ("--include", include_set),
                 ("--exclude", exclude_set),
             ):
-                if given:
+                if given is not None and given:
                     missing = sorted(given - valid_indexes)
                     if missing:
                         typer.echo(

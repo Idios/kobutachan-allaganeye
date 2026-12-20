@@ -150,7 +150,7 @@ def _passes_fps(node: ast.Call) -> bool:
     rational pair. Accepting any one of the three would green-light
     ``source_fps_num=`` alone, which still raises at runtime.
     """
-    passed = {kw.arg for kw in node.keywords if kw.arg}
+    passed = {kw.arg for kw in node.keywords if kw.arg is not None and kw.arg}
     return "source_fps" in passed or {"source_fps_num", "source_fps_den"} <= passed
 
 

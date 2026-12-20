@@ -609,7 +609,11 @@ def classify_blackout(
     # overriding them creates unwanted merge candidates that cause
     # baseline match loss on contiguous-match recordings.
     region_duration = region[1] - region[0]
-    if pre_has and post_has and region_duration < _IN_MATCH_MAX_DURATION:
+    if (
+        pre_has is True
+        and post_has is True
+        and region_duration < _IN_MATCH_MAX_DURATION
+    ):
         if _is_static_from_frames(post_frames, height):
             logger.debug(
                 "static_screen override: post side [%.1f-%.1f]",

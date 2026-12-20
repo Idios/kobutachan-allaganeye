@@ -131,7 +131,12 @@ def _build_ffmpeg_cmd(
     if vendor != "cpu":
         decoder = _GPU_DECODER_MAP.get(vendor, {}).get(codec)
         hwaccel_name = _VENDOR_HWACCEL_MAP.get(vendor)
-        if decoder and hwaccel_name:
+        if (
+            decoder is not None
+            and decoder
+            and hwaccel_name is not None
+            and hwaccel_name
+        ):
             hwaccel_args = ["-hwaccel", hwaccel_name]
             if hwaccel_name in _HWACCELS_NEED_HWDOWNLOAD:
                 surface_fmt = _HWACCEL_OUTPUT_FORMAT_MAP.get(hwaccel_name, hwaccel_name)

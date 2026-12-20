@@ -131,7 +131,9 @@ def _parse_numstat_z(
     - Deleted lines never increment ``effective_added_lines``.
     """
     deleted_norm = (
-        {_normalize_path(p) for p in deleted_paths} if deleted_paths else set()
+        {_normalize_path(p) for p in deleted_paths}
+        if deleted_paths is not None
+        else set()
     )
     tokens = stdout.split("\0")
     scope_paths: list[str] = []
@@ -213,7 +215,7 @@ def get_staged_stats(
 ) -> tuple[list[str], int, int, str | None]:
     """Run ``git diff -z --staged --numstat`` and return ``(scope_paths, effective_files, effective_added_lines, error)``."""
     deleted_paths, del_err = _get_deleted_paths(repo_root, ["--staged", "--"])
-    if del_err:
+    if del_err is not None and del_err:
         return [], 0, 0, f"git diff --staged failed: {del_err}"
     try:
         result = subprocess.run(
@@ -263,7 +265,7 @@ def get_diff_stats(
             f"invalid --base ref: {base!r} (must not be empty or start with '-')",
         )
     deleted_paths, del_err = _get_deleted_paths(repo_root, [f"{base}...HEAD", "--"])
-    if del_err:
+    if del_err is not None and del_err:
         return [], 0, 0, f"git diff {base}...HEAD failed: {del_err}"
     try:
         result = subprocess.run(
@@ -429,14 +431,14 @@ def main(argv: list[str] | None = None) -> int:
         paths, effective_files, effective_added_lines, err = get_diff_stats(
             args.repo_root.resolve(), args.base
         )
-        if err:
+        if err is not None and err:
             print(f"ERROR: {err}", file=sys.stderr)
             return 2
     else:
         paths, effective_files, effective_added_lines, err = get_staged_stats(
             args.repo_root.resolve()
         )
-        if err:
+        if err is not None and err:
             print(f"ERROR: {err}", file=sys.stderr)
             return 2
 

@@ -213,7 +213,7 @@ def resolve_video_path(source_relative: str) -> Path:
 
     Uses ``ALLAGANEYE_SAMPLE_VIDEO_DIR`` env var as the base directory.
     """
-    base = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR")
+    base = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR", "")
     if not base:
         raise OSError(
             "ALLAGANEYE_SAMPLE_VIDEO_DIR is not set. Point it to the directory "

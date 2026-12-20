@@ -4,7 +4,7 @@
 - `pyproject.toml` の dev extras が `ruff==0.17.8` と `ty==1.5.0` を exact pin し、
   `pyright` を含まないこと
 - `[tool.ty.environment].python-version == "3.11"` であること
-- `[tool.ty.rules]` で合意済みの opt-in 16 ルール (PR 0-4c の 15 ルール + PR 0-4d1) が `"error"` になっていること
+- `[tool.ty.rules]` で合意済みの opt-in 17 ルール (計 160/164、PR 0-4c / 0-4d1 / 0-4d2) が `"error"` になっていること
 - `.github/workflows/ci.yml` の `python` job が `ty check` を呼び、`pyright` を呼ばないこと
 """
 
@@ -36,6 +36,7 @@ _EXPECTED_OPT_IN_ERROR_RULES = {
     "possibly-missing-attribute",
     "possibly-missing-import",
     "possibly-unresolved-reference",
+    "truthiness-test-of-none-union",
     "unsound-yield",
     "unsupported-dynamic-base",
 }

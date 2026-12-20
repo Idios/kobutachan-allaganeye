@@ -166,7 +166,7 @@ def save_features(
         "format_version": np.array(_FEATURE_FILE_FORMAT_VERSION, dtype=np.int32),
     }
     _encode_config(payload, config)
-    if metadata:
+    if metadata is not None and metadata:
         payload["metadata"] = np.array(json.dumps(metadata))
 
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -205,7 +205,7 @@ def save_features_multi(
     _encode_config(payload, config)
     for i, feat in enumerate(features_list):
         payload[f"features_{i}"] = feat.astype(np.float16)
-    if metadata:
+    if metadata is not None and metadata:
         payload["metadata"] = np.array(json.dumps(metadata))
 
     path.parent.mkdir(parents=True, exist_ok=True)

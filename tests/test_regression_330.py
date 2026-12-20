@@ -40,7 +40,7 @@ _BOUNDARY_TOLERANCE_SECONDS = 10.0
 
 
 def _video_from_env() -> Path | None:
-    env = os.environ.get("ALLAGANEYE_AUDIO_TEST_VIDEO")
+    env = os.environ.get("ALLAGANEYE_AUDIO_TEST_VIDEO", "")
     path = Path(env) if env else TEST_DATA_DIR / "audio-20260408.mkv"
     return path if path.is_file() else None
 

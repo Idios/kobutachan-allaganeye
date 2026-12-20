@@ -225,7 +225,7 @@ def _find_powershell() -> str | None:
     """`pwsh` (PowerShell 7, ubuntu runner 同梱) を優先し Windows の 5.1 に fallback。"""
     for exe in ("pwsh", "powershell"):
         found = shutil.which(exe)
-        if found:
+        if found is not None and found:
             return found
     return None
 

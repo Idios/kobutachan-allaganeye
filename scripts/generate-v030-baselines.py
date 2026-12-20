@@ -302,7 +302,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    sample_dir_env = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR")
+    sample_dir_env = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR", "")
     sample_dir = Path(sample_dir_env) if sample_dir_env else _DEFAULT_SAMPLE_DIR
     if not sample_dir.is_dir():
         print(f"ERROR: {sample_dir} is not a directory", file=sys.stderr)

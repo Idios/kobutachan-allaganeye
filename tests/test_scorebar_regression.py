@@ -30,7 +30,7 @@ from tests.sample_paths import TEST_DATA_DIR
 
 
 def _sample_dir() -> Path:
-    env_path = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR")
+    env_path = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR", "")
     return Path(env_path) if env_path else TEST_DATA_DIR
 
 

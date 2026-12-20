@@ -383,8 +383,12 @@ def symbol_present(haystack: str, symbol: str) -> bool:
         end = idx + len(symbol)
         preceding = haystack[idx - 1] if idx > 0 else ""
         following = haystack[end] if end < len(haystack) else ""
-        blocked_before = leading_required and preceding and _IDENT_CHAR.match(preceding)
-        blocked_after = following and _IDENT_CHAR.match(following)
+        blocked_before = (
+            leading_required
+            and bool(preceding)
+            and _IDENT_CHAR.match(preceding) is not None
+        )
+        blocked_after = bool(following) and _IDENT_CHAR.match(following) is not None
         if not blocked_before and not blocked_after:
             return True
         start = idx + 1

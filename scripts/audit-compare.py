@@ -314,7 +314,7 @@ def main(argv: list[str] | None = None) -> int:
     ground_truth = json.loads(ground_truth_path.read_text(encoding="utf-8"))
 
     actual_source_size: int | None = None
-    sample_video_dir = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR")
+    sample_video_dir = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR", "")
     if not sample_video_dir:
         print(
             "WARNING: ALLAGANEYE_SAMPLE_VIDEO_DIR is not set; "

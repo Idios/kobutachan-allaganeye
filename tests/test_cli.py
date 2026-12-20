@@ -652,7 +652,7 @@ def test_vtuber_help_identical_across_commands():
     split_help = _click_option("split", "--vtuber").help
     detect_help = _click_option("detect", "--vtuber").help
     # Non-empty first: `None == None` would otherwise satisfy the equality below.
-    assert split_help, "split --vtuber has no help"
+    assert split_help is not None and split_help, "split --vtuber has no help"
     assert split_help == detect_help
 
 
