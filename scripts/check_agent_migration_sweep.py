@@ -318,8 +318,9 @@ def main(argv: list[str] | None = None) -> int:
     repo_root: Path = args.repo_root.resolve()
 
     for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8")
 
     if not (repo_root / "AGENTS.md").exists():
         print(

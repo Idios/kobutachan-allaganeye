@@ -9,7 +9,7 @@ import re
 import shutil
 import sys
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -120,7 +120,7 @@ def is_closed_stream_op_error(exc: BaseException) -> bool:
 
 
 @contextmanager
-def _tolerate_closed_stdout() -> Iterator[None]:
+def _tolerate_closed_stdout() -> Generator[None, None, None]:
     """Swallow progress-rendering errors caused by a closed stdout (#652).
 
     Progress bars are decoration: if the consumer of our stdout has exited there
@@ -1198,7 +1198,7 @@ def _run_detection(
     brightness map for downstream consumers (e.g. the GUI complete
     screen's brightness timeline).
     """
-    detect_kwargs = {
+    detect_kwargs: dict[str, Any] = {
         "duration_hint": metadata["duration"],
         "sample_interval": effective_interval,
         "blackout_threshold": config.blackout_threshold,

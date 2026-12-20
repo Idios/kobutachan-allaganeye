@@ -217,8 +217,9 @@ def register(app: typer.Typer) -> None:
             for w in warns:
                 typer.echo(w, err=True)
             if json_mode:
-                if hasattr(sys.stdout, "reconfigure"):
-                    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+                reconfigure = getattr(sys.stdout, "reconfigure", None)
+                if callable(reconfigure):
+                    reconfigure(encoding="utf-8")
                 writer = WireWriter(stream=sys.stdout)
                 for mr in results:
                     r = mr.region
@@ -470,8 +471,9 @@ def register(app: typer.Typer) -> None:
                 f"{display_os_error(exc)}{path_error_note(eff_output_dir, exc)}"
             )
             if json_mode:
-                if hasattr(sys.stdout, "reconfigure"):
-                    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+                reconfigure = getattr(sys.stdout, "reconfigure", None)
+                if callable(reconfigure):
+                    reconfigure(encoding="utf-8")
                 sys.stdout.write(
                     json.dumps({"type": "error", "message": detail}, ensure_ascii=False)
                     + "\n"
@@ -492,8 +494,9 @@ def register(app: typer.Typer) -> None:
         summary: ExportSummary
         writer: WireWriter | None = None
         if json_mode:
-            if hasattr(sys.stdout, "reconfigure"):
-                sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+            reconfigure = getattr(sys.stdout, "reconfigure", None)
+            if callable(reconfigure):
+                reconfigure(encoding="utf-8")
             writer = WireWriter(stream=sys.stdout)
         try:
             if json_mode:

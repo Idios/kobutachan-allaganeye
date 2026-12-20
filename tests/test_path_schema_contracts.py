@@ -1515,11 +1515,11 @@ def test_path_error_note_distinguishes_too_long_and_invalid_characters() -> None
     from allaganeye.export.paths import path_error_note
 
     too_long = OSError(22, "filename or extension is too long")
-    too_long.winerror = 206  # type: ignore[attr-defined]
+    setattr(too_long, "winerror", 206)  # noqa: B010
     assert "path is too long" in path_error_note(Path("C:/short"), too_long)
     if os.name == "nt":
         invalid = OSError(22, "syntax invalid")
-        invalid.winerror = 123  # type: ignore[attr-defined]
+        setattr(invalid, "winerror", 123)  # noqa: B010
         assert "invalid characters" in path_error_note(Path("C:/a<b"), invalid)
         long_invalid = Path("C:/" + "a" * 260)
         assert "path is too long" in path_error_note(long_invalid, invalid)

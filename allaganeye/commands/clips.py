@@ -615,8 +615,9 @@ def register(app: typer.Typer) -> None:
 
         writer: WireWriter | None = None
         if json_output:
-            if hasattr(sys.stdout, "reconfigure"):
-                sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+            reconfigure = getattr(sys.stdout, "reconfigure", None)
+            if callable(reconfigure):
+                reconfigure(encoding="utf-8")
             writer = WireWriter(stream=sys.stdout)
 
         by_index: dict[int, Clip] = {}

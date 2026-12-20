@@ -54,7 +54,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Check if git changes affect the test detection cache"
     )
-    parser.addoption = parser.add_argument  # type: ignore[attr-defined]
+    setattr(parser, "addoption", parser.add_argument)  # noqa: B010
     parser.add_argument(
         "--all",
         action="store_true",

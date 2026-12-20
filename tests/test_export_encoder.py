@@ -101,7 +101,7 @@ def test_encoder_slot_is_frozen_dataclass():
         slot_index=0, encoder_kind=H264Encoder.NVENC, display_label="NVENC #1"
     )
     with pytest.raises(AttributeError):
-        slot.slot_index = 1  # type: ignore[misc]
+        setattr(slot, "slot_index", 1)  # noqa: B010
 
 
 # --- enumerate_h264_encoders ---

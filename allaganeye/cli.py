@@ -3,7 +3,7 @@
 import sys
 import traceback
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import click
 import typer
@@ -40,14 +40,14 @@ class _TolerantStdout:
     / ``fileno()`` probes keep seeing the truth.
     """
 
-    def __init__(self, wrapped: object) -> None:
+    def __init__(self, wrapped: Any) -> None:
         self._wrapped = wrapped
 
     def write(self, data: str) -> int:
         from allaganeye.commands.split_matches import is_closed_stream_op_error
 
         try:
-            return self._wrapped.write(data)  # type: ignore[attr-defined]
+            return self._wrapped.write(data)
         except (OSError, ValueError) as exc:
             if not is_closed_stream_op_error(exc):
                 raise
@@ -59,7 +59,7 @@ class _TolerantStdout:
         from allaganeye.commands.split_matches import is_closed_stream_op_error
 
         try:
-            self._wrapped.flush()  # type: ignore[attr-defined]
+            self._wrapped.flush()
         except (OSError, ValueError) as exc:
             if not is_closed_stream_op_error(exc):
                 raise

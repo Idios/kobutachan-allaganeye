@@ -213,7 +213,7 @@ def test_scorebar_localization_is_frozen_with_fields():
     import dataclasses
 
     with __import__("pytest").raises(dataclasses.FrozenInstanceError):
-        loc.x_left = 0  # type: ignore[misc]
+        setattr(loc, "x_left", 0)  # noqa: B010
 
 
 def _sat_band(width_runs, h=45, w=1920):

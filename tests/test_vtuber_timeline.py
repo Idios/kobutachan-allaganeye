@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -711,7 +712,7 @@ class TestRefineSegments:
     def test_stats_counters(self):
         # probe は絶対時刻 (t0_ext=355 起点) で生成して central slice [400,500] に入れる
         segs = [self._seg(0, 400), self._seg(500, 900)]
-        stats: dict = {}
+        stats: Any = {}
         t0_ext = 355.0
         raw = _gap_probes(("M" + "lll") * 50)
         shifted = [
@@ -724,7 +725,7 @@ class TestRefineSegments:
             "allaganeye.video.vtuber_timeline.probe_gap",
             return_value=shifted,
         ):
-            refine_segments(Path("d.mp4"), self.ANCHOR, segs, stats=stats)  # type: ignore[arg-type]
+            refine_segments(Path("d.mp4"), self.ANCHOR, segs, stats=stats)
         assert stats["vtuber_gaps_tested"] == 1
         assert stats["vtuber_gaps_merged"] == 1
 
@@ -1332,7 +1333,7 @@ class TestV4StatsIsolation:
             local_st["masked_segments_dropped"] = 1
             return segs[:1] if len(segs) > 1 else segs
 
-        main_stats: dict = {}
+        main_stats: Any = {}
         with (
             patch(
                 "allaganeye.video.vtuber_timeline.resolve_vtuber_anchor",
@@ -1358,7 +1359,7 @@ class TestV4StatsIsolation:
                 Path("d.mp4"),
                 duration_hint=1100.0,
                 min_match_duration=300.0,
-                stats=main_stats,  # type: ignore[arg-type]
+                stats=main_stats,
             )
         # translate: main_stats にキーが存在し値が 1
         assert main_stats.get("vtuber_v4_dropped") == 1
@@ -1384,7 +1385,7 @@ class TestV4StatsIsolation:
     def test_v4_all_drop_pops_vtuber_keys_from_main_stats(self):
         """V4 全滅 None 縮退時に V2 以降で set した vtuber_* キーが main stats
         から除去されること。"""
-        main_stats: dict = {}
+        main_stats: Any = {}
         with (
             patch(
                 "allaganeye.video.vtuber_timeline.resolve_vtuber_anchor",
@@ -1409,7 +1410,7 @@ class TestV4StatsIsolation:
                 Path("d.mp4"),
                 duration_hint=520.0,
                 min_match_duration=300.0,
-                stats=main_stats,  # type: ignore[arg-type]
+                stats=main_stats,
             )
         assert result is None
         # 縮退 run の main stats に vtuber_* キーが一切残らないこと (Round 2 #1:
@@ -1425,7 +1426,7 @@ class TestV4StatsIsolation:
         # _probe_frame_rgb_hires: 有効 bytes (UNKNOWN にしない)
         # localize_from_rgb_bytes_at_anchor: None (ABSENT)
         raw_bytes = bytes(1920 * 1080 * 3)
-        main_stats: dict = {}
+        main_stats: Any = {}
         with (
             patch(
                 "allaganeye.video.vtuber_timeline.resolve_vtuber_anchor",
@@ -1452,7 +1453,7 @@ class TestV4StatsIsolation:
                 Path("d.mp4"),
                 duration_hint=520.0,
                 min_match_duration=300.0,
-                stats=main_stats,  # type: ignore[arg-type]
+                stats=main_stats,
             )
         # 全 probe ABSENT -> on_all_drop="empty" -> [] -> None 縮退
         assert result is None
@@ -1705,7 +1706,7 @@ class TestV4DropTranslatePin:
             local_st["masked_segments_dropped"] = 1
             return segs[:1]
 
-        main_stats: dict = {}
+        main_stats: Any = {}
         with (
             patch(
                 "allaganeye.video.vtuber_timeline.resolve_vtuber_anchor",
@@ -1731,7 +1732,7 @@ class TestV4DropTranslatePin:
                 Path("d.mp4"),
                 duration_hint=1100.0,
                 min_match_duration=300.0,
-                stats=main_stats,  # type: ignore[arg-type]
+                stats=main_stats,
             )
         assert main_stats["vtuber_v4_dropped"] == 1
         assert "masked_segments_dropped" not in main_stats
@@ -1868,7 +1869,7 @@ class TestBlackoutPeekOverride:
         stats["vtuber_merge_overridden"] が 1 加算される。
         """
         segs = [self._seg(0, 100), self._seg(200, 400)]
-        stats: dict = {}
+        stats: Any = {}
 
         # gap=[100,200]: adj_probes に blackout なし、rate 高い (merge 候補)
         adj_probes = [
@@ -1904,7 +1905,7 @@ class TestBlackoutPeekOverride:
                 side_effect=lambda vp, a, s, **kw: s,
             ),
         ):
-            out = refine_segments(Path("d.mp4"), self.ANCHOR, segs, stats=stats)  # type: ignore[arg-type]
+            out = refine_segments(Path("d.mp4"), self.ANCHOR, segs, stats=stats)
 
         # peek override: boundary (2 segments maintained)
         assert len(out) == 2
@@ -1917,7 +1918,7 @@ class TestBlackoutPeekOverride:
         あることを assert する。
         """
         segs = [self._seg(0, 100), self._seg(200, 400)]
-        stats: dict = {}
+        stats: Any = {}
 
         # gap=[100,200]: adj_probes 全て in-match (高 rate, no blackout)
         adj_probes = [
@@ -1952,7 +1953,7 @@ class TestBlackoutPeekOverride:
                 side_effect=lambda vp, a, s, **kw: s,
             ),
         ):
-            out = refine_segments(Path("d.mp4"), self.ANCHOR, segs, stats=stats)  # type: ignore[arg-type]
+            out = refine_segments(Path("d.mp4"), self.ANCHOR, segs, stats=stats)
 
         # peek override: boundary
         assert len(out) == 2
@@ -1964,7 +1965,7 @@ class TestBlackoutPeekOverride:
     def test_no_blackout_in_gap_or_peek_merges(self):
         """gap + peek のどちらにも blackout なし -> merge 確定 (override されない)。"""
         segs = [self._seg(0, 100), self._seg(200, 400)]
-        stats: dict = {}
+        stats: Any = {}
 
         adj_probes = [
             GapProbe(t=100.0 + i, present=True, band_mad=8.0, band_b=90.0)
@@ -1990,7 +1991,7 @@ class TestBlackoutPeekOverride:
                 side_effect=lambda vp, a, s, **kw: s,
             ),
         ):
-            out = refine_segments(Path("d.mp4"), self.ANCHOR, segs, stats=stats)  # type: ignore[arg-type]
+            out = refine_segments(Path("d.mp4"), self.ANCHOR, segs, stats=stats)
 
         # no override: merged into 1
         assert len(out) == 1
@@ -2335,7 +2336,7 @@ class TestBoundaryBlackoutRuleUnification:
         (直前 commit の in-match guard を打ち消す)。
         """
         segs = [self._seg(0, 100), self._seg(200, 400)]
-        stats: dict = {}
+        stats: Any = {}
         adj_probes = (
             [
                 GapProbe(t=100.0 + i, present=True, band_mad=8.0, band_b=90.0)
@@ -2370,7 +2371,7 @@ class TestBoundaryBlackoutRuleUnification:
                 side_effect=lambda vp, a, s, **kw: s,
             ),
         ):
-            out = refine_segments(Path("d.mp4"), self.ANCHOR, segs, stats=stats)  # type: ignore[arg-type]
+            out = refine_segments(Path("d.mp4"), self.ANCHOR, segs, stats=stats)
 
         assert len(out) == 1, "intra-match flicker で merge が override された"
         assert stats.get("vtuber_merge_overridden", 0) == 0
@@ -2381,7 +2382,7 @@ class TestBoundaryBlackoutRuleUnification:
     def test_intra_match_blackout_in_peek_does_not_override_merge(self):
         """peek 窓の内部にある試合中瞬断 blackout では override しないこと。"""
         segs = [self._seg(0, 100), self._seg(200, 400)]
-        stats: dict = {}
+        stats: Any = {}
         adj_probes = [
             GapProbe(t=100.0 + i, present=True, band_mad=8.0, band_b=90.0)
             for i in range(100)
@@ -2413,7 +2414,7 @@ class TestBoundaryBlackoutRuleUnification:
                 side_effect=lambda vp, a, s, **kw: s,
             ),
         ):
-            out = refine_segments(Path("d.mp4"), self.ANCHOR, segs, stats=stats)  # type: ignore[arg-type]
+            out = refine_segments(Path("d.mp4"), self.ANCHOR, segs, stats=stats)
 
         assert len(out) == 1
         assert stats.get("vtuber_merge_overridden", 0) == 0
@@ -2435,7 +2436,7 @@ class TestBoundaryBlackoutRuleUnification:
         assert PEEK_BLACKOUT_MIN_PROBES == 2
 
         segs = [self._seg(0, 100), self._seg(200, 400)]
-        stats: dict = {}
+        stats: Any = {}
         adj_probes = [
             GapProbe(t=100.0 + i, present=True, band_mad=8.0, band_b=90.0)
             for i in range(100)
@@ -2460,7 +2461,7 @@ class TestBoundaryBlackoutRuleUnification:
                 side_effect=lambda vp, a, s, **kw: s,
             ),
         ):
-            out = refine_segments(Path("d.mp4"), self.ANCHOR, segs, stats=stats)  # type: ignore[arg-type]
+            out = refine_segments(Path("d.mp4"), self.ANCHOR, segs, stats=stats)
 
         assert len(out) == 1
         assert stats.get("vtuber_merge_overridden", 0) == 0

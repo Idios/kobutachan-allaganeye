@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 import numpy as np
 import pytest
 
@@ -747,7 +749,7 @@ def test_layout_payload_rejects_oversized_number() -> None:
 
 def test_layout_payload_rejects_non_mapping() -> None:
     with pytest.raises(InputFileError):
-        layout_from_payload([], frame_width=1920, frame_height=1080)  # type: ignore[arg-type]
+        layout_from_payload(cast("Any", []), frame_width=1920, frame_height=1080)
 
 
 def test_layout_payload_rejects_non_positive_frame_size() -> None:

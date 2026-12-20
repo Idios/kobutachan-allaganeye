@@ -216,7 +216,7 @@ def _parse_region(value: str | None) -> tuple[float, float, float, float] | None
         raise ConfigValidationError(
             f"--region must contain numbers, got {value!r}"
         ) from exc
-    return numbers  # type: ignore[return-value]
+    return (numbers[0], numbers[1], numbers[2], numbers[3])
 
 
 def _reject_output_aliasing_inputs(

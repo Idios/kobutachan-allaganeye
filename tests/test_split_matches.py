@@ -5,7 +5,7 @@ import os
 import re
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import patch
 
 import pytest
@@ -265,10 +265,13 @@ def test_match_list_handles_missing_type_key(
     defensively; this test pins that contract so a future refactor to
     ``b["type"]`` fails loudly here rather than KeyError-ing at runtime.
     """
-    no_type_boundaries: list[MatchBoundary] = [
-        {"start": 0.0, "end": 600.0},  # type: ignore[typeddict-item]
-        {"start": 610.0, "end": 1200.0},  # type: ignore[typeddict-item]
-    ]
+    no_type_boundaries = cast(
+        "list[MatchBoundary]",
+        [
+            {"start": 0.0, "end": 600.0},
+            {"start": 610.0, "end": 1200.0},
+        ],
+    )
     mock_probe.return_value = PROBE_RESULT
     mock_detect.return_value = no_type_boundaries
     mock_split.return_value = _output_files(tmp_path)
@@ -6391,7 +6394,7 @@ def test_build_metadata_payload_round_trips_warnings(tmp_path):
         "gpu_vendor_used": None,
         "vendor_preference": ["nvidia", "amd", "intel"],
     }
-    common = dict(
+    common: dict[str, Any] = dict(
         video_path=tmp_path / "input.mp4",
         source_duration=1800.0,
         source_fps=30.0,
@@ -6407,11 +6410,11 @@ def test_build_metadata_payload_round_trips_warnings(tmp_path):
     )
 
     # Default: no warnings arg -> [] (existing callers/tests stay green).
-    default_payload = _build_metadata_payload(**common)  # type: ignore[arg-type]
+    default_payload = _build_metadata_payload(**common)
     assert default_payload.get("warnings") == []
 
     # A pre-built warnings list (any code) is forwarded verbatim, not rebuilt.
-    warned = [
+    warned: list[Any] = [
         {
             "code": "some_warning_code",
             "message_en": "example",
@@ -6419,7 +6422,7 @@ def test_build_metadata_payload_round_trips_warnings(tmp_path):
             "context": {"start": 1000.0, "end": 1800.0},
         }
     ]
-    payload = _build_metadata_payload(**common, warnings=warned)  # type: ignore[arg-type]
+    payload = _build_metadata_payload(**common, warnings=warned)
     assert payload.get("warnings") == warned
 
 
@@ -6571,7 +6574,7 @@ def test_split_and_write_metadata_post_match_not_passed_to_split_video(
     # post_match フラグを持つ boundary は detector.py が将来付与する (Task 3)。
     # Task 2 では dict として注入して routing ロジックを検証する。
     post_match_b = {"start": 600.0, "end": 700.0, "type": "unknown", "post_match": True}
-    boundaries: list[MatchBoundary] = [active_b, post_match_b]  # type: ignore[list-item]
+    boundaries: list[MatchBoundary] = [active_b, cast("MatchBoundary", post_match_b)]
 
     output_dir = tmp_path / "out"
     output_dir.mkdir()

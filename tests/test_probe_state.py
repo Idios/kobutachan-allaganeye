@@ -19,7 +19,7 @@ def test_presence_sample_is_frozen_tristate():
     s = PresenceSample(time=1.5, state=PresenceState.UNKNOWN, confidence=0.0)
     assert s.state is PresenceState.UNKNOWN
     with pytest.raises(dataclasses.FrozenInstanceError):
-        s.state = PresenceState.PRESENT  # type: ignore[misc]
+        setattr(s, "state", PresenceState.PRESENT)  # noqa: B010
 
 
 def test_presence_sample_has_no_bool_escape_hatch():

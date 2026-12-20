@@ -20,8 +20,9 @@ from typing import Any
 # Reconfigure stdout to UTF-8 so the rendered markdown (which contains the
 # U+00B1 character in the "Tolerance: ±Ns" line) is not mangled by the
 # default cp932 codec on Windows terminals.
-if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
+_reconfigure_stdout = getattr(sys.stdout, "reconfigure", None)
+if callable(_reconfigure_stdout):
+    _reconfigure_stdout(encoding="utf-8")
 
 
 _REQUIRED_GROUND_TRUTH_FIELDS = (

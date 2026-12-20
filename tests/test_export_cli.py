@@ -6,6 +6,7 @@ import io
 import json
 import sys
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -666,9 +667,9 @@ def test_export_json_reconfigures_stdout_utf8(app: typer.Typer, tmp_path: Path):
 
     calls: list[dict[str, object]] = []
 
-    def spy_reconfigure(self: io.TextIOWrapper, **kw: object) -> None:
+    def spy_reconfigure(self: io.TextIOWrapper, **kw: Any) -> None:
         calls.append(kw)
-        io.TextIOWrapper.reconfigure(self, **kw)  # type: ignore[arg-type]
+        io.TextIOWrapper.reconfigure(self, **kw)
 
     metadata_path = _make_metadata(tmp_path)
     with (

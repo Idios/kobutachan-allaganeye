@@ -416,8 +416,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8")
 
     if args.paths and args.base is not None:
         parser.error("--base cannot be combined with explicit positional paths")
