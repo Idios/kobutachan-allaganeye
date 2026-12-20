@@ -4,7 +4,7 @@
 
 - [CLI コマンド仕様](cli-spec.md) — `allaganeye` のサブコマンド / オプション
 - [GUI UI Architecture](ui-architecture.md) — L2a Tauri GUI の screen / phase state machine (Phase 2 基盤、Phase 3/4 で拡張)
-- [Tauri Commands リファレンス](tauri-commands.md) — `gui/src-tauri/src/lib.rs` 内の全 `#[tauri::command]` 一覧 (signature + 想定エラー + AppError code 推奨)
+- [Tauri Commands リファレンス](tauri-commands.md) — `gui/src-tauri/src/` 配下の全 `#[tauri::command]` 一覧 (signature + 想定エラー + AppError code 推奨)
 - [metadata.json 仕様](metadata-spec.md) — CLI ↔ GUI の唯一の契約
 - [リリース戦略](release-process.md) — develop-x.x.x / main のブランチ運用
 
@@ -93,7 +93,7 @@ preview 画面での `<video>` 再生には axum ベースの局所 HTTP サー�
 
 > 詳細仕様: [docs/axum-video-server.md](./axum-video-server.md) (Range / token / async lifecycle / 脅威モデル)
 
-詳細: [ui-architecture.md §video playback](ui-architecture.md) / `gui/src-tauri/src/lib.rs` の `register_video` / `serve_video` ([tauri-commands.md](tauri-commands.md) #12 の signature と想定エラー参照)。
+詳細: [ui-architecture.md §video playback](ui-architecture.md) / `gui/src-tauri/src/video_server.rs` の `register_video` / `serve_video` ([tauri-commands.md](tauri-commands.md) #12 の signature と想定エラー参照)。
 
 ### 2.5 Portable ZIP 起動時健全性チェック (#668)
 
@@ -144,7 +144,7 @@ Portable ZIP 内の `integrity-manifest.json` を起動時に読み、同梱物
 
 旧来の `python/` (embeddable interpreter) および `lib/` (`pip install --target`) ディレクトリは **v0.3.0 の #752 で廃止**。PyInstaller `--onedir` が Python interpreter + 全依存を `allaganeye/_internal/` に統合する。
 
-GUI Tauri Rust 側 (`gui/src-tauri/src/lib.rs::resolve_allaganeye_command`) は `<resource_dir>/allaganeye.bat` を `Command::new(...)` の program として渡すだけで、bat 内部実装の変更 (`python.exe -m allaganeye` → `allaganeye\allaganeye.exe`) は Rust から不可視 (`allaganeye.bat` 抽象化レイヤー、#646)。
+GUI Tauri Rust 側 (`gui/src-tauri/src/cli_runner/mod.rs::resolve_allaganeye_command`) は `<resource_dir>/allaganeye.bat` を `Command::new(...)` の program として渡すだけで、bat 内部実装の変更 (`python.exe -m allaganeye` → `allaganeye\allaganeye.exe`) は Rust から不可視 (`allaganeye.bat` 抽象化レイヤー、#646)。
 
 ## 3. データフロー
 
@@ -183,7 +183,7 @@ sequenceDiagram
 └── .detection_cache.json             # CLI の内部キャッシュ (再実行高速化)
 ```
 
-`<install dir>/cache/<video_hash>/thumbs/*.webp` は GUI のサムネイルキャッシュ (#465)。出力ディレクトリとは別。PR #655 Round 2 で Portable ZIP 哲学 (削除 = アンインストール、ユーザープロファイルに残留物を残さない) に合わせ `~/.allaganeye/cache/` から exe ディレクトリ配下へ移設済み (`recent.json` #571 と同じ方針)。dev ビルドでは `target/debug/cache/...` (gitignored)。正の実装は `gui/src-tauri/src/lib.rs` の `thumb_cache_dir`。
+`<install dir>/cache/<video_hash>/thumbs/*.webp` は GUI のサムネイルキャッシュ (#465)。出力ディレクトリとは別。PR #655 Round 2 で Portable ZIP 哲学 (削除 = アンインストール、ユーザープロファイルに残留物を残さない) に合わせ `~/.allaganeye/cache/` から exe ディレクトリ配下へ移設済み (`recent.json` #571 と同じ方針)。dev ビルドでは `target/debug/cache/...` (gitignored)。正の実装は `gui/src-tauri/src/thumbnails.rs` の `thumb_cache_dir`。
 
 ## 4. 責務分離の原則
 

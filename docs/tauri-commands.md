@@ -1,6 +1,6 @@
 # Tauri Commands リファレンス
 
-`gui/src-tauri/src/lib.rs` 内の全 `#[tauri::command]` の master 一覧。frontend (TypeScript) と backend (Rust) の error contract と invoke 経路を確定する doc。
+`gui/src-tauri/src/` 配下の全 `#[tauri::command]` の master 一覧。frontend (TypeScript) と backend (Rust) の error contract と invoke 経路を確定する doc。
 
 ## エラー型 (migration 完了)
 
@@ -104,7 +104,7 @@ PR #669 で追加した 2 command (`read_error_log_tail` / `probe_environment_in
 
 ## `start_detect` の `params` (`DetectParams`)
 
-フロントエンドは [detection.ts](../gui/src/utils/detection.ts) の `toStartDetectParams` で組み立てた object を渡す。全 field が optional で、未指定 (`None`) は対応する `--flag` を argv に載せない (= CLI 既定を使う)。**field の正は [lib.rs](../gui/src-tauri/src/lib.rs) の `DetectParams`** で、本節はその補足である。
+フロントエンドは [detection.ts](../gui/src/utils/detection.ts) の `toStartDetectParams` で組み立てた object を渡す。全 field が optional で、未指定 (`None`) は対応する `--flag` を argv に載せない (= CLI 既定を使う)。**field の正は [detect.rs](../gui/src-tauri/src/cli_runner/detect.rs) の `DetectParams`** で、本節はその補足である。
 
 - `blackoutThreshold` / `minBlackoutDuration` / `minMatchDuration` / `workers` / `noAudio` / `noCache` / `gpu` / `gpuVendor` (#569)
 - `masked` / `vtuber` (#1136): `Some(true)` のときだけ `--masked` / `--vtuber`。両方 `Some(true)` は **spawn 前に `validation.detection_path_conflict` で拒否**する (frontend は 3 値 radio なので通常起きないが、command を直接 invoke する経路に対する多層防御。CLI 単体では exit 5)

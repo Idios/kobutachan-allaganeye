@@ -248,7 +248,11 @@ gui/
     ├── icons/               — ico/png/Square*Logo (tauri icon で生成)
     └── src/
         ├── main.rs          — エントリ shim
-        └── lib.rs           — tauri::Builder (axum 実装は #465 で追加)
+        ├── lib.rs           — tauri::Builder とモジュール統合
+        ├── metadata.rs / recent.rs / video_server.rs / thumbnails.rs
+        ├── process_tracker.rs / environment.rs / error.rs / integrity.rs / logging.rs
+        ├── process_util/    — Windows Job Object / Unix process group 制御
+        └── cli_runner/      — CLI 呼び出し (`mod` / `detect` / `export` / `minimap` / `indicators` / `clips`)
 ```
 
 **state 管理**: [Zustand](https://github.com/pmndrs/zustand) を採用 (#482 決定)。`useMetadataStore` 等は #463 Phase 1 で実装。

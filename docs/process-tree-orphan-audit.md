@@ -1,24 +1,24 @@
 # Windows / Unix process tree orphan audit (#743, #742)
 
-L2a GUI (`gui/src-tauri/src/lib.rs`) は外部プロセスを 11 箇所で spawn する。本ドキュメントは各 spawn site のプロセス木振る舞いと孤児化リスク、Windows Job Object (`#756`) と Unix process group (`apply_process_group`) の適用状況、および `#742` で `tauri-plugin-shell` への移行を中止して `tokio::process::Command` を継続する根拠を整理する。元 audit task は `#743`、Job Object 修正実装は `#756`、`start_export` / `enumerate_h264_encoders` 追加は `#761`、`start_minimap` / `detect_minimap_regions` 追加は `#893`、`start_indicators` 追加は `#1106`、`start_clips` 追加は `#1131`、未使用 `tauri-plugin-shell` 撤去と監査最新化は `#742`。
+L2a GUI (`gui/src-tauri/src/`) は外部プロセスを 11 箇所で spawn する。本ドキュメントは各 spawn site のプロセス木振る舞いと孤児化リスク、Windows Job Object (`#756`) と Unix process group (`apply_process_group`) の適用状況、および `#742` で `tauri-plugin-shell` への移行を中止して `tokio::process::Command` を継続する根拠を整理する。元 audit task は `#743`、Job Object 修正実装は `#756`、`start_export` / `enumerate_h264_encoders` 追加は `#761`、`start_minimap` / `detect_minimap_regions` 追加は `#893`、`start_indicators` 追加は `#1106`、`start_clips` 追加は `#1131`、未使用 `tauri-plugin-shell` 撤去と監査最新化は `#742`。
 
 ## §1 spawn site 一覧（全 11 箇所）
 
 | # | spawn site | spawn する process | 子孫プロセス | orphan risk | `apply_no_window` | `PROCESS_TRACKER` | Windows Job Object / Unix pgid | 備考 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | `probe_video_with` (`lib.rs:~644`) | `ffprobe` (単発) | なし | なし | yes | no (`cmd.output().await`) | no | 短命 metadata 取得。`output().await` で親と寿命同期 |
-| 2 | `ensure_thumbnail_exists` (`lib.rs:~1515`) | `ffmpeg` (単発) | なし | なし | yes | no (`cmd.output().await`) | no | サムネイル生成、数百 ms 以内 |
-| 3 | `extract_brightness_window_impl` (`lib.rs:~1627`) | `ffmpeg` (単発) | なし | なし | yes | no (`cmd.output().await`) | no | preview 輝度抽出、rawvideo binary stdout を読取り (~1s) |
-| 4 | `open_folder_in_explorer` (`lib.rs:~2067`) | `explorer.exe` (Win) / `xdg-open` (Linux) | OS ファイルマネージャ | N/A (意図的 detach) | **no (意図的除外)** | **no** | no | Win32 GUI アプリのため console 窓なし。本アプリ終了後も残す設計（Win は `.raw_arg`、Linux は background wait task） |
-| 5 | **`start_detect`** (`lib.rs:~2628`) | Python `allaganeye detect` | **ffmpeg N 個 (GPU/CPU chunk 並列、`gpu_detector.py` / `detector.py`)** | **あり (`#756` root cause)** | yes | **yes** | **yes** | `TrackedChild { child, job: Some(_), process_group }`。stdout JSON Lines を逐次読取り |
-| 6 | `enumerate_h264_encoders` (`lib.rs:~3173`) | Python `allaganeye encoder-slots` (単発 JSON) | なし | なし | yes | no (`cmd.output().await`) | no | `#761` 追加。短命 single-shot、子孫なし。`output().await` で親と寿命同期 |
-| 7 | **`start_export`** (`lib.rs:~3531`) | Python `allaganeye export` | **ffmpeg N 個 (並列 export worker)** | **あり** | yes | **yes** | **yes** | `#761` 追加。stdin 経由で metadata JSON を送り EOF で閉じて stdout JSON Lines を読取り |
-| 8 | **`start_minimap`** (`lib.rs:~3856`) | Python `allaganeye minimap --region ...` | **ffmpeg N 個 (並列 crop encode worker)** | **あり** | yes | **yes** | **yes** | `#893` 追加。crop モード。並列 ffmpeg を起動するため tree-kill 必須 |
-| 9 | **`detect_minimap_regions`** (`lib.rs:~4150`) | Python `allaganeye minimap --json` | **ffmpeg (フレーム抽出)** | **あり** | yes | **yes** | **yes** | `#893` 追加。提案モード。exit 0 / 4 を成功扱い。中断時に子孫を回収 |
-| 10 | **`start_indicators`** (`lib.rs:~4537`) | Python `allaganeye indicators` | **ffmpeg (rawvideo パイプ読出し)** | **あり** | yes | **yes** | **yes** | `#1106` 追加。試合区間の逐次走査中に ffmpeg パイプを開くため tree-kill 必須 |
-| 11 | **`start_clips`** (`lib.rs:~4998`) | Python `allaganeye clips` | **ffmpeg N 個 (並列クリップ切出し)** | **あり** | yes | **yes** | **yes** | `#1131` 追加。`export_matches` 経由で並列 ffmpeg を起動するため tree-kill 必須 |
+| 1 | `probe_video_with` (`video_server.rs`) | `ffprobe` (単発) | なし | なし | yes | no (`cmd.output().await`) | no | 短命 metadata 取得。`output().await` で親と寿命同期 |
+| 2 | `ensure_thumbnail_exists` (`thumbnails.rs`) | `ffmpeg` (単発) | なし | なし | yes | no (`cmd.output().await`) | no | サムネイル生成、数百 ms 以内 |
+| 3 | `extract_brightness_window_impl` (`thumbnails.rs`) | `ffmpeg` (単発) | なし | なし | yes | no (`cmd.output().await`) | no | preview 輝度抽出、rawvideo binary stdout を読取り (~1s) |
+| 4 | `open_folder_in_explorer` (`process_tracker.rs`) | `explorer.exe` (Win) / `xdg-open` (Linux) | OS ファイルマネージャ | N/A (意図的 detach) | **no (意図的除外)** | **no** | no | Win32 GUI アプリのため console 窓なし。本アプリ終了後も残す設計（Win は `.raw_arg`、Linux は background wait task） |
+| 5 | **`start_detect`** (`cli_runner/detect.rs`) | Python `allaganeye detect` | **ffmpeg N 個 (GPU/CPU chunk 並列、`gpu_detector.py` / `detector.py`)** | **あり (`#756` root cause)** | yes | **yes** | **yes** | `TrackedChild { child, job: Some(_), process_group }`。stdout JSON Lines を逐次読取り |
+| 6 | `enumerate_h264_encoders` (`cli_runner/export.rs`) | Python `allaganeye encoder-slots` (単発 JSON) | なし | なし | yes | no (`cmd.output().await`) | no | `#761` 追加。短命 single-shot、子孫なし。`output().await` で親と寿命同期 |
+| 7 | **`start_export`** (`cli_runner/export.rs`) | Python `allaganeye export` | **ffmpeg N 個 (並列 export worker)** | **あり** | yes | **yes** | **yes** | `#761` 追加。stdin 経由で metadata JSON を送り EOF で閉じて stdout JSON Lines を読取り |
+| 8 | **`start_minimap`** (`cli_runner/minimap.rs`) | Python `allaganeye minimap --region ...` | **ffmpeg N 個 (並列 crop encode worker)** | **あり** | yes | **yes** | **yes** | `#893` 追加。crop モード。並列 ffmpeg を起動するため tree-kill 必須 |
+| 9 | **`detect_minimap_regions`** (`cli_runner/minimap.rs`) | Python `allaganeye minimap --json` | **ffmpeg (フレーム抽出)** | **あり** | yes | **yes** | **yes** | `#893` 追加。提案モード。exit 0 / 4 を成功扱い。中断時に子孫を回収 |
+| 10 | **`start_indicators`** (`cli_runner/indicators.rs`) | Python `allaganeye indicators` | **ffmpeg (rawvideo パイプ読出し)** | **あり** | yes | **yes** | **yes** | `#1106` 追加。試合区間の逐次走査中に ffmpeg パイプを開くため tree-kill 必須 |
+| 11 | **`start_clips`** (`cli_runner/clips.rs`) | Python `allaganeye clips` | **ffmpeg N 個 (並列クリップ切出し)** | **あり** | yes | **yes** | **yes** | `#1131` 追加。`export_matches` 経由で並列 ffmpeg を起動するため tree-kill 必須 |
 
-> 行番号は `#742` 更新時点のスナップショットである。追記でずれるため、現在位置は関数名で grep して確認する。また、`gui/src-tauri/src/process_util/mod.rs` の単体テストが全 11 箇所（`apply_no_window` 10 箇所 + `open_folder_in_explorer` 除外、tracked 6 箇所）と他モジュールの spawn 不在を自動検査しているため、新しい `Command::new(` または `track_child(` を追加すると CI が自動で失敗して監査漏れを防ぐ。
+> `gui/src-tauri/src/process_util/mod.rs` の単体テストが `gui/src-tauri/src/**/*.rs` 全体の全 11 箇所（`apply_no_window` 10 箇所 + `open_folder_in_explorer` 除外、tracked 6 箇所）と未登録 spawn 不在を自動検査しているため、新しい `Command::new(` または `track_child(` を追加すると CI が自動で失敗して監査漏れを防ぐ。
 
 ## §2 `#756` プロセス木終了の挙動（tracked CLI 6 サイト）
 
@@ -106,8 +106,8 @@ CI は単体テスト中心であり、実際の Windows カーネルによる�
 
 ## §7 関連
 
-- 実装: `gui/src-tauri/src/process_util/job_object.rs`・`gui/src-tauri/src/process_util/mod.rs`・`gui/src-tauri/src/lib.rs`（`TrackedChild` / `track_child` / 全 6 tracked CLI サイト）
-- 整合性テスト: `gui/src-tauri/src/process_util/mod.rs` の `lib_rs_applies_apply_no_window_at_all_spawn_sites`・`lib_rs_applies_process_group_at_all_tracked_spawn_sites`・`other_tauri_modules_have_no_production_command_spawns`（新規 spawn site 追加時の自動検出テストを含む）
+- 実装: `gui/src-tauri/src/process_util/job_object.rs`・`gui/src-tauri/src/process_util/mod.rs`・`gui/src-tauri/src/process_tracker.rs`（`TrackedChild` / `track_child`）・`gui/src-tauri/src/cli_runner/`（全 6 tracked CLI サイト）
+- 整合性テスト: `gui/src-tauri/src/process_util/mod.rs` の `all_tauri_sources_apply_no_window_at_all_spawn_sites`・`all_tauri_sources_apply_process_group_at_all_tracked_spawn_sites`（全 `gui/src-tauri/src/**/*.rs` 横断検査、新規 spawn site 追加時の自動検出テストを含む）
 - CLI 呼び出し SSoT: [docs/system-architecture.md](system-architecture.md) §2.3（`scripts/check_doc_code_refs.py` が CLI 7 サイトを CI で照合）
 - 結合テスト: `gui/src/__tests__/flow.integration.test.tsx` の `flow N: window close (CloseRequested) while detecting reaps the run (#756)`（window-close 経路）、`flow G` + `DetectingScreen.test.tsx`（[中断] 経路）
 - 元 issue: `#743`（audit task）、`#756`（orphan bug fix）、`#742`（`tauri-plugin-shell` 移行中止・未使用プラグイン撤去・監査穴修正）

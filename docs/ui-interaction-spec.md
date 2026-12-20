@@ -489,7 +489,7 @@ GUI が公開している設定と、意図的に非公開にしている設定�
 - **非公開: 未対応**: GUI 側の実装がまだ無い
 - **GUI 内部**: GUI が常時付けるフラグ。利用者は設定しない
 
-正は `allaganeye/cli.py` のオプション定義と `docs/cli-spec.md` である。GUI 側は `gui/src-tauri/src/lib.rs` の argv 構築（`detect_command_args` / `build_export_argv` / `build_minimap_argv` / `build_indicators_argv` / `build_clips_argv`）と各画面の invoke payload を見る。CLI オプションを追加・変更・削除する PR は本表を同じ PR で更新する（`docs/l2-workflow.md` §「Self-Test Report 規約」のチェック項目）。
+正は `allaganeye/cli.py` のオプション定義と `docs/cli-spec.md` である。GUI 側は `gui/src-tauri/src/cli_runner/` 配下の argv 構築（`detect_command_args` / `build_export_argv` / `build_minimap_argv` / `build_indicators_argv` / `build_clips_argv`）と各画面の invoke payload を見る。CLI オプションを追加・変更・削除する PR は本表を同じ PR で更新する（`docs/l2-workflow.md` §「Self-Test Report 規約」のチェック項目）。
 
 ### 4.1 detect
 
