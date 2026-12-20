@@ -1,0 +1,1326 @@
+{
+  "schema_version": 1,
+  "baseline_commit": "cb7f167",
+  "generated_date": "2026-12-20",
+  "source_issue": 1277,
+  "tracking_issue": 1279,
+  "total_test_files": 107,
+  "total_test_funcs": 2870,
+  "total_helper_files": 21,
+  "counts": {
+    "keep-blackbox-gt": 13,
+    "keep-repo-guard": 36,
+    "port-to-rust": 46,
+    "retire-with-reason": 12
+  },
+  "helper_counts": {
+    "keep-helper": 18,
+    "retire-with-reason": 3
+  },
+  "test_files": [
+    {
+      "path": "tests/hooks/test_cleanup_claude_branches.py",
+      "test_funcs": 22,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/hooks/test_scaffold.py",
+      "test_funcs": 8,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_capture_readme_screens_anchor.py",
+      "test_funcs": 3,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_check_agent_migration_sweep.py",
+      "test_funcs": 52,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_check_changelog_style.py",
+      "test_funcs": 16,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_check_declarations.py",
+      "test_funcs": 47,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "needs-decouple",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-8",
+      "allaganeye_direct_imports": [],
+      "allaganeye_transitive_imports": {
+        "scripts/check_declarations.py": [
+          "allaganeye.* (dynamic CLI/AST)"
+        ]
+      }
+    },
+    {
+      "path": "tests/scripts/test_check_doc_code_refs.py",
+      "test_funcs": 53,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_check_feature_announcement.py",
+      "test_funcs": 12,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "needs-decouple",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-8",
+      "allaganeye_direct_imports": [],
+      "allaganeye_transitive_imports": {
+        "scripts/check_feature_announcement.py": [
+          "allaganeye.cli (typer)"
+        ]
+      }
+    },
+    {
+      "path": "tests/scripts/test_check_root_dotfiles.py",
+      "test_funcs": 14,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_check_scope.py",
+      "test_funcs": 20,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_check_screenshot_freshness.py",
+      "test_funcs": 40,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_check_version_consistency.py",
+      "test_funcs": 53,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_compare_baseline.py",
+      "test_funcs": 6,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_extract_release_notes.py",
+      "test_funcs": 18,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_generate_v030_baselines.py",
+      "test_funcs": 19,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_gt_boundary_probe.py",
+      "test_funcs": 13,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "needs-decouple",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-8",
+      "allaganeye_direct_imports": [
+        "allaganeye.video",
+        "allaganeye.video.capture_region"
+      ]
+    },
+    {
+      "path": "tests/scripts/test_gui_eval_rule.py",
+      "test_funcs": 8,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_mutation_wrapper_base_fallback.py",
+      "test_funcs": 34,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_mutator_accepted_reasons.py",
+      "test_funcs": 1,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_skill_record_verification.py",
+      "test_funcs": 24,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_skill_reword_rule_refs.py",
+      "test_funcs": 6,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_vtuber_region_experiment.py",
+      "test_funcs": 4,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "needs-decouple",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-8",
+      "allaganeye_direct_imports": [
+        "allaganeye.video.capture_region"
+      ],
+      "allaganeye_transitive_imports": {
+        "scripts/vtuber_region_experiment.py": [
+          "allaganeye.ffmpeg_path",
+          "allaganeye.video.capture_region"
+        ]
+      }
+    },
+    {
+      "path": "tests/scripts/test_vtuber_region_spike.py",
+      "test_funcs": 5,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "needs-decouple",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-8",
+      "allaganeye_direct_imports": [],
+      "allaganeye_transitive_imports": {
+        "scripts/vtuber_region_spike.py": [
+          "allaganeye.ffmpeg_path"
+        ]
+      }
+    },
+    {
+      "path": "tests/scripts/test_wsl_gui_docs_drift.py",
+      "test_funcs": 2,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_areamap.py",
+      "test_funcs": 27,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-3",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::video::areamap",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_areamap_slow.py",
+      "test_funcs": 5,
+      "category": "keep-blackbox-gt",
+      "target_pr": "PR 3-3",
+      "status": "planned",
+      "note": "G2 minimap proposal regression (9 cases, SKIP 0); switch CLI invocation to ALLAGANEYE_CLI_BIN=rust.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-3",
+      "allaganeye_direct_imports": [
+        "allaganeye.video.areamap"
+      ]
+    },
+    {
+      "path": "tests/test_ascii_guard.py",
+      "test_funcs": 4,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "ASCII/encoding guard across repository scripts and sources.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_audio_extract.py",
+      "test_funcs": 7,
+      "category": "retire-with-reason",
+      "target_pr": "PR 3-8",
+      "status": "planned",
+      "retire_reason": "allaganeye/audio/ retired (#865, Idios decision A2=B).",
+      "alternative_guarantee": "No audio module remains; --no-audio CLI removed as Breaking Change.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_audio_features.py",
+      "test_funcs": 21,
+      "category": "retire-with-reason",
+      "target_pr": "PR 3-8",
+      "status": "planned",
+      "retire_reason": "allaganeye/audio/ retired (#865, Idios decision A2=B).",
+      "alternative_guarantee": "No audio module remains; scipy dependency removed.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_audio_integration.py",
+      "test_funcs": 6,
+      "category": "retire-with-reason",
+      "target_pr": "PR 3-8",
+      "status": "planned",
+      "retire_reason": "allaganeye/audio/ retired (#865, Idios decision A2=B).",
+      "alternative_guarantee": "No audio module remains; real_audio_scan marker removed.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_audio_matcher.py",
+      "test_funcs": 8,
+      "category": "retire-with-reason",
+      "target_pr": "PR 3-8",
+      "status": "planned",
+      "retire_reason": "allaganeye/audio/ retired (#865, Idios decision A2=B).",
+      "alternative_guarantee": "No audio module remains.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_audio_scan.py",
+      "test_funcs": 6,
+      "category": "retire-with-reason",
+      "target_pr": "PR 3-8",
+      "status": "planned",
+      "retire_reason": "allaganeye/audio/ retired (#865, Idios decision A2=B).",
+      "alternative_guarantee": "No audio module remains.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_audit_compare.py",
+      "test_funcs": 22,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Unit tests for scripts/audit-compare.py (repo maintenance tool).",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_audit_prepare.py",
+      "test_funcs": 33,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "needs-decouple",
+      "note": "Unit tests for scripts/audit-prepare.py (repo maintenance tool).",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-8",
+      "allaganeye_direct_imports": [],
+      "allaganeye_transitive_imports": {
+        "scripts/audit-prepare.py": [
+          "allaganeye.exceptions",
+          "allaganeye.video.detector"
+        ]
+      }
+    },
+    {
+      "path": "tests/test_capture_region.py",
+      "test_funcs": 64,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-3",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::video::capture_region",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_check_cache_impact.py",
+      "test_funcs": 5,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Unit tests for tests/check_cache_impact.py helper.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_cli.py",
+      "test_funcs": 115,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-6",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-cli (assert_cmd + insta)",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_clips.py",
+      "test_funcs": 74,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-5",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::export::clips",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_clips_cli.py",
+      "test_funcs": 53,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-6",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-cli::clips",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_clips_slow.py",
+      "test_funcs": 1,
+      "category": "keep-blackbox-gt",
+      "target_pr": "PR 3-5",
+      "status": "planned",
+      "note": "G6 clips real encode/remux duration parity; switch to ALLAGANEYE_CLI_BIN=rust.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-5",
+      "allaganeye_direct_imports": [
+        "allaganeye.commands",
+        "allaganeye.ffmpeg_path"
+      ]
+    },
+    {
+      "path": "tests/test_config.py",
+      "test_funcs": 20,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-1",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::config",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_debug_brightness.py",
+      "test_funcs": 19,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-6",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-cli::debug_brightness",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_dependabot_config.py",
+      "test_funcs": 4,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Guard test pinning .github/dependabot.yml (updated to cargo dir '/' in PR 2-3).",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_dependency_pins.py",
+      "test_funcs": 9,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Guard test checking dependency version pins (updated for guard-only pyproject.toml in PR 3-8).",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_detect.py",
+      "test_funcs": 31,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-6",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-cli::detect",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_detection_cache.py",
+      "test_funcs": 20,
+      "category": "retire-with-reason",
+      "target_pr": "PR 3-8",
+      "status": "planned",
+      "retire_reason": "Tests Python-only tests/detection_cache.py helper used solely by legacy pytest slow cache.",
+      "alternative_guarantee": "Replaced by Rust detection cache unit/proptest suite in crates/allaganeye-core (PR 3-1) and cache version bump.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_detector.py",
+      "test_funcs": 225,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-2",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::video::detector",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_detector_fps_kwarg_guard.py",
+      "test_funcs": 11,
+      "category": "retire-with-reason",
+      "target_pr": "PR 3-8",
+      "status": "planned",
+      "retire_reason": "Python AST guard verifying source_fps kwargs in allaganeye/.",
+      "alternative_guarantee": "Replaced by Rust compile-time typed signatures in crates/allaganeye-core.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_encoder_slots_cli.py",
+      "test_funcs": 3,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-6",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-cli::encoder_slots",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_exceptions.py",
+      "test_funcs": 10,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-1",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::error",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_export_cli.py",
+      "test_funcs": 40,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-6",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-cli::export",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_export_encoder.py",
+      "test_funcs": 18,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-4",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::export::encoder",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_export_ffmpeg_runner.py",
+      "test_funcs": 67,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-4",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::export::ffmpeg_runner",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_export_nvenc_probe.py",
+      "test_funcs": 19,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-4",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::export::nvenc_probe",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_export_pool.py",
+      "test_funcs": 31,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-4",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::export::pool",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_export_schema.py",
+      "test_funcs": 12,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-4",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::export::schema",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_export_wire_protocol.py",
+      "test_funcs": 1,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-6",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-cli::wire_protocol",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_ffmpeg_path.py",
+      "test_funcs": 18,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-1",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::ffmpeg_path",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_gpu_detector.py",
+      "test_funcs": 49,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-2",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::video::gpu_detector",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_gpu_probe.py",
+      "test_funcs": 7,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-1",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::system_info",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_highlight_scoring.py",
+      "test_funcs": 31,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-5",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::highlights::scoring",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_highlight_scoring_gt.py",
+      "test_funcs": 9,
+      "category": "keep-blackbox-gt",
+      "target_pr": "PR 3-5",
+      "status": "planned",
+      "note": "G5 L6 scoring GT correlation (Spearman rho / precision@10); evaluate Rust CLI output.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-5",
+      "allaganeye_direct_imports": [
+        "allaganeye.highlights.scoring"
+      ]
+    },
+    {
+      "path": "tests/test_highlight_selection.py",
+      "test_funcs": 9,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-5",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::highlights::selection",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_indicator_scan.py",
+      "test_funcs": 16,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-5",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::video::indicator_scan",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_indicators.py",
+      "test_funcs": 51,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-5",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::video::indicators",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_indicators_cli.py",
+      "test_funcs": 41,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-6",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-cli::indicators",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_indicators_events.py",
+      "test_funcs": 12,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-5",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::video::indicators",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_indicators_frames.py",
+      "test_funcs": 18,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-5",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::video::frames",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_indicators_gt.py",
+      "test_funcs": 1,
+      "category": "keep-blackbox-gt",
+      "target_pr": "PR 3-5",
+      "status": "planned",
+      "note": "G4 KO/ASSIST GT regression (recall/precision >= 0.8); evaluate Rust CLI output.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-5",
+      "allaganeye_direct_imports": [
+        "allaganeye.video.frames",
+        "allaganeye.video.indicators",
+        "allaganeye.video.probe"
+      ]
+    },
+    {
+      "path": "tests/test_indicators_slow.py",
+      "test_funcs": 9,
+      "category": "keep-blackbox-gt",
+      "target_pr": "PR 3-5",
+      "status": "planned",
+      "note": "Real-video indicators smoke/layout tests; switch to Rust CLI binary.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-5",
+      "allaganeye_direct_imports": [
+        "allaganeye.ffmpeg_path",
+        "allaganeye.video.frames",
+        "allaganeye.video.indicators"
+      ]
+    },
+    {
+      "path": "tests/test_integration.py",
+      "test_funcs": 15,
+      "category": "keep-blackbox-gt",
+      "target_pr": "PR 3-6",
+      "status": "planned",
+      "note": "Slow end-to-end detect/split integration on real OBS videos; switch to ALLAGANEYE_CLI_BIN=rust.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-6",
+      "allaganeye_direct_imports": [
+        "allaganeye.commands.split_matches",
+        "allaganeye.config",
+        "allaganeye.ffmpeg_path",
+        "allaganeye.video.detector",
+        "allaganeye.video.probe"
+      ]
+    },
+    {
+      "path": "tests/test_integrity.py",
+      "test_funcs": 21,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-1",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::integrity",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_l3_phase2_parity.py",
+      "test_funcs": 2,
+      "category": "keep-blackbox-gt",
+      "target_pr": "PR 3-3",
+      "status": "planned",
+      "note": "VTuber/masked Phase 2 parity on real videos; switch to Rust CLI binary.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-3",
+      "allaganeye_direct_imports": [
+        "allaganeye.video",
+        "allaganeye.video.probe",
+        "allaganeye.video.probe_state"
+      ]
+    },
+    {
+      "path": "tests/test_lazy_gpu_probe_guard.py",
+      "test_funcs": 2,
+      "category": "retire-with-reason",
+      "target_pr": "PR 3-8",
+      "status": "planned",
+      "retire_reason": "Python import-graph guard ensuring probe_gpu_vendors is lazy-imported.",
+      "alternative_guarantee": "Not applicable to compiled Rust binary; GPU probe invoked explicitly by CLI commands.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_markdownlint_config.py",
+      "test_funcs": 4,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Guard test pinning rumdl v0.4.2 config and workflow.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_marker_conventions.py",
+      "test_funcs": 6,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Guard test verifying pytest marker conventions (real_audio_scan removed in PR 3-8).",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_masked_baseline_meta.py",
+      "test_funcs": 3,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Guard test verifying tests/baselines/v0.3.0/masked-gt/ metadata consistency.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_masked_baseline_regression.py",
+      "test_funcs": 1,
+      "category": "keep-blackbox-gt",
+      "target_pr": "PR 3-3",
+      "status": "planned",
+      "note": "G1/masked baseline regression (2 masked recordings); switch to ALLAGANEYE_CLI_BIN=rust.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_metadata_schema.py",
+      "test_funcs": 38,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "needs-decouple",
+      "note": "JSON Schema validation tests for schemas/metadata.schema.json (decouple allaganeye.detection.warnings import in PR 3-8).",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-8",
+      "allaganeye_direct_imports": [
+        "allaganeye.detection.warnings"
+      ]
+    },
+    {
+      "path": "tests/test_metadata_types.py",
+      "test_funcs": 4,
+      "category": "retire-with-reason",
+      "target_pr": "PR 3-8",
+      "status": "planned",
+      "retire_reason": "Tests auto-generated Python TypedDicts (allaganeye/metadata_types.py) retired with --py codegen.",
+      "alternative_guarantee": "Replaced by schemas/metadata.schema.json + schemars/Zod 4/tauri-specta contract tests + tests/test_metadata_schema.py.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_migrations.py",
+      "test_funcs": 13,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-1",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::detection::migrations",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_minimap_command.py",
+      "test_funcs": 30,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-6",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-cli::minimap",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_path_schema_contracts.py",
+      "test_funcs": 52,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-1",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::export::paths + proptest",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_pipeline_indicators.py",
+      "test_funcs": 28,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-6",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-cli::detect/split indicators stage",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_presence.py",
+      "test_funcs": 31,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-3",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::video::presence",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_presence_harness.py",
+      "test_funcs": 7,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-3",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::video::presence (harness)",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_probe.py",
+      "test_funcs": 34,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-1",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::video::probe",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_probe_state.py",
+      "test_funcs": 4,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-1",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::video::probe_state",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_progress_emitter.py",
+      "test_funcs": 6,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-1",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::detection::progress",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_regression_330.py",
+      "test_funcs": 2,
+      "category": "keep-blackbox-gt",
+      "target_pr": "PR 3-2",
+      "status": "planned",
+      "note": "Issue #330 real-video detection regression; switch to Rust CLI binary.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-2",
+      "allaganeye_direct_imports": [
+        "allaganeye.ffmpeg_path",
+        "allaganeye.video.detector",
+        "allaganeye.video.probe"
+      ]
+    },
+    {
+      "path": "tests/test_scorebar.py",
+      "test_funcs": 129,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-2",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::video::scorebar",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_scorebar_regression.py",
+      "test_funcs": 14,
+      "category": "keep-blackbox-gt",
+      "target_pr": "PR 3-2",
+      "status": "planned",
+      "note": "Real-video scorebar classification regression; switch to Rust CLI binary.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-2",
+      "allaganeye_direct_imports": [
+        "allaganeye.commands.split_matches",
+        "allaganeye.config",
+        "allaganeye.video.detector",
+        "allaganeye.video.probe"
+      ]
+    },
+    {
+      "path": "tests/test_scorebar_v2.py",
+      "test_funcs": 38,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-2",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::video::scorebar",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_split_baseline_compare.py",
+      "test_funcs": 3,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Unit tests for tests/split_baseline_compare.py helper.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_split_from_metadata.py",
+      "test_funcs": 26,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-6",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-cli::split",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_split_matches.py",
+      "test_funcs": 308,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-2",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::pipeline::split_matches",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_splitter.py",
+      "test_funcs": 12,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-2",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::video::splitter",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_subprocess_encoding.py",
+      "test_funcs": 4,
+      "category": "retire-with-reason",
+      "target_pr": "PR 3-8",
+      "status": "planned",
+      "retire_reason": "Tests Python subprocess.run text=True encoding workarounds.",
+      "alternative_guarantee": "Replaced by Rust std::process::Command OsString/raw-bytes handling and PR 3-1/3-6 encoding boundary tests.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_subprocess_encoding_guard.py",
+      "test_funcs": 4,
+      "category": "retire-with-reason",
+      "target_pr": "PR 3-8",
+      "status": "planned",
+      "retire_reason": "Python AST guard banning unsafe subprocess text=True calls in allaganeye/.",
+      "alternative_guarantee": "Replaced by Clippy/Rust Command API and encoding boundary unit tests.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_system_info.py",
+      "test_funcs": 53,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-1",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::system_info",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_ty_config.py",
+      "test_funcs": 3,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Guard test pinning ruff 0.17.8 / ty 1.5.0 config and CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_v030_baseline_regression.py",
+      "test_funcs": 4,
+      "category": "keep-blackbox-gt",
+      "target_pr": "PR 3-2",
+      "status": "planned",
+      "note": "G1 OBS 5-recording baseline bit-exact regression; switch to ALLAGANEYE_CLI_BIN=rust.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-2",
+      "allaganeye_direct_imports": [],
+      "allaganeye_transitive_imports": {
+        "scripts/validate-fps-retirement.py": [
+          "allaganeye.ffmpeg_path",
+          "allaganeye.video.detector",
+          "allaganeye.video.gpu_detector",
+          "allaganeye.video.probe"
+        ]
+      }
+    },
+    {
+      "path": "tests/test_validate_fps_retirement.py",
+      "test_funcs": 17,
+      "category": "retire-with-reason",
+      "target_pr": "PR 3-8",
+      "status": "planned",
+      "retire_reason": "Tests Python-era one-off scripts/validate-fps-retirement.py guard.",
+      "alternative_guarantee": "FPS filter retirement is complete and baked into Rust command builder tests (PR 3-2/3-4).",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_vtuber_gt_regression.py",
+      "test_funcs": 44,
+      "category": "keep-blackbox-gt",
+      "target_pr": "PR 3-3",
+      "status": "planned",
+      "note": "G3 VTuber 6-streamer / 67-match GT recall & spurious gate; switch to ALLAGANEYE_CLI_BIN=rust.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_vtuber_region_e2e.py",
+      "test_funcs": 2,
+      "category": "keep-blackbox-gt",
+      "target_pr": "PR 3-3",
+      "status": "planned",
+      "note": "Real-video VTuber capture region E2E; switch to Rust CLI binary.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-3",
+      "allaganeye_direct_imports": [
+        "allaganeye.video",
+        "allaganeye.video.capture_region",
+        "allaganeye.video.probe"
+      ]
+    },
+    {
+      "path": "tests/test_vtuber_timeline.py",
+      "test_funcs": 157,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-3",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::video::vtuber_timeline",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/test_warnings.py",
+      "test_funcs": 7,
+      "category": "port-to-rust",
+      "target_pr": "PR 3-1",
+      "status": "planned",
+      "rust_target": "crates/allaganeye-core::detection::warnings",
+      "decouple_required": false
+    }
+  ],
+  "helper_files": [
+    {
+      "path": "tests/__init__.py",
+      "category": "keep-helper",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Shared pytest fixture/GT helper retained for keep-repo-guard and keep-blackbox-gt.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/check_cache_impact.py",
+      "category": "keep-helper",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "CI cache impact helper tested by tests/test_check_cache_impact.py.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/conftest.py",
+      "category": "keep-helper",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Shared pytest fixture/GT helper retained for keep-repo-guard and keep-blackbox-gt.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/detection_cache.py",
+      "category": "retire-with-reason",
+      "target_pr": "PR 3-8",
+      "status": "planned",
+      "retire_reason": "Python-side slow-test detection cache helper; replaced by Rust cache/harness.",
+      "alternative_guarantee": "Layer 3 blackbox GT runner invokes Rust CLI directly with cache toggle.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/export_match_helpers.py",
+      "category": "keep-helper",
+      "target_pr": "keep",
+      "status": "needs-decouple",
+      "note": "Shared pytest fixture/GT helper retained for keep-repo-guard and keep-blackbox-gt.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-8",
+      "allaganeye_direct_imports": [
+        "allaganeye.export.pool"
+      ]
+    },
+    {
+      "path": "tests/generate_baselines.py",
+      "category": "keep-helper",
+      "target_pr": "keep",
+      "status": "needs-decouple",
+      "note": "Shared pytest fixture/GT helper retained for keep-repo-guard and keep-blackbox-gt.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-8",
+      "allaganeye_direct_imports": [
+        "allaganeye.video.detector",
+        "allaganeye.video.probe"
+      ]
+    },
+    {
+      "path": "tests/hooks/__init__.py",
+      "category": "keep-helper",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Shared pytest fixture/GT helper retained for keep-repo-guard and keep-blackbox-gt.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/hooks/conftest.py",
+      "category": "keep-helper",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Shared pytest fixture/GT helper retained for keep-repo-guard and keep-blackbox-gt.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/presence_harness.py",
+      "category": "retire-with-reason",
+      "target_pr": "PR 3-8",
+      "status": "planned",
+      "retire_reason": "Python unit-test harness for allaganeye.video.presence.",
+      "alternative_guarantee": "Ported alongside test_presence_harness.py in PR 3-3.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/sample_paths.py",
+      "category": "keep-helper",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Shared pytest fixture/GT helper retained for keep-repo-guard and keep-blackbox-gt.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/__init__.py",
+      "category": "keep-helper",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Shared pytest fixture/GT helper retained for keep-repo-guard and keep-blackbox-gt.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/poc_vtuber_timeline/analyze_dense.py",
+      "category": "keep-helper",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Shared pytest fixture/GT helper retained for keep-repo-guard and keep-blackbox-gt.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/poc_vtuber_timeline/analyze_timeline.py",
+      "category": "keep-helper",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Shared pytest fixture/GT helper retained for keep-repo-guard and keep-blackbox-gt.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/poc_vtuber_timeline/contact_sheet.py",
+      "category": "keep-helper",
+      "target_pr": "keep",
+      "status": "needs-decouple",
+      "note": "Shared pytest fixture/GT helper retained for keep-repo-guard and keep-blackbox-gt.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-8",
+      "allaganeye_direct_imports": [
+        "allaganeye.video.detector",
+        "allaganeye.video.probe"
+      ]
+    },
+    {
+      "path": "tests/scripts/poc_vtuber_timeline/dense_window.py",
+      "category": "keep-helper",
+      "target_pr": "keep",
+      "status": "needs-decouple",
+      "note": "Shared pytest fixture/GT helper retained for keep-repo-guard and keep-blackbox-gt.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-8",
+      "allaganeye_direct_imports": [
+        "allaganeye.video.capture_region",
+        "allaganeye.video.detector"
+      ]
+    },
+    {
+      "path": "tests/scripts/poc_vtuber_timeline/fanfare_scan.py",
+      "category": "retire-with-reason",
+      "target_pr": "PR 3-8",
+      "status": "planned",
+      "retire_reason": "Audio fanfare PoC script tied to retired allaganeye/audio/ (#865).",
+      "alternative_guarantee": "Historical PoC preserved in git history; no runtime audio scan remains.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/poc_vtuber_timeline/gt_boundary_probe.py",
+      "category": "keep-helper",
+      "target_pr": "keep",
+      "status": "needs-decouple",
+      "note": "Shared pytest fixture/GT helper retained for keep-repo-guard and keep-blackbox-gt.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-8",
+      "allaganeye_direct_imports": [
+        "allaganeye.video.capture_region",
+        "allaganeye.video.vtuber_timeline"
+      ]
+    },
+    {
+      "path": "tests/scripts/poc_vtuber_timeline/pipeline_source.py",
+      "category": "keep-helper",
+      "target_pr": "keep",
+      "status": "needs-decouple",
+      "note": "Shared pytest fixture/GT helper retained for keep-repo-guard and keep-blackbox-gt.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-8",
+      "allaganeye_direct_imports": [
+        "allaganeye.video.probe"
+      ]
+    },
+    {
+      "path": "tests/scripts/poc_vtuber_timeline/scan_timeline.py",
+      "category": "keep-helper",
+      "target_pr": "keep",
+      "status": "needs-decouple",
+      "note": "Shared pytest fixture/GT helper retained for keep-repo-guard and keep-blackbox-gt.",
+      "decouple_required": true,
+      "decouple_pr": "PR 3-8",
+      "allaganeye_direct_imports": [
+        "allaganeye.video.capture_region",
+        "allaganeye.video.detector",
+        "allaganeye.video.probe"
+      ]
+    },
+    {
+      "path": "tests/scripts/poc_vtuber_timeline/simulate_segmentation.py",
+      "category": "keep-helper",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Shared pytest fixture/GT helper retained for keep-repo-guard and keep-blackbox-gt.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/split_baseline_compare.py",
+      "category": "keep-helper",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Shared pytest fixture/GT helper retained for keep-repo-guard and keep-blackbox-gt.",
+      "decouple_required": false
+    }
+  ],
+  "test_funcs_method": "ast_walk_FunctionDef_AsyncFunctionDef_startswith_test_",
+  "decouple_required_counts": {
+    "keep-repo-guard": 7,
+    "keep-blackbox-gt": 11,
+    "keep-helper": 7
+  }
+}

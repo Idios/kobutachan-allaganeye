@@ -41,6 +41,7 @@
 | [`2026-11-24-clip-range-editor-ux-design.md`](superpowers/specs/2026-11-24-clip-range-editor-ux-design.md) | [ui-interaction-spec.md](ui-interaction-spec.md) §2.8（ClipsScreen） |
 | [`2026-11-25-l6-streak-scoring-design.md`](superpowers/specs/2026-11-25-l6-streak-scoring-design.md) | [metadata-spec.md](metadata-spec.md)（`highlights[]`） / [design-overview.md](design-overview.md) §価値評価 |
 | [`2026-12-12-l7-scored-highlight-selection-design.md`](superpowers/specs/2026-12-12-l7-scored-highlight-selection-design.md) | [cli-spec.md](cli-spec.md)（`clips --rank/--top/--window`） / [ui-interaction-spec.md](ui-interaction-spec.md) §2.8 |
+| [`2026-12-20-rust-core-cli-unification-design.md`](superpowers/specs/2026-12-20-rust-core-cli-unification-design.md) | [release-process.md](release-process.md) / [design-overview.md](design-overview.md)（`v0.5.0` Rust 一本化 `#1277`・移行台帳 [`2026-12-20-pytest-migration-ledger.json`](superpowers/specs/2026-12-20-pytest-migration-ledger.json)、実装完了後に公開 doc へ引き継ぐ） |
 
 ## 履歴のみ（公開 doc の契約を持たない）
 
