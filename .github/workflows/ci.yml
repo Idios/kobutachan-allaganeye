@@ -119,7 +119,7 @@ jobs:
         run: ruff format --check .
 
       - name: Type check
-        run: pyright
+        run: ty check
 
       - name: Test (exclude tests/hooks/ — runs in hook-test job)
         run: pytest --ignore=tests/hooks/

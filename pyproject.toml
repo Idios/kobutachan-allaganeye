@@ -87,26 +87,14 @@ include = ["allaganeye*"]
 dev = [
     "pytest>=8",
     # lint / 型チェックは **exact pin** で CI とローカルの版を揃える (#907)。
-    # 範囲指定 (>=0.16,<0.17) では不十分: CI は毎回まっさらな環境へ
-    # `pip install -e ".[dev]"` するため、範囲内の新リリース (0.16.2 等) が出た
-    # 瞬間に CI だけが勝手に上がり、ローカルは古い範囲内バージョンのまま残る。
-    # これは本 pin が潰そうとしている drift そのもの。pyright は patch
-    # リリースで診断が変わるため特に危険。
-    # markdownlint が scripts/check-markdownlint.sh:22 の CLI2_VERSION で
-    # 既に解いているのと同じ「ローカル・CI 同版」規律を lint 全体へ広げる。
-    # 更新手順: 本行を書き換え -> `pip install -e ".[dev]" --upgrade` ->
-    # **`ruff --version` / `pyright --version` が本 pin と一致することを確認**
-    # -> `ruff check .` / `ruff format --check .` / `pyright --pythonpath ...` を repo 全体で
-    # 回して緑を確認 -> commit。取り込みタイミングを計画的に選ぶのが目的。
-    #
-    # version 確認を省かないこと: pyright の PyPI パッケージは wrapper で、
-    # PYRIGHT_PYTHON_FORCE_VERSION / PYRIGHT_PYTHON_PYLANCE_VERSION を設定
-    # していると **パッケージ版を pin しても実行される解析器の版が変わる**
-    # (実測: FORCE_VERSION=1.1.405 で `pyright --version` は 1.1.405、
-    # importlib.metadata は 1.1.411)。CI はこれらを設定しないため、ローカル
-    # だけ緑という状態が起きうる。詳細は docs/developer-setup.md 参照。
-    "ruff==0.16.5",
-    "pyright==1.1.414",
+    # 範囲指定 (>=0.16,<0.17 等) では CI だけ先に上がってローカルとずれるため、
+    # scripts/check-markdownlint.sh の RUMDL_VERSION と同じく exact pin とする。
+    # 更新手順: 本行を書き換え -> `pip install -e ".[dev]" -c constraints.txt --upgrade`
+    # -> `ruff --version` / `ty --version` が本 pin と一致することを確認
+    # -> `ruff check .` / `ruff format --check .` / `ty check --python ...` を repo 全体で
+    # 回して緑を確認 -> commit。詳細は docs/developer-setup.md を参照してください。
+    "ruff==0.17.8",
+    "ty==1.5.0",
     "datamodel-code-generator>=0.25",
     "jsonschema>=4",
 ]
@@ -141,7 +129,32 @@ ignore = [
     "RUF003",  # ambiguous unicode (Japanese OK)
 ]
 
-[tool.pyright]
-pythonVersion = "3.11"
-typeCheckingMode = "standard"
+[tool.ty.environment]
+python-version = "3.11"
+
+[tool.ty.src]
 exclude = ["tmp", ".venv", "build", "dist", ".tmp-areamap-poc", ".tmp-822-analysis"]
+
+[tool.ty.rules]
+# 既定 143 ルール (error 110 + warn 33) に加え、opt-in 21 ルールのうち既存違反 0 件の
+# 15 ルールを本 PR (PR 0-4c) で "error" 有効化する。
+# 後続 PR 0-4d で missing-type-argument / truthiness-test-of-none-union を追加し計 160/164 とする。
+# 除外 4 ルール (ユーザー合意済み):
+#   - missing-override-decorator: typing.override は Python 3.12+ (本 repo は 3.11.18) のため実行時依存増を回避
+#   - redundant-condition-strict: 定数トグル (_ENABLE_BORDERLINE_REFINEMENT) と外部 JSON 防御 isinstance を誤検出
+#   - unsound-assignment / unsound-return: ty 内部ループ型 Divergent 誤検出と argparse/json.loads 等の Any 返却拒否
+blanket-ignore-comment = "error"
+disjoint-cast = "error"
+division-by-zero = "error"
+dynamic-function-decorator-return = "error"
+invalid-legacy-positional-parameter = "error"
+mismatched-enum-name = "error"
+mismatched-namedtuple-name = "error"
+mismatched-sentinel-name = "error"
+missing-direct-dependency = "error"
+non-exhaustive-match = "error"
+possibly-missing-attribute = "error"
+possibly-missing-import = "error"
+possibly-unresolved-reference = "error"
+unsound-yield = "error"
+unsupported-dynamic-base = "error"

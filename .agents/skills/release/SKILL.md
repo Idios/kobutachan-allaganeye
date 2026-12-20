@@ -277,10 +277,8 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
    ruff check .
    ruff format --check .
    pytest
-   # pyright は PATH の python から解析環境を解決するため --pythonpath 必須 (省略は false-red、#974)。
-   # git 解決形にすると repo root / worktree の両方で効く (worktree に .venv は無い)。
-   pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/python"          # WSL2 / Linux / macOS
-   # Windows: pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/Scripts/python.exe"
+   # リポジトリ直下 (.venv 自動検出) では ty check 単独で実行できます。linked worktree では共通 .venv を指定します。
+   ty check --python "$(dirname "$(git rev-parse --git-common-dir)")/.venv"
    ```
 
    いずれか失敗したら修正する。**修正した場合は分岐元ブランチ上で commit し、上の 4 コマンドだけを回し直して (`git checkout` / `git pull` は再実行しない — ローカル commit で ahead になった状態で pull すると余計な merge を踏む) 緑を確認してから 3-2 へ進む。** commit message は `fix: <要約> [<session-id>]` とし、**push はしない** (この commit は 3-2 で切る `<hop1 head>` に含まれて hop 1 PR に乗る)。 `git stash` で退避する形は採らない — 退避すると修正が作業ツリーから消えて 3-1 が再び赤に戻り、「緑を確認してから進む」が成立しない (退避を選択肢に置くなら退避 → 復帰 → 再検証の 3 段を書き切る必要があるので、ここではその複雑さを持ち込まない)。**「3-1 が全部緑で、作業ツリーが clean」になって初めて 3-2 へ進む。**
@@ -400,7 +398,7 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
     #### Self-Test Report (machine-verified — 全件 \`[x]\` で validate-checklist 通過)
     - [x] \`python3 scripts/check_scope.py --base origin/<リリース PR の宛先> --allow-multi-scope --allow-large\` (理由: リリース統合および版数バンプによる横断変更)
     - [x] バージョン保持フィールドが全て一致 (\`python3 scripts/check_version_consistency.py --tag v<新バージョン>\` が exit 0)
-    - [x] 全テスト通過 (\`pytest\`, \`ruff check .\`, \`ruff format --check .\`, \`pyright --pythonpath <repo root の .venv の python>\`)
+    - [x] 全テスト通過 (\`pytest\`, \`ruff check .\`, \`ruff format --check .\`, \`ty check --python <repo root の .venv>\`)
     - [x] deferred issue を全件レビュー済み
     - [x] AGENTS.md の更新が必要な変更はない（または更新済み）
     - [x] 俯瞰レビュー (#945): 実施 (手段/モデル: <使用した手段・モデル> / finding <実数> 件 / 消化 <実数> 件 / 残 <実数> 件)

@@ -30,7 +30,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 import time
-from typing import Any, Final, Literal, TypeAlias, cast
+from typing import Any, Final, Literal, TypeAlias
 
 import numpy as np
 
@@ -467,7 +467,7 @@ def _sanitize_indicator_status(value: object) -> IndicatorStatus | None:
     拒否する。既知の 3 値だけを返し、それ以外は None (キーを書かない)。
     """
     if isinstance(value, str) and value in INDICATOR_STATUSES:
-        return cast("IndicatorStatus", value)
+        return value
     return None
 
 

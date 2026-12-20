@@ -1031,7 +1031,7 @@ python scripts/compare-baseline.py tests/baselines/v0.3.0/<video>.metadata.json 
 
 ### Linux / WSL2（日常開発・GUI E2E・mutation testing の担当拠点）
 
-- 日常の Python unit test (`pytest`、slow 除外)・`ruff`・`pyright`・Linux `pwsh` による `tests/scripts/test_check_feature_announcement.py`・GUI unit test / mutation testing・`shellcheck`・docs ガードは WSL2 で完結させる（`win32` / `os.name == "nt"` 専用の non-slow テストは Windows CI `python-windows-path-sandbox` で補完する。範囲は下の「クロスプラットフォームテストの実行範囲」を参照）
+- 日常の Python unit test (`pytest`、slow 除外)・`ruff`・`ty`・Linux `pwsh` による `tests/scripts/test_check_feature_announcement.py`・GUI unit test / mutation testing・`shellcheck`・docs ガードは WSL2 で完結させる（`win32` / `os.name == "nt"` 専用の non-slow テストは Windows CI `python-windows-path-sandbox` で補完する。範囲は下の「クロスプラットフォームテストの実行範囲」を参照）
 - GitHub Actions の `python` / `gui-frontend` に加え、`gui-rust-linux` が Linux の WebKitGTK 依存を入れて `cargo test --lib --no-default-features` を実行する
 - WSL2 (Ubuntu 24.04) + Xvfb + WebKitWebDriver で実 Tauri バイナリの GUI E2E（スモーク / `--workflow`）を回せる。これは GUI 評価の標準機構であり、手順・ルール・クリーンアップは [`docs/wsl-gui-test.md`](wsl-gui-test.md) と skill [`gui-eval`](../.agents/skills/gui-eval/SKILL.md) を参照
 - 実動画での長時間処理・GPU テストは Windows 側担当（CI は GPU なし、WSL はソフトウェア描画）

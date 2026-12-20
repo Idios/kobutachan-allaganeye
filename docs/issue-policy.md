@@ -105,7 +105,7 @@ issue の優先度を示すラベル。全 issue に必須ではなく、優先�
 | `^image/` / `^assets/` / `^_includes/` / `^_layouts/` / `^_config\.yml$` / `^404\.md$` | l2-docs | doc |
 | `^AGENTS\.md$` / `^README\.md$` / `^CHANGELOG\.md$` / `^LICENSE$` | l2-docs | doc |
 | `^pyproject\.toml$` / `^constraints\.txt$` | l1-cli | chore |
-| `^\.rumdl\.toml$` / `^\.markdownlint-cli2\.yaml$` (旧設定、PR 0-4c で削除) | l2-ci | chore(ci) |
+| `^\.rumdl\.toml$` | l2-ci | chore(ci) |
 | `^\.gitignore$` / `^\.gitattributes$` | l2-workflow | chore |
 
 #### 判定規則

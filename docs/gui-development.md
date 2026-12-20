@@ -94,7 +94,7 @@ cd gui && find src -name '*.test.ts' -o -name '*.test.tsx' | wc -l
 
 | ジョブ | OS | 役割 |
 | --- | --- | --- |
-| `python` | ubuntu-latest | ruff / pyright / pytest |
+| `python` | ubuntu-latest | ruff / ty / pytest |
 | `python-windows-path-sandbox` | windows-latest | Windows path sandbox / metadata contracts / doc-code-refs / Windows 専用の non-slow テスト全件（export・minimap のケース衝突、ffmpeg 未検出時の Windows 向け案内文、Git Bash 解決。#32） |
 | `hook-test` | ubuntu-latest | `tests/hooks/`（ブランチ掃除スクリプト）・`schemas/cleanup-output.schema.json`・`tests/scripts/test_*.sh`（shell harness）検証 |
 | `gui-frontend` | ubuntu-latest | npm ci → lint → typecheck → build → `gui/dist/` をアーティファクト保存 |

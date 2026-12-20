@@ -40,7 +40,7 @@
 
 1 PR で**以下 3 条件すべてを満たす**粒度に分ける:
 
-- **green**: 当該 PR をマージ後、CI が green (pyright / pytest / lint / build / cargo check)
+- **green**: 当該 PR をマージ後、CI が green (ty / pytest / lint / build / cargo check)
 - **regression なし**: 既存機能の振る舞いが変わらない (新 API が opt-in、旧 API が default 動作維持)
 - **consumer が選択的に乗り換え可能**: per-site で乗り換えタイミングを選べる (一括強制ではない)
 

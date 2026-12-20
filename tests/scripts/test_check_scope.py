@@ -55,7 +55,6 @@ def test_classify_path_known_scopes() -> None:
     assert check_scope.classify_path("README.md") == "l2-docs"
     assert check_scope.classify_path("pyproject.toml") == "l1-cli"
     assert check_scope.classify_path(".rumdl.toml") == "l2-ci"
-    assert check_scope.classify_path(".markdownlint-cli2.yaml") == "l2-ci"
     assert check_scope.classify_path(".gitignore") == "l2-workflow"
     # Windows backslash separator and leading ./ are normalized
     assert check_scope.classify_path(r"allaganeye\video\detector.py") == "l1-cli"
@@ -67,8 +66,9 @@ def test_classify_path_unknown() -> None:
     assert check_scope.classify_path("unrecognized-dir/file.txt") is None
     assert check_scope.classify_path("benchmarks/x.json") is None
     assert check_scope.classify_path("random.txt") is None
-    # Retired directory is no longer mapped
+    # Retired directory / config are no longer mapped
     assert check_scope.classify_path(".claude/hooks/stop.sh") is None
+    assert check_scope.classify_path(".markdownlint-cli2.yaml") is None
 
 
 # ---------------------------------------------------------------
