@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use allaganeye_core::error::{ErrorKind, STDERR_TAIL_BYTES};
+use allaganeye_core::error::ErrorKind;
 use allaganeye_core::ffmpeg_path::{
     check_dir, error_message, find_binary_with, find_ffmpeg, find_ffprobe, find_in_path,
     search_macos_known_paths, search_macos_known_paths_in, search_windows_known_paths,
@@ -11,7 +11,7 @@ use allaganeye_core::ffmpeg_path::{
 };
 use allaganeye_core::video::probe::{
     parse_ffprobe_json, parse_ffprobe_output, parse_frame_rate, parse_frame_rate_rational,
-    probe_video, probe_video_with_bin, probe_video_with_bin_and_timeout, vfr_diff_ratio,
+    probe_video, probe_video_with_bin, vfr_diff_ratio,
 };
 use allaganeye_core::video::probe_state::{PresenceSample, PresenceState, ProbeFailurePolicy};
 use proptest::prelude::*;
@@ -63,8 +63,18 @@ fn ffmpeg_path_windows_and_macos_known_paths() {
     }
     let earlier = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
     let later = SystemTime::UNIX_EPOCH + Duration::from_secs(1_750_000_000);
-    fs::File::open(&old_bin).unwrap().set_modified(earlier).unwrap();
-    fs::File::open(&new_bin).unwrap().set_modified(later).unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&old_bin)
+        .unwrap()
+        .set_modified(earlier)
+        .unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&new_bin)
+        .unwrap()
+        .set_modified(later)
+        .unwrap();
     assert_eq!(
         search_windows_known_paths(Some(local.path()), "ffmpeg"),
         Some(new_bin.clone())
@@ -304,6 +314,8 @@ fn probe_real_fixture_and_subprocess_errors() {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
+        use allaganeye_core::error::STDERR_TAIL_BYTES;
+        use allaganeye_core::video::probe::probe_video_with_bin_and_timeout;
         let dir = TempDir::new().unwrap();
 
         // Timeout test: kills child and returns exit 3.
