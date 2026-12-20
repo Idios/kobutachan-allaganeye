@@ -11,12 +11,13 @@ Compares against --ref-json [{start,end},...] when provided.
 from __future__ import annotations
 
 import argparse
+from typing import Any
 import csv
 import json
 from pathlib import Path
 
 
-def load(path: Path) -> list[dict]:
+def load(path: Path) -> list[dict[str, Any]]:
     rows = []
     with open(path, encoding="utf-8") as f:
         for r in csv.DictReader(f):
@@ -33,7 +34,7 @@ def load(path: Path) -> list[dict]:
 
 
 def segment(
-    rows: list[dict],
+    rows: list[dict[str, Any]],
     *,
     use_mad: bool,
     mad_min: float,
@@ -65,7 +66,7 @@ def segment(
 
 
 def match_refs(
-    segs: list[tuple[float, float]], refs: list[dict], tol: float = 120.0
+    segs: list[tuple[float, float]], refs: list[dict[str, Any]], tol: float = 120.0
 ) -> None:
     for m in refs:
         best = None

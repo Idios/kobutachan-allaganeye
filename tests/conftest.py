@@ -3,6 +3,7 @@
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -81,7 +82,7 @@ def _warn_if_stale(cache_dir: Path, current_hashes: dict[str, str]) -> None:
 
 
 @pytest.fixture(scope="session")
-def _cache_context(request: pytest.FixtureRequest) -> dict:
+def _cache_context(request: pytest.FixtureRequest) -> dict[str, Any]:
     """Provide cache state to slow fixtures."""
     return {
         "cache_dir": get_cache_dir(_TESTS_ROOT),

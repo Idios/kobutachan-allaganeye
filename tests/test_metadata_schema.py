@@ -167,7 +167,7 @@ def test_warning_context_accepts_arbitrary_keys():
     Draft202012Validator(schema).validate(sample)
 
 
-def _validate_match(match: dict) -> None:
+def _validate_match(match: dict[str, Any]) -> None:
     """Helper: validate a Match object against the $defs/Match sub-schema."""
     schema = _load_schema()
     match_schema = schema["$defs"]["Match"]
@@ -233,7 +233,7 @@ def test_post_match_trailing_dropped_warning_validates():
     Draft202012Validator(schema).validate(sample)
 
 
-def _capture_regions_sample() -> dict:
+def _capture_regions_sample() -> dict[str, Any]:
     return {
         "coarse": {
             "x": 0.0,
@@ -348,7 +348,7 @@ def test_capture_regions_unknown_field_rejected():
 
 import jsonschema  # noqa: E402 (import at bottom to keep existing imports clean)
 
-_VALID_REGION: dict = {
+_VALID_REGION: dict[str, Any] = {
     "x": 0.01,
     "y": 0.02,
     "w": 0.28,
@@ -419,7 +419,7 @@ def test_minimap_regions_rejects_bad_entries():
 # ---------------------------------------------------------------------------
 
 
-def _indicator_layout_sample() -> dict:
+def _indicator_layout_sample() -> dict[str, Any]:
     return {
         "anchor_x": 618.0 / 1920,
         "anchor_y": 614.0 / 1080,
@@ -467,7 +467,9 @@ def test_indicator_layout_accepts_unknown_source():
         ({"extra": 1}, "additionalProperties"),
     ],
 )
-def test_indicator_layout_rejects_bad_values(override: dict, description: str):
+def test_indicator_layout_rejects_bad_values(
+    override: dict[str, Any], description: str
+):
     schema = _load_schema()
     sample = _valid_sample()
     layout = _indicator_layout_sample()
@@ -523,7 +525,7 @@ def test_indicator_status_rejects_unknown_values(bad: object):
 # ---------------------------------------------------------------------------
 
 
-def _highlight_sample() -> dict:
+def _highlight_sample() -> dict[str, Any]:
     return {
         "index": 1,
         "match_index": 1,
@@ -573,7 +575,7 @@ def test_highlights_accepts_null_match_index():
         ({"signal_ids": [""]}, "empty signal id"),
     ],
 )
-def test_highlights_reject_bad_values(override: dict, description: str):
+def test_highlights_reject_bad_values(override: dict[str, Any], description: str):
     schema = _load_schema()
     sample = _valid_sample()
     entry = _highlight_sample()

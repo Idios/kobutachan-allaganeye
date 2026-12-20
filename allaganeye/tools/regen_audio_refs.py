@@ -27,6 +27,7 @@ multi-reference mode writes format v3 (backward-compatible loader).
 import argparse
 import sys
 from pathlib import Path
+from typing import Any
 
 from allaganeye.audio.extract import extract_pcm
 from allaganeye.audio.features import (
@@ -89,7 +90,7 @@ def parse_args() -> argparse.Namespace:
 
 def _extract_window(
     video: Path, start: float, duration: float, config: LogMelConfig
-) -> tuple:
+) -> tuple[Any, dict[str, Any]]:
     if not video.exists():
         raise FileNotFoundError(f"video not found: {video}")
     print(f"Extracting from {video.name}: start={start}s duration={duration}s")

@@ -2,6 +2,7 @@
 
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -15,7 +16,7 @@ def test_tmp_repo_has_scripts(tmp_repo: Path) -> None:
     assert (tmp_repo / "scripts" / "format-cleanup-log.sh").exists()
 
 
-def test_schema_loads(cleanup_schema: dict) -> None:
+def test_schema_loads(cleanup_schema: dict[str, Any]) -> None:
     assert cleanup_schema["$id"].endswith("cleanup-output.schema.json")
     assert cleanup_schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
 

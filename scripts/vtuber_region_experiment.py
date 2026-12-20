@@ -27,6 +27,7 @@ import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -37,7 +38,7 @@ _GRAY_H = 180
 _GRAY_SIZE = _GRAY_W * _GRAY_H
 
 
-def pick_winner(rows: list[dict]) -> dict | None:
+def pick_winner(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
     """OBS hard gate (M4) を通過した候補のうち mean_iou 最大を返す。"""
     eligible = [r for r in rows if r.get("obs_full_frame", True)]
     if not eligible:
@@ -45,7 +46,7 @@ def pick_winner(rows: list[dict]) -> dict | None:
     return max(eligible, key=lambda r: r["mean_iou"])
 
 
-def format_comparison_table(rows: list[dict]) -> str:
+def format_comparison_table(rows: list[dict[str, Any]]) -> str:
     header = (
         f"{'candidate':<10}{'tier':>6}{'mean_iou':>10}{'top_err_px':>12}"
         f"{'cost_s':>10}{'obs_ok':>8}"
@@ -61,7 +62,7 @@ def format_comparison_table(rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def region_metrics(detected, truth, frame_h: int) -> dict:
+def region_metrics(detected, truth, frame_h: int) -> dict[str, Any]:
     """検出矩形 vs 正解矩形の M1 指標 (IoU / 上端 px 誤差)。
 
     *detected* が None (検出失敗) のときは最悪値 (iou=0, top_err=frame_h)。
@@ -121,7 +122,7 @@ def _sample_gray_frames(
     return [f for f in results if f is not None]
 
 
-def _mid_match_timestamps(matches: list[dict]) -> list[float]:
+def _mid_match_timestamps(matches: list[dict[str, Any]]) -> list[float]:
     """各試合の 25/50/75% 地点 (試合中=高輝度・高動き)。"""
     out: list[float] = []
     for m in matches:
@@ -131,7 +132,7 @@ def _mid_match_timestamps(matches: list[dict]) -> list[float]:
     return out
 
 
-def _boundary_dark_timestamps(matches: list[dict]) -> list[float]:
+def _boundary_dark_timestamps(matches: list[dict[str, Any]]) -> list[float]:
     """各試合終了直後 (+2/+4s) と先頭試合開始直前 (-3s) の暗転フレーム。"""
     out: list[float] = []
     for m in matches:
@@ -142,8 +143,8 @@ def _boundary_dark_timestamps(matches: list[dict]) -> list[float]:
 
 
 def _eval_tierA_on_benchmark(
-    video: Path, matches: list[dict], truth, frame_h: int
-) -> tuple[dict, dict]:
+    video: Path, matches: list[dict[str, Any]], truth, frame_h: int
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """S1 (variance) / S3 (blackout-overlap) を benchmark で 1 領域評価。"""
     from allaganeye.video.capture_region import (
         detect_region_blackout_overlap,
@@ -235,7 +236,7 @@ def _fmt(r) -> str:
     return f"({r.x:.2f},{r.y:.2f},{r.w:.2f},{r.h:.2f})"
 
 
-def _run_on_benchmark(args: argparse.Namespace) -> list[dict]:
+def _run_on_benchmark(args: argparse.Namespace) -> list[dict[str, Any]]:
     """machine-unverifiable: real video 要。M1/M2/M4 を集計して rows を返す。"""
     from allaganeye.video.capture_region import CaptureRegion
 

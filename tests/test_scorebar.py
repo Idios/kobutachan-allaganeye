@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from unittest.mock import patch
+from typing import Any
 
 import numpy as np
 import pytest
@@ -2036,7 +2037,7 @@ def test_probe_scorebar_context_routes_localize_through_anchor_presence(monkeypa
 
     # Spy: wrap the REAL _presence_at_anchor_from_raw and record call args.
     real_fn = sb._presence_at_anchor_from_raw
-    spy_calls: list[tuple] = []
+    spy_calls: list[tuple[Any, ...]] = []
 
     def spy_presence(raw, anc):
         spy_calls.append((raw, anc))

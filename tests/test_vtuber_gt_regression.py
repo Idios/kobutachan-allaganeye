@@ -69,7 +69,7 @@ def env_flag(environ: Mapping[str, str], name: str) -> bool:
     return environ.get(name, "").strip().lower() not in _FALSE_LITERALS
 
 
-def apply_expected_merge(matches: list[dict]) -> list[dict]:
+def apply_expected_merge(matches: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """GT matches の expected_merge_with_next: true を適用して合成 GT match 列を返す。
 
     expected_merge_with_next=true の match は次の match と合成する:
@@ -86,7 +86,7 @@ def apply_expected_merge(matches: list[dict]) -> list[dict]:
 
     末尾 match に expected_merge_with_next=true が付いている場合は ValueError。
     """
-    result: list[dict] = []
+    result: list[dict[str, Any]] = []
     i = 0
     n = len(matches)
     while i < n:
@@ -111,12 +111,12 @@ def apply_expected_merge(matches: list[dict]) -> list[dict]:
 
 
 def compare_detection_to_gt(
-    detected: list[dict],
-    gt_matches: list[dict],
+    detected: list[dict[str, Any]],
+    gt_matches: list[dict[str, Any]],
     tolerance_sec: float,
     *,
     inclusive_slack_sec: float,
-) -> dict:
+) -> dict[str, Any]:
     """segment と GT の 1:1 (overlap 最大対応)、非対称 tolerance gate 付き。
 
     製品 invariant = 「試合内容の損失ゼロ」を直接符号化する非対称判定:
@@ -318,7 +318,7 @@ def _gt_files():
     return sorted(_GT_DIR.glob("*.json")) if _GT_DIR.exists() else []
 
 
-def _load_gt(path: Path) -> dict:
+def _load_gt(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -609,7 +609,7 @@ class TestEnvFlag:
         assert not env_flag({}, _REQUIRE_ALL_ENV)
 
 
-def _gt_stub(name: str = "clip.mp4", size: int = 3) -> dict:
+def _gt_stub(name: str = "clip.mp4", size: int = 3) -> dict[str, Any]:
     """unit test 用の最小 GT document (source dir は env var 経由で差し替える)。"""
     return {
         "source_file": name,

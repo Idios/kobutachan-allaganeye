@@ -1328,12 +1328,12 @@ def _run_detection(
         # with ``[skipped: no regions]``.  Used by the ``finally`` cleanup
         # so a Pass 1 / Pass 2 exception doesn't leave stale ``[waiting]``
         # text dangling above the traceback (#434 error path).
-        refine_state: dict = {
+        refine_state: dict[str, Any] = {
             "bar": None,
             "last": 0,
             "placeholder_present": eager_phases,
         }
-        scorebar_state: dict = {
+        scorebar_state: dict[str, Any] = {
             "bar": None,
             "last": 0,
             "placeholder_present": eager_phases,
@@ -1586,7 +1586,7 @@ def _stdout_supports_eager_phases() -> bool:
     return sys.stdout.isatty()
 
 
-class _ETAProgressBar(_ClickProgressBar):
+class _ETAProgressBar(_ClickProgressBar[Any]):
     """Progress bar with explicit 'ETA: H:MM:SS' label (#365).
 
     click のデフォルト ``%(info)s`` placeholder は ``<percent>  <eta>``
@@ -2394,7 +2394,7 @@ def _save_cache(
         logger.debug("Failed to write detection cache to %s", cache_path)
 
 
-def _masked_fallback_from_cache_data(data: dict) -> bool:
+def _masked_fallback_from_cache_data(data: dict[str, Any]) -> bool:
     """Pure parser: resolved masked fallback flag from an already-parsed cache dict (#879)."""
     return bool(data.get("masked_fallback_used", False))
 
@@ -2402,7 +2402,7 @@ def _masked_fallback_from_cache_data(data: dict) -> bool:
 _BRIGHTNESS_SAMPLES_KEYS = frozenset({"interval_s", "values"})
 
 
-def _preserve_brightness_samples(payload: dict) -> "BrightnessSamples | None":
+def _preserve_brightness_samples(payload: dict[str, Any]) -> "BrightnessSamples | None":
     """Sanitize brightness_samples from a --from-metadata payload for preserve (#879).
 
     Returns the sanitized value, or None when absent or malformed. A
@@ -2549,7 +2549,7 @@ def _is_valid_capture_region(region: object) -> bool:
 
 
 def _capture_regions_from_cache_data(
-    data: dict, *, cache_path: Path | None = None
+    data: dict[str, Any], *, cache_path: Path | None = None
 ) -> "CaptureRegions | None":
     """Pure parser: capture region timeline from an already-parsed cache dict (#810/#879).
 

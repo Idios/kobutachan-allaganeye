@@ -8,6 +8,7 @@ blackout candidates become visible at a glance.
 from __future__ import annotations
 
 import argparse
+from typing import Any
 import csv
 from pathlib import Path
 
@@ -25,7 +26,7 @@ def main() -> None:
                 continue
             rows.append(r)
 
-    buckets: dict[int, list[dict]] = {}
+    buckets: dict[int, list[dict[str, Any]]] = {}
     for r in rows:
         buckets.setdefault(int(float(r["t"]) // args.bucket), []).append(r)
 

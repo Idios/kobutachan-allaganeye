@@ -11,6 +11,7 @@ slow マーカーは付けない。置換により「全 label を probe 開始�
 """
 
 from __future__ import annotations
+from typing import Any
 
 import ast
 import importlib.util
@@ -44,7 +45,7 @@ def _arm(monkeypatch: pytest.MonkeyPatch, cfg: Path, out_dir: Path) -> None:
     monkeypatch.setattr(sys, "argv", ["gt_boundary_probe.py", str(cfg), str(out_dir)])
 
 
-def _never_probe(*args: object, **kwargs: object) -> dict:
+def _never_probe(*args: object, **kwargs: object) -> dict[str, Any]:
     raise AssertionError("analyze_edge must not run: validation should reject first")
 
 
@@ -106,14 +107,16 @@ def test_resolve_out_path_containment_fires_when_regex_is_holed(
 # --------------------------------------------------------------------------
 
 
-def test_check_runs_pin_agrees_with_production(capsys: pytest.CaptureFixture) -> None:
+def test_check_runs_pin_agrees_with_production(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     """現行の production `_tolerant_runs` とは一致している (WARNING を出さない)."""
     assert mod._check_runs_pin() is True
     assert capsys.readouterr().err == ""
 
 
 def test_check_runs_pin_reports_drift(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """production 側が変わったら False + provenance 記録を促す WARNING を出す."""
     from allaganeye.video import vtuber_timeline
@@ -129,7 +132,7 @@ def test_check_runs_pin_reports_drift(
 
 
 def test_check_runs_pin_reports_missing_production_symbol(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """production 側が rename/削除されたら silent pass せず WARNING を出す."""
     from allaganeye.video import vtuber_timeline
@@ -162,7 +165,7 @@ def test_runs_pin_tolerates_gaps_up_to_tol() -> None:
     ],
 )
 def test_main_rejects_wrong_argv_count(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture, argv: list[str]
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], argv: list[str]
 ) -> None:
     """argv が 2 個ちょうどでなければ usage を出して exit code 2."""
     monkeypatch.setattr(sys, "argv", argv)
@@ -172,7 +175,7 @@ def test_main_rejects_wrong_argv_count(
 
 
 def test_main_rejects_non_list_config(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """config が list でなければ exit code 2、かつ out_dir を作らない."""
     cfg = _write_config(tmp_path, {"label": "kyuma"})
@@ -225,7 +228,9 @@ def test_main_writes_one_json_per_source(
     """happy path: 検証を通れば label ごとに 1 JSON を書き exit code 0."""
     calls: list[tuple[str, ScorebarLocalization, float]] = []
 
-    def fake_analyze(video: Path, anchor: ScorebarLocalization, edge: float) -> dict:
+    def fake_analyze(
+        video: Path, anchor: ScorebarLocalization, edge: float
+    ) -> dict[str, Any]:
         calls.append((Path(video).name, anchor, edge))
         return {"edge": edge, "collapse": None}
 

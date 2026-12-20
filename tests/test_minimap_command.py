@@ -16,6 +16,7 @@ import json
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+from typing import Any
 
 import pytest
 import typer
@@ -59,7 +60,7 @@ def _source_video_on_disk(tmp_path: Path) -> Path:
 def _make_metadata(
     tmp_path: Path,
     *,
-    matches: list[dict] | None = None,
+    matches: list[dict[str, Any]] | None = None,
     source: str | None = None,
 ) -> Path:
     """metadata.json on disk with default 3 matches."""
@@ -1351,7 +1352,7 @@ def test_exclude_crop_mode_skips_excluded_match(tmp_path, monkeypatch):
         minimap_mod, "probe_video", lambda p: {"width": 1920, "height": 1080}
     )
 
-    captured: list = []
+    captured: list[Any] = []
 
     def fake_export_matches(*, matches, progress_cb, **kwargs):
         captured.extend(matches)
@@ -1445,7 +1446,7 @@ def test_exclude_proposal_mode_skips_excluded_match(tmp_path, monkeypatch, app):
         minimap_mod, "probe_video", lambda p: {"width": 1920, "height": 1080}
     )
 
-    received_tuples: list = []
+    received_tuples: list[Any] = []
 
     def fake_resolve(source_video, match_tuples):
         received_tuples.extend(match_tuples)

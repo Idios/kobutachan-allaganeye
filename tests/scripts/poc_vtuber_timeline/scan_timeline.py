@@ -11,6 +11,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from typing import Any
 import csv
 import sys
 import time
@@ -28,8 +29,8 @@ from allaganeye.video.detector import (
 from allaganeye.video.probe import probe_video
 
 
-def probe_one(video: Path, t: float) -> dict:
-    row: dict = {
+def probe_one(video: Path, t: float) -> dict[str, Any]:
+    row: dict[str, Any] = {
         "t": t,
         "brightness": "",
         "found": 0,
@@ -77,7 +78,7 @@ def main() -> int:
     print(f"video={args.video.name} duration={total:.1f}s probes={len(ts)}", flush=True)
 
     t0 = time.time()
-    results: list[dict] = []
+    results: list[dict[str, Any]] = []
     with ThreadPoolExecutor(max_workers=args.workers) as ex:
         for i, row in enumerate(ex.map(lambda t: probe_one(args.video, t), ts)):
             results.append(row)

@@ -16,6 +16,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from collections.abc import Callable
+from typing import Any
 
 import pytest
 
@@ -73,7 +74,7 @@ class HookResult:
     stdout: str
     stderr: str
     exit_code: int
-    ndjson: list[dict] = field(default_factory=list)
+    ndjson: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _symlink_or_copy(src: Path, dst: Path) -> None:
@@ -238,7 +239,7 @@ def run_hook(tmp_repo: Path, bash_exe: str) -> Callable[..., HookResult]:
             encoding="utf-8",
             timeout=30,
         )
-        ndjson: list[dict] = []
+        ndjson: list[dict[str, Any]] = []
         for line in proc.stdout.splitlines():
             line = line.strip()
             if not line or not line.startswith("{"):
@@ -258,19 +259,21 @@ def run_hook(tmp_repo: Path, bash_exe: str) -> Callable[..., HookResult]:
 
 
 @pytest.fixture(scope="session")
-def cleanup_schema() -> dict:
+def cleanup_schema() -> dict[str, Any]:
     """Load schemas/cleanup-output.schema.json once per test session."""
     return json.loads(SCHEMA_PATH.read_text())
 
 
 @pytest.fixture(scope="session")
-def assert_valid_ndjson(cleanup_schema: dict) -> Callable[[list[dict]], None]:
+def assert_valid_ndjson(
+    cleanup_schema: dict[str, Any],
+) -> Callable[[list[dict[str, Any]]], None]:
     """Validate a list of NDJSON event dicts against the cleanup-output schema."""
     from jsonschema import Draft202012Validator
 
     validator = Draft202012Validator(cleanup_schema)
 
-    def _assert(events: list[dict]) -> None:
+    def _assert(events: list[dict[str, Any]]) -> None:
         for i, evt in enumerate(events):
             errors = list(validator.iter_errors(evt))
             assert not errors, (

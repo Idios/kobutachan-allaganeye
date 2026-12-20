@@ -19,6 +19,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -128,10 +129,10 @@ def manual_splits(split_target: tuple[str, Path, list[Path]]) -> list[Path]:
 @pytest.fixture(scope="session")
 def pipeline_result(
     source_mkv: Path,
-    source_metadata: dict,
+    source_metadata: dict[str, Any],
     tmp_path_factory: pytest.TempPathFactory,
-    _cache_context: dict,
-) -> dict:
+    _cache_context: dict[str, Any],
+) -> dict[str, Any]:
     """Run the full split pipeline ONCE and return results for all tests.
 
     Returns dict with keys: output_dir, output_files, metadata, boundaries.
@@ -276,7 +277,7 @@ class TestProbeRealVideo:
         assert result["fps"] >= 24
         assert result["audio_codec"] is not None
 
-    def test_probe_source_mkv(self, source_metadata: dict):
+    def test_probe_source_mkv(self, source_metadata: dict[str, Any]):
         """Source MKV has expected properties for a long OBS recording."""
         assert source_metadata["duration"] > 600  # At least 10 minutes
         assert source_metadata["width"] == 1920
@@ -291,7 +292,7 @@ class TestProbeRealVideo:
 class TestDetectRealVideo:
     """Test detection results (from cached pipeline run)."""
 
-    def test_detect_finds_matches(self, pipeline_result: dict):
+    def test_detect_finds_matches(self, pipeline_result: dict[str, Any]):
         """At least one match is detected in a long recording."""
         boundaries = pipeline_result["boundaries"]
 
@@ -301,7 +302,7 @@ class TestDetectRealVideo:
             assert b["end"] - b["start"] >= 300.0
 
     def test_detect_count_near_manual_splits(
-        self, pipeline_result: dict, manual_splits: list[Path]
+        self, pipeline_result: dict[str, Any], manual_splits: list[Path]
     ):
         """Detected boundary count is in the right ballpark vs manual splits.
 
@@ -325,7 +326,7 @@ class TestDetectRealVideo:
         )
 
     def test_detect_total_duration_accuracy(
-        self, pipeline_result: dict, manual_splits: list[Path]
+        self, pipeline_result: dict[str, Any], manual_splits: list[Path]
     ):
         """Total detected match duration is close to total manual duration.
 
@@ -360,7 +361,7 @@ class TestDetectRealVideo:
         )
 
     def test_detect_match_durations_reasonable(
-        self, pipeline_result: dict, manual_splits: list[Path]
+        self, pipeline_result: dict[str, Any], manual_splits: list[Path]
     ):
         """Each detected match duration is within a plausible FL match range.
 
@@ -384,11 +385,11 @@ class TestDetectRealVideo:
 class TestSplitRealVideo:
     """Test split output (from cached pipeline run)."""
 
-    def test_output_files_exist(self, pipeline_result: dict):
+    def test_output_files_exist(self, pipeline_result: dict[str, Any]):
         """Split pipeline produces output files."""
         assert len(pipeline_result["output_files"]) >= 1
 
-    def test_metadata_json_exists(self, pipeline_result: dict):
+    def test_metadata_json_exists(self, pipeline_result: dict[str, Any]):
         """metadata.json exists and has correct structure."""
         metadata = pipeline_result["metadata"]
         assert metadata is not None
@@ -403,7 +404,7 @@ class TestSplitRealVideo:
             not m.get("output_file") for m in metadata["matches"] if m.get("post_match")
         )
 
-    def test_split_output_playable(self, pipeline_result: dict):
+    def test_split_output_playable(self, pipeline_result: dict[str, Any]):
         """Split output files are valid video files (probeable)."""
         for mp4 in pipeline_result["output_files"]:
             result = probe_video(mp4)
@@ -420,7 +421,7 @@ class TestSplitRealVideo:
 class TestMetadataJson:
     """Test metadata.json content (from cached pipeline run)."""
 
-    def test_metadata_match_durations(self, pipeline_result: dict):
+    def test_metadata_match_durations(self, pipeline_result: dict[str, Any]):
         """metadata.json match durations are internally consistent."""
         metadata = pipeline_result["metadata"]
         assert metadata is not None
@@ -429,7 +430,7 @@ class TestMetadataJson:
             expected_dur = match_info["end_time"] - match_info["start_time"]
             assert match_info["duration"] == pytest.approx(expected_dur)
 
-    def test_metadata_display_timestamps(self, pipeline_result: dict):
+    def test_metadata_display_timestamps(self, pipeline_result: dict[str, Any]):
         """metadata.json contains human-readable display timestamps."""
         metadata = pipeline_result["metadata"]
         assert metadata is not None
@@ -446,8 +447,8 @@ class TestMetadataJson:
 
 @pytest.fixture(scope="session")
 def gpu_cpu_results(
-    source_mkv: Path, source_metadata: dict, _cache_context: dict
-) -> dict:
+    source_mkv: Path, source_metadata: dict[str, Any], _cache_context: dict[str, Any]
+) -> dict[str, Any]:
     """Run detection in both CPU and GPU modes (cached for session)."""
     if not _gpu_available():
         pytest.skip("No GPU available")
@@ -533,7 +534,7 @@ def gpu_cpu_results(
 class TestGpuCpuConsistency:
     """Verify GPU and CPU detection produce consistent results."""
 
-    def test_gpu_cpu_boundary_count_matches(self, gpu_cpu_results: dict):
+    def test_gpu_cpu_boundary_count_matches(self, gpu_cpu_results: dict[str, Any]):
         """GPU and CPU modes detect similar number of matches (+-1).
 
         Exact match is not guaranteed due to ffmpeg seek non-determinism:
@@ -551,7 +552,7 @@ class TestGpuCpuConsistency:
             f"(diff {abs(len(cpu) - len(gpu))} > 1)"
         )
 
-    def test_gpu_cpu_boundaries_close(self, gpu_cpu_results: dict):
+    def test_gpu_cpu_boundaries_close(self, gpu_cpu_results: dict[str, Any]):
         """GPU and CPU boundary timestamps are within tolerance."""
         if not _gpu_available():
             pytest.skip("No GPU hardware acceleration available")
@@ -578,7 +579,7 @@ class TestGpuCpuConsistency:
                 f"(diff={abs(c['end'] - g['end']):.1f}s > {tolerance}s)"
             )
 
-    def test_gpu_cpu_boundaries_strict_parity(self, gpu_cpu_results: dict):
+    def test_gpu_cpu_boundaries_strict_parity(self, gpu_cpu_results: dict[str, Any]):
         """CPU/GPU boundary timestamps within +-5s (#392).
 
         Tighter contract than ``test_gpu_cpu_boundaries_close`` (+-10s):

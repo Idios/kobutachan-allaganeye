@@ -13,6 +13,7 @@ Run with: pytest -m slow tests/test_audio_integration.py
 
 import os
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -190,7 +191,7 @@ _WAR_ROOM_SAMPLE_EXPECTATIONS: list[tuple[str, list[float]]] = [
 
 
 def _detect_multi_ref_hits(
-    video: Path, refs: list, config: LogMelConfig, threshold: float = 0.65
+    video: Path, refs: list[Any], config: LogMelConfig, threshold: float = 0.65
 ):
     """Scan with multi-ref OR logic (max per-frame similarity), same as scan.py."""
     pcm = extract_pcm(video, sample_rate=config.sample_rate)

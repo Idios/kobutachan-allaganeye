@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -41,7 +41,7 @@ class CaptureRegion:
         """領域 = frame 全体か (OBS 縮退判定 / bit-exact 分岐に使用)。"""
         return self.x == 0.0 and self.y == 0.0 and self.w == 1.0 and self.h == 1.0
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "x": self.x,
             "y": self.y,
@@ -52,7 +52,7 @@ class CaptureRegion:
         }
 
     @classmethod
-    def from_dict(cls, d: dict) -> CaptureRegion:
+    def from_dict(cls, d: dict[str, Any]) -> CaptureRegion:
         return cls(
             d["x"],
             d["y"],
@@ -124,7 +124,7 @@ class RegionTimeline:
     )
     fallback_reason: str | None = None
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "coarse": self.coarse.to_dict(),
             "segments": [
@@ -135,7 +135,7 @@ class RegionTimeline:
         }
 
     @classmethod
-    def from_dict(cls, d: dict) -> RegionTimeline:
+    def from_dict(cls, d: dict[str, Any]) -> RegionTimeline:
         return cls(
             coarse=CaptureRegion.from_dict(d["coarse"]),
             segments=[

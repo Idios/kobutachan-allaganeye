@@ -15,6 +15,7 @@ import os
 import re
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -79,9 +80,9 @@ def target_metadata(target_recording: tuple[str, Path]) -> ProbeResult:
 @pytest.fixture(scope="session")
 def detection_with_scorebar(
     target_recording: tuple[str, Path],
-    target_metadata: dict,
-    _cache_context: dict,
-) -> dict:
+    target_metadata: dict[str, Any],
+    _cache_context: dict[str, Any],
+) -> dict[str, Any]:
     """Run detection WITH scorebar filtering and measure time."""
     from tests.detection_cache import read_fixture_cache, write_fixture_cache
 
@@ -159,8 +160,8 @@ def detection_with_scorebar(
 @pytest.fixture(scope="session")
 def detection_without_scorebar(
     target_recording: tuple[str, Path],
-    target_metadata: dict,
-) -> dict:
+    target_metadata: dict[str, Any],
+) -> dict[str, Any]:
     """Run detection WITHOUT scorebar filtering and measure time.
 
     Only used by baseline_regen tests (TestPerformance, TestNoResolutionCompat).
@@ -199,7 +200,7 @@ def detection_without_scorebar(
 def pipeline_output_with_scorebar(
     target_recording: tuple[str, Path],
     tmp_path_factory: pytest.TempPathFactory,
-) -> dict:
+) -> dict[str, Any]:
     """Run full pipeline WITH scorebar filtering."""
     name, mkv = target_recording
     output_dir = tmp_path_factory.mktemp(f"scorebar_{name}")
@@ -240,7 +241,9 @@ class TestDetectionCount:
     """Scorebar filtering should not reduce detection count vs manual splits."""
 
     def test_count_near_manual_splits(
-        self, target_recording: tuple[str, Path], detection_with_scorebar: dict
+        self,
+        target_recording: tuple[str, Path],
+        detection_with_scorebar: dict[str, Any],
     ):
         """Detected count is within +/-2 of manual split count."""
         name, _ = target_recording
@@ -256,7 +259,7 @@ class TestDetectionCount:
     def test_no_worse_than_without_scorebar(
         self,
         target_recording: tuple[str, Path],
-        detection_with_scorebar: dict,
+        detection_with_scorebar: dict[str, Any],
     ):
         """Scorebar filtering does not lose real matches vs no filtering."""
         name, _ = target_recording
@@ -280,7 +283,7 @@ class TestDetectionCount:
 class TestMatchDurations:
     """Each detected match should be within plausible FL duration range."""
 
-    def test_match_durations_reasonable(self, detection_with_scorebar: dict):
+    def test_match_durations_reasonable(self, detection_with_scorebar: dict[str, Any]):
         """Each match is 5-35 minutes (plausible FL range)."""
         for i, b in enumerate(detection_with_scorebar["boundaries"]):
             dur = b["end"] - b["start"]
@@ -288,7 +291,7 @@ class TestMatchDurations:
                 f"Match {i + 1}: {dur:.0f}s outside 5-35min range"
             )
 
-    def test_no_merged_matches(self, detection_with_scorebar: dict):
+    def test_no_merged_matches(self, detection_with_scorebar: dict[str, Any]):
         """No single match exceeds 40 minutes (would indicate merged matches)."""
         for i, b in enumerate(detection_with_scorebar["boundaries"]):
             dur = b["end"] - b["start"]
@@ -308,8 +311,8 @@ class TestPerformance:
 
     def test_overhead_within_budget(
         self,
-        detection_with_scorebar: dict,
-        detection_without_scorebar: dict,
+        detection_with_scorebar: dict[str, Any],
+        detection_without_scorebar: dict[str, Any],
     ):
         """Scorebar filtering adds less than 30% overhead."""
         with_sb = detection_with_scorebar["elapsed"]
@@ -333,11 +336,13 @@ class TestPerformance:
 class TestMetadataIntegrity:
     """metadata.json should have all required fields."""
 
-    def test_metadata_exists(self, pipeline_output_with_scorebar: dict):
+    def test_metadata_exists(self, pipeline_output_with_scorebar: dict[str, Any]):
         metadata = pipeline_output_with_scorebar["metadata"]
         assert metadata is not None
 
-    def test_metadata_required_fields(self, pipeline_output_with_scorebar: dict):
+    def test_metadata_required_fields(
+        self, pipeline_output_with_scorebar: dict[str, Any]
+    ):
         metadata = pipeline_output_with_scorebar["metadata"]
         assert metadata is not None
 
@@ -351,7 +356,7 @@ class TestMetadataIntegrity:
             pipeline_output_with_scorebar["output_files"]
         )
 
-    def test_metadata_match_fields(self, pipeline_output_with_scorebar: dict):
+    def test_metadata_match_fields(self, pipeline_output_with_scorebar: dict[str, Any]):
         metadata = pipeline_output_with_scorebar["metadata"]
         assert metadata is not None
 
@@ -369,7 +374,9 @@ class TestMetadataIntegrity:
             missing = required_keys - set(match.keys())
             assert not missing, f"Missing keys in match: {missing}"
 
-    def test_metadata_duration_consistency(self, pipeline_output_with_scorebar: dict):
+    def test_metadata_duration_consistency(
+        self, pipeline_output_with_scorebar: dict[str, Any]
+    ):
         metadata = pipeline_output_with_scorebar["metadata"]
         assert metadata is not None
 
@@ -377,7 +384,7 @@ class TestMetadataIntegrity:
             expected = match["end_time"] - match["start_time"]
             assert match["duration"] == pytest.approx(expected)
 
-    def test_output_files_playable(self, pipeline_output_with_scorebar: dict):
+    def test_output_files_playable(self, pipeline_output_with_scorebar: dict[str, Any]):
         """All split output files are valid videos."""
         for mp4 in pipeline_output_with_scorebar["output_files"]:
             result = probe_video(mp4)
@@ -390,7 +397,7 @@ class TestMetadataIntegrity:
 _BASELINES_DIR = Path(__file__).parent / "baselines"
 
 
-def _load_baseline(name: str) -> dict | None:
+def _load_baseline(name: str) -> dict[str, Any] | None:
     """Load the canonical (scorebar-on) baseline.
 
     Since #529 the main baseline records FL matches AFTER scorebar V2
@@ -403,7 +410,7 @@ def _load_baseline(name: str) -> dict | None:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _load_legacy_baseline(name: str) -> dict | None:
+def _load_legacy_baseline(name: str) -> dict[str, Any] | None:
     """Load the legacy raw-detection baseline (no scorebar, pre-#529).
 
     Retained in ``tests/baselines/_legacy/`` to keep the backward-compat
@@ -428,7 +435,9 @@ class TestNoResolutionCompat:
     """
 
     def test_same_count_as_baseline(
-        self, target_recording: tuple[str, Path], detection_without_scorebar: dict
+        self,
+        target_recording: tuple[str, Path],
+        detection_without_scorebar: dict[str, Any],
     ):
         """Detection without src_resolution matches saved legacy baseline count."""
         name, _ = target_recording
@@ -444,7 +453,9 @@ class TestNoResolutionCompat:
         )
 
     def test_boundaries_match_baseline(
-        self, target_recording: tuple[str, Path], detection_without_scorebar: dict
+        self,
+        target_recording: tuple[str, Path],
+        detection_without_scorebar: dict[str, Any],
     ):
         """Each boundary timestamp matches legacy baseline within 5s tolerance."""
         name, _ = target_recording
@@ -483,7 +494,9 @@ class TestBaselineComparison:
     """
 
     def test_baseline_match_content_preserved(
-        self, target_recording: tuple[str, Path], detection_with_scorebar: dict
+        self,
+        target_recording: tuple[str, Path],
+        detection_with_scorebar: dict[str, Any],
     ):
         """Each baseline match's midpoint falls within some scorebar match.
 
@@ -524,7 +537,7 @@ class TestBaselineComparison:
     def test_scorebar_does_not_fragment(
         self,
         target_recording: tuple[str, Path],
-        detection_with_scorebar: dict,
+        detection_with_scorebar: dict[str, Any],
     ):
         """Scorebar should not produce significantly more matches than baseline.
 

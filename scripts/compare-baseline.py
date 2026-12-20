@@ -19,9 +19,10 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 
-def normalize_metadata(raw: dict) -> dict:
+def normalize_metadata(raw: dict[str, Any]) -> dict[str, Any]:
     """Project `raw` to the baseline surface defined in spec §8.2.
 
     Spec §8.2 defines the metadata baseline as `matches` + `gaps`, excluding

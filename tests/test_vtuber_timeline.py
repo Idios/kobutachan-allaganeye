@@ -735,7 +735,7 @@ class TestRefineSegments:
         # [1] = snap 用 (end 側 EDGE_EXT_END_S 拡張: 400-120, 500+EDGE_EXT_S)
         # 端 snap 2 回を合わせ合計 4 回 (boundary -> peek probe なし)
         segs = [self._seg(0, 400), self._seg(500, 900)]
-        captured_calls: list[dict] = []
+        captured_calls: list[dict[str, Any]] = []
 
         def _spy_probe_gap(vp, anchor, t0, t1, **kw):
             captured_calls.append({"t0": t0, "t1": t1})
@@ -811,7 +811,7 @@ class TestRefineSegments:
         # 2 パス化後: 第 1 パス (長 gap は probe なし) + 第 2 パス gap snap (2 回)
         #   + 端 snap (first start + last end) (2 回) = 計 4 回
         segs = [self._seg(0, 400), self._seg(900, 1300)]
-        captured_calls: list[dict] = []
+        captured_calls: list[dict[str, Any]] = []
 
         def _spy_probe_gap(vp, anchor, t0, t1, **kw):
             captured_calls.append({"t0": t0, "t1": t1})
@@ -1094,7 +1094,7 @@ class TestRefineFix3OuterEdgeSnap:
         last end: [last_end - EDGE_EXT_END_S, last_end + EDGE_EXT_S] (120s 拡張)
         """
         segs = [self._seg(200, 600)]  # single segment (< 2 なので merge 裁定なし)
-        captured_calls: list[dict] = []
+        captured_calls: list[dict[str, Any]] = []
 
         def _spy(vp, anchor, t0, t1, **kw):
             captured_calls.append({"t0": t0, "t1": t1})
@@ -1262,7 +1262,7 @@ class TestDetectMatchesTimelineV3V4:
         return result, rs, vs
 
     def test_v3_and_v4_are_wired(self):
-        main_stats: dict = {}
+        main_stats: dict[str, Any] = {}
         result, rs, vs = self._run("l" * 6 + "M" * 40 + "l" * 6, stats=main_stats)
         assert result is not None
         rs.assert_called_once()
@@ -1274,7 +1274,7 @@ class TestDetectMatchesTimelineV3V4:
     def test_low_confidence_flag_for_long_segment(self, caplog):
         import logging
 
-        stats: dict = {}
+        stats: dict[str, Any] = {}
         # 200 probes = 2000s of continuous match -> exceeds 30min -> low-confidence warning
         with caplog.at_level(
             logging.WARNING, logger="allaganeye.video.vtuber_timeline"
@@ -1285,7 +1285,7 @@ class TestDetectMatchesTimelineV3V4:
         assert "exceeds" in caplog.text or "low-confidence" in caplog.text
 
     def test_stats_populated(self):
-        stats: dict = {}
+        stats: dict[str, Any] = {}
         _, _, _ = self._run("l" * 6 + "M" * 40 + "l" * 6, stats=stats)
         assert stats["vtuber_timeline_probes"] == 52
         assert abs(stats["vtuber_anchor_confidence"] - 0.8) < 1e-9
@@ -1529,7 +1529,7 @@ class TestFix1AdjudicationProbeNoExtension:
         拡張なし = EDGE_EXT_S は含まれない。
         """
         segs = [self._seg(0, 400), self._seg(500, 900)]
-        captured_calls: list[dict] = []
+        captured_calls: list[dict[str, Any]] = []
 
         def _spy(vp, anchor, t0, t1, **kw):
             captured_calls.append({"t0": t0, "t1": t1})
@@ -1600,7 +1600,7 @@ class TestFix1AdjudicationProbeNoExtension:
     def test_second_pass_snap_probe_uses_extension(self):
         """第 2 パス (snap) probe は拡張あり (end 側 EDGE_EXT_END_S) で取得すること。"""
         segs = [self._seg(0, 400), self._seg(500, 900)]
-        captured_calls: list[dict] = []
+        captured_calls: list[dict[str, Any]] = []
 
         def _spy(vp, anchor, t0, t1, **kw):
             captured_calls.append({"t0": t0, "t1": t1})
@@ -1819,7 +1819,7 @@ class TestSnapExtProbeWindow120s:
         """
         from allaganeye.video.vtuber_timeline import EDGE_EXT_END_S
 
-        captured: list[dict] = []
+        captured: list[dict[str, Any]] = []
 
         def _spy(vp, anchor, t0, t1, **kw):
             captured.append({"t0": t0, "t1": t1})
@@ -1926,7 +1926,7 @@ class TestBlackoutPeekOverride:
             for i in range(100)
         ]
 
-        peek_calls: list[dict] = []
+        peek_calls: list[dict[str, Any]] = []
 
         def _spy_probe(vp, anchor, t0, t1, **kw):
             if abs(t0 - 100.0) < 0.5 and abs(t1 - 200.0) < 0.5:

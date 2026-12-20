@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -15,7 +16,7 @@ from allaganeye.detection.migrations import (
 from allaganeye.exceptions import InputFileError
 
 
-def _minimal_payload(version: object | None = "no_key") -> dict:
+def _minimal_payload(version: object | None = "no_key") -> dict[str, Any]:
     """Build a minimal payload; pass ``version=None`` to omit the field."""
     base = {"source": "a.mkv", "matches": [], "gaps": []}
     if version == "no_key":
@@ -53,7 +54,7 @@ class TestCheckSchemaVersion:
 
     def test_known_legacy_version_with_migration_is_accepted(self, monkeypatch):
         # Simulate a future world where v1 is legacy and we migrate to v2.
-        def fake_v1_to_v2(payload: dict) -> dict:
+        def fake_v1_to_v2(payload: dict[str, Any]) -> dict[str, Any]:
             return {**payload, "schema_version": "2"}
 
         monkeypatch.setitem(MIGRATIONS, "0", fake_v1_to_v2)
@@ -87,7 +88,7 @@ class TestApplyMigrations:
             apply_migrations(payload)
 
     def test_registered_migration_upgrades_payload(self, monkeypatch):
-        def v0_to_v1(payload: dict) -> dict:
+        def v0_to_v1(payload: dict[str, Any]) -> dict[str, Any]:
             return {**payload, "schema_version": "1", "migrated": True}
 
         monkeypatch.setitem(MIGRATIONS, "0", v0_to_v1)
@@ -97,7 +98,7 @@ class TestApplyMigrations:
         assert result["migrated"] is True
 
     def test_migration_that_does_not_advance_version_raises(self, monkeypatch):
-        def noop_migration(payload: dict) -> dict:
+        def noop_migration(payload: dict[str, Any]) -> dict[str, Any]:
             return {**payload, "schema_version": "0"}  # stays at "0"
 
         monkeypatch.setitem(MIGRATIONS, "0", noop_migration)

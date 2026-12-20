@@ -15,6 +15,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from typing import Any
 import csv
 import sys
 import time
@@ -42,8 +43,8 @@ def probe_one(
     t: float,
     band: tuple[int, int, int, int] | None,
     anchor: ScorebarLocalization | None,
-) -> dict:
-    row: dict = {
+) -> dict[str, Any]:
+    row: dict[str, Any] = {
         "t": t,
         "brightness": "",
         "mad_full": "",

@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -857,7 +858,7 @@ def test_source_issue_extraction_command_handles_pr1108_and_edge_cases() -> None
         ENFORCE_AC.read_text(encoding="utf-8")
     )
 
-    def run_extract(payload: dict) -> list[int]:
+    def run_extract(payload: dict[str, Any]) -> list[int]:
         proc = subprocess.run(
             [sys.executable, "-c", snippet],
             input=json.dumps(payload),

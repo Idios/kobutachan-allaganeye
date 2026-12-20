@@ -1,6 +1,7 @@
 """Tests for scripts/generate-v030-baselines.py (#779 split.json schema)."""
 
 from __future__ import annotations
+from typing import Any
 
 import importlib.util
 import json
@@ -20,7 +21,7 @@ gen = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gen)
 
 
-def _valid_payload() -> dict:
+def _valid_payload() -> dict[str, Any]:
     return {
         "schema_version": "1",
         "label": "obs-20260116",

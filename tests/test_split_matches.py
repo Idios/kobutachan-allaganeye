@@ -2092,7 +2092,7 @@ class TestCaptureRegionsCache:
 class TestSanitizeCaptureRegions:
     """Unit tests for the new _sanitize_capture_regions helper (codex F1)."""
 
-    def _valid_region(self) -> dict:
+    def _valid_region(self) -> dict[str, Any]:
         return {
             "x": 0.1,
             "y": 0.0,
@@ -2102,7 +2102,7 @@ class TestSanitizeCaptureRegions:
             "source": "band",
         }
 
-    def _valid_regions(self) -> dict:
+    def _valid_regions(self) -> dict[str, Any]:
         return {
             "coarse": self._valid_region(),
             "segments": [],
@@ -4778,7 +4778,7 @@ def _seed_cache(
     output_dir: Path,
     config: SplitConfig,
     *,
-    capture_regions: dict | None = None,
+    capture_regions: dict[str, Any] | None = None,
 ) -> None:
     """Write a .detection_cache.json entry matching ``config`` so ``_load_cache``
     hits.  Helper for cache-hit tests (#381; capture_regions は #810 round-1)."""
@@ -5012,7 +5012,7 @@ class TestFormatRegionToken:
     crash せず "invalid" / "unknown" を返す契約。
     """
 
-    def _regions(self, **coarse_overrides) -> dict:
+    def _regions(self, **coarse_overrides) -> dict[str, Any]:
         coarse = {
             "x": 0.0,
             "y": 0.0,
