@@ -48,7 +48,7 @@ jobs:
       # tag object の取得は下の guard step 内の明示 refspec fetch が担う
       # (そちらが load-bearing)。既定の checkout が tag object を取得しないこと
       # 自体は別途実測済み (run 33528826207: `refs/tags/v0.3.1 commit` = lightweight)。
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
         with:
@@ -160,7 +160,7 @@ jobs:
       # actions/cache persists the directory across runs keyed by asset SHA256.
       ALLAGANEYE_BUILD_CACHE_DIR: ${{ github.workspace }}/build-cache
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # **同梱 Python は CI と同じ 3.11.18**。Windows には 3.11.18 の setup-python 用
       # アセットが無いため uv で入れる。build-portable-zip.ps1 は PATH 上の `python` から

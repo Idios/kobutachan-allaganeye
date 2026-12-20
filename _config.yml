@@ -116,7 +116,7 @@ exclude:
   # sync with the site's published surface.
   - .github
   - .agents
-  - .markdownlint-cli2.yaml
+  - .rumdl.toml
 
   # Contain Liquid-looking template sequences inside code examples.  They are
   # not pages, and rendering them would mangle the text.

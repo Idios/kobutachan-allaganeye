@@ -14,7 +14,7 @@
 - **Python 3.11 (3.11.18)**: 実行環境です（Portable ZIP 同梱の Python とは別に必要です）。CI と Portable ZIP 同梱物は **3.11.18** で揃えています（Windows は setup-python に 3.11.18 のアセットが無いため uv 経由で入れる。理由は [`ci.yml` 冒頭](../.github/workflows/ci.yml) と #1119 を参照）。WSL2 (Ubuntu 24.04) も既定の apt Python が 3.12 のため `uv` で 3.11.18 に揃えると CI との挙動差を避けられます
 - **ffmpeg / ffprobe 8.1 LGPLv3 推奨**: 動画の解析・分割エンジンです。最低 4.1 で動作しますが、CI / Portable ZIP は BtbN の LGPLv3 8.1 shared（Windows は `win64-lgpl-shared`、WSL2/Linux は `linux64-lgpl-shared`）に固定しているので同系列を推奨します
 - **WSL2 日常開発の追加ツール**:
-  - **Node.js 24+ / npm**: `gui/` ビルド・テスト、GUI mutation testing（`@mizchi/mutator` が Node 24+ 必須、`docs/testing-guide.md` 参照）、`markdownlint-cli2` に使用
+  - **Node.js 24+ / npm**: `gui/` ビルド・テスト、GUI mutation testing（`@mizchi/mutator` が Node 24+ 必須、`docs/testing-guide.md` 参照）に使用。Markdown lint は `scripts/check-markdownlint.sh` が SHA256 検証済みの `rumdl` バイナリを自動でキャッシュするため Node.js は不要
   - **`pwsh` (PowerShell 7 Linux 版)**: `scripts/check_feature_announcement.py` と `pytest tests/scripts/test_check_feature_announcement.py` を CI (`ubuntu-latest`) と同じ条件で WSL2 上で pass させるために導入する
   - **`shellcheck`**: `scripts/*.sh` / `tests/scripts/*.sh` の静的検査（CI `shellcheck` と同じ検証をローカルで事前実行するため）
   - **Rust / WebKitGTK / Xvfb / `tauri-driver`**: GUI 開発およびヘッドレス GUI E2E (`scripts/wsl-gui-e2e.sh`) 用。導入コマンドは [`docs/wsl-gui-test.md`](wsl-gui-test.md) §1 を参照

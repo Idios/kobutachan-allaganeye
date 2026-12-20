@@ -43,7 +43,7 @@ from pathlib import Path
 ALLOWED_ROOT_DOTFILES: dict[str, str] = {
     ".gitattributes": "Git の改行コード・バイナリ属性定義",
     ".gitignore": "Git の追跡除外パターン定義",
-    ".markdownlint-cli2.yaml": "markdownlint-cli2 の設定ファイル",
+    ".rumdl.toml": "rumdl の Markdown lint 設定ファイル",
 }
 
 # repo root 直下での追跡を禁止するスクリプト拡張子 (小文字正規化)。

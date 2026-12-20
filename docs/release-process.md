@@ -202,7 +202,7 @@ required に指定する check は以下の 8 件。
 | `gui-frontend` | `.github/workflows/ci.yml` | eslint / tsc / vitest / vite build |
 | `gui-rust` | `.github/workflows/ci.yml` | cargo check |
 | `installer-pester` | `.github/workflows/ci.yml` | installer スクリプトの Pester テスト |
-| `markdownlint` | `.github/workflows/markdownlint.yml` | markdownlint-cli2 |
+| `markdownlint` | `.github/workflows/markdownlint.yml` | rumdl v0.4.2 |
 | `validate-checklist` | `.github/workflows/pr-checklist.yml` | PR 本文の Self-Test Report / チェックボックス |
 | `feature-announcement` | `.github/workflows/ci.yml` | 出荷 CLI サブコマンドが入口 doc で告知されているか (#944) |
 | `screenshot-freshness` | `.github/workflows/ci.yml` | README スクショが現行 GUI ソースから撮られているか (#944) |

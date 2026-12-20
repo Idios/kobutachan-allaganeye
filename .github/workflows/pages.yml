@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # Excluded pages (CHANGELOG / docs/superpowers ...) are linked to the
       # exact commit this site was built from instead of a moving branch.
