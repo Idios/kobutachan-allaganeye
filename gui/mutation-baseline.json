@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-20T06:35:39.142Z",
-  "head": "ab38f22704a3876e4d159e57f51d8bd505db5a33",
+  "completedAt": "2026-12-20T08:09:13.421Z",
+  "head": "8b731fc89d0ee53876a87045fd7676a188096c2f",
   "mode": "full",
   "status": 0,
   "sources": {
@@ -9,7 +9,7 @@
     "hash": "40fb2715549ad9d38d6b53618fd5b457add6441fbfbf29f15f6cb58bdfd0a04d"
   },
   "config": {
-    "hash": "3673f2708c7169953d97def9e5a3abbcdb4f4584f0eb6af9242b50a0a4952f93"
+    "hash": "69f7255209abc5089920277acc6e6e39fedb0cb6dcd7e61e274298c49101c87d"
   },
   "entries": [
     {
@@ -22,11 +22,11 @@
     },
     {
       "path": "package-lock.json",
-      "sha256": "579a5ff7ccd82e9fc3861b98fe92e0db2301b50088a641e5f85751e3f243768c"
+      "sha256": "54918eb23ec4d948de79f3fdef69a53f0ab8d1ecd808f3217b67ebb18f23525b"
     },
     {
       "path": "package.json",
-      "sha256": "9a3a76eef7d5b410ac5424410e0aaf4cc2b0fdb40b6a4ef7fd65beadc184dae4"
+      "sha256": "3fd787e93a5d808d3dfa4850a332707afd49a11fcdd18c77a901285e4922db95"
     },
     {
       "path": "scripts/mutation.mjs",
@@ -770,7 +770,7 @@
     }
   ],
   "fullRun": {
-    "completedAt": "2026-12-20T06:35:39.142Z",
+    "completedAt": "2026-12-20T08:09:13.421Z",
     "mutants": 10406,
     "killed": 5358,
     "survived": 1033,
@@ -785,7 +785,7 @@
   "carriedFrom": null,
   "gate": {
     "applied": true,
-    "base": "5e137beb3445f398d31d4260d0e1277528540ce7",
+    "base": "4d6a9c4f56320e0c40da8a028baa114159e118e1",
     "source": "squash-ancestor",
     "notice": null,
     "skippedReason": null
