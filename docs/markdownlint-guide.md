@@ -1,31 +1,38 @@
 # markdownlint guide
 
-`docs/` 配下の markdown 編集時に踏みやすい lint violation と、`.markdownlint-cli2.yaml` の ignore パターンの規約。
+`docs/` 配下の markdown 編集時に踏みやすい lint violation と、`.rumdl.toml` の exclude パターンの規約。
 
 ## このドキュメントの位置付け
 
-以下の経路から参照される。違反 fix で迷ったとき、ignore pattern を新規追加するとき、glob semantics を再確認したいときに引く:
+以下の経路から参照される。違反 fix で迷ったとき、exclude pattern を新規追加するとき、glob semantics を再確認したいときに引く:
 
-- `.markdownlint-cli2.yaml` の header comment
+- `.rumdl.toml` の header comment
 - `scripts/check-markdownlint.sh` の lint failure 時 stderr hint
 - `AGENTS.md` §コマンド の markdownlint 行直下
-- `review-pr` skill Step 5b トリアージ（markdownlint 違反は原則 (A) で本 PR 内に修正）
+- `review-pr` skill Step 5b トリアージ（Markdown lint 違反は原則 (A) で本 PR 内に修正）
 
 ## ローカル実行
 
 ```bash
-# 全 .md チェック (CI と同じパターン)
+# 全 .md チェック (CI と同じ rumdl v0.4.2。初回実行時に SHA256 検証済みバイナリをキャッシュ)
 bash scripts/check-markdownlint.sh
 
 # 変更 file 限定で fix を試す
-npx --yes markdownlint-cli2 --fix <path>...
+bash scripts/check-markdownlint.sh --fix <path>...
 ```
 
-CI: `.github/workflows/markdownlint.yml`（全 PR で実行、globs `**/*.md`。paths filter は #947 で撤去）。
+CI: `.github/workflows/markdownlint.yml`（全 PR で実行、`rumdl check .`。paths filter は #947 で撤去）。Node.js は不要である。
+
+## 設定概要（`.rumdl.toml`）
+
+- `disable`: `MD013`（行長）・`MD036`（強調の見出し代替）・`MD041`（先頭 H1）・`MD057`（相対リンク存在検査。living doc は `scripts/check_doc_code_refs.py` が担い、履歴 doc の旧相対パスを許容）・`MD076` / `MD077`（`#474` 基準外の `rumdl` 独自ルール）
+- `[MD018]`: `magiclink = true`（行頭の `#805` 等の issue 参照を許容し、`###見出し` は検出）
+- `[MD024]`: `siblings-only = true`（`CHANGELOG.md` の別リリース間の同名見出しを許容）
+- `[MD060]`: `style = "compact"`（`| col1 | col2 |` 形式を強制）
 
 ## ignore パターン規約
 
-`.markdownlint-cli2.yaml` の `ignores` に追加するときは **`**/<name>/**` 形式** で書く。裸の 1 階層 path 直書きは禁止 (例えば `node_modules/` 単独では nested `gui/node_modules/` に効かない)。ただし、特定の親ディレクトリ配下にしか作られない作業ディレクトリは、除外範囲を狭く保つため親を明示した path (`gui/.mutator/**`、#1190) で指定してよい。
+`.rumdl.toml` の `exclude` に追加するときは **`**/<name>/**` 形式** で書く。裸の 1 階層 path 直書きは禁止 (例えば `node_modules/` 単独では nested `gui/node_modules/` に効かない)。ただし、特定の親ディレクトリ配下にしか作られない作業ディレクトリは、除外範囲を狭く保つため親を明示した path (`gui/.mutator/**`、#1190) で指定してよい。
 
 ### 現在の ignores (2026-12 時点)
 
@@ -83,6 +90,6 @@ separator 行 (`| --- | --- |`) と data 行 (`| col1 | col2 |`) の pipe 周り
 
 ## 関連
 
-- `.markdownlint-cli2.yaml` — ignore + enabled rules の本体
+- `.rumdl.toml` — exclude + enabled rules の本体
 - `scripts/check-markdownlint.sh` — ローカル全件チェック script
-- [DavidAnson/markdownlint-cli2 README](https://github.com/DavidAnson/markdownlint-cli2) — 上流ドキュメント
+- [rvben/rumdl README](https://github.com/rvben/rumdl) — 上流ドキュメント

@@ -54,7 +54,7 @@ GitHub Environment `github-pages` のデプロイ許可ブランチも `main` �
 | `CHANGELOG.md` | コード例に Liquid の式展開構文が含まれ、Jekyll が誤って解釈するため |
 | `docs/ci-security-audit.md` | 同上。GitHub 上で参照する |
 | `docs/superpowers/**` | dated plan / spec の開発セッション史料。サイトの読み物としては対象外 |
-| `.github/` / `.agents/` / `.markdownlint-cli2.yaml` | Jekyll が出力しない dot path。開発者向けリンクは GitHub へ逃がす |
+| `.github/` / `.agents/` / `.rumdl.toml` | Jekyll が出力しない dot path。開発者向けリンクは GitHub へ逃がす |
 | `build/` / `build-cache/` / `output/` / `tmp/` | ローカル生成物 |
 | `gui/node_modules/` / `gui/dist/` / `gui/src-tauri/target/` など | 依存物・ビルド生成物 |
 

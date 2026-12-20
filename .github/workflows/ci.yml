@@ -50,7 +50,7 @@ jobs:
   python:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
         with:
@@ -144,7 +144,7 @@ jobs:
   python-windows-path-sandbox:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # **Python 3.11.18 を uv で入れて venv に閉じ込める。** Windows には 3.11.18 の
       # setup-python 用アセットが無い (win32 は 3.11.9 までしかビルドされていない)。
@@ -207,7 +207,7 @@ jobs:
   hook-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
         with:
@@ -259,7 +259,7 @@ jobs:
   gui-frontend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:
@@ -313,7 +313,7 @@ jobs:
   mutation-baseline:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:
@@ -334,7 +334,7 @@ jobs:
     # include_dir! / include_str!(...dist) / frontendDist / AssetResolver の
     # 使用が無いことを grep で確認済)。
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:
@@ -365,7 +365,7 @@ jobs:
     # WebKitGTK path locally; this job catches Linux-only breaks such as the
     # root mount '/' handling and Unix process-group tests).
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -391,7 +391,7 @@ jobs:
   doc-tauri-commands-drift:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check tauri-commands.md drift vs lib.rs (name-level set-diff)
         shell: bash
@@ -414,7 +414,7 @@ jobs:
   doc-error-hint-drift:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check error.rs ↔ docs/tauri-commands.md hint mapping drift
         shell: bash
@@ -423,7 +423,7 @@ jobs:
   doc-code-refs:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
         with:
@@ -439,7 +439,7 @@ jobs:
   doc-agent-migration-sweep:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # agent migration (#1041/#1042) の用語 sweep 完全性 gate。
       # 旧用語 (slash command / 旧 path・旧 filename / 主エージェント=Claude 表記 /
@@ -456,7 +456,7 @@ jobs:
   doc-declaration-catalog:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
         with:
@@ -484,7 +484,7 @@ jobs:
   feature-announcement:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
         with:
@@ -513,14 +513,14 @@ jobs:
   screenshot-freshness:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11.18"
 
       # scripts/check_screenshot_freshness.py は標準ライブラリのみで動くため
-      # pip install を持たない。**git 履歴も使わない**: actions/checkout@v4 の
+      # pip install を持たない。**git 履歴も使わない**: actions/checkout@v7 の
       # 既定 fetch-depth: 1 では `git log -- <path>` が全ファイルについて同じ
       # 1 commit を返し、commit 日時比較も blob 変化点の追跡も無条件 green に
       # なる (2026-08-20 実測)。照合は source の内容ハッシュで行う。
@@ -532,7 +532,7 @@ jobs:
   changelog-style:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
         with:
@@ -550,7 +550,7 @@ jobs:
   shellcheck:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Run shellcheck on all .sh files
         uses: ludeeus/action-shellcheck@2.0.0
@@ -561,7 +561,7 @@ jobs:
   installer-pester:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # #876 -- PSGallery / PowerShellGet は windows runner 上で間欠的に
       # "No match was found for the specified search criteria and module name

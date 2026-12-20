@@ -35,7 +35,7 @@ const githubBase = document.body.dataset.githubBase || "";
 const EXCLUDED_SITE_PATHS = new Set([
   "/CHANGELOG.md",
   "/docs/ci-security-audit.md",
-  "/.markdownlint-cli2.yaml",
+  "/.rumdl.toml",
 ]);
 const EXCLUDED_SITE_PREFIXES = ["/docs/superpowers/", "/.github/", "/.agents/"];
 

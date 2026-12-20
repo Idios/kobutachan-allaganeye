@@ -51,7 +51,7 @@ jobs:
         target_ref: ${{ fromJSON(github.event_name == 'schedule' && '["main", "develop-0.5.0"]' || '[""]') }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ matrix.target_ref }}
 
@@ -103,7 +103,7 @@ jobs:
     if: github.event_name == 'pull_request'
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # cargo audit / npm audit が構造的に見えない脆弱性を塞ぐ 3 本目の gate。
       # 参照 DB が違う: cargo audit = RustSec、npm audit = npm registry、本 job =
@@ -168,7 +168,7 @@ jobs:
       PYTHONUTF8: "1"
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ matrix.target_ref }}
 
@@ -268,7 +268,7 @@ jobs:
         target_ref: ${{ fromJSON(github.event_name == 'schedule' && '["main", "develop-0.5.0"]' || '[""]') }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ matrix.target_ref }}
 
@@ -314,7 +314,7 @@ jobs:
         target_ref: ${{ fromJSON(github.event_name == 'schedule' && '["main", "develop-0.5.0"]' || '[""]') }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           ref: ${{ matrix.target_ref }}
 

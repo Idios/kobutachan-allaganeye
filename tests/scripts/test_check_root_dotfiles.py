@@ -57,7 +57,7 @@ def _init_clean_repo(tmp_path: Path) -> Path:
     _git(repo, "config", "user.name", "Test User")
     (repo / ".gitattributes").write_text("* text=auto\n", encoding="utf-8")
     (repo / ".gitignore").write_text("/.fix*.py\n/.tmp*\n", encoding="utf-8")
-    (repo / ".markdownlint-cli2.yaml").write_text("config: {}\n", encoding="utf-8")
+    (repo / ".rumdl.toml").write_text("[global]\n", encoding="utf-8")
     (repo / "README.md").write_text("# Sample\n", encoding="utf-8")
     (repo / "scripts").mkdir()
     (repo / "scripts" / "tool.py").write_text("print('ok')\n", encoding="utf-8")
@@ -70,7 +70,7 @@ def _init_clean_repo(tmp_path: Path) -> Path:
         "add",
         ".gitattributes",
         ".gitignore",
-        ".markdownlint-cli2.yaml",
+        ".rumdl.toml",
         "README.md",
         "scripts/tool.py",
         ".github/workflows/ci.yml",
@@ -99,7 +99,7 @@ def test_allowlist_has_expected_three_files_and_non_empty_reasons() -> None:
     assert set(mod.ALLOWED_ROOT_DOTFILES) == {
         ".gitattributes",
         ".gitignore",
-        ".markdownlint-cli2.yaml",
+        ".rumdl.toml",
     }
     assert ".shellcheckignore" not in mod.ALLOWED_ROOT_DOTFILES
     for name, reason in mod.ALLOWED_ROOT_DOTFILES.items():
@@ -124,7 +124,7 @@ def test_validate_allowlist_rejects_blank_reason() -> None:
 @pytest.mark.parametrize(
     "tracked_files",
     [
-        [".gitattributes", ".gitignore", ".markdownlint-cli2.yaml"],
+        [".gitattributes", ".gitignore", ".rumdl.toml"],
         ["README.md", "AGENTS.md", "pyproject.toml", "_config.yml", "LICENSE"],
         [
             ".github/workflows/ci.yml",
@@ -151,6 +151,7 @@ def test_find_violations_negative_fixtures_pass(tracked_files: list[str]) -> Non
         ".fix5_prbody.py",
         ".tmp_probe.py",
         ".shellcheckignore",
+        ".markdownlint-cli2.yaml",
         ".env",
         ".secret",
         "tmp_fix.py",
@@ -165,7 +166,7 @@ def test_find_violations_negative_fixtures_pass(tracked_files: list[str]) -> Non
 def test_find_violations_positive_fixtures_fail(bad_file: str) -> None:
     """未許可 root ドットファイルと root 直下スクリプト拡張子は必ず検出する。"""
     mod = _load_module()
-    tracked = [".gitattributes", ".gitignore", ".markdownlint-cli2.yaml", bad_file]
+    tracked = [".gitattributes", ".gitignore", ".rumdl.toml", bad_file]
     violations = mod.find_violations(tracked)
     assert len(violations) == 1
     assert violations[0].path == bad_file

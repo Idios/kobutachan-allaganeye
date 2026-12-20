@@ -64,7 +64,11 @@ _PATH_SCOPE_MAP: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"^LICENSE$"), "l2-docs"),
     (re.compile(r"^pyproject\.toml$"), "l1-cli"),
     (re.compile(r"^constraints\.txt$"), "l1-cli"),
-    (re.compile(r"^\.markdownlint-cli2\.yaml$"), "l2-ci"),
+    (re.compile(r"^\.rumdl\.toml$"), "l2-ci"),
+    (
+        re.compile(r"^\.markdownlint-cli2\.yaml$"),
+        "l2-ci",
+    ),  # legacy; remove in PR 0-4c after PR 0-4a merges
     (re.compile(r"^\.gitignore$"), "l2-workflow"),
     (re.compile(r"^\.gitattributes$"), "l2-workflow"),
 ]

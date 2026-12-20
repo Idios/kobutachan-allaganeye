@@ -39,7 +39,7 @@ test-data/
 .env
 ROLE
 
-# Node.js (markdownlint-cli2 など、`npx -y` のキャッシュ想定)
+# Node.js (`npx -y` 等のローカルキャッシュ想定)
 node_modules/
 package-lock.json
 

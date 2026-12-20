@@ -9,7 +9,7 @@
 
 - **ruff**: lint + format
 - **pyright**: 型チェック
-- **markdownlint-cli2**: Markdown ドキュメントの lint (CI)
+- **rumdl**: Markdown ドキュメントの lint (CI)
 
 ```bash
 ruff check .
@@ -21,7 +21,7 @@ pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/Scrip
 bash scripts/check-markdownlint.sh
 ```
 
-設定は [`.markdownlint-cli2.yaml`](../.markdownlint-cli2.yaml)。既存違反のあるルールを disable し、新規コミット時の違反を CI で捕捉する構成。段階的に disable を外す計画は `#474` 系の follow-up issue で管理する。
+設定は [`.rumdl.toml`](../.rumdl.toml)。既存違反のあるルールを disable し、新規コミット時の違反を CI で捕捉する構成。段階的に disable を外す計画は `#474` 系の follow-up issue で管理する。
 
 ## スタイル
 

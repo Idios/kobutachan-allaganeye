@@ -7,26 +7,39 @@ on:
   # ため。GitHub は workflow 全体が paths filter で skip された場合その check を
   # **report しない**ので、required にすると `.md` を 1 本も触らない PR が
   # "Expected -- waiting for status" のまま恒久的にマージ不能になる。
-  # 実測 (2026-08-20): PR #926 / #903 (base=`develop-0.3.0`、`.md` 0 件) の
-  # statusCheckRollup に `markdownlint` は存在しなかった。
   #
   # 副作用として gate の対象集合が「`.md` を触った PR」から「全 PR」へ広がる。
-  # つまり **既存 `.md` の違反も毎回検査される**。markdownlint-cli2 は
-  # ubuntu runner で数秒〜十数秒なので実行コストは許容する。
+  # つまり **既存 `.md` の違反も毎回検査される**。rumdl は単一ネイティブバイナリで
+  # 全件数十 ms で終わるため実行コストは小さい。
   #
-  # この gate が見ていない集合: 検査するのは markdownlint ルール違反のみで、
+  # この gate が見ていない集合: 検査するのは Markdown lint ルール違反のみで、
   # 記述内容の正しさ・実装との整合は見ない (それは doc-code-refs /
   # feature-announcement / screenshot-freshness の担当)。
   pull_request:
     branches: [main, "develop-*", "release/*"]
 
+permissions:
+  contents: read
+
 jobs:
   markdownlint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Run markdownlint-cli2
-        uses: DavidAnson/markdownlint-cli2-action@v23
-        with:
-          globs: "**/*.md"
+      - name: Download and verify rumdl v0.4.2
+        env:
+          RUMDL_VERSION: "0.4.2"
+          RUMDL_SHA256: "7aca5b15811abc34ce1a235d73b0936900a37dd09b639604f874f7d350610a92"
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "${RUNNER_TEMP}/rumdl.tar.gz" \
+            "https://github.com/rvben/rumdl/releases/download/v${RUMDL_VERSION}/rumdl-v${RUMDL_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${RUMDL_SHA256}  ${RUNNER_TEMP}/rumdl.tar.gz" | sha256sum -c -
+          mkdir -p "${RUNNER_TEMP}/rumdl-bin"
+          tar -xzf "${RUNNER_TEMP}/rumdl.tar.gz" -C "${RUNNER_TEMP}/rumdl-bin"
+          "${RUNNER_TEMP}/rumdl-bin/rumdl" --version
+
+      - name: Run rumdl
+        run: |
+          "${RUNNER_TEMP}/rumdl-bin/rumdl" check .

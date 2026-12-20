@@ -54,6 +54,7 @@ def test_classify_path_known_scopes() -> None:
     assert check_scope.classify_path("AGENTS.md") == "l2-docs"
     assert check_scope.classify_path("README.md") == "l2-docs"
     assert check_scope.classify_path("pyproject.toml") == "l1-cli"
+    assert check_scope.classify_path(".rumdl.toml") == "l2-ci"
     assert check_scope.classify_path(".markdownlint-cli2.yaml") == "l2-ci"
     assert check_scope.classify_path(".gitignore") == "l2-workflow"
     # Windows backslash separator and leading ./ are normalized

@@ -58,7 +58,7 @@ Allagan Eye のコード変更・設定変更・バグ修正に共通する基�
 1. **コード / 呼び出し元 / 同種箇所**: 変更対象の呼び出し元・対になる実装（例: CLI と GUI、Python と Rust）・同じパターンの類似箇所
    - **バグ修正の場合**: 必ず `systematic-debugging` の Phase 1–2（根本原因調査・パターン分析・類似箇所横展開）をここで完了する。原因不明のまま修正案を書かない
 2. **テスト**: 既存の単体テスト・結合テスト・回帰テスト、および新規に追加すべき失敗再現テスト
-3. **CI / ビルド / 設定**: `.github/workflows/*.yml`, `pyproject.toml`, `gui/package.json`, `Cargo.toml`, `.markdownlint-cli2.yaml` 等
+3. **CI / ビルド / 設定**: `.github/workflows/*.yml`, `pyproject.toml`, `gui/package.json`, `Cargo.toml`, `.rumdl.toml` 等
 4. **ドキュメント / ヘルプ / CHANGELOG**: `--help`, `README.md`, `docs/quickstart.md`, `docs/cli-spec.md`, `docs/output-spec.md`, `docs/tuning-guide.md`, `docs/ui-interaction-spec.md`, `docs/system-architecture.md`, `docs/tauri-commands.md`, `docs/gui-development.md`, `docs/l2-workflow.md`, `AGENTS.md`, `CHANGELOG.md` 等
    - **CLI オプション・GUI 設定の追加 / 公開 / 変更時**: `docs/ui-interaction-spec.md` §CLI オプションと GUI 到達性の対応表、`docs/quickstart.md` の症状表、`docs/tuning-guide.md` のパラメータ表・対処節、`docs/system-architecture.md` の呼び出し一覧、および `scripts/e2e/gui-smoke.mjs` の操作シナリオ有無を必ず確認する
 5. **機械ガード**:
