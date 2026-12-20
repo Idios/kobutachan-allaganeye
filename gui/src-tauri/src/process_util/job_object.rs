@@ -73,7 +73,7 @@ impl ProcessJob {
     /// path.
     pub fn new() -> std::io::Result<Self> {
         // CreateJobObjectW(None, None) returns an unnamed Job with default
-        // security attributes. The `windows` crate's 0.61 binding returns
+        // security attributes. The `windows` crate's 0.62 binding returns
         // `Result<HANDLE>` and validates that the handle is non-NULL /
         // non-INVALID before yielding `Ok`.
         let handle = unsafe { CreateJobObjectW(None, None) }

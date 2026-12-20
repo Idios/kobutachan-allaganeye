@@ -23,22 +23,7 @@
 # このファイルが無い dir での実行でもその ignore が効く (実測)。CI の CARGO_HOME は fresh な
 # ので影響しないが、**手元の `cargo audit` が想定より静かに感じたらこれを疑う**。
 [advisories]
-ignore = [
-  # --- unmaintained (8) ---
-  # いずれも tauri の推移依存（tauri-utils の HTML/CSS パーサ連鎖・urlpattern・serde_with、
-  # および Linux ビルド専用 gtk-rs の glib-macros / gtk3-macros）経由。
-  # 直接依存ではないため本 repo では解消できない (#1170)。
-  "RUSTSEC-2026-0543", # chrono 0.4.44: Cargo.lock 上で tauri-utils -> serde_with 経由。tauri 側の差し替え待ち
-  "RUSTSEC-2025-0057", # fxhash 0.2.1: tauri-utils -> kuchikiki -> selectors
-  "RUSTSEC-2024-0370", # proc-macro-error 1.0.4: tauri -> gtk/glib -> glib-macros / gtk3-macros (Linux ビルドのみで Windows 出荷物に含まれない)
-  "RUSTSEC-2025-0081", # unic-char-property 0.9.0: tauri-utils -> urlpattern -> unic-ucd-ident
-  "RUSTSEC-2025-0075", # unic-char-range 0.9.0: tauri-utils -> urlpattern -> unic-ucd-ident
-  "RUSTSEC-2025-0080", # unic-common 0.9.0: tauri-utils -> urlpattern -> unic-ucd-ident
-  "RUSTSEC-2025-0100", # unic-ucd-ident 0.9.0: tauri-utils -> urlpattern
-  "RUSTSEC-2025-0098", # unic-ucd-version 0.9.0: tauri-utils -> urlpattern -> unic-ucd-ident
-
-  # --- unsound (2) ---
-  # いずれも該当 API に到達しない (到達不能の根拠は #1170 の「顕在化時の被害詳細」)。
-  "RUSTSEC-2024-0429", # glib 0.18.5: gtk-rs の VariantStrIter。Linux ビルドのみで Windows 出荷物に含まれない
-  "RUSTSEC-2026-0097", # rand 0.7.3: tauri-utils -> kuchikiki -> selectors -> phf_codegen -> phf_generator (build-dep)。カスタム logger を使わないため到達不能
-]
+# PR 2-0a1 (`tauri 2.13.1` 系への更新) で #1170 の既知 10 件
+# (unmaintained 8 件 + unsound 2 件) がすべて解消したため、現行 ignore は 0 件。
+# 新規 advisory が発生したときは CI (`--deny warnings`) が fail する。
+ignore = []

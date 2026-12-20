@@ -44,6 +44,7 @@
 | 2026-12-20 | 俯瞰レビュー (`F4`–`F9`) | Phase 6 の mutation 1 回化記述と毎 PR `mutation-baseline` の矛盾、`check-pr-checklist.js` 同期漏れ、`PR 0-4`/`2-0b`/`2-1`/`3-7b`/`4-4` の周辺更新漏れ、新規ガード 3 点セット・台帳登録漏れ、`AGENTS.md`（400/400）・`l2-workflow.md`（748/750）の行数余白ゼロ、大規模 PR の境界監査・分割方針、`triage 入力 4 系統`・`release` Step 0a-2 / 0c-2・`Portable ZIP 哲学` 整合、`tauri-specta` RC とメジャー更新束ねリスクが判明した | Global Constraints・§2.2・§4.2–4.3・§6.1–6.2・§7・§8・§9 へ反映済み | `done` |
 | 2026-12-20 | 俯瞰レビュー (`F10`–`F14`) | `D3` の `#951` 記載漏れ、`constraints.txt`（`black`/`isort`）と `real_audio_scan` マーカー整理漏れ、`actions/checkout` タグ形式明記、`indicators.npz` 記述精密化、重複説明の圧縮が判明した | `D3`・§2.1・§4.1・§6.2・§8 へ反映済み | `done` |
 | 2026-12-20 | PR 1-1 実測・俯瞰レビュー | `cb7f167` 時点で `allaganeye/` `.py` 行数 `22,564`、`tests/` `107` テストファイル（AST `2,870` 関数、`36/13/46/12`）+ 補助 `21` ファイルへ更新され、`keep-*` 側の `allaganeye` import 分離対象が判明した | PR 1-1 spec（`2026-12-20-rust-core-cli-unification-design.md`）および `2026-12-20-pytest-migration-ledger.json` を最新集計として参照する | `done` |
+| 2026-12-20 | PR 2-0a1 実測 | `libc` 最新安定版は `0.2.192`（計画記載 `0.2.191`）、`windows`/`windows-core` は `tauri 2.13.1` + `sysinfo 0.40.5` と一致する `0.62.2` 単一版へ統一可能、`tower-http 0.7.1` は `axum 0.8.9` とコンパイル両立（`reqwest 0.13.2` 経由の `0.6.8` は推移依存で残存）。`#1170` の既知 10 件すべてが `osv-scanner` 上で解消した（`glib 0.22.11` ほか 9 件消滅） | `gui/src-tauri/.cargo/audit.toml`・`gui/src-tauri/osv-scanner.toml` を ignore 0 件へ更新し、`security-audit.yml`・`docs/ci-security-audit.md` を同期した（CI `cargo-audit` 2-pass でも最終確認し、通過後に `#1170` を `close-issue` で扱う） | `done` |
 
 ---
 

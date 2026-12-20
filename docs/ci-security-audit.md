@@ -23,10 +23,10 @@ Python manifest は #868 で追加した。それ以前は Python 依存だけ�
 
 | ジョブ | コマンド | fail 条件 |
 | --- | --- | --- |
-| cargo-audit | `cargo audit --file gui/src-tauri/Cargo.lock` → `cargo audit --deny warnings` (2 pass) | vulnerability を **ignore 台帳の外** で検査したうえで、`gui/src-tauri/.cargo/audit.toml` で理由 + 追跡 issue 付きで ignore した既知の 10 件を除く warning で fail (#1163 / #1170) |
+| cargo-audit | `cargo audit --file gui/src-tauri/Cargo.lock` → `cargo audit --deny warnings` (2 pass) | vulnerability を **ignore 台帳の外** で検査したうえで、`gui/src-tauri/.cargo/audit.toml`（PR 2-0a1 で `#1170` の 10 件を解消済み、現行 ignore 0 件）を適用して warning も fail (#1163 / #1170) |
 | pip-audit | `pip-audit` (install 済み環境を監査) | **severity を問わず advisory に 1 件でも当たれば fail** (#868) |
 | npm-audit | `npm audit --audit-level=moderate` | moderate 以上の advisory 検出（#933 以降の現行設定。経緯は §minimatch 対応を参照） |
-| osv-scanner | `osv-scanner v2.8.0 scan source` (`gui/package-lock.json` / `gui/src-tauri/Cargo.lock`) | SHA256 検証済みバイナリで OSV / GHSA / RustSec / npm を横断検査。`Cargo.lock` のみ `gui/src-tauri/osv-scanner.toml`（#1170 の既知 10 件）を適用 |
+| osv-scanner | `osv-scanner v2.8.0 scan source` (`gui/package-lock.json` / `gui/src-tauri/Cargo.lock`) | SHA256 検証済みバイナリで OSV / GHSA / RustSec / npm を横断検査。`Cargo.lock` のみ `gui/src-tauri/osv-scanner.toml`（PR 2-0a1 で `#1170` の 10 件を解消済み、現行 ignore 0 件）を適用 |
 | dependency-review | `actions/dependency-review-action@v5.0.0` (`fail-on-severity: moderate`) | **base→head で追加された**依存が moderate 以上の GitHub Advisory に該当したら fail (Refs #862) |
 
 ### pip-audit を追加した理由と、manifest を静的に読まない理由 (#868)
@@ -132,7 +132,7 @@ gh api "repos/Idios/kobutachan-allaganeye/dependency-graph/compare/<base>...<hea
 
 CI が常時 fail する状態を避けるため、v0.2.1 では default 設定 (vulnerability のみ fail) で運用していた。
 
-**#1163 で `--deny warnings` に戻した。** 理由は (a) 脆弱性 2 件 (cookie / url) が解消して exit 0 になったこと、(b) `gui/src-tauri/.cargo/audit.toml` に既知の 11 件（#1170 の `tokio` 更新で 10 件へ削減）を理由 + 追跡 issue (#1170) 付きで記録したこと、(c) **ignore に載っていない advisory が出たら fail する**ほうが「解消済み or 理由付き許容」を機械強制でき、新規 advisory を見落とさない。deferred 判断自体は変わっていない (判断を ignore 台帳として可視化・強制可能にした)。
+**#1163 で `--deny warnings` に戻した。** 理由は (a) 脆弱性 2 件 (cookie / url) が解消して exit 0 になったこと、(b) `gui/src-tauri/.cargo/audit.toml` に既知の 11 件（#1170 の `tokio` 更新で 10 件へ削減、PR 2-0a1 の `tauri 2.13.1` 系更新で全件解消し現行 ignore 0 件）を理由 + 追跡 issue (#1170) 付きで記録したこと、(c) **ignore に載っていない advisory が出たら fail する**ほうが「解消済み or 理由付き許容」を機械強制でき、新規 advisory を見落とさない。deferred 判断自体は変わっていない (判断を ignore 台帳として可視化・強制可能にした)。
 
 ### cargo audit の ignore 台帳 `gui/src-tauri/.cargo/audit.toml` (#1163)
 
@@ -247,7 +247,7 @@ tauri 2.10.3 → 2.11.1 bump (PR #760) を実施したが、以下の transitive
 
 **経緯**: Dependabot alerts #4 (glib GHSA-wrw7-89jp-8q8g) と #5 (rand GHSA-cq8v-f236-94qc) を解消したかったが、tauri 上流が kuchikiki (HTML parser) を使い続ける限り解決不可能。両者とも配布物 (Windows Portable ZIP の `allaganeye-gui.exe`) に runtime 影響なし (rand は build-dep のみ、glib は Linux/macOS 専用)、Idios 2026-05-16 判断で deferred。
 
-**運用**: v0.2.x 系で security alert を消化する際、`rand 0.7.3 / glib 0.18.5` は tauri 上流が phf_generator / kuchikiki を新版へ移行するまで残る前提で計画する。状態確認は `gui/src-tauri/Cargo.lock` で `name = "rand"` / `name = "glib"` の version。上流動向は **#1170** で追跡する (ignore 台帳は `gui/src-tauri/.cargo/audit.toml`)。
+**運用**: `tauri 2.11.1` 当時は上記の通り `rand 0.7.3 / glib 0.18.5` が残っていたが、PR 2-0a1 の `tauri 2.13.1` 系更新により `#1170` の 10 件すべてが `Cargo.lock` から解消した（`gui/src-tauri/.cargo/audit.toml` と `gui/src-tauri/osv-scanner.toml` の ignore はともに 0 件）。今後新規 advisory が出たときは CI の `--deny warnings` / `osv-scanner` が fail する。
 
 ## 失敗時の対応
 
@@ -268,7 +268,7 @@ tauri 2.10.3 → 2.11.1 bump (PR #760) を実施したが、以下の transitive
 | `cargo audit` | [RustSec advisory-db](https://github.com/rustsec/advisory-db) | RustSec に登録された crate のみ |
 | `npm audit` | npm registry advisory (GitHub Advisory Database 由来) | 閾値 `--audit-level` 以上のみ |
 | `pip-audit` | [PyPI Advisory DB (OSV)](https://github.com/pypa/advisory-database) | install 済み Python 環境全体、severity 問わず全件 |
-| `osv-scanner` | [OSV](https://osv.dev/) (GHSA / RustSec / npm 等を集約) | `gui/package-lock.json` と `gui/src-tauri/Cargo.lock` を全件検査（`Cargo.lock` は `gui/src-tauri/osv-scanner.toml` の 10 件のみ許容）。`develop-0.5.0` の `main` マージ前にも low / GHSA 単独 advisory を検出できる |
+| `osv-scanner` | [OSV](https://osv.dev/) (GHSA / RustSec / npm 等を集約) | `gui/package-lock.json` と `gui/src-tauri/Cargo.lock` を全件検査（`Cargo.lock` は `gui/src-tauri/osv-scanner.toml` を適用し、PR 2-0a1 時点で現行 ignore 0 件）。`develop-0.5.0` の `main` マージ前にも low / GHSA 単独 advisory を検出できる |
 | `dependency-review` | [GitHub Advisory Database](https://github.com/advisories) | Rust / npm 双方、moderate 以上。ただし**当該 PR が追加・変更した依存のみ**。**pip は resolved version が無いため実質対象外** (§pip-audit を追加した理由) |
 | Dependabot | [GitHub Advisory Database](https://github.com/advisories) | Rust / npm 双方、severity 問わず全件。ただし**既定ブランチのみ**。**pip は同上の理由で実質対象外** |
 

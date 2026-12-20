@@ -85,9 +85,8 @@ jobs:
       - name: Run cargo audit (warnings, with the ignore ledger)
         working-directory: gui/src-tauri
         # `--deny warnings`: unmaintained / unsound / yanked でも fail させる。
-        # 既知の 10 件は `.cargo/audit.toml` で理由 + 追跡 issue (#1170) 付きで
-        # ignore 済みなので、**ignore に無い advisory が出たときだけ** red になる
-        # (「解消済み or 理由付き許容」の機械強制)。
+        # #1170 の既知 10 件は PR 2-0a1 (`tauri 2.13.1` 系) で解消し、現行 ignore は 0 件。
+        # 将来やむを得ない warning が発生したときだけ `.cargo/audit.toml` へ理由 + 追跡 issue 付きで追記する。
         #
         # 注意: `working-directory` を変えると台帳が読まれず全件 red になる
         # (cargo-audit 0.22 は crate 直下の `audit.toml` や親 dir の
@@ -334,7 +333,7 @@ jobs:
           "$RUNNER_TEMP/osv-scanner" scan source --lockfile=gui/package-lock.json
 
       - name: Run osv-scanner (gui/src-tauri/Cargo.lock)
-        # gui/src-tauri/osv-scanner.toml は既知の tauri 推移依存 10 件 (#1170) のみ許容。
+        # gui/src-tauri/osv-scanner.toml は PR 2-0a1 で #1170 の 10 件を解消済み（現行 ignore 0 件）。
         # gui/package-lock.json 側には適用しない。
         run: |
           "$RUNNER_TEMP/osv-scanner" scan source --lockfile=gui/src-tauri/Cargo.lock --config=gui/src-tauri/osv-scanner.toml
