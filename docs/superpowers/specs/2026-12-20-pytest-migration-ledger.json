@@ -4,17 +4,17 @@
   "generated_date": "2026-12-20",
   "source_issue": 1277,
   "tracking_issue": 1279,
-  "total_test_files": 107,
-  "total_test_funcs": 2870,
-  "total_helper_files": 21,
+  "total_test_files": 111,
+  "total_test_funcs": 2909,
+  "total_helper_files": 22,
   "counts": {
     "keep-blackbox-gt": 13,
-    "keep-repo-guard": 36,
+    "keep-repo-guard": 40,
     "port-to-rust": 46,
     "retire-with-reason": 12
   },
   "helper_counts": {
-    "keep-helper": 18,
+    "keep-helper": 19,
     "retire-with-reason": 3
   },
   "test_files": [
@@ -132,12 +132,39 @@
       "decouple_required": false
     },
     {
+      "path": "tests/scripts/test_check_tauri_commands_drift.py",
+      "test_funcs": 17,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Repo/CI/script/hook guard test retained in Python CI job (added in PR 2-1b).",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_check_test_migration_ledger.py",
+      "test_funcs": 8,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Layer 4 pytest migration ledger guard pin test (added in PR 2-3b).",
+      "decouple_required": false
+    },
+    {
       "path": "tests/scripts/test_check_version_consistency.py",
       "test_funcs": 53,
       "category": "keep-repo-guard",
       "target_pr": "keep",
       "status": "kept",
       "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_cli_harness.py",
+      "test_funcs": 5,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Layer 3 binary-switch CLI harness guard test (added in PR 2-3b).",
       "decouple_required": false
     },
     {
@@ -206,6 +233,15 @@
       "target_pr": "keep",
       "status": "kept",
       "note": "Repo/CI/script/hook guard test retained in Python CI job.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/scripts/test_oracle_harness.py",
+      "test_funcs": 9,
+      "category": "keep-repo-guard",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Layer 1/2 Oracle differential harness guard test (added in PR 2-3b).",
       "decouple_required": false
     },
     {
@@ -1125,6 +1161,14 @@
       "target_pr": "keep",
       "status": "kept",
       "note": "CI cache impact helper tested by tests/test_check_cache_impact.py.",
+      "decouple_required": false
+    },
+    {
+      "path": "tests/cli_harness.py",
+      "category": "keep-helper",
+      "target_pr": "keep",
+      "status": "kept",
+      "note": "Layer 3 binary-switching harness (ALLAGANEYE_CLI_BIN=python|rust, pure stdlib, added in PR 2-3b).",
       "decouple_required": false
     },
     {

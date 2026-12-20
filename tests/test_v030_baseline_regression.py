@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.cli_harness import build_cli_cmd
 from tests.split_baseline_compare import diff_split_against_baseline
 
 pytestmark = [pytest.mark.slow, pytest.mark.slow_detect]
@@ -37,16 +38,13 @@ def test_class_a_bit_exact(label, relpath, sample_video_dir, tmp_output_dir):
         pytest.skip(f"video not found: {video}")
 
     out_meta = tmp_output_dir / "metadata.json"
-    cmd = [
-        sys.executable,
-        "-m",
-        "allaganeye",
+    cmd = build_cli_cmd(
         "detect",
         str(video),
         "-o",
         str(tmp_output_dir),
         "--no-cache",
-    ]
+    )
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
     assert result.returncode == 0, f"detect failed: {result.stderr}"
     assert out_meta.exists(), "metadata.json not produced"
@@ -78,16 +76,13 @@ def test_class_b_regenerated(sample_video_dir, tmp_output_dir):
 
     out_meta = tmp_output_dir / "metadata.json"
     subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "allaganeye",
+        build_cli_cmd(
             "detect",
             str(video),
             "-o",
             str(tmp_output_dir),
             "--no-cache",
-        ],
+        ),
         check=True,
         capture_output=True,
         text=True,
@@ -195,16 +190,13 @@ def test_split_bit_exact(label, relpath, sample_video_dir, tmp_output_dir):
     out_dir = tmp_output_dir / "splits"
     out_dir.mkdir()
 
-    cmd = [
-        sys.executable,
-        "-m",
-        "allaganeye",
+    cmd = build_cli_cmd(
         "split",
         "--from-metadata",
         str(in_meta),
         "-o",
         str(out_dir),
-    ]
+    )
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
     assert result.returncode == 0, f"split failed: {result.stderr}"
 
