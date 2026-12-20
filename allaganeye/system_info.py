@@ -73,10 +73,10 @@ def get_cpu_info() -> str:
     logical = os.cpu_count()
     physical = _detect_physical_cores()
 
-    if not models and logical is None:
+    if (models is None or not models) and logical is None:
         return _UNAVAILABLE
 
-    if not models:
+    if models is None or not models:
         model_str = "(unknown CPU)"
     elif len(models) == 1:
         model_str = models[0]
@@ -102,7 +102,7 @@ def _detect_cpu_models() -> list[str] | None:
     system = platform.system()
     if system == "Windows":
         stdout = _run_text(["wmic", "cpu", "get", "name"])
-        if stdout:
+        if stdout is not None and stdout:
             lines = [line.strip() for line in stdout.splitlines() if line.strip()]
             # First line is the "Name" header; subsequent lines are per-CPU.
             if len(lines) >= 2:
@@ -120,7 +120,7 @@ def _detect_cpu_models() -> list[str] | None:
 
     if system == "Darwin":
         stdout = _run_text(["sysctl", "-n", "machdep.cpu.brand_string"])
-        if stdout and stdout.strip():
+        if stdout is not None and stdout.strip():
             return [stdout.strip()]
         proc = platform.processor().strip()
         return [proc] if proc else None
@@ -188,7 +188,7 @@ def _detect_physical_cores() -> int | None:
     system = platform.system()
     if system == "Windows":
         stdout = _run_text(["wmic", "cpu", "get", "NumberOfCores"])
-        if stdout:
+        if stdout is not None and stdout:
             total = 0
             found = False
             for line in stdout.splitlines():
@@ -227,7 +227,7 @@ def _detect_physical_cores() -> int | None:
             return None
     if system == "Darwin":
         stdout = _run_text(["sysctl", "-n", "hw.physicalcpu"])
-        if stdout and stdout.strip().isdigit():
+        if stdout is not None and stdout.strip().isdigit():
             return int(stdout.strip())
         return None
     return None
@@ -295,7 +295,7 @@ def _detect_all_gpus_nvidia() -> list[str]:
             "--format=csv,noheader,nounits",
         ]
     )
-    if not stdout:
+    if stdout is None or not stdout:
         return []
     result: list[str] = []
     for raw in stdout.splitlines():
@@ -345,7 +345,7 @@ def _detect_total_memory_bytes() -> int | None:
                 "TotalPhysicalMemory",
             ]
         )
-        if stdout:
+        if stdout is not None and stdout:
             for line in stdout.splitlines():
                 line = line.strip()
                 if line.isdigit():
@@ -369,7 +369,7 @@ def _detect_total_memory_bytes() -> int | None:
         return None
     if system == "Darwin":
         stdout = _run_text(["sysctl", "-n", "hw.memsize"])
-        if stdout and stdout.strip().isdigit():
+        if stdout is not None and stdout.strip().isdigit():
             return int(stdout.strip())
         return None
     return None
@@ -491,7 +491,7 @@ def _windows_ps_values(cim_class: str, prop: str) -> list[str]:
         ],
         timeout=_PS_TIMEOUT_S,
     )
-    if not stdout:
+    if stdout is None or not stdout:
         return []
     return [line.strip() for line in stdout.splitlines() if line.strip()]
 
@@ -508,14 +508,14 @@ def _probe_gpu_names_platform() -> list[str]:
     system = platform.system()
     if system == "Windows":
         stdout = _run_text(["wmic", "path", "win32_VideoController", "get", "Name"])
-        if stdout:
+        if stdout is not None and stdout:
             names = [line.strip() for line in stdout.splitlines()[1:] if line.strip()]
             if names:
                 return names
         return _windows_ps_values("Win32_VideoController", "Name")  # #860
     elif system == "Linux":
         stdout = _run_text(["lspci"])
-        if stdout:
+        if stdout is not None and stdout:
             result: list[str] = []
             for line in stdout.splitlines():
                 if "vga" not in line.lower() and "3d controller" not in line.lower():
@@ -530,7 +530,7 @@ def _probe_gpu_names_platform() -> list[str]:
             return result
     elif system == "Darwin":
         stdout = _run_text(["system_profiler", "SPDisplaysDataType"])
-        if stdout:
+        if stdout is not None and stdout:
             return re.findall(r"Chipset Model:\s*(.+)", stdout)
     return []
 

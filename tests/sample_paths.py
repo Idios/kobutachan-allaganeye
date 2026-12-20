@@ -17,5 +17,5 @@ TEST_DATA_DIR = REPO_ROOT / "test-data"
 
 def sample_dir(env_var: str) -> Path:
     """Return the directory for *env_var*, defaulting to the repo ``test-data/``."""
-    value = os.environ.get(env_var)
+    value = os.environ.get(env_var, "")
     return Path(value) if value else TEST_DATA_DIR

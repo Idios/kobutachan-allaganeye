@@ -124,7 +124,7 @@ def _resolve_fps_rational(
     # to source_fps (float) for that case via the > 0 checks below.
     if fps_num is not None and fps_den is not None and fps_num > 0 and fps_den > 0:
         return fps_num, fps_den
-    if source_fps and source_fps > 0:
+    if source_fps is not None and source_fps > 0:
         frac = Fraction(source_fps).limit_denominator(10000)
         return frac.numerator, frac.denominator
     raise VideoProcessingError(
@@ -427,7 +427,7 @@ def _resolve_masked_region(
     from allaganeye.video.capture_region import detect_mask_free_region
 
     try:
-        if brightness_hint:
+        if brightness_hint is not None and brightness_hint:
             dark_ts = sorted(brightness_hint, key=lambda t: brightness_hint[t])[
                 :_MASKED_REGION_DARK
             ]

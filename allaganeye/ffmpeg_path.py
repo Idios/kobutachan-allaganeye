@@ -34,24 +34,24 @@ def find_ffprobe() -> str:
 def _find_binary(name: str) -> str:
     # 1. PATH lookup
     found = shutil.which(name)
-    if found:
+    if found is not None and found:
         return found
 
     # 2. Environment variable
-    env_dir = os.environ.get(_ENV_VAR)
+    env_dir = os.environ.get(_ENV_VAR, "")
     if env_dir:
         candidate = _check_dir(Path(env_dir), name)
-        if candidate:
+        if candidate is not None and candidate:
             return candidate
 
     # 3. OS-specific known paths
     if sys.platform == "win32":
         candidate = _search_windows_known_paths(name)
-        if candidate:
+        if candidate is not None and candidate:
             return candidate
     elif sys.platform == "darwin":
         candidate = _search_macos_known_paths(name)
-        if candidate:
+        if candidate is not None and candidate:
             return candidate
 
     # 4. Error

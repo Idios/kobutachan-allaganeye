@@ -302,7 +302,7 @@ def main(argv: list[str] | None = None) -> int:
     coarse = pick_winner(coarse_rows) if coarse_rows else pick_winner(rows)
     print(
         f"\nTier A coarse winner (M4 gate + max IoU): "
-        f"{coarse['candidate'] if coarse else 'NONE'}"
+        f"{coarse['candidate'] if coarse is not None and coarse else 'NONE'}"
     )
     return 0
 

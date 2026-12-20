@@ -655,7 +655,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"OK: 全 {len(collected)} 箇所が {resolved} で一致しています")
 
     if args.github_output:
-        github_output = os.environ.get("GITHUB_OUTPUT")
+        github_output = os.environ.get("GITHUB_OUTPUT", "")
         if not github_output:
             print("::error::--github-output 指定時は $GITHUB_OUTPUT が必要です")
             return 2

@@ -282,7 +282,7 @@ def split(
                 "--dry-run is not compatible with --from-metadata "
                 "(use `allaganeye detect` to regenerate metadata)"
             )
-        if from_metadata is not None and indicators:
+        if from_metadata is not None and indicators is True:
             raise ConfigValidationError(
                 "--indicators is not compatible with --from-metadata "
                 "(run `allaganeye indicators <metadata.json>` instead)"
@@ -782,7 +782,7 @@ def main() -> None:
     except click.exceptions.NoSuchOption as exc:
         exc.show()
         hint = _suggest_long_option_hint(sys.argv[1:])
-        if hint:
+        if hint is not None and hint:
             click.echo(f"Did you mean {hint}?", err=True)
         rv = exc.exit_code
     except click.exceptions.UsageError as exc:

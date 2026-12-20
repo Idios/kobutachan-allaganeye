@@ -423,7 +423,7 @@ def run_split(
         det_context: dict[str, object] = {
             "audio_hits": len(audio_hits) if audio_hits is not None else "disabled",
         }
-        if detect_stats:
+        if detect_stats is not None:
             det_context.update(
                 {f"stats.{k}": v for k, v in detect_stats.items()}  # type: ignore[misc]
             )
@@ -1108,7 +1108,11 @@ def _resolve_gpu_mode_with_probe(
     # 現時点で _VENDOR_HWACCEL_MAP は nvidia / amd / intel すべて含むので
     # この分岐は config 側 (auto/nvidia/amd/intel) の validation を抜ける
     # 将来の vendor 追加忘れに対する defensive guard。
-    if gpu_vendor_option and gpu_vendor_option != "auto":
+    if (
+        gpu_vendor_option is not None
+        and gpu_vendor_option
+        and gpu_vendor_option != "auto"
+    ):
         if gpu_vendor_option not in _VENDOR_HWACCEL_MAP:
             raise ConfigValidationError(
                 f"--gpu-vendor {gpu_vendor_option}: 現在未実装です。"
@@ -1124,7 +1128,7 @@ def _resolve_gpu_mode_with_probe(
     vendor = _select_gpu_vendor(gpu_vendor_option, available)
 
     if use_gpu is not None:
-        if show and verbose and use_gpu and vendor:
+        if show and verbose and use_gpu and vendor is not None and vendor:
             typer.echo(f"  GPU vendor: {vendor}")
         return use_gpu, vendor, available
 
@@ -1138,7 +1142,7 @@ def _resolve_gpu_mode_with_probe(
     if show and verbose:
         mode = "GPU" if selected else "CPU"
         typer.echo(f"  Auto-selected {mode} mode (codec: {codec or 'unknown'})")
-        if selected and vendor:
+        if selected and vendor is not None and vendor:
             typer.echo(f"  GPU vendor: {vendor}")
     return selected, vendor if selected else None, available
 
@@ -1670,8 +1674,8 @@ def _partition_post_match(
     non-destructive trailing flag (#805 段階2): retained in metadata, excluded
     from MP4 output. Order-preserving; the two lists partition the input.
     """
-    active = [b for b in boundaries if not b.get("post_match")]
-    post_match = [b for b in boundaries if b.get("post_match")]
+    active = [b for b in boundaries if not b.get("post_match", False)]
+    post_match = [b for b in boundaries if b.get("post_match", False)]
     return active, post_match
 
 

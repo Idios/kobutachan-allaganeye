@@ -36,7 +36,7 @@ runner = CliRunner()
 
 
 def _sample_video() -> Path:
-    env = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR")
+    env = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR", "")
     base = Path(env) if env else TEST_DATA_DIR
     video = base / "obs-20260116_1.mp4"
     if not video.is_file():

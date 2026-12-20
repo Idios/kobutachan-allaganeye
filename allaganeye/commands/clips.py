@@ -149,7 +149,7 @@ def load_clip_plan(
         raise ConfigValidationError(f"--top must be >= 1, got {top}")
     if window is not None:
         _require_non_negative("--window", window)
-    if event_indexes and window is not None:
+    if event_indexes is not None and event_indexes and window is not None:
         raise ConfigValidationError("--event-index cannot be combined with --window")
     if top is not None or window is not None:
         rank = True
@@ -199,11 +199,11 @@ def load_clip_plan(
             events, matches, highlights, pre=pre, post=post, top=top
         )
         plan = rank_clips(plan, highlights)
-        if event_indexes:
+        if event_indexes is not None and event_indexes:
             plan = filter_clips(plan, event_indexes)
     else:
         plan = plan_clips(events, matches, pre=pre, post=post, gap=gap)
-        if event_indexes:
+        if event_indexes is not None and event_indexes:
             # GUI の「選択した 1 件だけ切り抜く」(#1131 Q2 C)。索引は `events[]` の
             # 1 始まり位置で、束ねられた仲間も含めて 1 本まるごと切り抜く。
             plan = filter_clips(plan, event_indexes)
@@ -368,7 +368,7 @@ def run_clip_plan(
             f"not written ({times})"
         )
     if not plan.clips:
-        if event_indexes:
+        if event_indexes is not None and event_indexes:
             for index in event_indexes:
                 progress(
                     "no clips to write: "
@@ -686,7 +686,11 @@ def register(app: typer.Typer) -> None:
                 top=top,
                 window=window,
             )
-            if top is not None and not event_indexes and len(plan.clips) < top:
+            if (
+                top is not None
+                and (event_indexes is None or not event_indexes)
+                and len(plan.clips) < top
+            ):
                 progress(
                     f"note: --top {top} requested, but only {len(plan.clips)} "
                     "clip(s) are available (highlights without usable events are skipped)"

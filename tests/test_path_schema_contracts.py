@@ -1635,7 +1635,7 @@ def _module_uses_resolver(source: str) -> bool:
             for a in node.names:
                 # ``import allaganeye.export.pool`` without asname binds
                 # ``allaganeye``; only the aliased form gives a short name.
-                if a.name == _POOL_MODULE and a.asname:
+                if a.name == _POOL_MODULE and a.asname is not None and a.asname:
                     aliases.add(a.asname)
     if not aliases:
         return False

@@ -240,7 +240,7 @@ def run_detect(
             det_context: dict[str, object] = {
                 "audio_hits": len(audio_hits) if audio_hits is not None else "disabled",
             }
-            if detect_stats:
+            if detect_stats is not None:
                 det_context.update(
                     {f"stats.{k}": v for k, v in detect_stats.items()}  # type: ignore[misc]
                 )

@@ -145,7 +145,7 @@ def _groups(only: list[str] | None) -> list[Group]:
     payload = json.loads(GT_FILE.read_text(encoding="utf-8"))
     groups: list[Group] = []
     for case in payload["cases"]:
-        if only and case["label"] not in only:
+        if only is not None and only and case["label"] not in only:
             continue
         ordered = sorted(case["groups"], key=lambda group: group["events"][0]["start"])
         for index, raw in enumerate(ordered, start=1):

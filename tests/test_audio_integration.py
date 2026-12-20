@@ -88,7 +88,7 @@ def _fanfare_reference():
 
 
 def _primary_video() -> Path:
-    env_path = os.environ.get("ALLAGANEYE_AUDIO_TEST_VIDEO")
+    env_path = os.environ.get("ALLAGANEYE_AUDIO_TEST_VIDEO", "")
     video = Path(env_path) if env_path else TEST_DATA_DIR / "audio-20260408.mkv"
     if not video.exists():
         pytest.skip(f"Primary test video not found: {video}")

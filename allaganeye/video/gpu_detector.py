@@ -148,7 +148,7 @@ def _select_gpu_vendor(
     - ``requested`` が explicit vendor: ``available`` に含まれればそれを
       返す。含まれなければ ``None`` (呼び出し側で ConfigValidationError)。
     """
-    if not requested or requested == "auto":
+    if requested is None or not requested or requested == "auto":
         for pref in preference:
             if pref in available and pref in _VENDOR_HWACCEL_MAP:
                 return pref
@@ -351,7 +351,7 @@ def _check_gpu_usage(
     実機 stderr が前提で別 issue。
     """
     lowered = stderr_text.lower()
-    if cuvid_decoder and cuvid_decoder in stderr_text:
+    if cuvid_decoder is not None and cuvid_decoder and cuvid_decoder in stderr_text:
         logger.info("GPU decode active: %s", cuvid_decoder)
     elif (
         "d3d11va" in lowered
@@ -482,18 +482,18 @@ def _decode_chunk_v2(
     # Resolve decoder / hwaccel for the selected vendor (#546).
     decoder: str | None = None
     hwaccel_name: str | None = None
-    if vendor and codec:
+    if vendor is not None and vendor and codec is not None and codec:
         decoder = _GPU_DECODER_MAP.get(vendor, {}).get(codec)
         hwaccel_name = _VENDOR_HWACCEL_MAP.get(vendor)
     if decoder is None and vendor is None:
         decoder = _CUVID_CODEC_MAP.get(codec or "")
-        if decoder:
+        if decoder is not None and decoder:
             hwaccel_name = "cuda"
 
     needs_hwdownload = (
         hwaccel_name is not None and hwaccel_name in _HWACCELS_NEED_HWDOWNLOAD
     )
-    if decoder and hwaccel_name:
+    if decoder is not None and decoder and hwaccel_name is not None and hwaccel_name:
         hwaccel_args = ["-hwaccel", hwaccel_name]
         if needs_hwdownload:
             surface_fmt = _HWACCEL_OUTPUT_FORMAT_MAP.get(hwaccel_name, hwaccel_name)

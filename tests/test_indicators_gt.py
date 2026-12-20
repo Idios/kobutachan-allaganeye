@@ -75,7 +75,7 @@ class GtCase:
     events: list[GtEvent]
 
     def video(self) -> Path:
-        root = os.environ.get(self.video_env)
+        root = os.environ.get(self.video_env, "")
         base = Path(root) if root else TEST_DATA_DIR
         path = base / self.video_rel
         if not path.is_file():
