@@ -4,6 +4,11 @@ version.workspace = true
 description = "Allagan Eye core library (workspace skeleton for Phase 3 Rust migration)"
 edition.workspace = true
 
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
 [dev-dependencies]
 proptest.workspace = true
 insta.workspace = true
+tempfile.workspace = true
