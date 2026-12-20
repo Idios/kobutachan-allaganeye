@@ -57,7 +57,7 @@ fn video_server() -> &'static Mutex<VideoServer> {
 ///
 /// The frontend sets `url` as the `<video>` element's `src` and keeps `token`
 /// around in case it later needs to unregister the file (future feature).
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct RegisteredVideo {
     pub url: String,
     pub token: String,
@@ -96,7 +96,7 @@ pub async fn register_video(path: String) -> Result<RegisteredVideo, AppError> {
 /// パースする。Python 側 (`allaganeye/video/probe.py`) と同じ ffprobe
 /// 経路を踏襲しており、結果は detection 用 ProbeResult と概ね一致する
 /// (audio_codec は Phase 3 GUI には不要なので返さない)。
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Clone, Debug, specta::Type)]
 pub(crate) struct VideoProbeInfo {
     path: String,
     #[serde(rename = "fileName")]

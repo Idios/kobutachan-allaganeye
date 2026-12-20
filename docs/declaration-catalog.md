@@ -16,7 +16,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | exit-codes | exit code と実装の対応 | allaganeye/exceptions.py | AGENTS.md | checked | script:scripts/check_declarations.py::check_exit_codes | active |
 | cli-options | サブコマンドの option 集合 | allaganeye/cli.py | docs/cli-spec.md | checked | script:scripts/check_declarations.py::check_cli_options | active |
-| tauri-commands | #[tauri::command] の関数集合 | gui/src-tauri/src | docs/tauri-commands.md | checked | ci:doc-tauri-commands-drift | active |
+| tauri-commands | #[tauri::command] の関数集合 | gui/src-tauri/src | docs/tauri-commands.md, gui/src/types/tauri-bindings.generated.ts | checked | ci:doc-tauri-commands-drift + ci:gui-rust-linux:Verify generated tauri-bindings.generated.ts is up to date | active |
 | bulk-threshold | bulk 操作の閾値 3 件 | AGENTS.md | docs/l2-workflow.md | checked | script:scripts/check_declarations.py::check_bulk_threshold | active |
 | required-checks | required status checks 8 件 | docs/release-process.md | .github/workflows/ci.yml, .github/workflows/markdownlint.yml, .github/workflows/pr-checklist.yml | checked | script:scripts/check_declarations.py::check_required_checks | active |
 | line-refs | living doc の行番号参照禁止 | docs/coding-conventions.md | AGENTS.md, docs/*.md, .agents/skills/*/SKILL.md | checked | script:scripts/check_declarations.py::check_line_refs | active |

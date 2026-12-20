@@ -21,6 +21,7 @@ export default defineConfig({
     'src/**/*.spec.tsx',
     'src/test-setup.ts',
     'src/types/metadata.generated.ts',
+    'src/types/tauri-bindings.generated.ts',
     'src/vite-env.d.ts',
   ],
   runner: 'vitest',

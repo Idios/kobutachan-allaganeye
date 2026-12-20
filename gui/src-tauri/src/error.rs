@@ -5,7 +5,7 @@ use tauri::Emitter;
 
 use crate::logging;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct AppError {
     pub code: String,
     pub message: String,

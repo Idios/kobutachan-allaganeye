@@ -29,7 +29,7 @@ fn thumbnail_semaphore() -> &'static Semaphore {
 /// thumbnail was extracted; `file_path` is an absolute path to the cached
 /// WebP file the frontend can read (via tauri_plugin_fs) or serve via the
 /// video HTTP server in a later iteration.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, specta::Type)]
 pub struct ThumbnailEntry {
     pub t_seconds: f64,
     pub file_path: String,
@@ -291,7 +291,7 @@ async fn ensure_thumbnail_exists(
 /// boundaries within the first 3 seconds of a video (rare for FL matches).
 /// Consumers that may receive `t_start < 0` should treat the actual sample
 /// window as `[max(0.0, t_start), t_end]`.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct BrightnessWindow {
     pub samples: Vec<f64>,
     pub t_start: f64,

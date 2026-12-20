@@ -242,7 +242,7 @@ CLI オプションを追加・変更・削除する PR は、Self-Test Report �
 
 変更規模に応じて PR 本文の書式を 2 段階に分ける。規模は **実質対象ファイル数 (`effective_files`)** と **実質追加行数 (`effective_added_lines`)** で数える（`scripts/check_scope.py` と `.github/scripts/check-pr-checklist.js` で同一判定）。
 
-- **規模集計から除外するファイル**: テストファイル（`tests/**`, `gui/src/**/*.{test,spec}.*`, `gui/src/test-setup.ts`, `gui/src-tauri/tests/**`, `scripts/tests/**`, `.github/scripts/**/*.test.*`）、生成物・台帳（`gui/mutation-baseline.json`, `gui/mutator.accepted.json`, `image/screenshot-manifest.json`, `allaganeye/metadata_types.py`, `gui/src/types/metadata.generated.ts`）、計画・アーカイブ・監査文書（`docs/superpowers/**`, `docs/archive/**`, `docs/audits/**`）、純削除ファイル
+- **規模集計から除外するファイル**: テストファイル（`tests/**`, `gui/src/**/*.{test,spec}.*`, `gui/src/test-setup.ts`, `gui/src-tauri/tests/**`, `scripts/tests/**`, `.github/scripts/**/*.test.*`）、生成物・台帳（`gui/mutation-baseline.json`, `gui/mutator.accepted.json`, `image/screenshot-manifest.json`, `allaganeye/metadata_types.py`, `gui/src/types/metadata.generated.ts`, `gui/src/types/tauri-bindings.generated.ts`）、計画・アーカイブ・監査文書（`docs/superpowers/**`, `docs/archive/**`, `docs/audits/**`）、純削除ファイル
 - **実質対象ファイル数**: 上記を除外した変更ファイル数 / **実質追加行数**: 上記を除外した変更ファイルの追加行の合計（削除行は数えない）
 
 ### 1. Fast-Track（小規模変更）

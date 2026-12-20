@@ -19,7 +19,7 @@ use crate::metadata::strip_bom;
 /// the same content (subsequent edits to the same path bump mtime). The GUI
 /// re-checks `Path::exists` on every load so deleted files are surfaced as
 /// "not found" without us having to prune them eagerly.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, specta::Type)]
 pub struct RecentEntry {
     pub path: String,
     #[serde(rename = "fileName")]

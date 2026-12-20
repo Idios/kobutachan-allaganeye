@@ -46,7 +46,7 @@ pub async fn dev_force_panic() -> Result<(), AppError> {
 /// Why a separate Tauri probe: the original spec/plan assumed
 /// `metadata.system_info` already contained OS/CPU/Memory/Disk; in reality
 /// the Python side only writes 3 GPU fields there (#669 plan revision).
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
 pub struct EnvironmentProbe {
     pub allaganeye_version: String,
     pub os_name: String,

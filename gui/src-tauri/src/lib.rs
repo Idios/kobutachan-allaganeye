@@ -1,4 +1,5 @@
 use tauri::Emitter;
+use tauri_specta::{collect_commands, Builder, Casing};
 
 mod cli_runner;
 mod environment;
@@ -13,6 +14,86 @@ mod thumbnails;
 mod video_server;
 
 pub use thumbnails::{extract_brightness_window_impl, BrightnessWindow};
+
+// #614: dev-only `dev_force_panic` is gated by `#[cfg(debug_assertions)]`.
+// `collect_commands!` does not accept `#[cfg]` attributes on its arguments,
+// so we define debug (30 commands) and release (29 commands) builders separately.
+#[cfg(debug_assertions)]
+fn specta_builder() -> Builder<tauri::Wry> {
+    Builder::<tauri::Wry>::new()
+        .dangerously_cast_bigints_to_number()
+        .function_casing(Casing::SnakeCase)
+        .commands(collect_commands![
+            cli_runner::export::enumerate_h264_encoders,
+            cli_runner::export::start_export,
+            cli_runner::minimap::start_minimap,
+            cli_runner::minimap::detect_minimap_regions,
+            cli_runner::indicators::start_indicators,
+            cli_runner::clips::start_clips,
+            metadata::load_metadata,
+            metadata::get_metadata_mtime,
+            metadata::apply_changes,
+            metadata::save_draft,
+            metadata::load_draft,
+            metadata::clear_draft,
+            metadata::restore_from_original,
+            metadata::check_backup_exists,
+            video_server::register_video,
+            video_server::probe_video,
+            thumbnails::generate_match_thumbnails,
+            thumbnails::extract_brightness_window,
+            process_tracker::is_process_running,
+            process_tracker::kill_tracked_processes,
+            process_tracker::force_exit_app,
+            process_tracker::open_folder_in_explorer,
+            cli_runner::detect::start_detect,
+            recent::read_recent,
+            recent::add_recent,
+            recent::clear_recent,
+            environment::get_log_dir,
+            environment::read_error_log_tail,
+            environment::probe_environment_info,
+            environment::dev_force_panic,
+        ])
+}
+
+#[cfg(not(debug_assertions))]
+fn specta_builder() -> Builder<tauri::Wry> {
+    Builder::<tauri::Wry>::new()
+        .dangerously_cast_bigints_to_number()
+        .function_casing(Casing::SnakeCase)
+        .commands(collect_commands![
+            cli_runner::export::enumerate_h264_encoders,
+            cli_runner::export::start_export,
+            cli_runner::minimap::start_minimap,
+            cli_runner::minimap::detect_minimap_regions,
+            cli_runner::indicators::start_indicators,
+            cli_runner::clips::start_clips,
+            metadata::load_metadata,
+            metadata::get_metadata_mtime,
+            metadata::apply_changes,
+            metadata::save_draft,
+            metadata::load_draft,
+            metadata::clear_draft,
+            metadata::restore_from_original,
+            metadata::check_backup_exists,
+            video_server::register_video,
+            video_server::probe_video,
+            thumbnails::generate_match_thumbnails,
+            thumbnails::extract_brightness_window,
+            process_tracker::is_process_running,
+            process_tracker::kill_tracked_processes,
+            process_tracker::force_exit_app,
+            process_tracker::open_folder_in_explorer,
+            cli_runner::detect::start_detect,
+            recent::read_recent,
+            recent::add_recent,
+            recent::clear_recent,
+            environment::get_log_dir,
+            environment::read_error_log_tail,
+            environment::probe_environment_info,
+        ])
+}
 
 pub fn run() {
     // #614 -- Rotate stale panic logs (>7 days) and detect unclean shutdown
@@ -90,76 +171,50 @@ pub fn run() {
             }
         });
 
-    // #614: dev-only `dev_force_panic` is gated by `#[cfg(debug_assertions)]`.
-    // `tauri::generate_handler!` does not accept `#[cfg]` attributes on its
-    // arguments, so we build the handler list twice and pick at compile time.
-    #[cfg(debug_assertions)]
-    let builder = builder.invoke_handler(tauri::generate_handler![
-        cli_runner::export::enumerate_h264_encoders,
-        cli_runner::export::start_export,
-        cli_runner::minimap::start_minimap,
-        cli_runner::minimap::detect_minimap_regions,
-        cli_runner::indicators::start_indicators,
-        cli_runner::clips::start_clips,
-        metadata::load_metadata,
-        metadata::get_metadata_mtime,
-        metadata::apply_changes,
-        metadata::save_draft,
-        metadata::load_draft,
-        metadata::clear_draft,
-        metadata::restore_from_original,
-        metadata::check_backup_exists,
-        video_server::register_video,
-        video_server::probe_video,
-        thumbnails::generate_match_thumbnails,
-        thumbnails::extract_brightness_window,
-        process_tracker::is_process_running,
-        process_tracker::kill_tracked_processes,
-        process_tracker::force_exit_app,
-        process_tracker::open_folder_in_explorer,
-        cli_runner::detect::start_detect,
-        recent::read_recent,
-        recent::add_recent,
-        recent::clear_recent,
-        environment::get_log_dir,
-        environment::read_error_log_tail,
-        environment::probe_environment_info,
-        environment::dev_force_panic,
-    ]);
-    #[cfg(not(debug_assertions))]
-    let builder = builder.invoke_handler(tauri::generate_handler![
-        cli_runner::export::enumerate_h264_encoders,
-        cli_runner::export::start_export,
-        cli_runner::minimap::start_minimap,
-        cli_runner::minimap::detect_minimap_regions,
-        cli_runner::indicators::start_indicators,
-        cli_runner::clips::start_clips,
-        metadata::load_metadata,
-        metadata::get_metadata_mtime,
-        metadata::apply_changes,
-        metadata::save_draft,
-        metadata::load_draft,
-        metadata::clear_draft,
-        metadata::restore_from_original,
-        metadata::check_backup_exists,
-        video_server::register_video,
-        video_server::probe_video,
-        thumbnails::generate_match_thumbnails,
-        thumbnails::extract_brightness_window,
-        process_tracker::is_process_running,
-        process_tracker::kill_tracked_processes,
-        process_tracker::force_exit_app,
-        process_tracker::open_folder_in_explorer,
-        cli_runner::detect::start_detect,
-        recent::read_recent,
-        recent::add_recent,
-        recent::clear_recent,
-        environment::get_log_dir,
-        environment::read_error_log_tail,
-        environment::probe_environment_info,
-    ]);
+    let specta = specta_builder();
+    let builder = builder.invoke_handler(specta.invoke_handler());
 
     builder
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(all(test, debug_assertions))]
+mod specta_bindings_tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn render_ts_bindings() -> String {
+        let tmp = tempfile::NamedTempFile::new().expect("create temp file for tauri bindings");
+        let tmp_path = tmp.path().to_path_buf();
+        specta_builder()
+            .export(specta_typescript::Typescript::default(), &tmp_path)
+            .expect("export tauri-specta typescript bindings");
+        let raw = std::fs::read_to_string(&tmp_path).expect("read generated tauri bindings");
+        raw.replace("\r\n", "\n")
+    }
+
+    #[test]
+    fn tauri_bindings_ts_is_up_to_date() {
+        let generated = render_ts_bindings();
+        let target = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../src/types/tauri-bindings.generated.ts");
+
+        if std::env::var_os("UPDATE_TAURI_BINDINGS").as_deref() == Some("1".as_ref()) {
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent).expect("create gui/src/types directory");
+            }
+            std::fs::write(&target, &generated)
+                .expect("write gui/src/types/tauri-bindings.generated.ts");
+            return;
+        }
+
+        let existing = std::fs::read_to_string(&target)
+            .expect("read gui/src/types/tauri-bindings.generated.ts (run with UPDATE_TAURI_BINDINGS=1 to generate)")
+            .replace("\r\n", "\n");
+        assert!(
+            existing == generated,
+            "gui/src/types/tauri-bindings.generated.ts is out of date. Run:\n  UPDATE_TAURI_BINDINGS=1 cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml tauri_bindings_ts_is_up_to_date"
+        );
+    }
 }

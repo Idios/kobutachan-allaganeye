@@ -11,7 +11,7 @@ use crate::process_tracker::unix_process_group_of_child;
 use crate::process_util;
 
 /// #893 -- Request payload for the `start_minimap` Tauri command.
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StartMinimapRequest {
     pub metadata_path: String,
@@ -31,7 +31,7 @@ pub struct StartMinimapRequest {
 }
 
 /// #893 -- Pixel region for a minimap crop proposal.
-#[derive(serde::Serialize, Clone)]
+#[derive(serde::Serialize, Clone, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RegionPx {
     pub x: i64,
@@ -41,7 +41,7 @@ pub struct RegionPx {
 }
 
 /// #893 -- Single proposal returned by `detect_minimap_regions`.
-#[derive(serde::Serialize, Clone)]
+#[derive(serde::Serialize, Clone, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MinimapProposal {
     pub match_index: u32,
@@ -51,7 +51,7 @@ pub struct MinimapProposal {
 }
 
 /// #893 -- Request payload for `detect_minimap_regions`.
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct DetectMinimapRequest {
     pub metadata_path: String,

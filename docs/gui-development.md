@@ -58,6 +58,12 @@ cargo test           # Rust 単体テスト
 
 `cargo check` は `tauri.conf.json` の `frontendDist: "../dist"` を要求するため、**必ず `npm run build` を先に実行する必要がある**。
 
+Tauri command の型定義・invoke ラッパーは `tauri-specta =2.0.0-rc.30` によって `gui/src/types/tauri-bindings.generated.ts` へ自動生成される。`#[tauri::command]` やその入出力型を変更した場合は、以下のコマンドで再生成して commit する（CI `gui-rust-linux` が `git diff --exit-code` で鮮度を検証し、`doc-tauri-commands-drift` が Rust・`docs/tauri-commands.md`・生成 TS の 3 者一致を検査する）。
+
+```bash
+UPDATE_TAURI_BINDINGS=1 cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml tauri_bindings_ts_is_up_to_date
+```
+
 ## CSS 慣例 (Phase 2 以降)
 
 GUI のスタイルは CSS 変数 + CSS Modules で統一。詳細は [`ui-architecture.md` §10](ui-architecture.md#10-css-modules-慣例) を参照。要点:

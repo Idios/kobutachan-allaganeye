@@ -19,7 +19,7 @@ use crate::process_util;
 /// `encoder_kind` is the title-cased enum variant name (`"Nvenc"`,
 /// `"Libx264"`, `"Qsv"`, `"Amf"`) that the frontend renders as the
 /// encoder badge ("NVENC x3" etc.).
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, serde::Serialize, serde::Deserialize, specta::Type)]
 pub struct EncoderSlotJson {
     pub slot_index: u32,
     pub encoder_kind: String,
@@ -28,7 +28,7 @@ pub struct EncoderSlotJson {
 
 /// #761 -- Request shape for `enumerate_h264_encoders`. Frontend supplies
 /// the metadata.json `system_info` slice.
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct EnumerateEncodersRequest {
     pub vendors: Vec<String>,
@@ -94,7 +94,7 @@ pub async fn enumerate_h264_encoders(
 
 
 /// #761 -- Request shape for `start_export` Tauri command.
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StartExportRequest {
     /// Full metadata JSON content (in-memory edited state). Passed via

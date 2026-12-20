@@ -14,7 +14,7 @@ use crate::process_util;
 /// (`None` = CLI 既定の write をそのまま使う)。`region` は自動キャリブレーションが
 /// 失敗したときの fallback (`X,Y,W,H` ピクセル) で、CLI 側では `--region` と
 /// `--recalibrate` が排他 (同時指定は exit 5)。
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StartIndicatorsRequest {
     pub metadata_path: String,
@@ -37,7 +37,7 @@ pub struct StartIndicatorsRequest {
 /// `anchor_x` / `anchor_y` はフレーム幅・高さで正規化したアンカー位置、`scale` は
 /// 1080p 参照レイアウトに対する倍率、`support` は合意に寄与したフレーム数、
 /// `source` は `"anchor"` (自動解決) / `"user"` (`--region` 由来) のいずれか。
-#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
+#[derive(Debug, serde::Serialize, serde::Deserialize, Clone, specta::Type)]
 pub struct IndicatorLayoutPayload {
     pub anchor_x: f64,
     pub anchor_y: f64,
@@ -52,7 +52,7 @@ pub struct IndicatorLayoutPayload {
 /// `match_index` は区間開始が属する試合の index (どの試合にも入らない場合は null)。
 /// `evidence` は自由 object (`samples` など)。GUI は `signal_id` だけを見て、
 /// 未知の値は描画しない (docs/superpowers/specs/2026-11-16-l4-event-output-format-design.md)。
-#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
+#[derive(Debug, serde::Serialize, serde::Deserialize, Clone, specta::Type)]
 pub struct IndicatorEventPayload {
     pub signal_id: String,
     pub timestamp: f64,
@@ -63,7 +63,7 @@ pub struct IndicatorEventPayload {
 }
 
 /// #1106 -- `start_indicators` の戻り値 (CLI `--json` 最終行 `complete` の本体)。
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, serde::Serialize, serde::Deserialize, specta::Type)]
 pub struct IndicatorsResult {
     /// CLI が解決した metadata.json のパス。
     pub metadata: String,
