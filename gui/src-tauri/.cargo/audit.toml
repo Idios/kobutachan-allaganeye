@@ -7,16 +7,16 @@
 # `working-directory: gui/src-tauri` で実行するため、この位置でなければ台帳が効かない。
 #
 # **このファイルの ignore は vulnerability を黙らせられない** (CI の 2 pass 構成):
-#   pass 1 = repo root (cwd) で `cargo audit --file gui/src-tauri/Cargo.lock` → `<cwd>/.cargo` が
+#   pass 1 = repo root (cwd) で `cargo audit --file Cargo.lock` → `<cwd>/.cargo` が
 #            無いので ignore 0 件。vulnerability はここで必ず検査される
-#   pass 2 = ここ (gui/src-tauri) で `cargo audit --deny warnings` → 下の ignore を適用
+#   pass 2 = ここ (gui/src-tauri) で `cargo audit --file ../../Cargo.lock --deny warnings` → 下の ignore を適用
 # したがって、下に vulnerability の ID を足しても CI の pass 1 は red のままだが、**追加しては
 # いけない** (ignore は warning 専用の許可証である)。
 #
 # 運用:
 #   - ignore は「解消できないと判断した warning」だけ。**理由 + 追跡 issue を必ず添える**
 #     (追跡先: #1170 tauri 推移依存の unsound / unmaintained advisory)
-#   - 追加・変更したら `cd gui/src-tauri && cargo audit --deny warnings` が exit 0 になることを確認する
+#   - 追加・変更したら `cd gui/src-tauri && cargo audit --file ../../Cargo.lock --deny warnings` が exit 0 になることを確認する
 #   - upstream 更新で解消した ID は**削除する** (ignore を残すと新規発生を見落とす)
 #
 # 注意 (`$CARGO_HOME/audit.toml` の shadow): 手元に `$CARGO_HOME/audit.toml` があると、

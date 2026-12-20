@@ -1,0 +1,17 @@
+[package]
+name = "allaganeye-cli"
+version.workspace = true
+description = "Allagan Eye native CLI (workspace skeleton for Phase 3 Rust migration)"
+edition.workspace = true
+
+[[bin]]
+name = "allaganeye"
+path = "src/main.rs"
+
+[dependencies]
+allaganeye-core = { path = "../allaganeye-core" }
+
+[dev-dependencies]
+assert_cmd.workspace = true
+predicates.workspace = true
+insta.workspace = true

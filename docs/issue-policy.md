@@ -87,6 +87,8 @@ issue の優先度を示すラベル。全 issue に必須ではなく、優先�
 | path glob (regex 風) | scope label | 該当 prefix label |
 | --- | --- | --- |
 | `^allaganeye/` | l1-cli | bug / refactor / task |
+| `^crates/` | l1-cli | feat / refactor / task |
+| `^Cargo\.toml$` / `^Cargo\.lock$` | l1-cli | chore |
 | `^tests/` | l1-cli | test |
 | `^schemas/` | l1-cli | feat / task |
 | `^gui/src/` | l2a-gui | feat(gui) / fix(gui) |

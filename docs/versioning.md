@@ -25,10 +25,10 @@
 | --- | --- | --- |
 | `pyproject.toml` | `project.version` | CLI `allaganeye --version` |
 | `gui/src-tauri/tauri.conf.json` | `version` | Tauri bundle metadata / exe ファイルバージョン |
-| `gui/src-tauri/Cargo.toml` | `package.version` | `env!("CARGO_PKG_VERSION")` 経由で `probe_environment_info().allaganeye_version` (GUI の環境情報表示) |
+| `Cargo.toml` | `workspace.package.version` | `env!("CARGO_PKG_VERSION")` 経由で `allaganeye-gui` / `allaganeye-core` / `allaganeye-cli` のバージョン表示 |
 | `gui/package.json` | `version` | npm package metadata |
 | `gui/package-lock.json` | `version` と `packages[""].version` の**両方** | npm が `package.json` から同期 |
-| `gui/src-tauri/Cargo.lock` | `package[name=allaganeye-gui].version` | cargo が `Cargo.toml` から同期 |
+| `Cargo.lock` | `package[name=allaganeye-gui].version` / `package[name=allaganeye-core].version` / `package[name=allaganeye-cli].version` | cargo が workspace `Cargo.toml` から同期 |
 
 タグ push 時は [`.github/workflows/release-build.yml`](../.github/workflows/release-build.yml) の `version-check` job が
 全箇所と tag の一致を検証し、1 つでも不一致なら fail する (#911)。

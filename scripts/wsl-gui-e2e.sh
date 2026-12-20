@@ -599,7 +599,7 @@ if (( ! SKIP_BUILD )); then
   )
 fi
 
-BUILT_BIN="$REPO_ROOT/gui/src-tauri/target/debug/allaganeye-gui"
+BUILT_BIN="$REPO_ROOT/target/debug/allaganeye-gui"
 if [[ ! -x "$BUILT_BIN" ]]; then
   printf 'ERROR: built binary not found: %s\n' "$BUILT_BIN" >&2
   exit 1

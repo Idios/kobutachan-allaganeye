@@ -1,0 +1,17 @@
+[workspace]
+members = [
+  "gui/src-tauri",
+  "crates/allaganeye-core",
+  "crates/allaganeye-cli",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.5.0"
+edition = "2021"
+
+[workspace.dependencies]
+proptest = "=1.12.0"
+assert_cmd = "=2.2.2"
+predicates = "=3.1.4"
+insta = "=1.49.0"

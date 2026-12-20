@@ -83,10 +83,10 @@ VERSION_LOCATIONS: tuple[VersionLocation, ...] = (
         consumer="Tauri bundle metadata / exe ファイルバージョン",
     ),
     VersionLocation(
-        path="gui/src-tauri/Cargo.toml",
+        path="Cargo.toml",
         fmt="toml",
-        keys=(("package", "version"),),
-        consumer='env!("CARGO_PKG_VERSION") -> probe_environment_info().allaganeye_version',
+        keys=(("workspace", "package", "version"),),
+        consumer="[workspace.package].version -> allaganeye-gui / allaganeye-core / allaganeye-cli",
     ),
     VersionLocation(
         path="gui/package.json",
@@ -101,11 +101,25 @@ VERSION_LOCATIONS: tuple[VersionLocation, ...] = (
         consumer="npm が package.json から同期",
     ),
     VersionLocation(
-        path="gui/src-tauri/Cargo.lock",
+        path="Cargo.lock",
         fmt="toml",
         keys=(("version",),),
         select=("package", "name", "allaganeye-gui"),
-        consumer="cargo が Cargo.toml から同期",
+        consumer="cargo が workspace Cargo.toml から同期 (allaganeye-gui)",
+    ),
+    VersionLocation(
+        path="Cargo.lock",
+        fmt="toml",
+        keys=(("version",),),
+        select=("package", "name", "allaganeye-core"),
+        consumer="cargo が workspace Cargo.toml から同期 (allaganeye-core)",
+    ),
+    VersionLocation(
+        path="Cargo.lock",
+        fmt="toml",
+        keys=(("version",),),
+        select=("package", "name", "allaganeye-cli"),
+        consumer="cargo が workspace Cargo.toml から同期 (allaganeye-cli)",
     ),
 )
 

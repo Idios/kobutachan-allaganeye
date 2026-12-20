@@ -69,9 +69,10 @@ updates:
     commit-message:
       prefix: "chore(py-deps)"
 
-  # Cargo Workspace 導入後は `crates/` 等も追従対象に追加する。
+  # ルート統合 Cargo Workspace (`gui/src-tauri`, `crates/allaganeye-core`,
+  # `crates/allaganeye-cli`) の依存を追従する。
   - package-ecosystem: "cargo"
-    directory: "/gui/src-tauri"
+    directory: "/"
     target-branch: "develop-0.5.0"
     schedule:
       interval: "weekly"

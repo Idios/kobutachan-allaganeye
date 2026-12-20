@@ -345,8 +345,26 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: gui/src-tauri
+
+      - name: Download and verify cargo-nextest v0.9.154
+        shell: pwsh
+        env:
+          NEXTEST_VERSION: "0.9.154"
+          NEXTEST_SHA256: "5e12f72b603894c6e0a2b2b8c4421e1a3009633ff6ef49be8c85be61f43a9e83"
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'cargo-nextest.zip'
+          $dest = Join-Path $env:RUNNER_TEMP 'nextest-bin'
+          $url = "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$($env:NEXTEST_VERSION)/cargo-nextest-$($env:NEXTEST_VERSION)-x86_64-pc-windows-msvc.zip"
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $actual = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $env:NEXTEST_SHA256) {
+            throw "SHA256 mismatch for cargo-nextest: expected $($env:NEXTEST_SHA256), got $actual"
+          }
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Expand-Archive -Path $zip -DestinationPath $dest -Force
+          Add-Content -Path $env:GITHUB_PATH -Value $dest
+          & (Join-Path $dest 'cargo-nextest.exe') nextest --version
 
       - name: Install node dependencies
         working-directory: gui
@@ -356,8 +374,11 @@ jobs:
       # (tauri release-mode bundling 用) を無効化。lib test は custom_protocol /
       # asset_resolver / AssetResolver を参照しないことを grep で確認済。
       # build 時間短縮 + cargo dependency graph 縮小に寄与する。
-      - name: Cargo test (lib)
-        run: cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml
+      - name: Cargo nextest (core / cli)
+        run: cargo nextest run -p allaganeye-core -p allaganeye-cli
+
+      - name: Cargo nextest (gui lib)
+        run: cargo nextest run --lib --no-default-features -p allaganeye-gui
 
   gui-rust-linux:
     runs-on: ubuntu-latest
@@ -370,8 +391,21 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: gui/src-tauri
+
+      - name: Download and verify cargo-nextest v0.9.154
+        shell: bash
+        env:
+          NEXTEST_VERSION: "0.9.154"
+          NEXTEST_SHA256: "4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31"
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "${RUNNER_TEMP}/cargo-nextest.tar.gz" \
+            "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${NEXTEST_VERSION}/cargo-nextest-${NEXTEST_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${NEXTEST_SHA256}  ${RUNNER_TEMP}/cargo-nextest.tar.gz" | sha256sum -c -
+          mkdir -p "${RUNNER_TEMP}/nextest-bin"
+          tar -xzf "${RUNNER_TEMP}/cargo-nextest.tar.gz" -C "${RUNNER_TEMP}/nextest-bin"
+          echo "${RUNNER_TEMP}/nextest-bin" >> "$GITHUB_PATH"
+          "${RUNNER_TEMP}/nextest-bin/cargo-nextest" nextest --version
 
       - name: Install Linux Tauri build dependencies
         shell: bash
@@ -385,15 +419,18 @@ jobs:
 
       # Same flags as gui-rust (Windows): --no-default-features excludes the
       # custom-protocol feature, so the frontend dist is not needed.
-      - name: Cargo test (lib, Linux)
-        run: cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml
+      - name: Cargo nextest (core / cli, Linux)
+        run: cargo nextest run -p allaganeye-core -p allaganeye-cli
+
+      - name: Cargo nextest (gui lib, Linux)
+        run: cargo nextest run --lib --no-default-features -p allaganeye-gui
 
       - name: Verify generated tauri-bindings.generated.ts is up to date (PR 2-1b)
         shell: bash
         run: |
-          UPDATE_TAURI_BINDINGS=1 cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml tauri_bindings_ts_is_up_to_date
+          UPDATE_TAURI_BINDINGS=1 cargo test --lib --no-default-features -p allaganeye-gui tauri_bindings_ts_is_up_to_date
           if ! git diff --exit-code gui/src/types/tauri-bindings.generated.ts; then
-            echo "::error::gui/src/types/tauri-bindings.generated.ts is stale relative to gui/src-tauri/src/. Run 'UPDATE_TAURI_BINDINGS=1 cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml tauri_bindings_ts_is_up_to_date' locally and commit the result."
+            echo "::error::gui/src/types/tauri-bindings.generated.ts is stale relative to gui/src-tauri/src/. Run 'UPDATE_TAURI_BINDINGS=1 cargo test --lib --no-default-features -p allaganeye-gui tauri_bindings_ts_is_up_to_date' locally and commit the result."
             exit 1
           fi
 

@@ -160,7 +160,7 @@ PR 作成前のローカル自動チェックは、変更ファイル path に�
 | --- | --- | --- | --- |
 | **python-core** | `allaganeye/**/*.py`, `tests/**/*.py`, `pyproject.toml` | WSL2 (日常) / Windows (`win32` 専用テストは CI `python-windows-path-sandbox` で補完) | `ruff check .` / `ruff format --check .` / `ty check --python <repo root の .venv>` / `pytest` (slow 除外。リポジトリ直下の `.venv` 自動検出環境では `ty check` 単独可。手順は [`docs/developer-setup.md`](developer-setup.md) §4)。WSL2 では Linux 版 `pwsh` 導入により `tests/scripts/test_check_feature_announcement.py` も通る |
 | **gui-frontend** | `gui/src/**`, `gui/package.json`, `gui/tsconfig.json`, `gui/vite.config.ts`, `gui/.oxlintrc.json`, `gui/.oxfmtrc.json`, `gui/mutator.config.ts` | WSL2 (日常、Node 24+ で mutation 一元化) / Windows | `cd gui && npm run lint` / `npm run typecheck` / `npm test` / `npm run build` / `cd gui && npm run test:mutation:status`（`gui/src/**` / `mutator.config.ts` 変更時は PR 最終コミット前に `npm run test:mutation` で台帳更新、修正中は `--reporter` で差分確認のみ）/ `python3 scripts/check_screenshot_freshness.py`（再撮影は PR 最終コミット前に 1 回だけ） |
-| **gui-rust** | `gui/src-tauri/**` | WSL2 + CI `gui-rust` (`windows-latest`) | `cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml`（Windows API / WebView2 固有部は Windows 実機でも確認） |
+| **gui-rust** | `gui/src-tauri/**`, `crates/**`, `Cargo.toml`, `Cargo.lock` | WSL2 + CI `gui-rust` (`windows-latest`) | `cargo nextest run -p allaganeye-core -p allaganeye-cli` / `cargo nextest run --lib --no-default-features -p allaganeye-gui`（Windows API / WebView2 固有部は Windows 実機でも確認） |
 | **installer-pester** | `scripts/**/*.ps1`, `scripts/tests/**` | Windows + CI `installer-pester` | `Invoke-Pester -Path scripts/tests/`（WSL2 側からの PR は CI `installer-pester` でゲート） |
 | **docs-only** | `docs/**/*.md`, `README.md`, `CHANGELOG.md`, `AGENTS.md` のみ。コードファイル 0 件 | WSL2 / Windows | `bash scripts/check-markdownlint.sh` + 本 doc §「doc 節参照健全性確認」: §「<旧名>」grep で残骸ゼロ確認 |
 
@@ -242,7 +242,7 @@ CLI オプションを追加・変更・削除する PR は、Self-Test Report �
 
 変更規模に応じて PR 本文の書式を 2 段階に分ける。規模は **実質対象ファイル数 (`effective_files`)** と **実質追加行数 (`effective_added_lines`)** で数える（`scripts/check_scope.py` と `.github/scripts/check-pr-checklist.js` で同一判定）。
 
-- **規模集計から除外するファイル**: テストファイル（`tests/**`, `gui/src/**/*.{test,spec}.*`, `gui/src/test-setup.ts`, `gui/src-tauri/tests/**`, `scripts/tests/**`, `.github/scripts/**/*.test.*`）、生成物・台帳（`gui/mutation-baseline.json`, `gui/mutator.accepted.json`, `image/screenshot-manifest.json`, `allaganeye/metadata_types.py`, `gui/src/types/metadata.generated.ts`, `gui/src/types/tauri-bindings.generated.ts`）、計画・アーカイブ・監査文書（`docs/superpowers/**`, `docs/archive/**`, `docs/audits/**`）、純削除ファイル
+- **規模集計から除外するファイル**: テストファイル（`tests/**`, `gui/src/**/*.{test,spec}.*`, `gui/src/test-setup.ts`, `gui/src-tauri/tests/**`, `crates/*/tests/**`, `scripts/tests/**`, `.github/scripts/**/*.test.*`）、生成物・台帳（`gui/mutation-baseline.json`, `gui/mutator.accepted.json`, `image/screenshot-manifest.json`, `allaganeye/metadata_types.py`, `gui/src/types/metadata.generated.ts`, `gui/src/types/tauri-bindings.generated.ts`, `Cargo.lock`）、計画・アーカイブ・監査文書（`docs/superpowers/**`, `docs/archive/**`, `docs/audits/**`）、純削除ファイル
 - **実質対象ファイル数**: 上記を除外した変更ファイル数 / **実質追加行数**: 上記を除外した変更ファイルの追加行の合計（削除行は数えない）
 
 ### 1. Fast-Track（小規模変更）
