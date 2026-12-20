@@ -460,14 +460,17 @@ mod tests {
         "start_clips",
     ];
 
-    fn verify_apply_no_window_coverage(src: &str) -> Result<(), String> {
+    fn verify_apply_no_window_coverage_sources(sources: &[(&str, &str)]) -> Result<(), String> {
         use std::collections::{BTreeMap, BTreeSet};
 
-        let prod_cleaned = cleaned_production_source(src);
-        let funcs_vec = production_functions(&prod_cleaned);
         let mut funcs: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for (name, body) in funcs_vec {
-            funcs.entry(name).or_default().push(body);
+        let mut total_occurrences = 0usize;
+        for (_path, src) in sources {
+            let prod_cleaned = cleaned_production_source(src);
+            total_occurrences += prod_cleaned.matches("Command::new(").count();
+            for (name, body) in production_functions(&prod_cleaned) {
+                funcs.entry(name).or_default().push(body);
+            }
         }
 
         let actual_spawn_sites: BTreeSet<String> = funcs
@@ -506,10 +509,9 @@ mod tests {
             ));
         }
 
-        // Cross-check total `Command::new(` occurrences across the entire
-        // production source so a spawn hidden outside parsed functions (e.g.
-        // inside a macro or static initializer) can never slip past unnoticed.
-        let total_occurrences = prod_cleaned.matches("Command::new(").count();
+        // Cross-check total `Command::new(` occurrences across all production
+        // sources so a spawn hidden outside parsed functions (e.g. inside a
+        // macro or static initializer) can never slip past unnoticed.
         let accounted_occurrences: usize = expected_all
             .iter()
             .filter_map(|name| funcs.get(name))
@@ -545,6 +547,12 @@ mod tests {
             let bodies = funcs
                 .get(name)
                 .ok_or_else(|| format!("exempt spawn site `{name}` not found"))?;
+            if bodies.len() != 1 {
+                return Err(format!(
+                    "expected unique exempt function `{name}`, found {} definitions",
+                    bodies.len()
+                ));
+            }
             if bodies.iter().any(|b| b.contains("apply_no_window")) {
                 return Err(format!(
                     "exempt function `{name}` unexpectedly calls `apply_no_window`."
@@ -575,14 +583,19 @@ mod tests {
         count
     }
 
-    fn verify_tracked_spawn_site_coverage(src: &str) -> Result<(), String> {
+    fn verify_tracked_spawn_site_coverage_sources(sources: &[(&str, &str)]) -> Result<(), String> {
         use std::collections::{BTreeMap, BTreeSet};
 
-        let prod_cleaned = cleaned_production_source(src);
-        let funcs_vec = production_functions(&prod_cleaned);
         let mut funcs: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for (name, body) in funcs_vec {
-            funcs.entry(name).or_default().push(body);
+        let mut total_track_tokens = 0usize;
+        let mut decl_tokens = 0usize;
+        for (_path, src) in sources {
+            let prod_cleaned = cleaned_production_source(src);
+            total_track_tokens += count_ident_calls(&prod_cleaned, "track_child");
+            decl_tokens += prod_cleaned.matches("fn track_child(").count();
+            for (name, body) in production_functions(&prod_cleaned) {
+                funcs.entry(name).or_default().push(body);
+            }
         }
 
         let actual_tracked: BTreeSet<String> = funcs
@@ -609,10 +622,8 @@ mod tests {
             ));
         }
 
-        // Cross-check total `track_child(` call sites across production code
-        // (subtracting `fn track_child(` declaration(s), ignoring `untrack_child(`).
-        let total_track_tokens = count_ident_calls(&prod_cleaned, "track_child");
-        let decl_tokens = prod_cleaned.matches("fn track_child(").count();
+        // Cross-check total `track_child(` call sites across all production
+        // sources (subtracting `fn track_child(` declaration(s), ignoring `untrack_child(`).
         let total_track_calls = total_track_tokens.saturating_sub(decl_tokens);
         let accounted_calls: usize = expected_tracked
             .iter()
@@ -706,68 +717,67 @@ mod tests {
         let _ = child.wait().await;
     }
 
-    #[test]
-    fn lib_rs_applies_process_group_at_all_tracked_spawn_sites() {
-        let src = include_str!("../lib.rs");
-        verify_tracked_spawn_site_coverage(src).expect("tracked spawn site policy check failed");
-    }
-
-    #[test]
-    fn lib_rs_applies_apply_no_window_at_all_spawn_sites() {
-        // #679 / #742 -- covers all 10 non-UI spawn sites in lib.rs plus
-        // intentional exclusion of `open_folder_in_explorer`, and fails
-        // automatically whenever a new `Command::new(` site is introduced.
-        let src = include_str!("../lib.rs");
-        verify_apply_no_window_coverage(src).expect("apply_no_window spawn site check failed");
-    }
-
-    #[test]
-    fn other_tauri_modules_have_no_production_command_spawns() {
-        // Recursively scan every .rs file under `gui/src-tauri/src/` except
-        // `lib.rs` (including `process_util/mod.rs` itself and any future
-        // modules) so spawn sites cannot silently bypass `lib.rs` checks.
+    fn collect_all_src_rs_sources() -> Vec<(String, String)> {
         let src_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let lib_rs = src_dir.join("lib.rs");
         let mut rs_files = Vec::new();
         collect_rs_files_recursively(&src_dir, &mut rs_files);
-
-        let mut checked = 0usize;
-        for path in rs_files {
-            if path == lib_rs {
-                continue;
-            }
-            checked += 1;
-            let content = std::fs::read_to_string(&path)
-                .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
-            let prod = cleaned_production_source(&content);
-            let count = prod.matches("Command::new(").count();
-            assert_eq!(
-                count,
-                0,
-                "unexpected production Command::new( spawn ({count} occurrence(s)) in {}. \
-                 Keep spawn sites audited under process_util tests and \
-                 docs/process-tree-orphan-audit.md.",
-                path.display()
-            );
-        }
         assert!(
-            checked >= 6,
-            "expected at least 6 non-lib .rs files under {}, scanned {checked}",
-            src_dir.display()
+            rs_files.len() >= 7,
+            "expected at least 7 .rs files under {}, scanned {}",
+            src_dir.display(),
+            rs_files.len()
         );
+        rs_files
+            .into_iter()
+            .map(|path| {
+                let rel = path
+                    .strip_prefix(&src_dir)
+                    .unwrap_or(&path)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let content = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
+                (rel, content)
+            })
+            .collect()
+    }
+
+    fn as_source_refs(sources: &[(String, String)]) -> Vec<(&str, &str)> {
+        sources
+            .iter()
+            .map(|(path, content)| (path.as_str(), content.as_str()))
+            .collect()
+    }
+
+    #[test]
+    fn all_tauri_sources_apply_process_group_at_all_tracked_spawn_sites() {
+        let sources = collect_all_src_rs_sources();
+        let refs = as_source_refs(&sources);
+        verify_tracked_spawn_site_coverage_sources(&refs)
+            .expect("tracked spawn site policy check failed");
+    }
+
+    #[test]
+    fn all_tauri_sources_apply_no_window_at_all_spawn_sites() {
+        // #679 / #742 -- covers all 10 non-UI spawn sites across
+        // gui/src-tauri/src/**/*.rs plus intentional exclusion of
+        // `open_folder_in_explorer`, and fails automatically whenever a new
+        // `Command::new(` site is introduced in any module.
+        let sources = collect_all_src_rs_sources();
+        let refs = as_source_refs(&sources);
+        verify_apply_no_window_coverage_sources(&refs)
+            .expect("apply_no_window spawn site check failed");
     }
 
     #[test]
     fn verify_apply_no_window_coverage_rejects_unregistered_spawn_site() {
-        let mut src = include_str!("../lib.rs").to_string();
-        let insert_at = src
-            .find("\n#[cfg(test)]\nmod tests {")
-            .expect("lib.rs test module marker");
-        src.insert_str(
-            insert_at,
-            "\nasync fn rogue_unregistered_spawn() {\n    let _ = tokio::process::Command::new(\"ffmpeg\");\n}\n",
-        );
-        let err = verify_apply_no_window_coverage(&src)
+        let mut sources = collect_all_src_rs_sources();
+        sources.push((
+            "rogue_module.rs".to_string(),
+            "\nasync fn rogue_unregistered_spawn() {\n    let _ = tokio::process::Command::new(\"ffmpeg\");\n}\n".to_string(),
+        ));
+        let refs = as_source_refs(&sources);
+        let err = verify_apply_no_window_coverage_sources(&refs)
             .expect_err("unregistered Command::new site must fail verification");
         assert!(
             err.contains("rogue_unregistered_spawn"),
@@ -777,29 +787,28 @@ mod tests {
 
     #[test]
     fn verify_apply_no_window_coverage_rejects_spawn_inside_impl_and_nested_mod() {
-        let src = include_str!("../lib.rs");
-        let insert_at = src
-            .find("\n#[cfg(test)]\nmod tests {")
-            .expect("lib.rs test module marker");
+        let base_sources = collect_all_src_rs_sources();
 
-        let mut with_impl = src.to_string();
-        with_impl.insert_str(
-            insert_at,
-            "\nimpl VideoServer {\n    fn rogue_impl_spawn() {\n        let _ = tokio::process::Command::new(\"ffmpeg\");\n    }\n}\n",
-        );
-        let err_impl = verify_apply_no_window_coverage(&with_impl)
+        let mut with_impl = base_sources.clone();
+        with_impl.push((
+            "rogue_impl.rs".to_string(),
+            "\nimpl VideoServer {\n    fn rogue_impl_spawn() {\n        let _ = tokio::process::Command::new(\"ffmpeg\");\n    }\n}\n".to_string(),
+        ));
+        let impl_refs = as_source_refs(&with_impl);
+        let err_impl = verify_apply_no_window_coverage_sources(&impl_refs)
             .expect_err("Command::new inside impl method must fail verification");
         assert!(
             err_impl.contains("rogue_impl_spawn"),
             "error should name rogue_impl_spawn, got: {err_impl}"
         );
 
-        let mut with_mod = src.to_string();
-        with_mod.insert_str(
-            insert_at,
-            "\nmod rogue_submod {\n    pub fn nested_spawn() {\n        let _ = tokio::process::Command::new(\"ffprobe\");\n    }\n}\n",
-        );
-        let err_mod = verify_apply_no_window_coverage(&with_mod)
+        let mut with_mod = base_sources;
+        with_mod.push((
+            "rogue_mod.rs".to_string(),
+            "\nmod rogue_submod {\n    pub fn nested_spawn() {\n        let _ = tokio::process::Command::new(\"ffprobe\");\n    }\n}\n".to_string(),
+        ));
+        let mod_refs = as_source_refs(&with_mod);
+        let err_mod = verify_apply_no_window_coverage_sources(&mod_refs)
             .expect_err("Command::new inside nested mod must fail verification");
         assert!(
             err_mod.contains("nested_spawn"),
@@ -809,7 +818,11 @@ mod tests {
 
     #[test]
     fn verify_apply_no_window_coverage_rejects_missing_apply_no_window() {
-        let src = include_str!("../lib.rs");
+        let mut sources = collect_all_src_rs_sources();
+        let (_path, src) = sources
+            .iter_mut()
+            .find(|(_, content)| content.contains("async fn start_indicators("))
+            .expect("source defining start_indicators");
         let start = src
             .find("async fn start_indicators(")
             .expect("start_indicators");
@@ -820,8 +833,10 @@ mod tests {
         let mut mutated = String::with_capacity(src.len());
         mutated.push_str(&src[..call_pos]);
         mutated.push_str(&src[call_pos + "process_util::apply_no_window(&mut cmd);".len()..]);
+        *src = mutated;
 
-        let err = verify_apply_no_window_coverage(&mutated)
+        let refs = as_source_refs(&sources);
+        let err = verify_apply_no_window_coverage_sources(&refs)
             .expect_err("missing apply_no_window in start_indicators must fail");
         assert!(
             err.contains("start_indicators"),
@@ -831,36 +846,38 @@ mod tests {
 
     #[test]
     fn verify_apply_no_window_coverage_ignores_command_new_in_comments_and_strings() {
-        let mut src = include_str!("../lib.rs").to_string();
-        let insert_at = src
-            .find("\n#[cfg(test)]\nmod tests {")
-            .expect("lib.rs test module marker");
-        src.insert_str(
-            insert_at,
-            "\nfn doc_mention_only() {\n    // tokio::process::Command::new(\"fake\")\n    let _s = \"Command::new(fake)\";\n    let _r = r#\"Command::new(raw)\"#;\n}\n",
-        );
-        verify_apply_no_window_coverage(&src)
+        let mut sources = collect_all_src_rs_sources();
+        sources.push((
+            "doc_only.rs".to_string(),
+            "\nfn doc_mention_only() {\n    // tokio::process::Command::new(\"fake\")\n    let _s = \"Command::new(fake)\";\n    let _r = r#\"Command::new(raw)\"#;\n}\n".to_string(),
+        ));
+        let refs = as_source_refs(&sources);
+        verify_apply_no_window_coverage_sources(&refs)
             .expect("comments and string literals must not trigger false positives");
     }
 
     #[test]
     fn verify_tracked_spawn_site_coverage_rejects_unregistered_or_incomplete_tracked_site() {
-        let src = include_str!("../lib.rs");
-        let insert_at = src
-            .find("\n#[cfg(test)]\nmod tests {")
-            .expect("lib.rs test module marker");
-        let mut with_unregistered = src.to_string();
-        with_unregistered.insert_str(
-            insert_at,
-            "\nimpl VideoServer {\n    async fn rogue_tracked_site() {\n        let _ = track_child(TrackedChild::no_job(todo!())).await;\n    }\n}\n",
-        );
-        let err = verify_tracked_spawn_site_coverage(&with_unregistered)
+        let base_sources = collect_all_src_rs_sources();
+
+        let mut with_unregistered = base_sources.clone();
+        with_unregistered.push((
+            "rogue_tracked.rs".to_string(),
+            "\nimpl VideoServer {\n    async fn rogue_tracked_site() {\n        let _ = track_child(TrackedChild::no_job(todo!())).await;\n    }\n}\n".to_string(),
+        ));
+        let unregistered_refs = as_source_refs(&with_unregistered);
+        let err = verify_tracked_spawn_site_coverage_sources(&unregistered_refs)
             .expect_err("unregistered track_child site inside impl must fail");
         assert!(
             err.contains("rogue_tracked_site"),
             "error should name rogue_tracked_site, got: {err}"
         );
 
+        let mut without_job_sources = base_sources;
+        let (_path, src) = without_job_sources
+            .iter_mut()
+            .find(|(_, content)| content.contains("async fn start_minimap("))
+            .expect("source defining start_minimap");
         let start = src.find("async fn start_minimap(").expect("start_minimap");
         let job_rel = src[start..]
             .find("ProcessJob::new()")
@@ -870,8 +887,10 @@ mod tests {
         without_job.push_str(&src[..job_pos]);
         without_job.push_str("None::<process_util::job_object::ProcessJob>");
         without_job.push_str(&src[job_pos + "ProcessJob::new()".len()..]);
+        *src = without_job;
 
-        let err_job = verify_tracked_spawn_site_coverage(&without_job)
+        let without_job_refs = as_source_refs(&without_job_sources);
+        let err_job = verify_tracked_spawn_site_coverage_sources(&without_job_refs)
             .expect_err("missing ProcessJob::new() in start_minimap must fail");
         assert!(
             err_job.contains("start_minimap"),
