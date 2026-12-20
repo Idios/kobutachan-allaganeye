@@ -122,7 +122,7 @@ fn log_filename() -> String {
     format!("error-{y:04}{mo:02}{d:02}.log")
 }
 
-fn iso8601_now() -> String {
+pub(crate) fn iso8601_now() -> String {
     let (y, mo, d, h, mi, s) = now_components();
     format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}Z")
 }
