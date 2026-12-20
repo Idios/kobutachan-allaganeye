@@ -233,8 +233,8 @@ gui/
 ├── package.json             — React + Vite + TypeScript + Zustand + @tauri-apps/*
 ├── vite.config.ts           — dev server 127.0.0.1:1420 固定
 ├── tsconfig.json / tsconfig.node.json
-├── eslint.config.js         — ESLint 9 flat config
-├── .prettierrc.json
+├── .oxlintrc.json           — oxlint 設定
+├── .oxfmtrc.json            — oxfmt 設定
 ├── index.html               — SPA エントリ (React マウントポイント)
 ├── src/                     — フロントエンド TypeScript
 │   ├── main.tsx             — React root + F5/F12 等 production 時抑止

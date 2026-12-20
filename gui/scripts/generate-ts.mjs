@@ -13,8 +13,8 @@ const repoRoot = resolve(__dirname, '..', '..');
 const schemaPath = resolve(repoRoot, 'schemas', 'metadata.schema.json');
 const outPath = resolve(repoRoot, 'gui', 'src', 'types', 'metadata.generated.ts');
 
-// The eslint config ignores this output path, so we don't need an
-// eslint-disable banner — keep the header to a plain doc block.
+// The oxlint config ignores this output path, so we don't need a
+// lint-disable banner — keep the header to a plain doc block.
 const banner = [
   '/**',
   ' * AUTO-GENERATED -- DO NOT EDIT.',

@@ -199,7 +199,7 @@ required に指定する check は以下の 8 件。
 | check 名 | 定義元 | 役割 |
 | --- | --- | --- |
 | `python` | `.github/workflows/ci.yml` | ruff / ty / pytest |
-| `gui-frontend` | `.github/workflows/ci.yml` | eslint / tsc / vitest / vite build |
+| `gui-frontend` | `.github/workflows/ci.yml` | oxlint / tsc 7 / vitest / vite build |
 | `gui-rust` | `.github/workflows/ci.yml` | cargo check |
 | `installer-pester` | `.github/workflows/ci.yml` | installer スクリプトの Pester テスト |
 | `markdownlint` | `.github/workflows/markdownlint.yml` | rumdl v0.4.2 |

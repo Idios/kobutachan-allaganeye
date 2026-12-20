@@ -46,7 +46,8 @@ Tauri CLI が以下を並列起動する:
 
 ```bash
 cd gui
-npm run lint         # ESLint (flat config)
+npm run lint         # oxlint (.oxlintrc.json)
+npm run format:check # oxfmt --check (.oxfmtrc.json)
 npm run typecheck    # tsc --noEmit
 npm test             # vitest (jsdom + @testing-library/react)
 npm run build        # vite build → gui/dist/

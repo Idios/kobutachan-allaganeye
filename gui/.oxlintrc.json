@@ -1,0 +1,67 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": [
+    "dist/",
+    "src-tauri/target/",
+    "node_modules/",
+    ".vite/",
+    ".mutator/",
+    "src/types/metadata.generated.ts"
+  ],
+  "plugins": ["typescript", "react"],
+  "env": {
+    "browser": true,
+    "es2022": true
+  },
+  "rules": {
+    "eslint/no-unused-vars": "error",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "warn"
+  },
+  "overrides": [
+    {
+      "files": ["src/**/*.{ts,tsx}"],
+      "rules": {
+        "eslint/no-restricted-globals": [
+          "error",
+          {
+            "name": "confirm",
+            "message": "Tauri 2 WebView2 disables window.confirm. Use `import { ask } from \"@tauri-apps/plugin-dialog\"` instead. See docs/ui-interaction-spec.md §1.3."
+          },
+          {
+            "name": "alert",
+            "message": "Tauri 2 WebView2 disables window.alert. Use `import { message } from \"@tauri-apps/plugin-dialog\"` instead. See docs/ui-interaction-spec.md §1.3."
+          },
+          {
+            "name": "prompt",
+            "message": "Tauri 2 WebView2 disables window.prompt. Use plugin-dialog equivalents instead. See docs/ui-interaction-spec.md §1.3."
+          }
+        ],
+        "eslint/no-restricted-properties": [
+          "error",
+          {
+            "object": "window",
+            "property": "confirm",
+            "message": "Tauri 2 WebView2 disables window.confirm. Use `import { ask } from \"@tauri-apps/plugin-dialog\"` instead. See docs/ui-interaction-spec.md §1.3."
+          },
+          {
+            "object": "window",
+            "property": "alert",
+            "message": "Tauri 2 WebView2 disables window.alert. Use `import { message } from \"@tauri-apps/plugin-dialog\"` instead. See docs/ui-interaction-spec.md §1.3."
+          },
+          {
+            "object": "window",
+            "property": "prompt",
+            "message": "Tauri 2 WebView2 disables window.prompt. Use plugin-dialog equivalents instead. See docs/ui-interaction-spec.md §1.3."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["scripts/**/*.{js,mjs}"],
+      "env": {
+        "node": true
+      }
+    }
+  ]
+}
