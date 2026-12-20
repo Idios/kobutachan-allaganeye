@@ -146,7 +146,7 @@ PR 作成前の lint/test 要件は `docs/l2-workflow.md` §「## レビュー�
 | --- | --- |
 | ruff check | エラー 0 件 |
 | ruff format | 差分 0 件 |
-| pyright | エラー 0 件 |
+| ty check | エラー・警告 0 件 |
 | pytest | 全テスト pass（`slow` マーカー除外） |
 
 ## 既存テスト閾値との関係

@@ -265,13 +265,10 @@ def test_match_list_handles_missing_type_key(
     defensively; this test pins that contract so a future refactor to
     ``b["type"]`` fails loudly here rather than KeyError-ing at runtime.
     """
-    no_type_boundaries = cast(
-        "list[MatchBoundary]",
-        [
-            {"start": 0.0, "end": 600.0},
-            {"start": 610.0, "end": 1200.0},
-        ],
-    )
+    no_type_boundaries: Any = [
+        {"start": 0.0, "end": 600.0},
+        {"start": 610.0, "end": 1200.0},
+    ]
     mock_probe.return_value = PROBE_RESULT
     mock_detect.return_value = no_type_boundaries
     mock_split.return_value = _output_files(tmp_path)
@@ -3717,7 +3714,7 @@ class TestBuildMetadataPayloadElapsedTimestamps:
         )
         # Both new fields are present and serialised verbatim. Use .get() because
         # Metadata TypedDict marks them NotRequired (optional in JSON Schema for
-        # pre-#586 metadata.json compat); pyright otherwise warns on direct
+        # pre-#586 metadata.json compat); ty otherwise warns on direct
         # subscript access.
         assert payload.get("detection_started_at") == "2026-04-26T00:00:00Z"
         assert payload.get("detection_completed_at") == "2026-04-26T00:00:42Z"

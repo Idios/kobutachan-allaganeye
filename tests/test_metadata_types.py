@@ -9,7 +9,7 @@ Bridges the Python builder and the schema/codegen pair:
   ``Metadata`` TypedDict (so removing a JSON Schema property without
   updating the builder fails CI).
 
-These complement the static pyright check on the builder's return type.
+These complement the static ty check on the builder's return type.
 """
 
 from __future__ import annotations

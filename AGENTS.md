@@ -23,7 +23,7 @@
    - 曖昧と認識している判断点は独断で prescribe せず AskUserQuestion で多肢選択
    - 「Recommended 付き 2-4 択」が標準
 6. **NO PR CREATION WITHOUT VERIFIED CHECKS**
-   - PR 作成前に変更ファイル path に応じた自動チェック (Python: `ruff check .` / `ruff format --check .` / `pyright --pythonpath <venv python>` / `pytest`、GUI: `npm run lint` / `typecheck` / `test` / `build` / `cargo check` / **`npm run test:mutation:status`**) を全 pass させる。「軽微だから skip」「Python のみだから GUI 側不要」は Red Flag
+   - PR 作成前に変更ファイル path に応じた自動チェック (Python: `ruff check .` / `ruff format --check .` / `ty check` / `pytest`、GUI: `npm run lint` / `typecheck` / `test` / `build` / `cargo check` / **`npm run test:mutation:status`**) を全 pass させる。「軽微だから skip」「Python のみだから GUI 側不要」は Red Flag
    - **`gui/src/**` / `mutator.config.ts` 変更時の mutation 手順**は `docs/testing-guide.md` §「GUI mutation testing」が正（差分 2 pass、survivor の 1 件ずつトリアージ、台帳更新は PR マージ直前の最終コミット前に 1 回、accept `reason` に行番号を書かない）。ゲート条件と `--since` の解決は `gui/scripts/mutation.mjs` が正（`docs/declaration-catalog.md` の `mutation-gate-scope` / `gui-artifact-finalize-once` / `mutation-accept-reason-no-line-refs`）
    - README スクリーンショットの再撮影も PR マージ直前の最終コミット前に 1 回だけ行い、`python3 scripts/check_screenshot_freshness.py --update` を実行する
    - ロジック変更 (`gpu_detector.py` / `audio/*.py` / `video/detector.py` / `gui/src-tauri/**` 等) を含む場合は、ユーザー (Idios) に実機検証 (GPU / audio / 長時間動画 / GUI Tauri 起動) を `AskUserQuestion` で依頼する。「mock テスト pass = 実機検証不要」は Red Flag
@@ -82,8 +82,7 @@ FF14 PvPコンテンツ「フロントライン」の長時間録画動画（OBS
 ```bash
 pytest / pytest -m slow / pytest tests/test_detector.py
 ruff check . && ruff format --check .
-pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/python"          # WSL2 / Linux / macOS
-pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/Scripts/python.exe"  # Windows
+ty check --python "$(dirname "$(git rev-parse --git-common-dir)")/.venv"   # リポジトリ直下 (.venv 自動検出) では ty check 単独可
 bash scripts/check-markdownlint.sh   # --fix で自動修正、規約は docs/markdownlint-guide.md
 allaganeye detect <video_path> / split --from-metadata <metadata.json> / split <video_path> [-o DIR] [--gpu] [--workers N] [--no-cache] [--quiet] [-v]
 allaganeye --version / debug-brightness <video_path>

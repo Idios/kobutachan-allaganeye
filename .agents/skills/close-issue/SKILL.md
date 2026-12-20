@@ -173,7 +173,7 @@ git log origin/<baseRefName> --oneline -20  # マージ済 PR の commit が含�
   - long-running テスト (動画処理 / GPU / audio 統合)、UI 動作確認、リリース動作検証等
   - これらは PR レビュー段階で **PR 検証（実機 / slow test / GPU / audio 等の手動検証）** 実施済みを前提とする。実施記録 (PR コメント / issue コメント / メモリ) を確認し、未実施なら ユーザー (Idios) に PR 検証の実施を依頼してから再 dispatch
 - **動的検証 vs 実測必要 の判定基準** (境界明示):
-  - **動的検証可能** (skill 内で実行): unit/integration テストで `slow` マーカーなし + CI で実行されている範囲 + 30 秒以内目安。GPU/audio を伴わない CPU-only テスト。`ruff check` / `pyright` 等の静的解析。`pytest tests/test_x.py::test_y` で 1-2 件のみ単体実行
+  - **動的検証可能** (skill 内で実行): unit/integration テストで `slow` マーカーなし + CI で実行されている範囲 + 30 秒以内目安。GPU/audio を伴わない CPU-only テスト。`ruff check` / `ty check` 等の静的解析。`pytest tests/test_x.py::test_y` で 1-2 件のみ単体実行
   - **実測必要** (skill 範囲外、PR 検証の既実施確認のみ): `pytest -m slow`、動画処理 (1 分超)、GPU mode (`--gpu`)、audio 統合 (`audio/scan` フル走査)、UI 動作確認 (Tauri GUI 起動)、リリース動作検証
   - 判断に迷う場合は `AskUserQuestion` でユーザー (Idios) に分類確認
 - **PR 検証の既実施記録の取得とアクセス不可時の対応**:

@@ -21,7 +21,7 @@
 ### 拠点運用ルール
 
 - **単一チェックアウト運用**: **VS Code + WSL2**（ext4 の単一常設リポジトリ）と **VS Code + Windows**（NTFS 側の単一常設リポジトリ）を併用し、linked worktree 運用は行わずブランチを切り替える。各拠点の `.venv`・`gui/node_modules`・`gui/src-tauri/target`、WSL2 の `gui/.mutator` を再利用する。`/mnt/e` 越しに WSL2 からビルド・E2E・git 操作を行わない
-- **`.venv` 常設**: 各拠点のリポジトリ直下に `.venv` を 1 つ作り、`pyright --pythonpath` と `scripts/wsl-gui-e2e.sh` から参照する
+- **`.venv` 常設**: 各拠点のリポジトリ直下に `.venv` を 1 つ作り、`ty check --python` と `scripts/wsl-gui-e2e.sh` から参照する
 - **改行コード**: `.gitattributes` で `.sh` / `.py` / `.ts` / `.rs` / `.md` 等を `eol=lf`、`.bat` を `eol=crlf` に固定する（`.ps1` は UTF-8 BOM 保護のため未指定）
 - **テスト動画 (`test-data/`)**: `.gitignore` 済みのコピーを **Windows 側 clone のリポジトリ直下 `test-data/`** に置く（[`docs/testing-guide.md`](testing-guide.md) §テストデータの集約）。WSL2 側は動画を複製せず slow テストをスキップする
 - **ツール前提**: WSL2 は Python 3.11.18 (`uv`) / FFmpeg 8.1 / Node.js 24+ / `pwsh` / `shellcheck`（[`docs/developer-setup.md`](developer-setup.md) §1、[`docs/wsl-gui-test.md`](wsl-gui-test.md) §1）
@@ -158,7 +158,7 @@ PR 作成前のローカル自動チェックは、変更ファイル path に�
 
 | 種別 | 判定パターン | 実行拠点 | 実行する自動チェック |
 | --- | --- | --- | --- |
-| **python-core** | `allaganeye/**/*.py`, `tests/**/*.py`, `pyproject.toml` | WSL2 (日常) / Windows (`win32` 専用テストは CI `python-windows-path-sandbox` で補完) | `ruff check .` / `ruff format --check .` / `pyright --pythonpath <repo root の .venv の python>` / `pytest` (slow 除外)。**`--pythonpath` を省略しないこと**（PATH の python を見て false-red、#974。WSL2/Windows の copy-paste 形は [`docs/developer-setup.md`](developer-setup.md) §4）。WSL2 では Linux 版 `pwsh` 導入により `tests/scripts/test_check_feature_announcement.py` も通る |
+| **python-core** | `allaganeye/**/*.py`, `tests/**/*.py`, `pyproject.toml` | WSL2 (日常) / Windows (`win32` 専用テストは CI `python-windows-path-sandbox` で補完) | `ruff check .` / `ruff format --check .` / `ty check --python <repo root の .venv>` / `pytest` (slow 除外。リポジトリ直下の `.venv` 自動検出環境では `ty check` 単独可。手順は [`docs/developer-setup.md`](developer-setup.md) §4)。WSL2 では Linux 版 `pwsh` 導入により `tests/scripts/test_check_feature_announcement.py` も通る |
 | **gui-frontend** | `gui/src/**`, `gui/package.json`, `gui/tsconfig.json`, `gui/vite.config.ts`, `gui/eslint.config.js`, `gui/mutator.config.ts` | WSL2 (日常、Node 24+ で mutation 一元化) / Windows | `cd gui && npm run lint` / `npm run typecheck` / `npm test` / `npm run build` / `cd gui && npm run test:mutation:status`（`gui/src/**` / `mutator.config.ts` 変更時は PR 最終コミット前に `npm run test:mutation` で台帳更新、修正中は `--reporter` で差分確認のみ）/ `python3 scripts/check_screenshot_freshness.py`（再撮影は PR 最終コミット前に 1 回だけ） |
 | **gui-rust** | `gui/src-tauri/**` | WSL2 + CI `gui-rust` (`windows-latest`) | `cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml`（Windows API / WebView2 固有部は Windows 実機でも確認） |
 | **installer-pester** | `scripts/**/*.ps1`, `scripts/tests/**` | Windows + CI `installer-pester` | `Invoke-Pester -Path scripts/tests/`（WSL2 側からの PR は CI `installer-pester` でゲート） |
@@ -462,7 +462,7 @@ grep -rnE '(別 ?issue|別途 ?issue|後続 ?issue|follow-?up issue)[^#]*(で|�
 2. 必要なら `docs/metadata-spec.md` のテーブル / 説明を更新する
 3. `python scripts/codegen/generate.py` で `allaganeye/metadata_types.py` (TypedDict) と `gui/src/types/metadata.generated.ts` (interface) を再生成する
 4. [`gui/src/types/metadata.schema.ts`](../gui/src/types/metadata.schema.ts) の field set / required / nullable を JSON Schema と完全一致させる（refine 制約は zod 側のみ）
-5. [`allaganeye/commands/split_matches.py`](../allaganeye/commands/split_matches.py) の `_build_metadata_payload` を新しい必須フィールドに合わせて更新する（pyright が型で検出する）
+5. [`allaganeye/commands/split_matches.py`](../allaganeye/commands/split_matches.py) の `_build_metadata_payload` を新しい必須フィールドに合わせて更新する（`ty` で型エラーとして検出される）
 6. `metadata_types.py` / `metadata.generated.ts` を必ず commit する（CI が `git diff --exit-code` で fail する）
 
 ### CI ガードと refine 制約

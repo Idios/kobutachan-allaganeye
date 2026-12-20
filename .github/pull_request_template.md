@@ -68,7 +68,7 @@ heading 名は `pr-checklist.yml` の regex と完全一致させるため変更
 - [ ] `python3 scripts/check_scope.py --base origin/<base>` <!-- Pre-flight Step 2: 横断変更は --allow-multi-scope (理由: ...)、大規模変更は --allow-large (理由: ...) を追記 -->
 - [ ] `ruff check .` (python-core 変更時)
 - [ ] `ruff format --check .` (python-core 変更時)
-- [ ] `pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/python"` (WSL2/Linux/macOS。Windows は `.venv/Scripts/python.exe`、python-core 変更時)
+- [ ] `ty check --python "$(dirname "$(git rev-parse --git-common-dir)")/.venv"` (リポジトリ直下の `.venv` 自動検出環境では `ty check` 単独可、python-core 変更時)
 - [ ] `pytest` (python-core 変更時、slow 除外)
 - [ ] `cd gui && npm run lint` (gui-frontend 変更時)
 - [ ] `cd gui && npm run typecheck` (gui-frontend 変更時)

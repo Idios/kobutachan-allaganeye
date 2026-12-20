@@ -16,7 +16,7 @@ import signal
 import sys
 import threading
 from pathlib import Path
-from typing import Annotated, cast
+from typing import Annotated, Any
 
 import typer
 
@@ -69,7 +69,7 @@ def _load_metadata(metadata_path: Path | None, use_stdin: bool) -> dict:
     return json.loads(metadata_path.read_text(encoding="utf-8"))
 
 
-_REQUIRED_PATH: Path = cast("Path", ...)
+_REQUIRED_PATH: Any = ...
 
 
 def register(app: typer.Typer) -> None:

@@ -28,7 +28,7 @@
 #     tests/test_dependency_pins.py の検査対象からも静かに外れる。
 #
 # ここに書かないもの (理由):
-#   - ruff / pyright  : pyproject.toml の dev extras が exact pin の SSoT (#907)。
+#   - ruff / ty       : pyproject.toml の dev extras が exact pin の SSoT (#907)。
 #                       重複させると片方だけ bump したとき解決不能になる。
 #   - typer / click   : pyproject.toml の <0.25 / <8.4 が事実上 exact (#863)。
 #   - kobutachan-allaganeye 自身 : constraint 化すると `-e .` の解決に当たりうる。

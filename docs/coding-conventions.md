@@ -3,19 +3,18 @@
 ## 言語・バージョン
 
 - Python 3.11+
-- 型ヒント必須（pyright standard モード）
+- 型ヒント必須（`ty`、`pyproject.toml` の `[tool.ty]` 設定）
 
 ## フォーマッター / リンター
 
 - **ruff**: lint + format
-- **pyright**: 型チェック
+- **ty**: 型チェック
 - **rumdl**: Markdown ドキュメントの lint (CI)
 
 ```bash
 ruff check .
 ruff format --check .
-pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/python"          # WSL2 / Linux / macOS (#974、docs/developer-setup.md §4 参照)
-pyright --pythonpath "$(dirname "$(git rev-parse --git-common-dir)")/.venv/Scripts/python.exe"  # Windows
+ty check --python "$(dirname "$(git rev-parse --git-common-dir)")/.venv"   # リポジトリ直下 (.venv 自動検出) では ty check 単独可
 
 # Markdown (CI と同一 version で全 .md チェック)
 bash scripts/check-markdownlint.sh

@@ -31,9 +31,10 @@ htmlcov/
 # Local test video set (Windows-side copy, see docs/testing-guide.md)
 test-data/
 
-# Type checking
+# Type checking / lint caches
 .pyright/
 .mypy_cache/
+.rumdl_cache/
 
 # Local env / role overrides
 .env

@@ -18,6 +18,7 @@ exclude = [
   ".git",
   ".pytest_cache",
   ".ruff_cache",
+  ".rumdl_cache",
   "**/kobutachan_allaganeye.egg-info/**",
   "build",
   "build-cache",
