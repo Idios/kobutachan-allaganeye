@@ -1,8 +1,13 @@
 //! Allagan Eye core crate.
 //!
-//! Phase 3 (`PR 3-1` onward) migrates the Python domain logic here behind
-//! `FrameSource` and stateful online detectors. During `PR 2-3a`, this crate
-//! establishes the workspace layout and test stack (`proptest` + `insta`).
+//! Phase 3 migrates the Python domain logic here behind `FrameSource` and
+//! stateful online detectors. `PR 3-1a` adds `error`, `config`, `export::paths`,
+//! and promoted `integrity`.
+
+pub mod config;
+pub mod error;
+pub mod export;
+pub mod integrity;
 
 /// Package version baked in from `[workspace.package].version`.
 pub const CRATE_VERSION: &str = env!("CARGO_PKG_VERSION");
