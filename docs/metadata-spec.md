@@ -17,7 +17,7 @@
 | --- | --- | --- | --- |
 | Python | [`allaganeye/metadata_types.py`](../allaganeye/metadata_types.py) (`TypedDict`) | `datamodel-code-generator` | `python scripts/codegen/generate.py --py` |
 | TypeScript | [`gui/src/types/metadata.generated.ts`](../gui/src/types/metadata.generated.ts) (`interface`) | `json-schema-to-typescript` | `python scripts/codegen/generate.py --ts` (または `cd gui && npm run generate-types`) |
-| Rust | (生成しない) | — | `gui/src-tauri/src/lib.rs` は `serde_json::Value` で passthrough |
+| Rust | (生成しない) | — | `gui/src-tauri/src/metadata.rs` は `serde_json::Value` で passthrough |
 
 zod schema ([`gui/src/types/metadata.schema.ts`](../gui/src/types/metadata.schema.ts)) は手書き継続。zod でしか表現できない refine 制約 (`end_time >= start_time` 等) があるため。zod の field set / required は CI の `zod-schema-integrity.test.ts` (#612) が JSON Schema と照合する。
 

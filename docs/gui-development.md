@@ -38,7 +38,7 @@ Tauri CLI が以下を並列起動する:
 
 ファイル編集で HMR (hot module replacement) が発動する。Rust 側の変更は再ビルドが必要。
 
-> **WSL2 で `npm run tauri dev` を起動するときの `.venv` 要件**: Rust 側 `gui/src-tauri/src/lib.rs` の `resolve_python_fallback` は Linux 上で `PATH` から `python3` を解決する。そのため WSL2 で `detect` / `export` / `minimap` / `indicators` / `clips` 等の CLI サブコマンドを伴う動作確認を行うときは、**起動前に `.venv` を activate しておく**（`source "$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/activate"`）。また GUI 変更の評価自体は目視で済ませず、`scripts/wsl-gui-e2e.sh --workflow`（ヘッドレス、`.venv` 自動解決付き）を使うこと（`AGENTS.md` §Iron Law 6）。
+> **WSL2 で `npm run tauri dev` を起動するときの `.venv` 要件**: Rust 側 `gui/src-tauri/src/cli_runner/mod.rs` の `resolve_python_fallback` は Linux 上で `PATH` から `python3` を解決する。そのため WSL2 で `detect` / `export` / `minimap` / `indicators` / `clips` 等の CLI サブコマンドを伴う動作確認を行うときは、**起動前に `.venv` を activate しておく**（`source "$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/activate"`）。また GUI 変更の評価自体は目視で済ませず、`scripts/wsl-gui-e2e.sh --workflow`（ヘッドレス、`.venv` 自動解決付き）を使うこと（`AGENTS.md` §Iron Law 6）。
 >
 > **開発時は 1 インスタンスのみ実行可能** (#504): Vite dev server の port 1420 が `strictPort: true` で固定されているため、同時に 2 本目の `npm run tauri dev` を起動しようとすると `Port 1420 is already in use` で失敗する。配布版 (`tauri build` 後の .exe) は Vite を使わず axum HTTP サーバも ephemeral port を使うため、**複数起動の制約はない**。
 
