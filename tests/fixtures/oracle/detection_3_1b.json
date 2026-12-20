@@ -1,0 +1,400 @@
+{
+  "domain": "detection_3_1b",
+  "format": {
+    "duration_cases": [
+      {
+        "expected": "0m00s",
+        "sec": 0.0
+      },
+      {
+        "expected": "0m59s",
+        "sec": 59.9
+      },
+      {
+        "expected": "1m00s",
+        "sec": 60.0
+      },
+      {
+        "expected": "12m34s",
+        "sec": 754.2
+      },
+      {
+        "expected": "59m59s",
+        "sec": 3599.0
+      },
+      {
+        "expected": "1h00m",
+        "sec": 3600.0
+      },
+      {
+        "expected": "1h02m",
+        "sec": 3723.8
+      }
+    ],
+    "hms_cases": [
+      {
+        "expected": "00:00:00",
+        "sec": -5.0
+      },
+      {
+        "expected": "00:00:00",
+        "sec": 0.0
+      },
+      {
+        "expected": "00:00:59",
+        "sec": 59.9
+      },
+      {
+        "expected": "00:01:00",
+        "sec": 60.0
+      },
+      {
+        "expected": "00:12:34",
+        "sec": 754.2
+      },
+      {
+        "expected": "00:59:59",
+        "sec": 3599.0
+      },
+      {
+        "expected": "01:00:00",
+        "sec": 3600.0
+      },
+      {
+        "expected": "01:02:03",
+        "sec": 3723.8
+      }
+    ],
+    "indicator_summary_cases": [
+      {
+        "events": [],
+        "expected": "KO: 0 / ASSIST: 0 (0 intervals)"
+      },
+      {
+        "events": [
+          {
+            "signal_id": "ko_indicator"
+          },
+          {
+            "signal_id": "assist_indicator"
+          },
+          {
+            "signal_id": "ko_indicator"
+          },
+          {
+            "signal_id": "unknown_sig"
+          }
+        ],
+        "expected": "KO: 2 / ASSIST: 1 (4 intervals)"
+      }
+    ],
+    "timestamp_cases": [
+      {
+        "expected": "00:00",
+        "sec": 0.0
+      },
+      {
+        "expected": "00:59",
+        "sec": 59.9
+      },
+      {
+        "expected": "01:00",
+        "sec": 60.0
+      },
+      {
+        "expected": "12:34",
+        "sec": 754.2
+      },
+      {
+        "expected": "59:59",
+        "sec": 3599.0
+      },
+      {
+        "expected": "1:00:00",
+        "sec": 3600.0
+      },
+      {
+        "expected": "1:02:03",
+        "sec": 3723.8
+      }
+    ]
+  },
+  "metadata_writer": {
+    "atomic_write_no_tmp_leftover": true,
+    "read_cases": [
+      {
+        "error_contains": "not found",
+        "exit_code": 2,
+        "name": "missing",
+        "ok": false
+      },
+      {
+        "error_contains": "not valid JSON",
+        "exit_code": 2,
+        "name": "invalid_json",
+        "ok": false
+      },
+      {
+        "error_contains": "not valid JSON",
+        "exit_code": 2,
+        "name": "bom_rejected",
+        "ok": false
+      },
+      {
+        "error_contains": "root must be a JSON object",
+        "exit_code": 2,
+        "name": "non_object",
+        "ok": false
+      },
+      {
+        "error_contains": "unsupported schema_version",
+        "exit_code": 2,
+        "name": "future_version",
+        "ok": false
+      },
+      {
+        "exit_code": 0,
+        "keys": [
+          "note",
+          "schema_version",
+          "source"
+        ],
+        "name": "valid_with_note",
+        "ok": true
+      }
+    ],
+    "resolve_source_cases": [
+      {
+        "exit_code": 2,
+        "name": "missing_field",
+        "ok": false
+      },
+      {
+        "exit_code": 2,
+        "name": "empty_field",
+        "ok": false
+      },
+      {
+        "exit_code": 2,
+        "name": "missing_file",
+        "ok": false
+      },
+      {
+        "exit_code": 0,
+        "matched_video": true,
+        "name": "relative_ok",
+        "ok": true
+      },
+      {
+        "exit_code": 0,
+        "matched_video": true,
+        "name": "absolute_ok",
+        "ok": true
+      }
+    ]
+  },
+  "migrations": {
+    "apply_cases": [
+      {
+        "exit_code": 0,
+        "name": "current",
+        "ok": true,
+        "payload": {
+          "schema_version": "1",
+          "source": "a.mkv"
+        },
+        "result": {
+          "schema_version": "1",
+          "source": "a.mkv"
+        }
+      },
+      {
+        "exit_code": 0,
+        "name": "missing",
+        "ok": true,
+        "payload": {
+          "source": "a.mkv"
+        },
+        "result": {
+          "schema_version": "1",
+          "source": "a.mkv"
+        }
+      },
+      {
+        "exit_code": 2,
+        "name": "non_string_int",
+        "ok": false,
+        "payload": {
+          "schema_version": 42,
+          "source": "a.mkv"
+        }
+      },
+      {
+        "exit_code": 2,
+        "name": "explicit_null",
+        "ok": false,
+        "payload": {
+          "schema_version": null,
+          "source": "a.mkv"
+        }
+      },
+      {
+        "exit_code": 2,
+        "name": "missing_path_0",
+        "ok": false,
+        "payload": {
+          "schema_version": "0",
+          "source": "a.mkv"
+        }
+      }
+    ],
+    "check_cases": [
+      {
+        "exit_code": 0,
+        "name": "missing",
+        "ok": true,
+        "payload": {
+          "source": "a.mkv"
+        }
+      },
+      {
+        "exit_code": 0,
+        "name": "current",
+        "ok": true,
+        "payload": {
+          "schema_version": "1",
+          "source": "a.mkv"
+        }
+      },
+      {
+        "exit_code": 2,
+        "name": "future_99",
+        "ok": false,
+        "payload": {
+          "schema_version": "99",
+          "source": "a.mkv"
+        }
+      },
+      {
+        "exit_code": 2,
+        "name": "non_string_int",
+        "ok": false,
+        "payload": {
+          "schema_version": 1,
+          "source": "a.mkv"
+        }
+      },
+      {
+        "exit_code": 2,
+        "name": "non_string_bool",
+        "ok": false,
+        "payload": {
+          "schema_version": true,
+          "source": "a.mkv"
+        }
+      }
+    ],
+    "current_schema_version": "1"
+  },
+  "progress": {
+    "disabled_empty": true,
+    "emit_sequence": [
+      {
+        "completed": 10,
+        "elapsed_s": 1.5,
+        "phase": "scan",
+        "total": 100
+      },
+      {
+        "blackout_frames": 0,
+        "completed": 1,
+        "elapsed_s": 2.0,
+        "phase": "refine",
+        "total": 4
+      }
+    ]
+  },
+  "schema_version": 1,
+  "warnings": {
+    "default_warnings": [],
+    "sanitize_cases": [
+      {
+        "expected": [
+          {
+            "code": "x"
+          },
+          {
+            "code": "y"
+          },
+          {
+            "code": "z"
+          },
+          {
+            "code": "ok",
+            "context": {
+              "start": 1.0
+            },
+            "message_en": "m",
+            "severity": "warn"
+          }
+        ],
+        "input": [
+          {
+            "code": 123
+          },
+          {
+            "code": ""
+          },
+          {
+            "code": "x",
+            "severity": "bad"
+          },
+          {
+            "code": "y",
+            "context": "oops"
+          },
+          {
+            "code": "z",
+            "message_en": 5
+          },
+          {
+            "code": "ok",
+            "context": {
+              "start": 1.0
+            },
+            "extra_drop": true,
+            "message_en": "m",
+            "severity": "warn"
+          },
+          42,
+          "s",
+          {
+            "no_code": true
+          }
+        ],
+        "name": "mixed_entries"
+      },
+      {
+        "expected": [],
+        "input": "oops",
+        "name": "non_list_str"
+      },
+      {
+        "expected": [],
+        "input": null,
+        "name": "non_list_null"
+      },
+      {
+        "expected": [],
+        "input": {
+          "code": "x"
+        },
+        "name": "non_list_obj"
+      }
+    ],
+    "warning_codes": {
+      "indicators_failed": "KO / ASSIST indicator detection failed; the match boundaries were kept. Re-run `allaganeye indicators <metadata.json>` to retry.",
+      "post_match_trailing_dropped": "A trailing post-match segment was dropped because no scorebar was detected in its early candidate-match window; re-run with --keep-trailing to retain it."
+    }
+  }
+}

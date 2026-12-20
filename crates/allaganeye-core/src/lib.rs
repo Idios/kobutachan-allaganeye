@@ -1,10 +1,11 @@
 //! Allagan Eye core crate.
 //!
 //! Phase 3 migrates the Python domain logic here behind `FrameSource` and
-//! stateful online detectors. `PR 3-1a` adds `error`, `config`, `export::paths`,
-//! and promoted `integrity`.
+//! stateful online detectors. `PR 3-1a` added `error`, `config`,
+//! `export::paths`, and promoted `integrity`; `PR 3-1b` adds `detection`.
 
 pub mod config;
+pub mod detection;
 pub mod error;
 pub mod export;
 pub mod integrity;

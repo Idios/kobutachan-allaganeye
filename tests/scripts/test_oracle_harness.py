@@ -209,3 +209,7 @@ def test_generate_golden_write_and_check_drift(tmp_path: Path) -> None:
         )
         == 2
     )
+
+
+def test_real_oracle_fixtures_are_up_to_date() -> None:
+    assert generate_golden.main(["--check"]) == 0

@@ -1,0 +1,314 @@
+{
+  "config": {
+    "cases": [
+      {
+        "exit_code": 0,
+        "name": "defaults",
+        "overrides": {},
+        "valid": true
+      },
+      {
+        "exit_code": 0,
+        "name": "threshold_0",
+        "overrides": {
+          "blackout_threshold": 0.0
+        },
+        "valid": true
+      },
+      {
+        "exit_code": 0,
+        "name": "threshold_255",
+        "overrides": {
+          "blackout_threshold": 255.0
+        },
+        "valid": true
+      },
+      {
+        "exit_code": 0,
+        "name": "blackout_dur_0",
+        "overrides": {
+          "min_blackout_duration": 0.0
+        },
+        "valid": true
+      },
+      {
+        "exit_code": 0,
+        "name": "workers_4",
+        "overrides": {
+          "workers": 4
+        },
+        "valid": true
+      },
+      {
+        "exit_code": 0,
+        "name": "vendor_nvidia",
+        "overrides": {
+          "gpu_vendor": "nvidia"
+        },
+        "valid": true
+      },
+      {
+        "error_message": "--sample-interval must be positive, got 0.0",
+        "exit_code": 5,
+        "name": "sample_interval_0",
+        "overrides": {
+          "sample_interval": 0.0
+        },
+        "valid": false
+      },
+      {
+        "error_message": "--sample-interval must be positive, got -1.0",
+        "exit_code": 5,
+        "name": "sample_interval_neg",
+        "overrides": {
+          "sample_interval": -1.0
+        },
+        "valid": false
+      },
+      {
+        "error_message": "--blackout-threshold must be 0-255, got -1.0",
+        "exit_code": 5,
+        "name": "threshold_neg",
+        "overrides": {
+          "blackout_threshold": -1.0
+        },
+        "valid": false
+      },
+      {
+        "error_message": "--blackout-threshold must be 0-255, got 256.0",
+        "exit_code": 5,
+        "name": "threshold_256",
+        "overrides": {
+          "blackout_threshold": 256.0
+        },
+        "valid": false
+      },
+      {
+        "error_message": "--min-match-duration must be positive, got 0.0",
+        "exit_code": 5,
+        "name": "match_dur_0",
+        "overrides": {
+          "min_match_duration": 0.0
+        },
+        "valid": false
+      },
+      {
+        "error_message": "--min-match-duration must be positive, got -100.0",
+        "exit_code": 5,
+        "name": "match_dur_neg",
+        "overrides": {
+          "min_match_duration": -100.0
+        },
+        "valid": false
+      },
+      {
+        "error_message": "--min-blackout-duration must be non-negative, got -1.0",
+        "exit_code": 5,
+        "name": "blackout_dur_neg",
+        "overrides": {
+          "min_blackout_duration": -1.0
+        },
+        "valid": false
+      },
+      {
+        "error_message": "--workers must be at least 1, got 0",
+        "exit_code": 5,
+        "name": "workers_0",
+        "overrides": {
+          "workers": 0
+        },
+        "valid": false
+      },
+      {
+        "error_message": "--workers must be at least 1, got -1",
+        "exit_code": 5,
+        "name": "workers_neg",
+        "overrides": {
+          "workers": -1
+        },
+        "valid": false
+      },
+      {
+        "error_message": "--gpu-vendor must be one of auto/nvidia/amd/intel, got 'bogus'",
+        "exit_code": 5,
+        "name": "vendor_bad",
+        "overrides": {
+          "gpu_vendor": "bogus"
+        },
+        "valid": false
+      }
+    ],
+    "defaults": {
+      "blackout_threshold": 15.0,
+      "dry_run": false,
+      "gpu_vendor": null,
+      "keep_trailing": false,
+      "masked": false,
+      "min_blackout_duration": 3.0,
+      "min_match_duration": 300.0,
+      "no_cache": false,
+      "output_dir": "output",
+      "sample_interval": 1.0,
+      "use_gpu": null,
+      "vtuber": false,
+      "workers": null
+    },
+    "supported_extensions": [
+      ".avi",
+      ".mkv",
+      ".mov",
+      ".mp4"
+    ]
+  },
+  "domain": "foundation_3_1a",
+  "errors": {
+    "exit_codes": {
+      "config_validation": 5,
+      "detection": 4,
+      "general": 1,
+      "input_file": 2,
+      "integrity": 7,
+      "metadata_conflict": 6,
+      "video_processing": 3
+    },
+    "stderr_tail_bytes": 2000,
+    "verbose_cases": [
+      {
+        "context": {},
+        "expected": "",
+        "message": "boom",
+        "name": "empty"
+      },
+      {
+        "context": {
+          "command": "ffmpeg -i x.mp4",
+          "return_code": "1"
+        },
+        "expected": "  command: ffmpeg -i x.mp4\n  return_code: 1",
+        "message": "ffmpeg failed",
+        "name": "single_line"
+      },
+      {
+        "context": {
+          "stderr_tail": "line1\nline2\nline3"
+        },
+        "expected": "  stderr_tail:\n    line1\n    line2\n    line3",
+        "message": "x",
+        "name": "multi_line"
+      }
+    ]
+  },
+  "integrity": {
+    "cases": [
+      {
+        "exit_code": 0,
+        "name": "happy_path",
+        "ok": true
+      },
+      {
+        "exit_code": 0,
+        "name": "within_tolerance",
+        "ok": true
+      },
+      {
+        "exit_code": 7,
+        "missing": [
+          "absent.bin"
+        ],
+        "name": "missing_file",
+        "ok": false,
+        "size_mismatch": []
+      },
+      {
+        "exit_code": 7,
+        "missing": [],
+        "name": "size_mismatch",
+        "ok": false,
+        "size_mismatch": [
+          {
+            "actual": 50,
+            "expected": 100,
+            "path": "tiny.bin"
+          }
+        ]
+      },
+      {
+        "error_contains": "files",
+        "exit_code": 7,
+        "name": "missing_files_key",
+        "ok": false
+      },
+      {
+        "error_contains": "invalid JSON",
+        "exit_code": 7,
+        "name": "bom_rejected",
+        "ok": false
+      }
+    ]
+  },
+  "paths": {
+    "path_error_note_cases": [
+      {
+        "errno": 36,
+        "expected": " (path is too long; shorten the output directory path)",
+        "name": "errno_36",
+        "path": "/videos/x",
+        "winerror": null
+      },
+      {
+        "errno": null,
+        "expected": " (path is too long; shorten the output directory path)",
+        "name": "winerror_206",
+        "path": "C:\\x",
+        "winerror": 206
+      },
+      {
+        "errno": null,
+        "expected": " (path contains invalid characters for Windows file names)",
+        "name": "winerror_123_short_posix_eval",
+        "path": "C:\\short",
+        "winerror": 123
+      },
+      {
+        "errno": 13,
+        "expected": "",
+        "name": "errno_13_other",
+        "path": "/videos/x",
+        "winerror": null
+      }
+    ],
+    "strip_extended_prefix_cases": [
+      {
+        "expected": "C:\\videos\\match.mp4",
+        "input": "\\\\?\\C:\\videos\\match.mp4"
+      },
+      {
+        "expected": "\\\\server\\share\\videos\\match.mp4",
+        "input": "\\\\?\\UNC\\server\\share\\videos\\match.mp4"
+      },
+      {
+        "expected": "C:\\plain\\match.mp4",
+        "input": "C:\\plain\\match.mp4"
+      },
+      {
+        "expected": "/videos/plain/match.mp4",
+        "input": "/videos/plain/match.mp4"
+      }
+    ],
+    "utf16_units_cases": [
+      {
+        "expected": 3,
+        "input": "abc"
+      },
+      {
+        "expected": 5,
+        "input": "日本語パス"
+      },
+      {
+        "expected": 7,
+        "input": "a🎮b🎬c"
+      }
+    ]
+  },
+  "schema_version": 1
+}

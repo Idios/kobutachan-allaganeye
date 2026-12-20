@@ -477,7 +477,7 @@
       "test_funcs": 20,
       "category": "port-to-rust",
       "target_pr": "PR 3-1",
-      "status": "in-progress",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::config",
       "decouple_required": false
     },
@@ -782,7 +782,7 @@
       "test_funcs": 21,
       "category": "port-to-rust",
       "target_pr": "PR 3-1",
-      "status": "in-progress",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::integrity",
       "decouple_required": false
     },
@@ -875,7 +875,7 @@
       "test_funcs": 13,
       "category": "port-to-rust",
       "target_pr": "PR 3-1",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::detection::migrations",
       "decouple_required": false
     },
@@ -947,7 +947,7 @@
       "test_funcs": 6,
       "category": "port-to-rust",
       "target_pr": "PR 3-1",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::detection::progress",
       "decouple_required": false
     },
@@ -1141,7 +1141,7 @@
       "test_funcs": 7,
       "category": "port-to-rust",
       "target_pr": "PR 3-1",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::detection::warnings",
       "decouple_required": false
     }
