@@ -263,7 +263,7 @@ pub(crate) fn require_absolute_output_dir(output_dir: &str) -> Result<(), AppErr
 
 
 /// #761 -- Aggregate returned to frontend after Python exits.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, serde::Serialize, specta::Type)]
 pub struct ExportSummary {
     pub success: u32,
     pub failure: u32,

@@ -613,6 +613,7 @@ NON_RENDERING_SOURCES = (
     "gui/src/vite-env.d.ts",
     "gui/src/vitest-axe.d.ts",
     "gui/src/types/metadata.ts",
+    "gui/src/types/tauri-bindings.generated.ts",
 )
 
 

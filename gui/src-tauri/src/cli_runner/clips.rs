@@ -14,7 +14,7 @@ use crate::process_util;
 /// **1 始まりの `events[]` 位置**で、GUI の「選択した 1 件だけ切り抜く」を担う
 /// (空 = 全クリップ)。`overwrite` は既定 false で、既存クリップがあると CLI が
 /// exit 5 で拒否する (無確認の truncate を防ぐ)。
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct StartClipsRequest {
     pub metadata_path: String,
@@ -140,7 +140,7 @@ fn build_clips_argv(req: &StartClipsRequest) -> Vec<String> {
 
 /// #1131 -- `start_clips` の戻り値。`summary` 相当の件数に加えて、実際に
 /// 書き出したクリップの絶対パスを返す (GUI が「どこに出たか」を出すため)。
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, serde::Serialize, specta::Type)]
 pub struct ClipsResult {
     pub success: u32,
     pub failure: u32,

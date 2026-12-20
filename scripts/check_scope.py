@@ -84,6 +84,7 @@ _SIZE_EXCLUDED_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"^image/screenshot-manifest\.json$"),
     re.compile(r"^allaganeye/metadata_types\.py$"),
     re.compile(r"^gui/src/types/metadata\.generated\.ts$"),
+    re.compile(r"^gui/src/types/tauri-bindings\.generated\.ts$"),
     # Planning / archive / audit records
     re.compile(r"^docs/superpowers/"),
     re.compile(r"^docs/archive/"),

@@ -1,6 +1,6 @@
 # Tauri Commands リファレンス
 
-`gui/src-tauri/src/` 配下の全 `#[tauri::command]` の master 一覧。frontend (TypeScript) と backend (Rust) の error contract と invoke 経路を確定する doc。
+`gui/src-tauri/src/` 配下の全 `#[tauri::command]` の master 一覧。frontend (TypeScript) と backend (Rust) の error contract と invoke 経路を確定する doc。TypeScript の型付き bindings は `tauri-specta =2.0.0-rc.30` で [`gui/src/types/tauri-bindings.generated.ts`](../gui/src/types/tauri-bindings.generated.ts) へ決定的に生成し（再生成: `UPDATE_TAURI_BINDINGS=1 cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml tauri_bindings_ts_is_up_to_date`）、`scripts/check_tauri_commands_drift.py` が Rust・本 doc・TS bindings の 3 者一致を検査する（`dev_force_panic` は debug ビルドのみ登録され、release ビルドでは除外される）。
 
 ## エラー型 (migration 完了)
 

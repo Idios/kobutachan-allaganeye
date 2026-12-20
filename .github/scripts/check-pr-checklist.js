@@ -469,6 +469,7 @@ const SIZE_EXCLUDED_PATTERNS = [
   /^image\/screenshot-manifest\.json$/,
   /^allaganeye\/metadata_types\.py$/,
   /^gui\/src\/types\/metadata\.generated\.ts$/,
+  /^gui\/src\/types\/tauri-bindings\.generated\.ts$/,
   /^docs\/superpowers\//,
   /^docs\/archive\//,
   /^docs\/audits\//,

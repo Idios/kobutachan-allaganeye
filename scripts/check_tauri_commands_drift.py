@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""`docs/tauri-commands.md` と `gui/src-tauri/src/**/*.rs` のコマンド名集合を突合する。
+r"""`docs/tauri-commands.md`・`gui/src-tauri/src/**/*.rs`・`gui/src/types/tauri-bindings.generated.ts` のコマンド名集合を 3 者突合する。
 
 `.github/workflows/ci.yml` の `doc-tauri-commands-drift` job から引数なしで呼ばれる。
 標準ライブラリのみを使う (CI job に pip install を持たせないため)。
@@ -8,9 +8,9 @@ r"""`docs/tauri-commands.md` と `gui/src-tauri/src/**/*.rs` のコマンド名�
 
 exit code:
 
-* 0 -- Rust 側と doc 側の `#[tauri::command]` 名前集合が一致した
-* 1 -- drift (追加・削除・リネーム・重複定義・重複記載)
-* 2 -- 構造エラー (doc 不在 / `.rs` 0 件 / コマンド 0 件 / `fn` が続かない孤立属性 / 閉じ忘れ fence)
+* 0 -- Rust 側・doc 側・TS bindings 側の `#[tauri::command]` 名前集合が一致した
+* 1 -- drift (追加・削除・リネーム・重複定義・重複記載・bindings 乖離)
+* 2 -- 構造エラー (doc/bindings 不在 / `.rs` 0 件 / コマンド 0 件 / `fn` が続かない孤立属性 / 閉じ忘れ fence / `export const commands` ブロック欠損)
 """
 
 from __future__ import annotations
@@ -30,6 +30,10 @@ EXIT_STRUCTURAL = 2
 
 _RUST_SRC_GLOB = "gui/src-tauri/src/**/*.rs"
 _DOC_PATH = "docs/tauri-commands.md"
+_TS_BINDINGS_PATH = "gui/src/types/tauri-bindings.generated.ts"
+_TS_COMMANDS_HEADER = re.compile(r"export\s+const\s+commands\s*=\s*\{")
+_TS_INVOKE_TOKEN = re.compile(r"\b__TAURI_INVOKE\b")
+_TS_INVOKE_ARG = re.compile(r'\(\s*"([^"]+)"')
 
 _RUST_CHAR_LITERAL = re.compile(r"'(?:\\.|[^'\\\n])'")
 _TAURI_COMMAND_ATTR = re.compile(r"#\[\s*tauri\s*::\s*command(?:\s*\([^)]*\))?\s*\]")
@@ -266,6 +270,136 @@ def extract_doc_commands(doc_text: str) -> list[str]:
     return names
 
 
+def strip_ts_comments_and_non_invoke_strings(source: str) -> str:
+    """TS のコメント (`//`, `/* */`) を空白へ潰す (改行・長さ保存、文字列リテラルは保持)。"""
+    out = list(source)
+    n = len(source)
+    i = 0
+    while i < n:
+        ch = source[i]
+        if ch == "/" and i + 1 < n and source[i + 1] == "/":
+            while i < n and source[i] != "\n":
+                out[i] = " "
+                i += 1
+        elif ch == "/" and i + 1 < n and source[i + 1] == "*":
+            out[i] = out[i + 1] = " "
+            i += 2
+            while i < n:
+                if source[i] == "*" and i + 1 < n and source[i + 1] == "/":
+                    out[i] = out[i + 1] = " "
+                    i += 2
+                    break
+                if source[i] != "\n":
+                    out[i] = " "
+                i += 1
+        elif ch in ('"', "'", "`"):
+            quote = ch
+            i += 1
+            while i < n:
+                if source[i] == "\\":
+                    i += 2
+                    continue
+                if source[i] == quote:
+                    i += 1
+                    break
+                i += 1
+        else:
+            i += 1
+    return "".join(out)
+
+
+def _skip_ts_generic_args(source: str, start: int) -> int:
+    """`source[start]` が `<` のとき、対応する `>` の直後位置を返す (`=>` と文字列を無視)。"""
+    n = len(source)
+    i = start + 1
+    depth = 1
+    while i < n:
+        ch = source[i]
+        if ch in ('"', "'", "`"):
+            quote = ch
+            i += 1
+            while i < n:
+                if source[i] == "\\":
+                    i += 2
+                    continue
+                if source[i] == quote:
+                    i += 1
+                    break
+                i += 1
+            continue
+        if ch == "=" and i + 1 < n and source[i + 1] == ">":
+            i += 2
+            continue
+        if ch == "<":
+            depth += 1
+        elif ch == ">":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    raise GuardStructureError(
+        f"{_TS_BINDINGS_PATH} の `__TAURI_INVOKE<...>` が閉じられていない (offset={start})。"
+    )
+
+
+def extract_ts_binding_commands(ts_text: str) -> list[str]:
+    """`tauri-bindings.generated.ts` の `export const commands = { ... }` からコマンド名を抽出する。"""
+    cleaned = strip_ts_comments_and_non_invoke_strings(ts_text)
+    header = _TS_COMMANDS_HEADER.search(cleaned)
+    if header is None:
+        raise GuardStructureError(
+            f"{_TS_BINDINGS_PATH} に `export const commands = {{` ブロックが見つからない。"
+        )
+    start = header.end() - 1
+    depth = 0
+    end: int | None = None
+    i = start
+    n = len(cleaned)
+    while i < n:
+        ch = cleaned[i]
+        if ch in ('"', "'", "`"):
+            quote = ch
+            i += 1
+            while i < n:
+                if cleaned[i] == "\\":
+                    i += 2
+                    continue
+                if cleaned[i] == quote:
+                    i += 1
+                    break
+                i += 1
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                end = i + 1
+                break
+        i += 1
+    if end is None:
+        raise GuardStructureError(
+            f"{_TS_BINDINGS_PATH} の `export const commands = {{ ... }}` が閉じられていない。"
+        )
+    body = cleaned[header.end() : end - 1]
+    body_len = len(body)
+    commands: list[str] = []
+    for m in _TS_INVOKE_TOKEN.finditer(body):
+        pos = m.end()
+        while pos < body_len and body[pos].isspace():
+            pos += 1
+        if pos < body_len and body[pos] == "<":
+            pos = _skip_ts_generic_args(body, pos)
+            while pos < body_len and body[pos].isspace():
+                pos += 1
+        arg_match = _TS_INVOKE_ARG.match(body, pos)
+        if arg_match is not None:
+            name = arg_match.group(1).strip()
+            if name:
+                commands.append(name)
+    return commands
+
+
 def check_drift(repo_root: Path) -> tuple[int, list[str], int]:
     """突合結果 `(exit_code, messages, command_count)` を返す。"""
     doc_path = repo_root / _DOC_PATH
@@ -275,6 +409,15 @@ def check_drift(repo_root: Path) -> tuple[int, list[str], int]:
     if not doc_commands:
         raise GuardStructureError(
             f"{_DOC_PATH} の表からコマンド名を 1 件も取り出せなかった。"
+        )
+
+    ts_path = repo_root / _TS_BINDINGS_PATH
+    if not _is_file(ts_path):
+        raise GuardStructureError(f"{_TS_BINDINGS_PATH} が存在しない。")
+    ts_commands = extract_ts_binding_commands(_read(ts_path))
+    if not ts_commands:
+        raise GuardStructureError(
+            f"{_TS_BINDINGS_PATH} からコマンド名を 1 件も取り出せなかった。"
         )
 
     rust_paths = [p for p in _glob(repo_root, _RUST_SRC_GLOB) if _is_file(p)]
@@ -307,14 +450,38 @@ def check_drift(repo_root: Path) -> tuple[int, list[str], int]:
                 f"{_DOC_PATH} でコマンド `{name}` が {count} 回記載されている"
             )
 
+    ts_counts: dict[str, int] = defaultdict(int)
+    for name in ts_commands:
+        ts_counts[name] += 1
+    for name, count in sorted(ts_counts.items()):
+        if count > 1:
+            problems.append(
+                f"{_TS_BINDINGS_PATH} でコマンド `{name}` が {count} 回定義されている"
+            )
+
     rust_set = set(rust_locations)
     doc_set = set(doc_counts)
-    only_in_rust = sorted(rust_set - doc_set)
-    only_in_doc = sorted(doc_set - rust_set)
-    if only_in_rust:
-        problems.append(f"Rust 側にのみ存在 ({_DOC_PATH} に未記載): {only_in_rust}")
-    if only_in_doc:
-        problems.append(f"{_DOC_PATH} にのみ存在 (Rust 側に未定義): {only_in_doc}")
+    ts_set = set(ts_counts)
+    only_in_rust_vs_doc = sorted(rust_set - doc_set)
+    only_in_doc_vs_rust = sorted(doc_set - rust_set)
+    only_in_rust_vs_ts = sorted(rust_set - ts_set)
+    only_in_ts_vs_rust = sorted(ts_set - rust_set)
+    if only_in_rust_vs_doc:
+        problems.append(
+            f"Rust 側にのみ存在 ({_DOC_PATH} に未記載): {only_in_rust_vs_doc}"
+        )
+    if only_in_doc_vs_rust:
+        problems.append(
+            f"{_DOC_PATH} にのみ存在 (Rust 側に未定義): {only_in_doc_vs_rust}"
+        )
+    if only_in_rust_vs_ts:
+        problems.append(
+            f"Rust 側にのみ存在 ({_TS_BINDINGS_PATH} に未生成): {only_in_rust_vs_ts}"
+        )
+    if only_in_ts_vs_rust:
+        problems.append(
+            f"{_TS_BINDINGS_PATH} にのみ存在 (Rust 側に未定義): {only_in_ts_vs_rust}"
+        )
 
     if problems:
         return EXIT_DRIFT, problems, len(rust_set)
@@ -347,15 +514,17 @@ def main(argv: list[str] | None = None) -> int:
 
     if exit_code == EXIT_DRIFT:
         print(
-            "::error::docs/tauri-commands.md drift: command name mismatch. "
-            f"Update {_DOC_PATH} to match {_RUST_SRC_GLOB} (issue #619).",
+            "::error::Tauri command drift detected (3-way check). "
+            f"Sync {_RUST_SRC_GLOB}, {_DOC_PATH}, and {_TS_BINDINGS_PATH} (issue #619 / PR 2-1b).",
             file=sys.stderr,
         )
         for problem in problems:
             print(f"  - {problem}", file=sys.stderr)
         return EXIT_DRIFT
 
-    print(f"OK: {count} tauri commands documented (name-level match)")
+    print(
+        f"OK: {count} tauri commands matched across Rust, doc, and TS bindings (name-level 3-way match)"
+    )
     return EXIT_OK
 
 

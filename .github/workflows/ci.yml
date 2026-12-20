@@ -388,6 +388,15 @@ jobs:
       - name: Cargo test (lib, Linux)
         run: cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml
 
+      - name: Verify generated tauri-bindings.generated.ts is up to date (PR 2-1b)
+        shell: bash
+        run: |
+          UPDATE_TAURI_BINDINGS=1 cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml tauri_bindings_ts_is_up_to_date
+          if ! git diff --exit-code gui/src/types/tauri-bindings.generated.ts; then
+            echo "::error::gui/src/types/tauri-bindings.generated.ts is stale relative to gui/src-tauri/src/. Run 'UPDATE_TAURI_BINDINGS=1 cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml tauri_bindings_ts_is_up_to_date' locally and commit the result."
+            exit 1
+          fi
+
   doc-tauri-commands-drift:
     runs-on: ubuntu-latest
     steps:
@@ -398,9 +407,10 @@ jobs:
           python-version: "3.11.18"
 
       # scripts/check_tauri_commands_drift.py は標準ライブラリのみで動くため
-      # pip install を持たない。gui/src-tauri/src/**/*.rs の #[tauri::command] と
-      # docs/tauri-commands.md の名前集合を突合する (exit 1 = drift / exit 2 = 構造エラー)。
-      - name: Check tauri-commands.md drift vs gui/src-tauri/src/**/*.rs (name-level set-diff)
+      # pip install を持たない。gui/src-tauri/src/**/*.rs・docs/tauri-commands.md・
+      # gui/src/types/tauri-bindings.generated.ts の名前集合を 3 者突合する
+      # (exit 1 = drift / exit 2 = 構造エラー)。
+      - name: Check tauri-commands 3-way drift (Rust / doc / TS bindings)
         shell: bash
         run: python scripts/check_tauri_commands_drift.py
 

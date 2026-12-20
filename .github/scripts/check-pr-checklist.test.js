@@ -764,6 +764,7 @@ test('Stage 1-1 Fast-Track & Phase-split CI gates: 実質追加 150 行以上の
     { filename: 'allaganeye/cli.py', status: 'modified', additions: 80, deletions: 20, changes: 100 },
     { filename: 'tests/test_cli.py', status: 'modified', additions: 900, deletions: 0, changes: 900 },
     { filename: 'gui/mutation-baseline.json', status: 'modified', additions: 800, deletions: 800, changes: 1600 },
+    { filename: 'gui/src/types/tauri-bindings.generated.ts', status: 'added', additions: 900, deletions: 0, changes: 900 },
     { filename: 'docs/superpowers/plans/p.md', status: 'added', additions: 400, deletions: 0, changes: 400 },
   ];
   const excludedGreen = runCheckerProcess(

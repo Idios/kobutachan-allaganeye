@@ -6,7 +6,8 @@
     "node_modules/",
     ".vite/",
     ".mutator/",
-    "src/types/metadata.generated.ts"
+    "src/types/metadata.generated.ts",
+    "src/types/tauri-bindings.generated.ts"
   ],
   "plugins": ["typescript", "react"],
   "env": {

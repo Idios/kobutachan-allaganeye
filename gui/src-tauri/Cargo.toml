@@ -8,7 +8,10 @@ edition = "2021"
 tauri-build = { version = "=2.8.1", features = [] }
 
 [dependencies]
-tauri = { version = "=2.13.1", features = ["protocol-asset"] }
+tauri = { version = "=2.13.1", features = ["protocol-asset", "specta"] }
+specta = { version = "=2.0.0-rc.29", features = ["derive", "serde_json1", "function"] }
+specta-typescript = "=0.0.16"
+tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
 tauri-plugin-dialog = "=2.9.0"
 tauri-plugin-fs = "=2.8.0"
 serde = { version = "=1.0.230", features = ["derive"] }

@@ -650,6 +650,12 @@ def test_is_excluded_from_size_count() -> None:
         is True
     )
     assert (
+        check_scope.is_excluded_from_size_count(
+            "gui/src/types/tauri-bindings.generated.ts"
+        )
+        is True
+    )
+    assert (
         check_scope.is_excluded_from_size_count("docs/superpowers/plans/2026-12-18.md")
         is True
     )

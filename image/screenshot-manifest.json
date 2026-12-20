@@ -62,6 +62,7 @@
     "gui/src/test-setup.ts",
     "gui/src/**/*.d.ts",
     "gui/src/types/metadata.generated.ts",
+    "gui/src/types/tauri-bindings.generated.ts",
     "gui/src/types/metadata.schema.ts",
     "gui/src/types/metadata.ts",
     "gui/src/utils/**/*"
@@ -69,6 +70,7 @@
   "sources_sha256": "b774c8a43607d7ae246f2ce6bee14b980fb453599ae50a98fddbcca63dea399e",
   "notes": {
     "gui/src/types/metadata.generated.ts": "型定義のみの生成物 (scripts/codegen/generate.py)。TS の型は build で消えるため描画結果に影響しない。schema 変更のたびに撮り直しを要求しないよう exclude する。",
+    "gui/src/types/tauri-bindings.generated.ts": "tauri-specta が生成する Tauri IPC 型・invoke ラッパー (gui/src-tauri/src 由来)。画面描画に直接影響しないため、metadata.generated.ts と同様に exclude する。",
     "gui/src/types/metadata.schema.ts": "zod の検証定義のみ (画面を描画しない)。フィールド集合の追加/変更は表示に影響せず、JSON Schema との整合は zod-schema-integrity.test.ts が見る。schema 変更のたびに撮り直しを要求しないよう exclude する。",
     "gui/src/types/metadata.ts": "型定義の re-export shim のみ (実行時コードを持たない)。描画結果に影響しないため exclude する。",
     "gui/src/**/*.d.ts": "型宣言のみ (vite-env.d.ts / vitest-axe.d.ts)。build で消えるため描画結果に影響しない。",

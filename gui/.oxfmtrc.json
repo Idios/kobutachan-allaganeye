@@ -11,6 +11,7 @@
     ".vite/",
     ".mutator/",
     "src/types/metadata.generated.ts",
+    "src/types/tauri-bindings.generated.ts",
     "mutation-baseline.json",
     "mutator.accepted.json",
     "package-lock.json"

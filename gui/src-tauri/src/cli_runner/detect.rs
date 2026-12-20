@@ -20,7 +20,7 @@ use crate::process_util;
 /// All fields are optional so the frontend can pass only the controls
 /// the user adjusted; missing values are translated into "use the CLI
 /// default" by leaving the corresponding `--option` off the argv.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct DetectParams {
     pub blackout_threshold: Option<f64>,
@@ -114,7 +114,7 @@ pub struct DetectProgress {
 ///
 /// The frontend reads `metadata_path` and calls `load_metadata` to populate
 /// the complete screen.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct DetectResult {
     pub metadata_path: String,
     pub matches: u64,
