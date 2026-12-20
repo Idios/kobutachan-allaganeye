@@ -302,6 +302,9 @@ jobs:
         # semver GHSA-rfgr-cjwv-66j6 moderate) で再び fail したため、overrides を
         # minimatch 11.0.10 / semver 6.3.2 (typescript-estree 配下は 7.8.6) へ更新した。
         # 記録は docs/ci-security-audit.md §「minimatch / semver の 2026-12 advisory 対応」を参照。
+        #
+        # 2026-12-20 追記: PR 2-0b で eslint / typescript-eslint を oxlint へ置換したため、
+        # 上記の overrides を削除し 0 vulnerabilities を確認済み。
         run: npm audit --audit-level=moderate
 
   osv-scanner:

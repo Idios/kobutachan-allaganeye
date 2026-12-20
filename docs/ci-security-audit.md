@@ -218,6 +218,8 @@ cd gui && npm audit --json
 **解除トリガー**: eslint / typescript-eslint / @babel が上記 patched 版以上へ依存した時点で、
 対応する override を削除する。
 
+**解除完了 (2026-12-20, PR 2-0b)**: `eslint` / `typescript-eslint` / `prettier` を `oxlint 1.98.0` / `oxfmt 0.83.0` へ置き換えたため、`gui/package.json` の `overrides`（`minimatch` / `semver` / `@typescript-eslint/typescript-estree`）を削除した。削除後に `npm audit --audit-level=moderate`（`found 0 vulnerabilities`）および `osv-scanner v2.8.0`（308 packages、`No issues found`）で脆弱性 0 件を確認した。
+
 ### serde_json の 2026-12 advisory 対応 (2026-12-16)
 
 `cargo audit` が `serde_json 1.0.149` に対して RUSTSEC-2026-0659 / 0649 / 0650

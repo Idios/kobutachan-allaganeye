@@ -50,7 +50,7 @@
 
 **確定挙動**: confirm OK → 編集破棄（`metadata` を最後の persisted 状態に戻す）+ 遷移先の画面状態操作。confirm キャンセル → 編集保持、画面遷移なし。dirty=false（適用直後 / 編集なし）→ confirm スキップで即遷移。
 
-**lint 強制 (#643)**: `window.confirm` / `window.alert` / `window.prompt` の bare 呼び出しおよび `window.X` 経由 member access は `gui/eslint.config.js` の `no-restricted-globals` + `no-restricted-properties` で error にし、`npm run lint` / CI gui-frontend job を fail させる。
+**lint 強制 (#643)**: `window.confirm` / `window.alert` / `window.prompt` の bare 呼び出しおよび `window.X` 経由 member access は `gui/.oxlintrc.json` の `no-restricted-globals` + `no-restricted-properties` で error にし、`npm run lint` / CI gui-frontend job を fail させる。
 
 ### 1.4 sample mode (filePath==null) の read-only 明示
 
