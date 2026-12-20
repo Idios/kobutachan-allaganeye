@@ -161,6 +161,7 @@ Step 6「1 行記録」に必ずどちらか 1 行を書く（CI `validate-check
 | `allaganeye/audio/**/*.py` | 音声信号処理（サブディレクトリ含む） |
 | `allaganeye/export/**/*.py` | 並列 export / GPU encoder fallback / ffmpeg 起動（サブディレクトリ含む） |
 | `gui/src-tauri/src/**/*.rs` | Tauri command 境界（IPC write 境界、サブディレクトリ含む） |
+| `crates/**/*.rs` | Rust コア・CLI 実装（サブディレクトリ含む） |
 
 ##### Codex 起動・出力読み取り・fallback 記録
 

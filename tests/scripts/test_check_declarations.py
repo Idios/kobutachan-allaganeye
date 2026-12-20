@@ -75,6 +75,7 @@ EXPECTED_IDS = {
     "gui-artifact-finalize-once",
     "mutation-accept-reason-no-line-refs",
     "cli-gui-parity",
+    "test-migration-ledger",
 }
 
 

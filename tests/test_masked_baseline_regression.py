@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.cli_harness import build_cli_cmd
 from tests.sample_paths import sample_dir
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -77,16 +78,13 @@ def test_masked_detect_matches_pinned_baseline(
         pytest.skip(f"video not found: {video}")
 
     out_meta = tmp_output_dir / "metadata.json"
-    cmd = [
-        sys.executable,
-        "-m",
-        "allaganeye",
+    cmd = build_cli_cmd(
         "detect",
         str(video),
         "-o",
         str(tmp_output_dir),
         "--no-cache",
-    ]
+    )
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=7200)
     assert result.returncode == 0, f"detect failed: {result.stderr}"
     assert out_meta.exists(), "metadata.json not produced"

@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from tests.cli_harness import build_cli_cmd
 from tests.detection_cache import (
     clear_cache,
     compute_source_file_hashes,
@@ -172,3 +173,9 @@ def pytest_collection_modifyitems(
             "slow_* submarker without 'slow' (testing-guide.md の slow スーパーセット契約違反):\n"
             + "\n".join(f"  {nid}  -> @pytest.mark.slow を追加" for nid in violations)
         )
+
+
+@pytest.fixture
+def cli_cmd() -> Any:
+    """Return the binary-switching command builder (ALLAGANEYE_CLI_BIN=python|rust)."""
+    return build_cli_cmd

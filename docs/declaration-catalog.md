@@ -53,6 +53,7 @@
 | gui-artifact-finalize-once | GUI の mutation 台帳更新と README スクリーンショット再撮影は PR マージ直前の最終コミット前に 1 回だけ行う（修正中は `--reporter` での差分確認のみ） | docs/testing-guide.md | AGENTS.md, docs/l2-workflow.md, .agents/skills/impact-converge/SKILL.md, .github/pull_request_template.md, scripts/capture-readme-screens.mjs | prose-only | none | active |
 | mutation-accept-reason-no-line-refs | `gui/mutator.accepted.json` の `reason` にソース行番号を書かない（関数名・条件式・シンボル名で書く） | docs/testing-guide.md | AGENTS.md, tests/scripts/test_mutator_accepted_reasons.py | prose-only | none | active |
 | cli-gui-parity | CLI オプションと GUI 到達性（公開 / 非公開と理由）の対応表 | docs/ui-interaction-spec.md | docs/gui-development.md, docs/tuning-guide.md, docs/l2-workflow.md, .github/pull_request_template.md | prose-only | none | active |
+| test-migration-ledger | pytest 全ファイル分類と移行状態台帳 | docs/superpowers/specs/2026-12-20-pytest-migration-ledger.json | tests/**/*.py, scripts/check_test_migration_ledger.py | checked | ci:python:Check pytest migration ledger | active |
 
 ## 備考
 

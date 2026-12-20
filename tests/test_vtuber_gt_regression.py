@@ -22,13 +22,13 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
 
+from tests.cli_harness import build_cli_cmd
 from tests.sample_paths import TEST_DATA_DIR
 
 _GT_DIR = Path(__file__).parent / "baselines" / "v0.3.0" / "vtuber-gt"
@@ -816,17 +816,14 @@ def test_vtuber_gt_match(gt_path, tmp_path):
     out = tmp_path / gt_path.stem
     env = {**os.environ, "PYTHONUTF8": "1", "ALLAGANEYE_INTEGRITY_SKIP": "1"}
     r = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "allaganeye",
+        build_cli_cmd(
             "detect",
             str(video),
             "--vtuber",
             "--no-cache",
             "-o",
             str(out),
-        ],
+        ),
         capture_output=True,
         text=True,
         timeout=3600,

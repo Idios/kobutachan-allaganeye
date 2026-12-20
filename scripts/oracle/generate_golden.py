@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Layer 1 Golden Fixture generator scaffold for Python-to-Rust migration.
+
+Domain generators register into ``GENERATOR_REGISTRY`` during Phase 3 (`PR 3-1`〜`PR 3-5`).
+Outputs canonical JSON (UTF-8, ``sort_keys=True``, LF, trailing newline) under
+``tests/fixtures/oracle/<domain>.json``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+DEFAULT_FIXTURE_DIR = Path("tests/fixtures/oracle")
+
+# Populated by PR 3-1〜PR 3-5 domain generators.
+GENERATOR_REGISTRY: dict[str, Callable[[], dict[str, Any]]] = {}
+
+
+def render_canonical_json(payload: dict[str, Any]) -> str:
+    """Serialize payload deterministically for cross-platform golden fixtures."""
+    return json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+
+
+def write_or_check_domain(
+    domain: str,
+    *,
+    output_dir: Path,
+    check: bool = False,
+    registry: dict[str, Callable[[], dict[str, Any]]] | None = None,
+) -> int:
+    """Generate or drift-check a single domain fixture. Returns exit code (0/1/2)."""
+    reg = GENERATOR_REGISTRY if registry is None else registry
+    generator = reg.get(domain)
+    if generator is None:
+        print(f"ERROR: unknown oracle domain: {domain!r}", file=sys.stderr)
+        return 2
+
+    target = output_dir / f"{domain}.json"
+    rendered = render_canonical_json(generator())
+    if check:
+        if not target.is_file():
+            print(f"DRIFT: missing fixture {target}", file=sys.stderr)
+            return 1
+        existing = target.read_text(encoding="utf-8")
+        if existing != rendered:
+            print(f"DRIFT: fixture out of date: {target}", file=sys.stderr)
+            return 1
+        print(f"OK: fixture up to date: {target}")
+        return 0
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    target.write_text(rendered, encoding="utf-8", newline="\n")
+    print(f"WROTE: {target}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--list", action="store_true", help="List registered oracle domains"
+    )
+    parser.add_argument(
+        "--domain", type=str, default=None, help="Domain fixture to generate/check"
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="Fixture output directory (default: tests/fixtures/oracle)",
+    )
+    parser.add_argument(
+        "--check", action="store_true", help="Fail with exit 1 on drift"
+    )
+    args = parser.parse_args(argv)
+
+    if args.list:
+        for name in sorted(GENERATOR_REGISTRY):
+            print(name)
+        return 0
+
+    repo_root = Path(__file__).resolve().parents[2]
+    output_dir = (
+        args.output_dir.resolve()
+        if args.output_dir is not None
+        else repo_root / DEFAULT_FIXTURE_DIR
+    )
+
+    if args.domain is not None:
+        return write_or_check_domain(
+            args.domain, output_dir=output_dir, check=args.check
+        )
+
+    if not GENERATOR_REGISTRY:
+        print("OK: no oracle domains registered yet (scaffold ready for PR 3-1)")
+        return 0
+
+    rc = 0
+    for name in sorted(GENERATOR_REGISTRY):
+        step_rc = write_or_check_domain(name, output_dir=output_dir, check=args.check)
+        if step_rc != 0:
+            rc = step_rc
+    return rc
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
