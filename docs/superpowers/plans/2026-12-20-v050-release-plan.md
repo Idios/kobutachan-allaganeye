@@ -43,6 +43,7 @@
 | 2026-12-20 | 俯瞰レビュー (`F1`–`F3`) | `G1〜G9`/`M1〜M9` の既存番号衝突と未定義、Cargo Workspace / `release-build.yml` / `security-audit.yml` / `dependabot.yml` / `metadata-schema` / `pyproject.toml` / `check_declarations.py` 内部依存の記載漏れ、ベースライン実測誤記（30 Tauri command / 8 CLI subcommand / 12 OpenCV 演算 / HSV S・V / 22,548 行 / 2,862 関数 / 72 非テスト TS ファイル）が判明した | §2.1・§4.2・§5.1・§6.1・§8（PR 2-3 / 3-6 / 3-8）・§9（v0.5.0 ゲート定義表 `G8–G12` / `M8–M11`）へ反映済み | `done` |
 | 2026-12-20 | 俯瞰レビュー (`F4`–`F9`) | Phase 6 の mutation 1 回化記述と毎 PR `mutation-baseline` の矛盾、`check-pr-checklist.js` 同期漏れ、`PR 0-4`/`2-0b`/`2-1`/`3-7b`/`4-4` の周辺更新漏れ、新規ガード 3 点セット・台帳登録漏れ、`AGENTS.md`（400/400）・`l2-workflow.md`（748/750）の行数余白ゼロ、大規模 PR の境界監査・分割方針、`triage 入力 4 系統`・`release` Step 0a-2 / 0c-2・`Portable ZIP 哲学` 整合、`tauri-specta` RC とメジャー更新束ねリスクが判明した | Global Constraints・§2.2・§4.2–4.3・§6.1–6.2・§7・§8・§9 へ反映済み | `done` |
 | 2026-12-20 | 俯瞰レビュー (`F10`–`F14`) | `D3` の `#951` 記載漏れ、`constraints.txt`（`black`/`isort`）と `real_audio_scan` マーカー整理漏れ、`actions/checkout` タグ形式明記、`indicators.npz` 記述精密化、重複説明の圧縮が判明した | `D3`・§2.1・§4.1・§6.2・§8 へ反映済み | `done` |
+| 2026-12-20 | PR 1-1 実測・俯瞰レビュー | `cb7f167` 時点で `allaganeye/` `.py` 行数 `22,564`、`tests/` `107` テストファイル（AST `2,870` 関数、`36/13/46/12`）+ 補助 `21` ファイルへ更新され、`keep-*` 側の `allaganeye` import 分離対象が判明した | PR 1-1 spec（`2026-12-20-rust-core-cli-unification-design.md`）および `2026-12-20-pytest-migration-ledger.json` を最新集計として参照する | `done` |
 
 ---
 

@@ -63,7 +63,7 @@ FF14 PvPコンテンツ「フロントライン」の長時間録画動画（OBS
 | L2: 配布・統合 | GUI + ゼロ環境構築配布 | Tauri 2.x + React 19 + TS | **リリース済み** (v0.2.0 / v0.2.1) |
 | L3: 配信形式対応 + 性能改善 | minimap 切抜き / masked 品質 / export 並列・ZIP size・detect 高速化 | OpenCV / template matching / NVENC・QSV・AMF / Tauri | **リリース済み** (v0.3.0) |
 | L4 (former L3): メタデータ化 | 自プレイヤーの KO / ASSIST 発生のタイムスタンプ化＋前後秒数指定の切り抜き | masked NCC + numpy / FFmpeg（`clips`） | 実装済み（0.4.0） |
-| L5: OBS プラグイン統合 | OBS 上で作業を完結できること（既存 GUI / CLI は置き換えない） | 未確定（#1107 で方式比較） | 未着手 |
+| L5: OBS プラグイン統合 | Rust 一本化（#1277）先行のうえ OBS 上で作業を完結（GUI / CLI は継続） | Rust コア設計確定（#1277 spec）、OBS 方式未確定（#1107） | 設計中（0.5.0） |
 | L6 (former L4): 価値評価 | 抽出イベントを rule-based でスコアリング | Python 純関数（`allaganeye/highlights/scoring.py`、#1049） | 実装済み（0.4.0、ML は精度検証後） |
 | L7 (former L5): 自動編集 | L6 の評価で価値の高いシーンを切り抜く | FFmpeg + `highlights/selection.py`（#135） | 実装済み（0.4.0。`clips --rank/--top` + GUI 上位 N 件） |
 
