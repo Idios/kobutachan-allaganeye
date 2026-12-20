@@ -2968,28 +2968,35 @@ fn probe_environment_info_inner() -> EnvironmentProbe {
 
     // OS name: prefer long_os_version() ("Microsoft Windows 11 ..."), then
     // fall back to "<name> <version>", then to std::env::consts::OS.
-    let os_name = match System::long_os_version() {
+    let os_name = match System::long_os_version().ok() {
         Some(s) if !s.trim().is_empty() => s.trim().to_string(),
-        _ => match (System::name(), System::os_version()) {
+        _ => match (System::name().ok(), System::os_version().ok()) {
             (Some(n), Some(v)) => format!("{} {}", n.trim(), v.trim()).trim().to_string(),
             (Some(n), None) => n.trim().to_string(),
             _ => std::env::consts::OS.to_string(),
         },
     };
 
-    // CPU + Memory
+    // CPU + Memory (sysinfo 0.40+ returns Result; treat probe failure as unknown)
     let mut sys = System::new_with_specifics(
         RefreshKind::nothing()
             .with_cpu(CpuRefreshKind::nothing())
             .with_memory(MemoryRefreshKind::nothing().with_ram()),
-    );
-    sys.refresh_cpu_list(CpuRefreshKind::nothing());
-    sys.refresh_memory();
-
-    let cpus = sys.cpus();
-    let logical = cpus.len();
-    let cpu_brand = cpus.first().map(|c| c.brand().trim().to_string());
-    let physical = System::physical_core_count();
+    )
+    .ok();
+    let (logical, cpu_brand, total_mem_bytes) = if let Some(sys) = sys.as_mut() {
+        sys.refresh_cpu_list(CpuRefreshKind::nothing());
+        sys.refresh_memory();
+        let cpus = sys.cpus();
+        (
+            cpus.len(),
+            cpus.first().map(|c| c.brand().trim().to_string()),
+            sys.total_memory(),
+        )
+    } else {
+        (0, None, 0)
+    };
+    let physical = System::physical_core_count().ok();
     let cpu_info = match cpu_brand.as_deref() {
         Some(brand) if !brand.is_empty() => match physical {
             Some(p) if p != logical && logical > 0 => format!("{} ({}C/{}T)", brand, p, logical),
@@ -3000,7 +3007,6 @@ fn probe_environment_info_inner() -> EnvironmentProbe {
         _ => "(unknown CPU)".to_string(),
     };
 
-    let total_mem_bytes = sys.total_memory();
     let memory_total_gb = if total_mem_bytes > 0 {
         Some(bytes_to_gb(total_mem_bytes))
     } else {
@@ -3011,10 +3017,10 @@ fn probe_environment_info_inner() -> EnvironmentProbe {
     let install_dir = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(std::path::Path::to_path_buf));
-    let disks = Disks::new_with_refreshed_list();
+    let disks = Disks::new_with_refreshed_list().ok();
 
-    let (disk_free_gb, disk_total_gb, disk_drive) = match install_dir {
-        Some(install) => {
+    let (disk_free_gb, disk_total_gb, disk_drive) = match (install_dir, disks.as_ref()) {
+        (Some(install), Some(disks)) => {
             let best = disks
                 .iter()
                 .filter(|d| install.starts_with(d.mount_point()))
@@ -3028,7 +3034,7 @@ fn probe_environment_info_inner() -> EnvironmentProbe {
                 None => (None, None, None),
             }
         }
-        None => (None, None, None),
+        _ => (None, None, None),
     };
 
     EnvironmentProbe {
