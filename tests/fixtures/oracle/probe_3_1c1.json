@@ -1,0 +1,268 @@
+{
+  "domain": "probe_3_1c1",
+  "ffmpeg_path": {
+    "error_messages": {
+      "linux": "ffmpeg not found. Install ffmpeg (LGPL build recommended) and ensure it is accessible.\n\nOptions:\n  1. Add ffmpeg to PATH\n  2. Set ALLAGANEYE_FFMPEG environment variable to the directory containing ffmpeg",
+      "macos": "ffmpeg not found. Install ffmpeg (LGPL build recommended) and ensure it is accessible.\n\nOptions:\n  1. Add ffmpeg to PATH\n  2. Set ALLAGANEYE_FFMPEG environment variable to the directory containing ffmpeg\n  3. Install via Homebrew: brew install ffmpeg (auto-discovered)",
+      "windows": "ffmpeg not found. Install ffmpeg (LGPL build recommended) and ensure it is accessible.\n\nOptions:\n  1. Add ffmpeg to PATH\n  2. Set ALLAGANEYE_FFMPEG environment variable to the directory containing ffmpeg\n  3. Download BtbN LGPL build from https://github.com/BtbN/FFmpeg-Builds/releases (ffmpeg-nX.Y-...-win64-lgpl-shared-X.Y.zip, recommended to match the Portable ZIP)\n  4. Existing winget Gyan.FFmpeg (GPL) installs are still auto-discovered as a fallback"
+    }
+  },
+  "probe": {
+    "ffprobe_json_cases": [
+      {
+        "exit_code": 0,
+        "name": "normal_mp4",
+        "ok": true,
+        "result": {
+          "audio_codec": "aac",
+          "codec": "h264",
+          "duration": 600.0,
+          "fps": 30.0,
+          "fps_den": 1,
+          "fps_num": 30,
+          "height": 1080,
+          "width": 1920
+        },
+        "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"width\": 1920, \"height\": 1080, \"r_frame_rate\": \"30/1\", \"avg_frame_rate\": \"30/1\", \"codec_name\": \"h264\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\"}], \"format\": {\"duration\": \"600.0\"}}"
+      },
+      {
+        "exit_code": 0,
+        "name": "ntsc_fractional",
+        "ok": true,
+        "result": {
+          "audio_codec": "aac",
+          "codec": "h264",
+          "duration": 600.0,
+          "fps": 59.94005994005994,
+          "fps_den": 1001,
+          "fps_num": 60000,
+          "height": 1080,
+          "width": 1920
+        },
+        "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"width\": 1920, \"height\": 1080, \"r_frame_rate\": \"60000/1001\", \"avg_frame_rate\": \"60000/1001\", \"codec_name\": \"h264\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\"}], \"format\": {\"duration\": \"600.0\"}}"
+      },
+      {
+        "exit_code": 0,
+        "name": "fallback_avg_fps",
+        "ok": true,
+        "result": {
+          "audio_codec": "aac",
+          "codec": "h264",
+          "duration": 600.0,
+          "fps": 29.0,
+          "fps_den": 1,
+          "fps_num": 29,
+          "height": 1080,
+          "width": 1920
+        },
+        "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"width\": 1920, \"height\": 1080, \"r_frame_rate\": \"0/0\", \"avg_frame_rate\": \"29/1\", \"codec_name\": \"h264\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\"}], \"format\": {\"duration\": \"600.0\"}}"
+      },
+      {
+        "exit_code": 3,
+        "name": "both_fps_invalid",
+        "ok": false,
+        "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"width\": 1920, \"height\": 1080, \"r_frame_rate\": \"0/0\", \"avg_frame_rate\": \"invalid\", \"codec_name\": \"h264\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\"}], \"format\": {\"duration\": \"600.0\"}}"
+      },
+      {
+        "exit_code": 0,
+        "name": "no_audio",
+        "ok": true,
+        "result": {
+          "audio_codec": null,
+          "codec": "h264",
+          "duration": 600.0,
+          "fps": 30.0,
+          "fps_den": 1,
+          "fps_num": 30,
+          "height": 1080,
+          "width": 1920
+        },
+        "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"width\": 1920, \"height\": 1080, \"r_frame_rate\": \"30/1\", \"avg_frame_rate\": \"30/1\", \"codec_name\": \"h264\"}], \"format\": {\"duration\": \"600.0\"}}"
+      },
+      {
+        "exit_code": 0,
+        "name": "missing_codecs",
+        "ok": true,
+        "result": {
+          "audio_codec": "unknown",
+          "codec": "unknown",
+          "duration": 600.0,
+          "fps": 30.0,
+          "fps_den": 1,
+          "fps_num": 30,
+          "height": 1080,
+          "width": 1920
+        },
+        "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"width\": 1920, \"height\": 1080, \"r_frame_rate\": \"30/1\", \"avg_frame_rate\": \"30/1\"}, {\"codec_type\": \"audio\"}], \"format\": {\"duration\": \"600.0\"}}"
+      },
+      {
+        "exit_code": 2,
+        "name": "no_video",
+        "ok": false,
+        "stdout": "{\"streams\": [{\"codec_type\": \"audio\", \"codec_name\": \"aac\"}], \"format\": {\"duration\": \"600.0\"}}"
+      },
+      {
+        "exit_code": 2,
+        "name": "empty_streams",
+        "ok": false,
+        "stdout": "{\"streams\": [], \"format\": {\"duration\": \"600.0\"}}"
+      },
+      {
+        "exit_code": 3,
+        "name": "invalid_json",
+        "ok": false,
+        "stdout": "{not-json"
+      },
+      {
+        "exit_code": 3,
+        "name": "missing_duration",
+        "ok": false,
+        "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"width\": 1920, \"height\": 1080, \"r_frame_rate\": \"30/1\", \"avg_frame_rate\": \"30/1\", \"codec_name\": \"h264\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\"}], \"format\": {}}"
+      },
+      {
+        "exit_code": 3,
+        "name": "duration_zero",
+        "ok": false,
+        "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"width\": 1920, \"height\": 1080, \"r_frame_rate\": \"30/1\", \"avg_frame_rate\": \"30/1\", \"codec_name\": \"h264\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\"}], \"format\": {\"duration\": \"0\"}}"
+      },
+      {
+        "exit_code": 3,
+        "name": "duration_negative",
+        "ok": false,
+        "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"width\": 1920, \"height\": 1080, \"r_frame_rate\": \"30/1\", \"avg_frame_rate\": \"30/1\", \"codec_name\": \"h264\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\"}], \"format\": {\"duration\": \"-5.0\"}}"
+      },
+      {
+        "exit_code": 3,
+        "name": "duration_non_numeric",
+        "ok": false,
+        "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"width\": 1920, \"height\": 1080, \"r_frame_rate\": \"30/1\", \"avg_frame_rate\": \"30/1\", \"codec_name\": \"h264\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\"}], \"format\": {\"duration\": \"N/A\"}}"
+      },
+      {
+        "exit_code": 3,
+        "name": "width_zero",
+        "ok": false,
+        "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"width\": 0, \"height\": 1080, \"r_frame_rate\": \"30/1\", \"avg_frame_rate\": \"30/1\", \"codec_name\": \"h264\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\"}], \"format\": {\"duration\": \"600.0\"}}"
+      },
+      {
+        "exit_code": 3,
+        "name": "height_zero",
+        "ok": false,
+        "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"width\": 1920, \"height\": 0, \"r_frame_rate\": \"30/1\", \"avg_frame_rate\": \"30/1\", \"codec_name\": \"h264\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\"}], \"format\": {\"duration\": \"600.0\"}}"
+      },
+      {
+        "exit_code": 3,
+        "name": "width_non_numeric",
+        "ok": false,
+        "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"width\": \"bad\", \"height\": 1080, \"r_frame_rate\": \"30/1\", \"avg_frame_rate\": \"30/1\", \"codec_name\": \"h264\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\"}], \"format\": {\"duration\": \"600.0\"}}"
+      },
+      {
+        "exit_code": 3,
+        "name": "height_non_numeric",
+        "ok": false,
+        "stdout": "{\"streams\": [{\"codec_type\": \"video\", \"width\": 1920, \"height\": \"bad\", \"r_frame_rate\": \"30/1\", \"avg_frame_rate\": \"30/1\", \"codec_name\": \"h264\"}, {\"codec_type\": \"audio\", \"codec_name\": \"aac\"}], \"format\": {\"duration\": \"600.0\"}}"
+      }
+    ],
+    "frame_rate_cases": [
+      {
+        "fps": 30.0,
+        "rate": "30/1",
+        "rational": [
+          30,
+          1
+        ]
+      },
+      {
+        "fps": 59.94005994005994,
+        "rate": "60000/1001",
+        "rational": [
+          60000,
+          1001
+        ]
+      },
+      {
+        "fps": 24.0,
+        "rate": "24/1",
+        "rational": [
+          24,
+          1
+        ]
+      },
+      {
+        "fps": 0.0,
+        "rate": "0/0",
+        "rational": [
+          0,
+          0
+        ]
+      },
+      {
+        "fps": 0.0,
+        "rate": "0/1",
+        "rational": [
+          0,
+          0
+        ]
+      },
+      {
+        "fps": 0.0,
+        "rate": "invalid",
+        "rational": [
+          0,
+          0
+        ]
+      },
+      {
+        "fps": 0.0,
+        "rate": "",
+        "rational": [
+          0,
+          0
+        ]
+      },
+      {
+        "fps": 0.0,
+        "rate": "30",
+        "rational": [
+          0,
+          0
+        ]
+      },
+      {
+        "fps": 0.0,
+        "rate": "abc/def",
+        "rational": [
+          0,
+          0
+        ]
+      },
+      {
+        "fps": 0.0,
+        "rate": "-30/1",
+        "rational": [
+          0,
+          0
+        ]
+      },
+      {
+        "fps": 0.0,
+        "rate": "30/1/2",
+        "rational": [
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  "probe_state": {
+    "failure_policies": [
+      "raise",
+      "isolate"
+    ],
+    "presence_states": [
+      "present",
+      "absent",
+      "unknown"
+    ]
+  },
+  "schema_version": 1
+}

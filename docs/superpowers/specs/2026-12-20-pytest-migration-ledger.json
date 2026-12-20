@@ -632,7 +632,7 @@
       "test_funcs": 18,
       "category": "port-to-rust",
       "target_pr": "PR 3-1",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::ffmpeg_path",
       "decouple_required": false
     },
@@ -929,7 +929,7 @@
       "test_funcs": 34,
       "category": "port-to-rust",
       "target_pr": "PR 3-1",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::video::probe",
       "decouple_required": false
     },
@@ -938,7 +938,7 @@
       "test_funcs": 4,
       "category": "port-to-rust",
       "target_pr": "PR 3-1",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::video::probe_state",
       "decouple_required": false
     },

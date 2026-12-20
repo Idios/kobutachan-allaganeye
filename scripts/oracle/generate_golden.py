@@ -20,6 +20,7 @@ if __package__ in (None, ""):
 
 from scripts.oracle.gen_detection import generate_detection_3_1b
 from scripts.oracle.gen_foundation import generate_foundation_3_1a
+from scripts.oracle.gen_probe import generate_probe_3_1c1
 
 DEFAULT_FIXTURE_DIR = Path("tests/fixtures/oracle")
 
@@ -27,6 +28,7 @@ DEFAULT_FIXTURE_DIR = Path("tests/fixtures/oracle")
 GENERATOR_REGISTRY: dict[str, Callable[[], dict[str, Any]]] = {
     "detection_3_1b": generate_detection_3_1b,
     "foundation_3_1a": generate_foundation_3_1a,
+    "probe_3_1c1": generate_probe_3_1c1,
 }
 
 
