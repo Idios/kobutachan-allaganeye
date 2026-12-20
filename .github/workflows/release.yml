@@ -59,6 +59,9 @@ on:
       # release CI を trigger し、Tauri build 失敗の検出が遅れないようにする。
       - 'gui/package.json'
       - 'gui/package-lock.json'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'crates/**'
       - 'gui/src-tauri/**'
       - 'gui/src/**'
       - 'gui/index.html'

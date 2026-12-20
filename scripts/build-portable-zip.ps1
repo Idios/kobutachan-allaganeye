@@ -608,11 +608,11 @@ Copy-Item -Path $FFmpegLayout.License -Destination (Join-Path $FFmpegDest 'LICEN
 #
 # Build is the caller's responsibility: CI runs `npm install && npm run tauri build`
 # in a preceding workflow step, and the resulting exe lands at
-# gui/src-tauri/target/release/allaganeye-gui.exe. tauri.conf.json keeps
+# target/release/allaganeye-gui.exe. tauri.conf.json keeps
 # `bundle.active = false` because the Portable ZIP is the distribution form
 # and Tauri's NSIS/MSI bundles are not used. Local dry-run may skip the
 # Tauri build; if the exe is absent we log a warning and continue (CLI-only ZIP).
-$TauriExe = Join-Path $RepoRoot 'gui\src-tauri\target\release\allaganeye-gui.exe'
+$TauriExe = Join-Path $RepoRoot 'target\release\allaganeye-gui.exe'
 $TauriIncluded = $false
 if (Test-Path $TauriExe) {
   Copy-Item -Path $TauriExe -Destination (Join-Path $PayloadDir 'allaganeye-gui.exe')

@@ -103,6 +103,7 @@ exclude:
   - gui/dist
   - gui/.vite
   - gui/.mutator
+  - target
   - gui/src-tauri/target
   - gui/src-tauri/gen
   - build

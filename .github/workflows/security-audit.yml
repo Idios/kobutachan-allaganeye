@@ -3,7 +3,9 @@ name: Security Audit
 on:
   pull_request:
     paths:
-      - 'gui/src-tauri/Cargo.lock'
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - 'crates/*/Cargo.toml'
       - 'gui/src-tauri/Cargo.toml'
       # #1163: ignore 台帳だけを編集する PR も検査する (paths に無いと本 workflow が
       # 起動せず、ignore の書式ミスが CI で検出されないまま merged される)。
@@ -80,7 +82,18 @@ jobs:
         # cwd = repo root なので `<cwd>/.cargo/audit.toml` は存在せず、ignore 0 件で
         # 監査される (親 dir の `.cargo/audit.toml` は読まれない — 実測)。
         # `--deny` 無しでも vulnerability は fail する (既定)。
-        run: cargo audit --file gui/src-tauri/Cargo.lock
+        # schedule の matrix が main (旧構成) と develop-0.5.0 (workspace) の両方を
+        # 走る間も fail-closed で lockfile を解決する。
+        run: |
+          if [ -f Cargo.lock ]; then
+            LOCKFILE="Cargo.lock"
+          elif [ -f gui/src-tauri/Cargo.lock ] && [ ! -f Cargo.toml ]; then
+            LOCKFILE="gui/src-tauri/Cargo.lock"
+          else
+            echo "::error::Cargo.lock not found"
+            exit 1
+          fi
+          cargo audit --file "$LOCKFILE"
 
       - name: Run cargo audit (warnings, with the ignore ledger)
         working-directory: gui/src-tauri
@@ -91,7 +104,16 @@ jobs:
         # 注意: `working-directory` を変えると台帳が読まれず全件 red になる
         # (cargo-audit 0.22 は crate 直下の `audit.toml` や親 dir の
         # `.cargo/audit.toml` を読まない — 実測)。
-        run: cargo audit --deny warnings
+        run: |
+          if [ -f ../../Cargo.lock ]; then
+            LOCKFILE="../../Cargo.lock"
+          elif [ -f Cargo.lock ] && [ ! -f ../../Cargo.toml ]; then
+            LOCKFILE="Cargo.lock"
+          else
+            echo "::error::Cargo.lock not found"
+            exit 1
+          fi
+          cargo audit --file "$LOCKFILE" --deny warnings
 
   dependency-review:
     name: dependency review (GitHub Advisory DB)
@@ -335,8 +357,16 @@ jobs:
         run: |
           "$RUNNER_TEMP/osv-scanner" scan source --lockfile=gui/package-lock.json
 
-      - name: Run osv-scanner (gui/src-tauri/Cargo.lock)
+      - name: Run osv-scanner (Cargo.lock)
         # gui/src-tauri/osv-scanner.toml は PR 2-0a1 で #1170 の 10 件を解消済み（現行 ignore 0 件）。
         # gui/package-lock.json 側には適用しない。
         run: |
-          "$RUNNER_TEMP/osv-scanner" scan source --lockfile=gui/src-tauri/Cargo.lock --config=gui/src-tauri/osv-scanner.toml
+          if [ -f Cargo.lock ]; then
+            LOCKFILE="Cargo.lock"
+          elif [ -f gui/src-tauri/Cargo.lock ] && [ ! -f Cargo.toml ]; then
+            LOCKFILE="gui/src-tauri/Cargo.lock"
+          else
+            echo "::error::Cargo.lock not found"
+            exit 1
+          fi
+          "$RUNNER_TEMP/osv-scanner" scan source --lockfile="$LOCKFILE" --config=gui/src-tauri/osv-scanner.toml

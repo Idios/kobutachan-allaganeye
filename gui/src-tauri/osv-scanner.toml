@@ -1,4 +1,4 @@
-# osv-scanner の ignore 台帳（gui/src-tauri/Cargo.lock 用）。
+# osv-scanner の ignore 台帳（ルート Cargo.lock 用）。
 #
 # PR 2-0a1 (`tauri 2.13.1` 系への更新) で #1170 の既知 10 件
 # （unmaintained 8 件 + unsound 2 件）がすべて解消したため、現行 ignore は 0 件。

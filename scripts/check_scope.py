@@ -35,6 +35,9 @@ from pathlib import Path
 
 _PATH_SCOPE_MAP: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"^allaganeye/"), "l1-cli"),
+    (re.compile(r"^crates/"), "l1-cli"),
+    (re.compile(r"^Cargo\.toml$"), "l1-cli"),
+    (re.compile(r"^Cargo\.lock$"), "l1-cli"),
     (re.compile(r"^tests/"), "l1-cli"),
     (re.compile(r"^schemas/"), "l1-cli"),
     (re.compile(r"^gui/src/"), "l2a-gui"),
@@ -76,6 +79,7 @@ _SIZE_EXCLUDED_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"^gui/src/.*\.(?:test|spec)\.[^/]+$"),
     re.compile(r"^gui/src/test-setup\.ts$"),
     re.compile(r"^gui/src-tauri/tests/"),
+    re.compile(r"^crates/[^/]+/tests/"),
     re.compile(r"^scripts/tests/"),
     re.compile(r"^\.github/scripts/.*\.test\.[^/]+$"),
     # Generated / baseline ledgers
@@ -85,6 +89,7 @@ _SIZE_EXCLUDED_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"^allaganeye/metadata_types\.py$"),
     re.compile(r"^gui/src/types/metadata\.generated\.ts$"),
     re.compile(r"^gui/src/types/tauri-bindings\.generated\.ts$"),
+    re.compile(r"^Cargo\.lock$"),
     # Planning / archive / audit records
     re.compile(r"^docs/superpowers/"),
     re.compile(r"^docs/archive/"),

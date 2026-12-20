@@ -11,7 +11,7 @@ PR を `develop-x.x.x` や `main` にマージする前に、cargo audit + npm a
 ## 発火条件
 
 - `pull_request` trigger
-- paths: `gui/src-tauri/Cargo.lock`, `gui/src-tauri/Cargo.toml`, `gui/src-tauri/.cargo/audit.toml`, `gui/src-tauri/osv-scanner.toml`, `gui/package-lock.json`, `gui/package.json`, `pyproject.toml`, `constraints.txt`, `scripts/installer/requirements-pyinstaller.txt`, `.github/workflows/security-audit.yml`, `.github/dependabot.yml`
+- paths: `Cargo.lock`, `Cargo.toml`, `crates/*/Cargo.toml`, `gui/src-tauri/Cargo.toml`, `gui/src-tauri/.cargo/audit.toml`, `gui/src-tauri/osv-scanner.toml`, `gui/package-lock.json`, `gui/package.json`, `pyproject.toml`, `constraints.txt`, `scripts/installer/requirements-pyinstaller.txt`, `.github/workflows/security-audit.yml`, `.github/dependabot.yml`
 - `schedule: cron` (daily `17 3 * * *` UTC、#950)
 - `workflow_dispatch` で手動実行も可能
 
@@ -23,10 +23,10 @@ Python manifest は #868 で追加した。それ以前は Python 依存だけ�
 
 | ジョブ | コマンド | fail 条件 |
 | --- | --- | --- |
-| cargo-audit | `cargo audit --file gui/src-tauri/Cargo.lock` → `cargo audit --deny warnings` (2 pass) | vulnerability を **ignore 台帳の外** で検査したうえで、`gui/src-tauri/.cargo/audit.toml`（PR 2-0a1 で `#1170` の 10 件を解消済み、現行 ignore 0 件）を適用して warning も fail (#1163 / #1170) |
+| cargo-audit | `cargo audit --file Cargo.lock` → `cargo audit --file ../../Cargo.lock --deny warnings` (2 pass) | vulnerability を **ignore 台帳の外** で検査したうえで、`gui/src-tauri/.cargo/audit.toml`（PR 2-0a1 で `#1170` の 10 件を解消済み、現行 ignore 0 件）を適用して warning も fail (#1163 / #1170) |
 | pip-audit | `pip-audit` (install 済み環境を監査) | **severity を問わず advisory に 1 件でも当たれば fail** (#868) |
 | npm-audit | `npm audit --audit-level=moderate` | moderate 以上の advisory 検出（#933 以降の現行設定。経緯は §minimatch 対応を参照） |
-| osv-scanner | `osv-scanner v2.8.0 scan source` (`gui/package-lock.json` / `gui/src-tauri/Cargo.lock`) | SHA256 検証済みバイナリで OSV / GHSA / RustSec / npm を横断検査。`Cargo.lock` のみ `gui/src-tauri/osv-scanner.toml`（PR 2-0a1 で `#1170` の 10 件を解消済み、現行 ignore 0 件）を適用 |
+| osv-scanner | `osv-scanner v2.8.0 scan source` (`gui/package-lock.json` / `Cargo.lock`) | SHA256 検証済みバイナリで OSV / GHSA / RustSec / npm を横断検査。`Cargo.lock` のみ `gui/src-tauri/osv-scanner.toml`（PR 2-0a1 で `#1170` の 10 件を解消済み、現行 ignore 0 件）を適用 |
 | dependency-review | `actions/dependency-review-action@v5.0.0` (`fail-on-severity: moderate`) | **base→head で追加された**依存が moderate 以上の GitHub Advisory に該当したら fail (Refs #862) |
 
 ### pip-audit を追加した理由と、manifest を静的に読まない理由 (#868)
@@ -140,13 +140,13 @@ CI の `cargo-audit` job は **2 pass** で回す。理由は「ignore 台帳が
 
 | pass | 実行 dir | コマンド | 何を見るか |
 | --- | --- | --- | --- |
-| 1 | repo root | `cargo audit --file gui/src-tauri/Cargo.lock` | **vulnerability のみ** (cwd に `.cargo/audit.toml` が無いので ignore 0 件) |
-| 2 | `gui/src-tauri` | `cargo audit --deny warnings` | vulnerability + warning。`audit.toml` の ignore を適用 |
+| 1 | repo root | `cargo audit --file Cargo.lock` | **vulnerability のみ** (cwd に `.cargo/audit.toml` が無いので ignore 0 件) |
+| 2 | `gui/src-tauri` | `cargo audit --file ../../Cargo.lock --deny warnings` | vulnerability + warning。`audit.toml` の ignore を適用 |
 
 - **置き場所は固定**: cargo-audit 0.22.1 が自動で読むのは `<cwd>/.cargo/audit.toml` と `$CARGO_HOME/audit.toml` の 2 か所だけ。crate 直下の `audit.toml` と親 dir の `.cargo/audit.toml` は**無視される** (2026-12-01 実測: 前者 13 件・後者 13 件のまま、`<cwd>/.cargo/` だけ 12 件)。pass 2 の `working-directory` を変えると台帳が読まれず全件 red になる
 - **repo root に `.cargo/audit.toml` を置かない**: pass 1 は cwd = repo root なので、そこに置くと vulnerability 側にも ignore が効く。workflow の先頭 step (Assert no ignore ledger at the repo root) が存在を機械検査して fail させる
 - **`$CARGO_HOME/audit.toml` の shadow**: 手元にこのファイルがあると、台帳の無い dir での実行にもその ignore が効く (実測)。CI の `CARGO_HOME` は fresh なので影響しないが、手元の結果が想定より静かならこれを疑う
-- **追加するとき**: 「解消できない warning」だけ。理由 + 追跡 issue を comment で添え、`cd gui/src-tauri && cargo audit --deny warnings` が exit 0 を確認する。vulnerability の ID は決して足さない (pass 1 が red のままなので気付けるが、足すこと自体が誤り)
+- **追加するとき**: 「解消できない warning」だけ。理由 + 追跡 issue を comment で添え、`cd gui/src-tauri && cargo audit --file ../../Cargo.lock --deny warnings` が exit 0 を確認する。vulnerability の ID は決して足さない (pass 1 が red のままなので気付けるが、足すこと自体が誤り)
 - **削除するとき**: upstream 更新で解消した ID は消す (残すと新規発生を見落とす)。現行 ignore の一覧と解消条件は #1170
 
 ### npm audit の閾値を `high` のまま据え置く判断 (v0.3.1、#933 §A)
@@ -270,7 +270,7 @@ tauri 2.10.3 → 2.11.1 bump (PR #760) を実施したが、以下の transitive
 | `cargo audit` | [RustSec advisory-db](https://github.com/rustsec/advisory-db) | RustSec に登録された crate のみ |
 | `npm audit` | npm registry advisory (GitHub Advisory Database 由来) | 閾値 `--audit-level` 以上のみ |
 | `pip-audit` | [PyPI Advisory DB (OSV)](https://github.com/pypa/advisory-database) | install 済み Python 環境全体、severity 問わず全件 |
-| `osv-scanner` | [OSV](https://osv.dev/) (GHSA / RustSec / npm 等を集約) | `gui/package-lock.json` と `gui/src-tauri/Cargo.lock` を全件検査（`Cargo.lock` は `gui/src-tauri/osv-scanner.toml` を適用し、PR 2-0a1 時点で現行 ignore 0 件）。`develop-0.5.0` の `main` マージ前にも low / GHSA 単独 advisory を検出できる |
+| `osv-scanner` | [OSV](https://osv.dev/) (GHSA / RustSec / npm 等を集約) | `gui/package-lock.json` と `Cargo.lock` を全件検査（`Cargo.lock` は `gui/src-tauri/osv-scanner.toml` を適用し、PR 2-0a1 時点で現行 ignore 0 件）。`develop-0.5.0` の `main` マージ前にも low / GHSA 単独 advisory を検出できる |
 | `dependency-review` | [GitHub Advisory Database](https://github.com/advisories) | Rust / npm 双方、moderate 以上。ただし**当該 PR が追加・変更した依存のみ**。**pip は resolved version が無いため実質対象外** (§pip-audit を追加した理由) |
 | Dependabot | [GitHub Advisory Database](https://github.com/advisories) | Rust / npm 双方、severity 問わず全件。ただし**既定ブランチのみ**。**pip は同上の理由で実質対象外** |
 

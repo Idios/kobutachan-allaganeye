@@ -371,16 +371,18 @@ if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
 else
   fail "ambiguous marker apply exited non-zero"
 fi
-mkdir -p "$FAKE_REPO/gui/node_modules" "$FAKE_REPO/gui/src-tauri/target"
-touch "$FAKE_REPO/gui/node_modules/a" "$FAKE_REPO/gui/src-tauri/target/a"
+mkdir -p "$FAKE_REPO/gui/node_modules" "$FAKE_REPO/target" "$FAKE_REPO/gui/src-tauri/target"
+touch "$FAKE_REPO/gui/node_modules/a" "$FAKE_REPO/target/a" "$FAKE_REPO/gui/src-tauri/target/a"
 if bash "$REPO_SCRIPT" --apply --build-cache > "$OUT" 2>&1; then
   fail "--build-cache should refuse while dist ownership is unresolved"
 else
   check "unresolved dist ownership blocks build-cache" 'grep -q "refusing --build-cache" "$OUT"'
   check "blocked build-cache keeps gui/dist" '[[ -f "$FAKE_REPO/gui/dist/seam" ]]'
   check "blocked build-cache keeps node_modules" '[[ -e "$FAKE_REPO/gui/node_modules/a" ]]'
+  check "blocked build-cache keeps workspace target" '[[ -e "$FAKE_REPO/target/a" ]]'
+  check "blocked build-cache keeps legacy target" '[[ -e "$FAKE_REPO/gui/src-tauri/target/a" ]]'
 fi
-rm -rf -- "$FAKE_REPO/gui/node_modules" "$FAKE_REPO/gui/src-tauri/target" \
+rm -rf -- "$FAKE_REPO/gui/node_modules" "$FAKE_REPO/target" "$FAKE_REPO/gui/src-tauri/target" \
   "$FAKE_REPO/gui/dist" "$MARKER"
 
 # Active runner marker must not touch dist/backup/marker.
@@ -397,17 +399,18 @@ if bash "$REPO_SCRIPT" --apply > "$OUT" 2>&1; then
 else
   fail "active marker apply exited non-zero"
 fi
-mkdir -p "$FAKE_REPO/gui/node_modules" "$FAKE_REPO/gui/src-tauri/target"
-touch "$FAKE_REPO/gui/node_modules/a" "$FAKE_REPO/gui/src-tauri/target/a"
+mkdir -p "$FAKE_REPO/gui/node_modules" "$FAKE_REPO/target" "$FAKE_REPO/gui/src-tauri/target"
+touch "$FAKE_REPO/gui/node_modules/a" "$FAKE_REPO/target/a" "$FAKE_REPO/gui/src-tauri/target/a"
 if bash "$REPO_SCRIPT" --apply --build-cache > "$OUT" 2>&1; then
   fail "--build-cache should be blocked by active marker"
 else
   check "active marker blocks build-cache" 'grep -q "refusing --build-cache" "$OUT"'
   check "blocked build-cache keeps dist" '[[ -f "$FAKE_REPO/gui/dist/seam" ]]'
   check "blocked build-cache keeps node_modules" '[[ -e "$FAKE_REPO/gui/node_modules/a" ]]'
+  check "blocked build-cache keeps workspace target" '[[ -e "$FAKE_REPO/target/a" ]]'
   check "blocked build-cache keeps target" '[[ -e "$FAKE_REPO/gui/src-tauri/target/a" ]]'
 fi
-rm -rf -- "$FAKE_REPO/gui/node_modules" "$FAKE_REPO/gui/src-tauri/target"
+rm -rf -- "$FAKE_REPO/gui/node_modules" "$FAKE_REPO/target" "$FAKE_REPO/gui/src-tauri/target"
 rm -rf -- "$ACTIVE_MARKER_BACKUP" "$FAKE_REPO/gui/dist" "$MARKER"
 
 # Invalid marker content is left in place with a warning.
@@ -551,11 +554,12 @@ fi
 # ---------------------------------------------------------------------------
 # 11. Build-cache removal in a valid checkout.
 # ---------------------------------------------------------------------------
-mkdir -p "$FAKE_REPO/gui/dist" "$FAKE_REPO/gui/node_modules" "$FAKE_REPO/gui/src-tauri/target"
-touch "$FAKE_REPO/gui/dist/a" "$FAKE_REPO/gui/node_modules/a" "$FAKE_REPO/gui/src-tauri/target/a"
+mkdir -p "$FAKE_REPO/gui/dist" "$FAKE_REPO/gui/node_modules" "$FAKE_REPO/target" "$FAKE_REPO/gui/src-tauri/target"
+touch "$FAKE_REPO/gui/dist/a" "$FAKE_REPO/gui/node_modules/a" "$FAKE_REPO/target/a" "$FAKE_REPO/gui/src-tauri/target/a"
 if bash "$REPO_SCRIPT" --apply --build-cache > "$OUT" 2>&1; then
   check "build-cache removes gui/dist" '[[ ! -e "$FAKE_REPO/gui/dist" ]]'
   check "build-cache removes node_modules" '[[ ! -e "$FAKE_REPO/gui/node_modules" ]]'
+  check "build-cache removes workspace target" '[[ ! -e "$FAKE_REPO/target" ]]'
   check "build-cache removes target" '[[ ! -e "$FAKE_REPO/gui/src-tauri/target" ]]'
 else
   fail "build-cache apply exited non-zero"
@@ -568,15 +572,15 @@ E2E_WORK="$WORK/e2e-stub"
 E2E_REPO="$E2E_WORK/repo"
 STUB_BIN="$E2E_WORK/bin"
 mkdir -p "$E2E_REPO/scripts/e2e" "$E2E_REPO/.venv/bin" \
-  "$E2E_REPO/gui/src-tauri/target/debug" "$E2E_REPO/gui/node_modules" \
+  "$E2E_REPO/gui/src-tauri" "$E2E_REPO/target/debug" "$E2E_REPO/gui/node_modules" \
   "$E2E_REPO/tests/fixtures" "$E2E_REPO/allaganeye" "$STUB_BIN" \
   "$E2E_WORK/outside"
 printf '[project]\n' > "$E2E_REPO/pyproject.toml"
 cp "$PROJECT_ROOT/scripts/wsl-gui-e2e.sh" "$E2E_REPO/scripts/wsl-gui-e2e.sh"
 cp "$PROJECT_ROOT/scripts/e2e/prepare_workflow.py" \
   "$E2E_REPO/scripts/e2e/prepare_workflow.py"
-printf 'dummy' > "$E2E_REPO/gui/src-tauri/target/debug/allaganeye-gui"
-chmod +x "$E2E_REPO/gui/src-tauri/target/debug/allaganeye-gui"
+printf 'dummy' > "$E2E_REPO/target/debug/allaganeye-gui"
+chmod +x "$E2E_REPO/target/debug/allaganeye-gui"
 printf 'dummy' > "$E2E_REPO/tests/fixtures/smoke_3s.mp4"
 printf 'real-fixture' > "$E2E_WORK/outside/video.mp4"
 
@@ -682,7 +686,7 @@ fi
 WT_MAIN="$E2E_WORK/wt main"
 WT_LINKED="$E2E_WORK/wt linked"
 mkdir -p "$WT_MAIN/scripts/e2e" "$WT_MAIN/.venv/bin" \
-  "$WT_MAIN/gui/src-tauri/target/debug" "$WT_MAIN/gui/node_modules" \
+  "$WT_MAIN/gui/src-tauri" "$WT_MAIN/target/debug" "$WT_MAIN/gui/node_modules" \
   "$WT_MAIN/tests/fixtures" "$WT_MAIN/allaganeye"
 printf '[project]\n' > "$WT_MAIN/pyproject.toml"
 cp "$PROJECT_ROOT/scripts/wsl-gui-e2e.sh" "$WT_MAIN/scripts/wsl-gui-e2e.sh"
@@ -699,10 +703,10 @@ git -C "$WT_MAIN" add pyproject.toml scripts/wsl-gui-e2e.sh \
   scripts/e2e/prepare_workflow.py tests/fixtures/smoke_3s.mp4
 git -C "$WT_MAIN" commit -q -m "init"
 git -C "$WT_MAIN" worktree add -q -b wt-branch "$WT_LINKED"
-mkdir -p "$WT_LINKED/allaganeye" "$WT_LINKED/gui/src-tauri/target/debug" \
+mkdir -p "$WT_LINKED/allaganeye" "$WT_LINKED/gui/src-tauri" "$WT_LINKED/target/debug" \
   "$WT_LINKED/gui/node_modules"
-printf 'dummy' > "$WT_LINKED/gui/src-tauri/target/debug/allaganeye-gui"
-chmod +x "$WT_LINKED/gui/src-tauri/target/debug/allaganeye-gui"
+printf 'dummy' > "$WT_LINKED/target/debug/allaganeye-gui"
+chmod +x "$WT_LINKED/target/debug/allaganeye-gui"
 
 # shellcheck disable=SC2034 # referenced inside eval'd check() expressions below.
 WT_MAIN_REAL="$(cd -- "$WT_MAIN" && pwd -P)"
@@ -743,7 +747,7 @@ rm -rf -- "$WT_LINKED/.venv"
 # 13c: non-git subdir inside a git repo does NOT inherit parent repo's .venv.
 NESTED_NONGIT="$WT_MAIN/nested-copy"
 mkdir -p "$NESTED_NONGIT/scripts/e2e" "$NESTED_NONGIT/allaganeye" \
-  "$NESTED_NONGIT/gui/src-tauri/target/debug" "$NESTED_NONGIT/gui/node_modules"
+  "$NESTED_NONGIT/gui/src-tauri" "$NESTED_NONGIT/target/debug" "$NESTED_NONGIT/gui/node_modules"
 printf '[project]\n' > "$NESTED_NONGIT/pyproject.toml"
 cp "$PROJECT_ROOT/scripts/wsl-gui-e2e.sh" "$NESTED_NONGIT/scripts/wsl-gui-e2e.sh"
 if PATH="$STUB_BIN:$PATH" \

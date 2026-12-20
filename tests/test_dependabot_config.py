@@ -66,14 +66,13 @@ def test_every_ecosystem_targets_a_development_branch() -> None:
 
 
 def test_cargo_ecosystem_is_configured() -> None:
-    """gui/src-tauri の cargo ecosystem が dependabot.yml に登録されていること。"""
+    """ルート Cargo Workspace の cargo ecosystem が dependabot.yml に登録されていること。"""
     cargo_entries = [
         entry
         for entry in _updates()
-        if entry.get("package-ecosystem") == "cargo"
-        and entry.get("directory") == "/gui/src-tauri"
+        if entry.get("package-ecosystem") == "cargo" and entry.get("directory") == "/"
     ]
-    assert cargo_entries, "dependabot.yml に /gui/src-tauri の cargo ecosystem が無い"
+    assert cargo_entries, "dependabot.yml に / の cargo ecosystem が無い"
 
 
 def test_security_audit_schedule_tracks_dependabot_target_branch() -> None:

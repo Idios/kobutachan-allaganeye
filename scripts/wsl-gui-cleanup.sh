@@ -6,7 +6,7 @@
 #
 # Default is dry-run (prints what would be removed/killed).
 #   --apply         actually kill stale processes and remove stale run dirs
-#   --build-cache   also remove gui/dist, gui/node_modules, gui/src-tauri/target
+#   --build-cache   also remove gui/dist, gui/node_modules, target, gui/src-tauri/target
 #   --workspace DIR remove a disposable WSL clone under $HOME (run a copy from
 #                   /tmp; do NOT point this at your primary WSL dev checkout)
 #
@@ -529,6 +529,7 @@ if (( BUILD_CACHE )); then
     for path in \
       "$REPO_ROOT/gui/dist" \
       "$REPO_ROOT/gui/node_modules" \
+      "$REPO_ROOT/target" \
       "$REPO_ROOT/gui/src-tauri/target"; do
       if [[ -e "$path" || -L "$path" ]]; then
         if (( APPLY )); then

@@ -24,6 +24,10 @@ _spec.loader.exec_module(check_scope)
 def test_classify_path_known_scopes() -> None:
     assert check_scope.classify_path("allaganeye/cli.py") == "l1-cli"
     assert check_scope.classify_path("allaganeye/video/detector.py") == "l1-cli"
+    assert check_scope.classify_path("crates/allaganeye-core/src/lib.rs") == "l1-cli"
+    assert check_scope.classify_path("crates/allaganeye-cli/src/main.rs") == "l1-cli"
+    assert check_scope.classify_path("Cargo.toml") == "l1-cli"
+    assert check_scope.classify_path("Cargo.lock") == "l1-cli"
     assert check_scope.classify_path("tests/test_cli.py") == "l1-cli"
     assert check_scope.classify_path("gui/src/App.tsx") == "l2a-gui"
     assert check_scope.classify_path("gui/src-tauri/src/lib.rs") == "l2a-gui"
@@ -628,6 +632,12 @@ def test_is_excluded_from_size_count() -> None:
         check_scope.is_excluded_from_size_count("gui/src-tauri/tests/smoke.rs") is True
     )
     assert (
+        check_scope.is_excluded_from_size_count(
+            "crates/allaganeye-cli/tests/cli_smoke.rs"
+        )
+        is True
+    )
+    assert (
         check_scope.is_excluded_from_size_count("scripts/tests/Zip.Tests.ps1") is True
     )
     assert (
@@ -655,6 +665,7 @@ def test_is_excluded_from_size_count() -> None:
         )
         is True
     )
+    assert check_scope.is_excluded_from_size_count("Cargo.lock") is True
     assert (
         check_scope.is_excluded_from_size_count("docs/superpowers/plans/2026-12-18.md")
         is True

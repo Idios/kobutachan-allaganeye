@@ -60,7 +60,8 @@ node_modules/
 gui/dist/
 gui/.vite/
 
-# Rust / Tauri (gui/src-tauri/)
+# Rust / Tauri (workspace root and legacy gui/src-tauri/)
+/target/
 gui/src-tauri/target/
 gui/src-tauri/gen/schemas/
 
