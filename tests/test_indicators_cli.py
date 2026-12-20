@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -658,7 +659,11 @@ def test_calibration_timestamps_falls_back_to_even_spacing() -> None:
 
 
 def test_calibration_timestamps_skips_malformed_matches() -> None:
-    matches = [{"start_time": 10.0}, {"start_time": 5.0, "end_time": 4.0}, "junk"]
+    matches: list[Any] = [
+        {"start_time": 10.0},
+        {"start_time": 5.0, "end_time": 4.0},
+        "junk",
+    ]
     assert calibration_timestamps(matches, duration=100.0, samples=1) == [50.0]
 
 

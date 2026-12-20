@@ -12,7 +12,7 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from fractions import Fraction
 from pathlib import Path
-from typing import IO, NotRequired, TypedDict
+from typing import IO, NotRequired, TypedDict, cast
 
 import numpy as np
 
@@ -1122,7 +1122,7 @@ def _validate_match_segments(
             else:
                 kept_seg = dict(seg)
                 kept_seg["type"] = "fl_match"
-                kept.append(kept_seg)  # type: ignore[arg-type]
+                kept.append(cast("MatchBoundary", kept_seg))
                 kept_quorum_validated.append(True)
         else:
             logger.info(
@@ -1179,7 +1179,7 @@ def _validate_match_segments(
     merge_count = 0
     for seg, is_qv in zip(kept, kept_quorum_validated, strict=True):
         if not merged:
-            merged.append(dict(seg))  # type: ignore[arg-type]
+            merged.append(cast("MatchBoundary", dict(seg)))
             merged_tail_qv.append(is_qv)
             continue
         prev = merged[-1]
@@ -1211,7 +1211,7 @@ def _validate_match_segments(
             prev["type"] = "unknown" if is_merged_edge else "fl_match"
             merge_count += 1
         else:
-            merged.append(dict(seg))  # type: ignore[arg-type]
+            merged.append(cast("MatchBoundary", dict(seg)))
             merged_tail_qv.append(is_qv)
 
     if merge_count > 0 and stats is not None:

@@ -17,7 +17,7 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 
@@ -345,7 +345,7 @@ def detect_matches_timeline(
         # V2 通過後に set した vtuber_* キーを main stats から pop する。
         if stats is not None:
             for _k in _PRE_V4_STATS_KEYS:
-                stats.pop(_k, None)  # type: ignore[misc]
+                cast("dict[str, Any]", stats).pop(_k, None)
         logger.warning(
             "vtuber timeline: no segments after V4 validation; "
             "falling back to band-crop path"

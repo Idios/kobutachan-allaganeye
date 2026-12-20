@@ -564,7 +564,7 @@ def _integral_number(value: object) -> int | None:
     float になる値も整数として受理する (schema 妥当な値を preserve で落とさない)。
     """
     number = _finite_number(value)
-    if number is None or not number.is_integer():
+    if number is None or not float(number).is_integer():
         return None
     return int(number)
 

@@ -25,7 +25,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -577,7 +577,7 @@ class TestAsymmetricTolerance:
         この green が見逃さないもの: default が復活すると GT json の
         per-source 設定が dead field に戻り、全 source が暗黙値で走る。
         """
-        fn: Callable[..., dict] = compare_detection_to_gt
+        fn = cast("Callable[..., dict[str, Any]]", compare_detection_to_gt)
         with pytest.raises(TypeError):
             fn([], [], 15.0)
 

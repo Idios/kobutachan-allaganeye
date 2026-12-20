@@ -36,7 +36,7 @@ def _event_schema() -> dict[str, Any]:
     return _schema()["$defs"][DEF_NAME]
 
 
-def _validator() -> Draft202012Validator:
+def _validator() -> Any:
     # `$ref` を解決するため `$defs` を引き継いだ**検証専用の root** を作る。
     # metadata の root をそのまま使うと `additionalProperties: false` が効いて
     # イベント 1 件を検証できない。

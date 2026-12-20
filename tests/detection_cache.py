@@ -12,6 +12,7 @@ import json
 import logging
 import shutil
 from pathlib import Path
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -155,7 +156,7 @@ def write_fixture_cache(
     stat = video_path.stat()
 
     # Read existing file to merge fixtures
-    existing = _read_cache_file(cache_dir, video_path)
+    existing: dict[str, Any] | None = _read_cache_file(cache_dir, video_path)
     if existing is None or existing.get("source_hashes") != source_hashes:
         # Start fresh if source hashes changed
         existing = {

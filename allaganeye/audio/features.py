@@ -161,7 +161,7 @@ def save_features(
         raise ValueError(
             f"features shape {features.shape} does not match config n_mels={config.n_mels}"
         )
-    payload = {
+    payload: dict[str, Any] = {
         "features": features.astype(np.float16),
         "format_version": np.array(_FEATURE_FILE_FORMAT_VERSION, dtype=np.int32),
     }

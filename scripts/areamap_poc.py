@@ -18,6 +18,7 @@ import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, cast
 
 import numpy as np
 
@@ -309,7 +310,7 @@ def cmd_build_refs(args: argparse.Namespace) -> None:
     refs = build_refs(load_manifest(Path(args.manifest)))
     out = Path(args.out) / "areamap_refs.npz"
     out.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(str(out), **refs)  # type: ignore[call-arg]  # numpy stubs mis-type **kwds
+    np.savez_compressed(str(out), **cast("dict[str, Any]", refs))
     print(f"[ok] {out}: {sorted(refs)}")
 
 
@@ -376,13 +377,16 @@ IOU_SUCCESS = 0.9  # spec §6.2
 def cmd_compare(args: argparse.Namespace) -> None:
     """Full A-vs-B comparison vs GT -> stdout + markdown report."""
     manifest = load_manifest(Path(args.manifest))
-    rows = []
+    rows: list[dict[str, Any]] = []
     for case in iter_cases(manifest):
         frames = fetch_frames(case.video, case_sample_times(case.t))
         refs = build_refs(manifest, exclude_video_id=case.video_id)  # LOVO
         ra = detect_candidate_a(frames, refs)
         rb = detect_candidate_b(frames)
-        row = {"id": f"{case.video_id}@t{int(case.t)}", "visible": case.visible}
+        row: dict[str, Any] = {
+            "id": f"{case.video_id}@t{int(case.t)}",
+            "visible": case.visible,
+        }
         for key, r in (("A", ra), ("B", rb)):
             if not case.visible:
                 # 負例: None (未検出) が正解

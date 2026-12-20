@@ -319,8 +319,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     # 診断は日本語を含む。Windows の既定 code page (cp932) のまま出すと
     # CI ログ / 呼び出し側の capture で化けるため UTF-8 に固定する。
     for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8")
 
     try:
         commands = collect_shipped_commands()

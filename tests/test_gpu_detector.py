@@ -1,6 +1,7 @@
 """Tests for GPU-accelerated detection."""
 
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -17,7 +18,11 @@ def _make_frames(brightness_values: list[int]) -> bytes:
 
 # Two grid timestamps is enough for every cmd-shape assertion below.
 _GRID = [0.0, 5.0]
-_FPS_KWARGS = {"source_fps_num": 60, "source_fps_den": 1, "is_tail_chunk": False}
+_FPS_KWARGS: dict[str, Any] = {
+    "source_fps_num": 60,
+    "source_fps_den": 1,
+    "is_tail_chunk": False,
+}
 
 
 def _popen_mock(mock_popen, stdout_bytes: bytes | None = None, returncode: int = 0):

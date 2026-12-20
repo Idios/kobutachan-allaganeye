@@ -3,7 +3,7 @@
 import re
 import subprocess
 from pathlib import Path
-from typing import Literal, overload
+from typing import Any, Literal, overload
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -693,20 +693,20 @@ class TestFilterDropsStats:
 
     def test_candidates_count_matches_input(self):
         """filter_candidates == len(blackout_regions) entering the filter."""
-        stats: dict = {}
+        stats: Any = {}
         regions = [(100.0, 105.0), (500.0, 505.0), (1200.0, 1205.0)]
         _filter_and_extract_segments(
             regions,
             1800.0,
             300.0,
             3.0,
-            stats=stats,  # type: ignore[arg-type]
+            stats=stats,
         )
         assert stats["filter_candidates"] == 3
 
     def test_no_drops_when_all_segments_pass(self):
         """Every segment >= min_match_duration -> zero drops."""
-        stats: dict = {}
+        stats: Any = {}
         # Two blackouts spaced to give 3 segments each >= 300s.
         regions = [(400.0, 405.0), (800.0, 805.0)]
         _filter_and_extract_segments(
@@ -714,7 +714,7 @@ class TestFilterDropsStats:
             1500.0,
             300.0,
             3.0,
-            stats=stats,  # type: ignore[arg-type]
+            stats=stats,
         )
         assert stats["filter_drops"] == {
             "below_min_match_duration": 0,
@@ -723,7 +723,7 @@ class TestFilterDropsStats:
 
     def test_below_min_match_duration_increments_on_short_segment(self):
         """Segments shorter than min_match_duration bump the counter."""
-        stats: dict = {}
+        stats: Any = {}
         # First segment 0-100 (100s), second 150-400 (250s), last 450-500 (50s).
         # All three < min_match_duration=300 -> 3 drops.
         regions = [(100.0, 150.0), (400.0, 450.0)]
@@ -732,7 +732,7 @@ class TestFilterDropsStats:
             500.0,
             300.0,
             3.0,
-            stats=stats,  # type: ignore[arg-type]
+            stats=stats,
         )
         assert result == []
         assert stats["filter_drops"]["below_min_match_duration"] == 3
@@ -740,7 +740,7 @@ class TestFilterDropsStats:
 
     def test_mixed_pass_and_drop(self):
         """One segment passes, two fail -> candidates=2, drops=2, kept=1."""
-        stats: dict = {}
+        stats: Any = {}
         # seg1: 0-100 (100s, drop), seg2: 150-900 (750s, pass),
         # seg3: 950-1000 (50s, drop).
         regions = [(100.0, 150.0), (900.0, 950.0)]
@@ -749,33 +749,33 @@ class TestFilterDropsStats:
             1000.0,
             300.0,
             3.0,
-            stats=stats,  # type: ignore[arg-type]
+            stats=stats,
         )
         assert len(result) == 1
         assert stats["filter_drops"]["below_min_match_duration"] == 2
 
     def test_empty_regions_whole_video_short_counts_as_other(self):
         """No blackouts + video shorter than min_match -> 'other' drop."""
-        stats: dict = {}
+        stats: Any = {}
         result = _filter_and_extract_segments(
             [],
             100.0,
             300.0,
             3.0,
-            stats=stats,  # type: ignore[arg-type]
+            stats=stats,
         )
         assert result == []
         assert stats["filter_drops"]["other"] == 1
 
     def test_empty_regions_whole_video_long_no_drop(self):
         """No blackouts + video >= min_match -> whole-video match, no drop."""
-        stats: dict = {}
+        stats: Any = {}
         result = _filter_and_extract_segments(
             [],
             1800.0,
             300.0,
             3.0,
-            stats=stats,  # type: ignore[arg-type]
+            stats=stats,
         )
         assert len(result) == 1
         assert stats["filter_drops"] == {
@@ -799,7 +799,7 @@ class TestFilterDropsStats:
         this function). The candidate count reflects what's left after
         scorebar but before min-blackout trimming.
         """
-        stats: dict = {}
+        stats: Any = {}
         # 3 regions incoming; one is 1s (< 3s min_blackout) so it gets
         # trimmed, leaving 2 effective blackouts that make 3 segments
         # (0-100 short, 100-900 pass, 900-1000 short).
@@ -809,7 +809,7 @@ class TestFilterDropsStats:
             1000.0,
             300.0,
             3.0,
-            stats=stats,  # type: ignore[arg-type]
+            stats=stats,
         )
         assert stats["filter_candidates"] == 3
 
@@ -836,7 +836,7 @@ class TestFilterUnknownStats:
         typed fl_match. before-first / after-last are absent because the
         outer regions hug 0s and total_duration.
         """
-        stats: dict = {}
+        stats: Any = {}
         regions = [(0.0, 5.0), (1500.0, 1505.0)]
         classifications = ["match_boundary", "match_boundary"]
         result = _filter_and_extract_segments(
@@ -845,14 +845,14 @@ class TestFilterUnknownStats:
             300.0,
             3.0,
             classifications=classifications,
-            stats=stats,  # type: ignore[arg-type]
+            stats=stats,
         )
         assert all(s["type"] == "fl_match" for s in result)
         assert stats["filter_unknown"] == 0
 
     def test_counts_before_first_unknown_edge(self):
         """Recording started mid-match -> 1 unknown before first blackout."""
-        stats: dict = {}
+        stats: Any = {}
         # First blackout at 1000s leaves a 0-1000 unknown edge segment.
         regions = [(1000.0, 1005.0), (1500.0, 1505.0)]
         classifications = ["match_boundary", "match_boundary"]
@@ -862,7 +862,7 @@ class TestFilterUnknownStats:
             300.0,
             3.0,
             classifications=classifications,
-            stats=stats,  # type: ignore[arg-type]
+            stats=stats,
         )
         unknowns = [s for s in result if s["type"] == "unknown"]
         assert len(unknowns) == 1
@@ -870,13 +870,13 @@ class TestFilterUnknownStats:
 
     def test_counts_whole_video_fallback_unknown(self):
         """No blackouts but video >= min_match -> 1 unknown whole-video segment."""
-        stats: dict = {}
+        stats: Any = {}
         result = _filter_and_extract_segments(
             [],
             1800.0,
             300.0,
             3.0,
-            stats=stats,  # type: ignore[arg-type]
+            stats=stats,
         )
         assert len(result) == 1
         assert result[0]["type"] == "unknown"
@@ -884,14 +884,14 @@ class TestFilterUnknownStats:
 
     def test_zero_on_empty_drop_path(self):
         """No segments returned -> filter_unknown == 0 (defensive)."""
-        stats: dict = {}
+        stats: Any = {}
         # Whole-video shorter than min_match -> [] returned via 'other' drop.
         result = _filter_and_extract_segments(
             [],
             100.0,
             300.0,
             3.0,
-            stats=stats,  # type: ignore[arg-type]
+            stats=stats,
         )
         assert result == []
         assert stats["filter_unknown"] == 0
@@ -2374,12 +2374,12 @@ class TestFlagPostMatchTrailing:
             "allaganeye.video.detector._probe_frame_rgb_hires",
             lambda path, t: object(),  # non-None なので probe は実行される
         )
-        segments = [
+        segments: list[Any] = [
             {"start": 0.0, "end": 600.0, "type": "unknown"},
             {"start": 600.0, "end": 900.0, "type": "unknown"},
         ]
         result = _flag_post_match_trailing(
-            segments,  # type: ignore[arg-type]
+            segments,
             Path("dummy.mp4"),
             900.0,
             None,
@@ -2393,16 +2393,16 @@ class TestFlagPostMatchTrailing:
     @patch("allaganeye.video.detector._probe_frame_rgb_hires", return_value=b"x")
     def test_trailing_no_scorebar_flagged(self, _probe, _v2):
         """Trailing unknown at EOV + scorebar absent -> flagged post_match, counter incremented."""
-        segments = [
+        segments: list[Any] = [
             {"start": 100.0, "end": 1000.0, "type": "fl_match"},
             {"start": 1000.0, "end": 1800.0, "type": "unknown"},
         ]
-        stats: dict = {"filter_unknown": 1}
+        stats: Any = {"filter_unknown": 1}
         result = _flag_post_match_trailing(
-            segments,  # type: ignore[arg-type]
+            segments,
             Path("v.mp4"),
             1800.0,
-            stats,  # type: ignore[arg-type]
+            stats,
         )
         # #805 段階2: segment is retained (not dropped) with post_match=True.
         assert len(result) == 2
@@ -2418,16 +2418,16 @@ class TestFlagPostMatchTrailing:
     @patch("allaganeye.video.detector._probe_frame_rgb_hires", return_value=b"x")
     def test_trailing_scorebar_present_kept(self, _probe, _v2):
         """Trailing unknown + scorebar present -> recording cut mid-match -> kept."""
-        segments = [
+        segments: list[Any] = [
             {"start": 100.0, "end": 1000.0, "type": "fl_match"},
             {"start": 1000.0, "end": 1800.0, "type": "unknown"},
         ]
-        stats: dict = {}
+        stats: Any = {}
         result = _flag_post_match_trailing(
-            segments,  # type: ignore[arg-type]
+            segments,
             Path("v.mp4"),
             1800.0,
-            stats,  # type: ignore[arg-type]
+            stats,
         )
         assert len(result) == 2
         # Kept as a normal match -> no post_match flag.
@@ -2442,16 +2442,16 @@ class TestFlagPostMatchTrailing:
         Preceded by an fl_match so the post-match gate passes and the probe
         path is exercised; a None probe must keep the segment (safe side).
         """
-        segments = [
+        segments: list[Any] = [
             {"start": 100.0, "end": 1000.0, "type": "fl_match"},
             {"start": 1000.0, "end": 1800.0, "type": "unknown"},
         ]
-        stats: dict = {}
+        stats: Any = {}
         result = _flag_post_match_trailing(
-            segments,  # type: ignore[arg-type]
+            segments,
             Path("v.mp4"),
             1800.0,
-            stats,  # type: ignore[arg-type]
+            stats,
         )
         assert len(result) == 2
         # Probe failure -> kept on safe side -> no post_match flag.
@@ -2484,16 +2484,16 @@ class TestFlagPostMatchTrailing:
 
         _probe.side_effect = fake_probe
         _v2.side_effect = fake_v2
-        segments = [
+        segments: list[Any] = [
             {"start": 100.0, "end": 1000.0, "type": "fl_match"},
             {"start": 1000.0, "end": 2800.0, "type": "unknown"},
         ]
-        stats: dict = {"filter_unknown": 1}
+        stats: Any = {"filter_unknown": 1}
         result = _flag_post_match_trailing(
-            segments,  # type: ignore[arg-type]
+            segments,
             Path("v.mp4"),
             2800.0,
-            stats,  # type: ignore[arg-type]
+            stats,
         )
         assert len(result) == 2
         assert result[-1]["type"] == "unknown"
@@ -2524,12 +2524,12 @@ class TestFlagPostMatchTrailing:
 
         _probe.side_effect = fake_probe
         _v2.side_effect = fake_v2
-        segments = [
+        segments: list[Any] = [
             {"start": 100.0, "end": 1000.0, "type": "fl_match"},
             {"start": 1000.0, "end": 2800.0, "type": "unknown"},
         ]
         result = _flag_post_match_trailing(
-            segments,  # type: ignore[arg-type]
+            segments,
             Path("v.mp4"),
             2800.0,
             None,
@@ -2541,12 +2541,12 @@ class TestFlagPostMatchTrailing:
 
     def test_last_segment_not_unknown_kept(self):
         """Last segment with type != 'unknown' is not touched."""
-        segments = [
+        segments: list[Any] = [
             {"start": 100.0, "end": 1000.0, "type": "fl_match"},
             {"start": 1000.0, "end": 1800.0, "type": "fl_match"},
         ]
         result = _flag_post_match_trailing(
-            segments,  # type: ignore[arg-type]
+            segments,
             Path("v.mp4"),
             1800.0,
             None,
@@ -2558,11 +2558,11 @@ class TestFlagPostMatchTrailing:
     def test_trailing_not_at_end_of_video_kept(self):
         """Last segment 'unknown' but end is far from total_duration -> kept."""
         # end = 1600.0, total_duration = 3600.0 -> abs diff = 2000 >= 1.0
-        segments = [
+        segments: list[Any] = [
             {"start": 100.0, "end": 1600.0, "type": "unknown"},
         ]
         result = _flag_post_match_trailing(
-            segments,  # type: ignore[arg-type]
+            segments,
             Path("v.mp4"),
             3600.0,
             None,
@@ -2598,16 +2598,16 @@ class TestFlagPostMatchTrailing:
 
         _probe.side_effect = fake_probe
         _v2.side_effect = fake_v2
-        segments = [
+        segments: list[Any] = [
             {"start": 100.0, "end": 1000.0, "type": "fl_match"},
             {"start": 1000.0, "end": 3000.0, "type": "unknown"},
         ]
-        stats: dict = {"filter_unknown": 1}
+        stats: Any = {"filter_unknown": 1}
         result = _flag_post_match_trailing(
-            segments,  # type: ignore[arg-type]
+            segments,
             Path("v.mp4"),
             3000.0,
-            stats,  # type: ignore[arg-type]
+            stats,
         )
         assert len(result) == 2
         assert result[-1]["type"] == "unknown"
@@ -2643,16 +2643,16 @@ class TestFlagPostMatchTrailing:
 
         _probe.side_effect = fake_probe
         _v2.side_effect = fake_v2
-        segments = [
+        segments: list[Any] = [
             {"start": 100.0, "end": 1000.0, "type": "fl_match"},
             {"start": 1000.0, "end": 3000.0, "type": "unknown"},
         ]
-        stats: dict = {"filter_unknown": 1}
+        stats: Any = {"filter_unknown": 1}
         result = _flag_post_match_trailing(
-            segments,  # type: ignore[arg-type]
+            segments,
             Path("v.mp4"),
             3000.0,
-            stats,  # type: ignore[arg-type]
+            stats,
         )
         assert len(result) == 2
         assert result[-1]["type"] == "unknown"
@@ -2673,15 +2673,15 @@ class TestFlagPostMatchTrailing:
         otherwise "no boundaries found" silently becomes zero matches
         (#797, Codex adversarial-review 2026-05-24).
         """
-        segments = [
+        segments: list[Any] = [
             {"start": 0.0, "end": 1800.0, "type": "unknown"},
         ]
-        stats: dict = {"filter_unknown": 1}
+        stats: Any = {"filter_unknown": 1}
         result = _flag_post_match_trailing(
-            segments,  # type: ignore[arg-type]
+            segments,
             Path("v.mp4"),
             1800.0,
-            stats,  # type: ignore[arg-type]
+            stats,
         )
         assert len(result) == 1
         # Lone fallback -> guard returns before the decision -> no post_match flag.
@@ -2702,16 +2702,16 @@ class TestFlagPostMatchTrailing:
         is now flagged ``post_match=True`` (was dropped pre-#805 段階2; Codex
         round-6 adversarial-review 2026-05-24).
         """
-        segments = [
+        segments: list[Any] = [
             {"start": 0.0, "end": 900.0, "type": "unknown"},
             {"start": 900.0, "end": 1800.0, "type": "unknown"},
         ]
-        stats: dict = {"filter_unknown": 2}
+        stats: Any = {"filter_unknown": 2}
         result = _flag_post_match_trailing(
-            segments,  # type: ignore[arg-type]
+            segments,
             Path("v.mp4"),
             1800.0,
-            stats,  # type: ignore[arg-type]
+            stats,
         )
         # #805 段階2: retained with post_match=True instead of dropped.
         assert len(result) == 2

@@ -16,7 +16,7 @@ import signal
 import sys
 import threading
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, cast
 
 import typer
 
@@ -69,6 +69,9 @@ def _load_metadata(metadata_path: Path | None, use_stdin: bool) -> dict:
     return json.loads(metadata_path.read_text(encoding="utf-8"))
 
 
+_REQUIRED_PATH: Path = cast("Path", ...)
+
+
 def register(app: typer.Typer) -> None:
     """Wire the export command onto ``app`` (called from cli.py)."""
 
@@ -91,7 +94,7 @@ def register(app: typer.Typer) -> None:
             typer.Option(
                 "--output-dir", "-o", help="Output directory for split MP4 files."
             ),
-        ] = ...,  # type: ignore[assignment]
+        ] = _REQUIRED_PATH,
         codec: Annotated[
             str,
             typer.Option(
@@ -311,8 +314,9 @@ def register(app: typer.Typer) -> None:
                 # P2-8: harden the wire's stdout encoding so non-ASCII output_path
                 # / error_message survive a cp932 console without relying on the
                 # Rust caller's PYTHONIOENCODING injection.
-                if hasattr(sys.stdout, "reconfigure"):
-                    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+                reconfigure = getattr(sys.stdout, "reconfigure", None)
+                if callable(reconfigure):
+                    reconfigure(encoding="utf-8")
                 writer = WireWriter(stream=sys.stdout)
 
                 def progress_cb(ev: ProgressEvent) -> None:
