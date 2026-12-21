@@ -1,0 +1,842 @@
+{
+  "band_mad_cases": [
+    {
+      "frame_indices": [
+        0,
+        0
+      ],
+      "is_static": true,
+      "mad_min": 0.0,
+      "name": "static_identical",
+      "region": null
+    },
+    {
+      "frame_indices": [
+        0,
+        1
+      ],
+      "is_static": false,
+      "mad_min": 2.0,
+      "name": "moving_roi",
+      "region": null
+    },
+    {
+      "frame_indices": [
+        0,
+        null
+      ],
+      "is_static": false,
+      "mad_min": null,
+      "name": "single_valid",
+      "region": null
+    },
+    {
+      "frame_indices": [
+        0,
+        1
+      ],
+      "is_static": true,
+      "mad_min": 0.0,
+      "name": "band_outside_diff",
+      "region": {
+        "confidence": 1.0,
+        "h": 0.2,
+        "source": "band",
+        "w": 0.2,
+        "x": 0.0,
+        "y": 0.5
+      }
+    },
+    {
+      "frame_indices": [
+        0,
+        1
+      ],
+      "is_static": false,
+      "mad_min": null,
+      "name": "degenerate_band",
+      "region": {
+        "confidence": 1.0,
+        "h": 0.0001,
+        "source": "band",
+        "w": 0.0001,
+        "x": 0.0,
+        "y": 0.0
+      }
+    }
+  ],
+  "domain": "scorebar_eval_3_2a2",
+  "emblem_metrics_cases": [
+    {
+      "edge_density": 231.84899977041988,
+      "mean_sat": 225.0,
+      "name": "bright_checker",
+      "recipe": {
+        "bg": [
+          0,
+          0,
+          0
+        ],
+        "h": 20,
+        "rects": [
+          {
+            "a": [
+              255,
+              30,
+              30
+            ],
+            "b": [
+              20,
+              20,
+              20
+            ],
+            "cell": 2,
+            "kind": "checker",
+            "x1": 0,
+            "x2": 20,
+            "y1": 0,
+            "y2": 20
+          }
+        ],
+        "w": 20
+      }
+    },
+    {
+      "edge_density": 4.055121051719343,
+      "mean_sat": 0.0,
+      "name": "few_bright_pixels",
+      "recipe": {
+        "bg": [
+          10,
+          10,
+          10
+        ],
+        "h": 20,
+        "rects": [
+          {
+            "kind": "fill",
+            "rgb": [
+              255,
+              0,
+              0
+            ],
+            "x1": 0,
+            "x2": 5,
+            "y1": 0,
+            "y2": 1
+          }
+        ],
+        "w": 20
+      }
+    }
+  ],
+  "majority_presence_cases": [
+    {
+      "expected": null,
+      "input": []
+    },
+    {
+      "expected": null,
+      "input": [
+        null,
+        "unknown"
+      ]
+    },
+    {
+      "expected": true,
+      "input": [
+        "present",
+        "absent"
+      ]
+    },
+    {
+      "expected": false,
+      "input": [
+        "present",
+        "absent",
+        "absent",
+        "unknown"
+      ]
+    },
+    {
+      "expected": true,
+      "input": [
+        "present",
+        "present",
+        "absent",
+        null
+      ]
+    }
+  ],
+  "majority_scorebar_cases": [
+    {
+      "expected": null,
+      "input": []
+    },
+    {
+      "expected": null,
+      "input": [
+        null,
+        null
+      ]
+    },
+    {
+      "expected": true,
+      "input": [
+        true,
+        false
+      ]
+    },
+    {
+      "expected": false,
+      "input": [
+        false,
+        true,
+        false
+      ]
+    },
+    {
+      "expected": true,
+      "input": [
+        true,
+        true,
+        false
+      ]
+    },
+    {
+      "expected": true,
+      "input": [
+        null,
+        true,
+        null,
+        false
+      ]
+    },
+    {
+      "expected": false,
+      "input": [
+        null,
+        false,
+        null
+      ]
+    }
+  ],
+  "scaled_height_cases": [
+    {
+      "expected": 180,
+      "h": 1080,
+      "w": 1920
+    },
+    {
+      "expected": 180,
+      "h": 1440,
+      "w": 2560
+    },
+    {
+      "expected": 134,
+      "h": 1440,
+      "w": 3440
+    },
+    {
+      "expected": 200,
+      "h": 1200,
+      "w": 1920
+    },
+    {
+      "expected": 180,
+      "h": 720,
+      "w": 1280
+    },
+    {
+      "expected": 180,
+      "h": 2160,
+      "w": 3840
+    },
+    {
+      "expected": 180,
+      "h": 768,
+      "w": 1366
+    },
+    {
+      "expected": 108,
+      "h": 333,
+      "w": 1000
+    }
+  ],
+  "schema_version": 1,
+  "scorebar_v1_cases": [
+    {
+      "expected": null,
+      "height": 180,
+      "name": "none_input",
+      "recipe": null
+    },
+    {
+      "expected": true,
+      "height": 180,
+      "name": "pass_3gc",
+      "recipe": {
+        "bg": [
+          0,
+          0,
+          0
+        ],
+        "h": 180,
+        "rects": [
+          {
+            "kind": "fill",
+            "rgb": [
+              200,
+              30,
+              30
+            ],
+            "x1": 112,
+            "x2": 144,
+            "y1": 0,
+            "y2": 7
+          },
+          {
+            "kind": "fill",
+            "rgb": [
+              30,
+              200,
+              30
+            ],
+            "x1": 144,
+            "x2": 176,
+            "y1": 0,
+            "y2": 7
+          },
+          {
+            "kind": "fill",
+            "rgb": [
+              30,
+              30,
+              200
+            ],
+            "x1": 176,
+            "x2": 208,
+            "y1": 0,
+            "y2": 7
+          }
+        ],
+        "w": 320
+      }
+    },
+    {
+      "expected": false,
+      "height": 180,
+      "name": "too_dark",
+      "recipe": {
+        "bg": [
+          10,
+          10,
+          10
+        ],
+        "h": 180,
+        "rects": [],
+        "w": 320
+      }
+    },
+    {
+      "expected": false,
+      "height": 180,
+      "name": "too_bright",
+      "recipe": {
+        "bg": [
+          200,
+          200,
+          200
+        ],
+        "h": 180,
+        "rects": [],
+        "w": 320
+      }
+    },
+    {
+      "expected": false,
+      "height": 180,
+      "name": "flat_lobby",
+      "recipe": {
+        "bg": [
+          80,
+          80,
+          80
+        ],
+        "h": 180,
+        "rects": [],
+        "w": 320
+      }
+    },
+    {
+      "expected": false,
+      "height": 180,
+      "name": "single_channel_a1_fail",
+      "recipe": {
+        "bg": [
+          60,
+          60,
+          60
+        ],
+        "h": 180,
+        "rects": [
+          {
+            "kind": "fill",
+            "rgb": [
+              120,
+              60,
+              60
+            ],
+            "x1": 112,
+            "x2": 144,
+            "y1": 0,
+            "y2": 7
+          },
+          {
+            "kind": "fill",
+            "rgb": [
+              0,
+              60,
+              60
+            ],
+            "x1": 176,
+            "x2": 208,
+            "y1": 0,
+            "y2": 7
+          }
+        ],
+        "w": 320
+      }
+    },
+    {
+      "expected": false,
+      "height": 180,
+      "name": "smooth_gradient_a2_fail",
+      "recipe": {
+        "bg": [
+          0,
+          0,
+          0
+        ],
+        "h": 180,
+        "rects": [
+          {
+            "kind": "hgrad",
+            "start": [
+              30,
+              125,
+              30
+            ],
+            "step": [
+              1,
+              -1,
+              1
+            ],
+            "x1": 112,
+            "x2": 208,
+            "y1": 0,
+            "y2": 7
+          }
+        ],
+        "w": 320
+      }
+    }
+  ],
+  "scorebar_v2_cases": [
+    {
+      "name": "none_input",
+      "recipe": null,
+      "span": null,
+      "v2": null
+    },
+    {
+      "name": "dark_empty",
+      "recipe": {
+        "bg": [
+          0,
+          0,
+          0
+        ],
+        "h": 1080,
+        "rects": [],
+        "w": 1920
+      },
+      "span": null,
+      "v2": false
+    },
+    {
+      "name": "absolute_emblems_pass",
+      "recipe": {
+        "bg": [
+          0,
+          0,
+          0
+        ],
+        "h": 1080,
+        "rects": [
+          {
+            "a": [
+              255,
+              20,
+              20
+            ],
+            "b": [
+              20,
+              20,
+              20
+            ],
+            "cell": 2,
+            "kind": "checker",
+            "x1": 600,
+            "x2": 665,
+            "y1": 2,
+            "y2": 40
+          },
+          {
+            "a": [
+              255,
+              20,
+              20
+            ],
+            "b": [
+              20,
+              20,
+              20
+            ],
+            "cell": 2,
+            "kind": "checker",
+            "x1": 828,
+            "x2": 862,
+            "y1": 22,
+            "y2": 42
+          },
+          {
+            "a": [
+              255,
+              20,
+              20
+            ],
+            "b": [
+              20,
+              20,
+              20
+            ],
+            "cell": 2,
+            "kind": "checker",
+            "x1": 1263,
+            "x2": 1318,
+            "y1": 2,
+            "y2": 40
+          }
+        ],
+        "w": 1920
+      },
+      "span": null,
+      "v2": true
+    },
+    {
+      "name": "absolute_missing_one",
+      "recipe": {
+        "bg": [
+          0,
+          0,
+          0
+        ],
+        "h": 1080,
+        "rects": [
+          {
+            "a": [
+              255,
+              20,
+              20
+            ],
+            "b": [
+              20,
+              20,
+              20
+            ],
+            "cell": 2,
+            "kind": "checker",
+            "x1": 600,
+            "x2": 665,
+            "y1": 2,
+            "y2": 40
+          },
+          {
+            "a": [
+              255,
+              20,
+              20
+            ],
+            "b": [
+              20,
+              20,
+              20
+            ],
+            "cell": 2,
+            "kind": "checker",
+            "x1": 828,
+            "x2": 862,
+            "y1": 22,
+            "y2": 42
+          }
+        ],
+        "w": 1920
+      },
+      "span": null,
+      "v2": false
+    },
+    {
+      "name": "dynamic_dvr_rescue",
+      "recipe": {
+        "bg": [
+          0,
+          0,
+          0
+        ],
+        "h": 1080,
+        "rects": [
+          {
+            "kind": "fill",
+            "rgb": [
+              220,
+              40,
+              40
+            ],
+            "x1": 650,
+            "x2": 1271,
+            "y1": 0,
+            "y2": 45
+          },
+          {
+            "a": [
+              255,
+              20,
+              20
+            ],
+            "b": [
+              20,
+              20,
+              20
+            ],
+            "cell": 2,
+            "kind": "checker",
+            "x1": 650,
+            "x2": 706,
+            "y1": 2,
+            "y2": 40
+          },
+          {
+            "a": [
+              255,
+              20,
+              20
+            ],
+            "b": [
+              20,
+              20,
+              20
+            ],
+            "cell": 2,
+            "kind": "checker",
+            "x1": 847,
+            "x2": 877,
+            "y1": 22,
+            "y2": 42
+          },
+          {
+            "a": [
+              255,
+              20,
+              20
+            ],
+            "b": [
+              20,
+              20,
+              20
+            ],
+            "cell": 2,
+            "kind": "checker",
+            "x1": 1223,
+            "x2": 1271,
+            "y1": 2,
+            "y2": 40
+          }
+        ],
+        "w": 1920
+      },
+      "span": [
+        650,
+        1270
+      ],
+      "v2": true
+    },
+    {
+      "name": "off_center_right",
+      "recipe": {
+        "bg": [
+          0,
+          0,
+          0
+        ],
+        "h": 1080,
+        "rects": [
+          {
+            "kind": "fill",
+            "rgb": [
+              220,
+              40,
+              40
+            ],
+            "x1": 1400,
+            "x2": 1920,
+            "y1": 0,
+            "y2": 45
+          }
+        ],
+        "w": 1920
+      },
+      "span": null,
+      "v2": false
+    },
+    {
+      "name": "narrow_center",
+      "recipe": {
+        "bg": [
+          0,
+          0,
+          0
+        ],
+        "h": 1080,
+        "rects": [
+          {
+            "kind": "fill",
+            "rgb": [
+              220,
+              40,
+              40
+            ],
+            "x1": 760,
+            "x2": 1160,
+            "y1": 0,
+            "y2": 45
+          }
+        ],
+        "w": 1920
+      },
+      "span": null,
+      "v2": false
+    },
+    {
+      "name": "over_wide_center",
+      "recipe": {
+        "bg": [
+          0,
+          0,
+          0
+        ],
+        "h": 1080,
+        "rects": [
+          {
+            "kind": "fill",
+            "rgb": [
+              220,
+              40,
+              40
+            ],
+            "x1": 60,
+            "x2": 1860,
+            "y1": 0,
+            "y2": 45
+          }
+        ],
+        "w": 1920
+      },
+      "span": null,
+      "v2": false
+    },
+    {
+      "name": "gap_bridged_center",
+      "recipe": {
+        "bg": [
+          0,
+          0,
+          0
+        ],
+        "h": 1080,
+        "rects": [
+          {
+            "kind": "fill",
+            "rgb": [
+              220,
+              40,
+              40
+            ],
+            "x1": 600,
+            "x2": 931,
+            "y1": 0,
+            "y2": 45
+          },
+          {
+            "kind": "fill",
+            "rgb": [
+              220,
+              40,
+              40
+            ],
+            "x1": 991,
+            "x2": 1301,
+            "y1": 0,
+            "y2": 45
+          }
+        ],
+        "w": 1920
+      },
+      "span": [
+        600,
+        1300
+      ],
+      "v2": false
+    },
+    {
+      "name": "gap_unbridged",
+      "recipe": {
+        "bg": [
+          0,
+          0,
+          0
+        ],
+        "h": 1080,
+        "rects": [
+          {
+            "kind": "fill",
+            "rgb": [
+              220,
+              40,
+              40
+            ],
+            "x1": 600,
+            "x2": 911,
+            "y1": 0,
+            "y2": 45
+          },
+          {
+            "kind": "fill",
+            "rgb": [
+              220,
+              40,
+              40
+            ],
+            "x1": 1001,
+            "x2": 1301,
+            "y1": 0,
+            "y2": 45
+          }
+        ],
+        "w": 1920
+      },
+      "span": null,
+      "v2": false
+    }
+  ]
+}

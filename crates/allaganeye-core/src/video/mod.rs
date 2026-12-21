@@ -5,3 +5,4 @@ pub mod capture_region;
 pub mod image_ops;
 pub mod probe;
 pub mod probe_state;
+pub mod scorebar_eval;
