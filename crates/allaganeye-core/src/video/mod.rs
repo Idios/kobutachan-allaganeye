@@ -3,6 +3,7 @@
 //! (port of `allaganeye/video/*`).
 
 pub mod capture_region;
+pub mod detector;
 pub mod detector_alg;
 pub mod frame_source;
 pub mod gpu_detector;

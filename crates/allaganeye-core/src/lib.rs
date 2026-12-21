@@ -9,7 +9,8 @@
 //! `PR 3-2b1` adds `video::detector_alg`;
 //! `PR 3-2b2` adds `video::{frame_source, splitter}` and `probe::run_command_bytes_with_timeout`;
 //! `PR 3-2c1` adds `video::gpu_detector`;
-//! `PR 3-2c2` adds `video::scorebar`.
+//! `PR 3-2c2` adds `video::scorebar`;
+//! `PR 3-2d1` adds `video::detector` (CPU scan, Pass 2, trailing flag).
 
 pub mod config;
 pub mod detection;
