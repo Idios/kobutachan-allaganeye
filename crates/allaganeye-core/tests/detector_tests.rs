@@ -1,21 +1,29 @@
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::LazyLock;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
 
 use allaganeye_core::error::{AllaganEyeError, ErrorKind};
-use allaganeye_core::video::capture_region::CaptureRegion;
+use allaganeye_core::ffmpeg_path::{find_ffmpeg, find_ffprobe};
+use allaganeye_core::video::capture_region::{CaptureRegion, RegionTimeline};
 use allaganeye_core::video::detector::{
-    decode_chunk_cpu, flag_post_match_trailing, plan_cpu_chunks, plan_refine_timestamps,
-    plan_trailing_probe_points, probe_single_frame_brightness, refine_blackout_regions, scan_cpu,
-    scan_cpu_with_runner, CpuChunkDecodeParams, CpuScanOptions, CPU_CHUNK_CAP,
+    decode_chunk_cpu, detect_match_boundaries, detect_match_boundaries_with_hooks,
+    flag_post_match_trailing, plan_cpu_chunks, plan_refine_timestamps, plan_trailing_probe_points,
+    probe_single_frame_brightness, refine_blackout_regions, scan_cpu, scan_cpu_with_runner,
+    CpuChunkDecodeParams, CpuScanOptions, DetectCallbacks, DetectHooks, DetectOptions,
+    CPU_CHUNK_CAP,
 };
 use allaganeye_core::video::detector_alg::{generate_timestamps, DetectionStats, MatchBoundary};
 use allaganeye_core::video::frame_source::SyntheticFrameSource;
+use allaganeye_core::video::gpu_detector::{GpuScanCallbacks, GpuScanOptions, GpuUsageStatus};
+use allaganeye_core::video::probe::probe_video;
+use allaganeye_core::video::probe_state::PresenceState;
 use allaganeye_core::video::scorebar_eval::{
     EMBLEM_POSITIONS, FRAME_SIZE, SCOREBAR_V2_PROBE_HEIGHT, SCOREBAR_V2_PROBE_WIDTH,
 };
+use allaganeye_core::video::splitter::split_video;
 use proptest::prelude::*;
+use tempfile::TempDir;
 
 const HI_BYTES: usize = SCOREBAR_V2_PROBE_WIDTH * SCOREBAR_V2_PROBE_HEIGHT * 3;
 
@@ -243,7 +251,6 @@ mod unix_subprocess_tests {
     use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
     use std::time::Duration;
-    use tempfile::TempDir;
 
     fn write_script(dir: &Path, name: &str, body: &str) -> PathBuf {
         let path = dir.join(name);
@@ -332,5 +339,728 @@ mod unix_subprocess_tests {
             .unwrap_err()
             .message()
             .contains("CPU decode v2 failed to spawn"));
+    }
+}
+
+#[test]
+fn detect_match_boundaries_gpu_fallback_obs_vtuber_and_masked_hooks() {
+    // Invalid duration_hint rejected.
+    for bad in [None, Some(0.0), Some(-5.0), Some(f64::NAN), Some(f64::INFINITY)] {
+        let mut opts = DetectOptions::new("v.mp4");
+        opts.duration_hint = bad;
+        let err =
+            detect_match_boundaries(&opts, None, &mut DetectCallbacks::default()).expect_err("bad dur");
+        assert_eq!(err.kind(), ErrorKind::VideoProcessing);
+    }
+
+    // TestGpuFallbackIntegration::test_fallback_to_cpu (49/49 of test_gpu_detector.py).
+    let mut gpu_opts = DetectOptions::new("v.mp4");
+    gpu_opts.duration_hint = Some(300.0);
+    gpu_opts.min_match_duration = 100.0;
+    gpu_opts.use_gpu = true;
+    let gpu_calls = Arc::new(AtomicUsize::new(0));
+    let cpu_calls = Arc::new(AtomicUsize::new(0));
+    let gc = Arc::clone(&gpu_calls);
+    let cc = Arc::clone(&cpu_calls);
+    let gpu_fail = move |_: &GpuScanOptions, _: &mut GpuScanCallbacks<'_>| {
+        gc.fetch_add(1, Ordering::SeqCst);
+        Err(AllaganEyeError::video_processing("GPU failed"))
+    };
+    let cpu_ok = move |_: &_, _: Option<&mut dyn FnMut(usize, usize, usize)>| {
+        cc.fetch_add(1, Ordering::SeqCst);
+        Ok(vec![(0.0, 128.0), (100.0, 128.0), (200.0, 128.0)])
+    };
+    let hooks = DetectHooks {
+        frame_source: Some(&SyntheticFrameSource::new()),
+        gpu_scanner: Some(&gpu_fail),
+        cpu_scanner: Some(&cpu_ok),
+        ..DetectHooks::default()
+    };
+    let mut st = DetectionStats::default();
+    let res = detect_match_boundaries_with_hooks(
+        &gpu_opts,
+        Some(&mut st),
+        &mut DetectCallbacks::default(),
+        &hooks,
+    )
+    .unwrap();
+    assert_eq!(gpu_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(cpu_calls.load(Ordering::SeqCst), 1);
+    assert_eq!(st.mode.as_deref(), Some("CPU (GPU fallback)"));
+    assert_eq!(res.len(), 1);
+
+    // Non-VideoProcessing GPU error propagates without CPU fallback.
+    let gpu_cfg = |_: &GpuScanOptions, _: &mut GpuScanCallbacks<'_>| {
+        Err(AllaganEyeError::config_validation("bad gpu"))
+    };
+    let cfg_hooks = DetectHooks {
+        gpu_scanner: Some(&gpu_cfg),
+        ..DetectHooks::default()
+    };
+    assert_eq!(
+        detect_match_boundaries_with_hooks(
+            &gpu_opts,
+            None,
+            &mut DetectCallbacks::default(),
+            &cfg_hooks
+        )
+        .unwrap_err()
+        .kind(),
+        ErrorKind::ConfigValidation
+    );
+
+    // Full OBS pipeline: hysteresis (+2.0), Pass 2, scorebar filter, trailing flag vs keep_trailing.
+    let mut obs_opts = DetectOptions::new("v.mp4");
+    obs_opts.duration_hint = Some(1000.0);
+    obs_opts.sample_interval = 10.0;
+    obs_opts.min_match_duration = 300.0;
+    obs_opts.src_resolution = Some((1920, 1080));
+    let obs_cpu = |_: &_, _: Option<&mut dyn FnMut(usize, usize, usize)>| {
+        Ok(vec![
+            (0.0, 100.0),
+            (100.0, 100.0),
+            (500.0, 16.0),
+            (510.0, 100.0),
+            (990.0, 100.0),
+        ])
+    };
+    let obs_src = SyntheticFrameSource::new()
+        .with_gray(|t| {
+            Ok(Some(vec![
+                if (499.0..=502.0).contains(&t) {
+                    5u8
+                } else {
+                    100u8
+                };
+                FRAME_SIZE
+            ]))
+        })
+        .with_rgb_hires(|t| {
+            // Blackout [499, 502] has scorebar pre=True, post=False -> match_boundary; trailing probes False.
+            if t < 499.0 {
+                Ok(Some(V2_TRUE_FRAME.clone()))
+            } else {
+                Ok(Some(V2_FALSE_FRAME.clone()))
+            }
+        });
+    let mut seen_brightness = 0usize;
+    let mut seen_region: Option<RegionTimeline> = None;
+    let mut refine_calls = 0usize;
+    let mut sb_calls = 0usize;
+    let mut b_cb = |r: &[(f64, f64)]| seen_brightness = r.len();
+    let mut r_cb = |rt: &RegionTimeline| seen_region = Some(rt.clone());
+    let mut rp_cb = |_: usize, _: usize| refine_calls += 1;
+    let mut sp_cb = |_: usize, _: usize| sb_calls += 1;
+    let mut cbs = DetectCallbacks {
+        brightness: Some(&mut b_cb),
+        region: Some(&mut r_cb),
+        refine_progress: Some(&mut rp_cb),
+        scorebar_progress: Some(&mut sp_cb),
+        ..DetectCallbacks::default()
+    };
+    let obs_hooks = DetectHooks {
+        frame_source: Some(&obs_src),
+        cpu_scanner: Some(&obs_cpu),
+        ..DetectHooks::default()
+    };
+    let mut obs_stats = DetectionStats::default();
+    let obs_segs =
+        detect_match_boundaries_with_hooks(&obs_opts, Some(&mut obs_stats), &mut cbs, &obs_hooks)
+            .unwrap();
+    assert_eq!(seen_brightness, 5);
+    assert_eq!(seen_region.unwrap().coarse, CaptureRegion::full_frame());
+    assert!(refine_calls > 0 && sb_calls == 1);
+    assert_eq!(obs_stats.mode.as_deref(), Some("CPU"));
+    assert_eq!(obs_stats.pass1_samples, Some(5));
+    assert_eq!(obs_stats.pass1_blackout_frames, Some(0));
+    assert_eq!(obs_stats.pass2_regions, Some(1));
+    assert_eq!(obs_segs.len(), 2);
+    assert_eq!(obs_segs[1].post_match, Some(true));
+
+    obs_opts.keep_trailing = true;
+    let kept = detect_match_boundaries_with_hooks(
+        &obs_opts,
+        None,
+        &mut DetectCallbacks::default(),
+        &obs_hooks,
+    )
+    .unwrap();
+    assert_eq!(kept[1].post_match, None);
+
+    // VTuber timeline short-circuit forwards progress_callback and emits region timeline.
+    let band = CaptureRegion {
+        x: 0.1,
+        y: 0.1,
+        w: 0.8,
+        h: 0.8,
+        confidence: 0.9,
+        source: "band".into(),
+    };
+    let band_tl = RegionTimeline {
+        coarse: band.clone(),
+        segments: vec![],
+        fallback_reason: None,
+    };
+    let tl_hit = |_: &DetectOptions,
+                  prog: Option<&mut dyn FnMut(usize, usize, usize)>,
+                  _: Option<&mut DetectionStats>| {
+        if let Some(cb) = prog {
+            cb(3, 5, 1);
+        }
+        Some((vec![seg(10.0, 400.0, "fl_match")], band_tl.clone()))
+    };
+    let mut vt_opts = obs_opts.clone();
+    vt_opts.vtuber = true;
+    vt_opts.keep_trailing = false;
+    let mut vt_prog = Vec::new();
+    let mut vt_reg = None;
+    let mut vt_p_cb = |c: usize, t: usize, b: usize| vt_prog.push((c, t, b));
+    let mut vt_r_cb = |rt: &RegionTimeline| vt_reg = Some(rt.clone());
+    let mut vt_cbs = DetectCallbacks {
+        progress: Some(&mut vt_p_cb),
+        region: Some(&mut vt_r_cb),
+        ..DetectCallbacks::default()
+    };
+    let vt_hooks = DetectHooks {
+        vtuber_timeline: Some(&tl_hit),
+        ..DetectHooks::default()
+    };
+    let vt_out =
+        detect_match_boundaries_with_hooks(&vt_opts, None, &mut vt_cbs, &vt_hooks).unwrap();
+    assert_eq!(vt_out.len(), 1);
+    assert_eq!(vt_prog, vec![(3, 5, 1)]);
+    assert_eq!(vt_reg.unwrap().coarse.source, "band");
+
+    // Masked fallback trigger (0 blackouts) and callback firing.
+    let no_dark = |_: &_, _: Option<&mut dyn FnMut(usize, usize, usize)>| Ok(vec![(0.0, 100.0)]);
+    let mf_hit = |_: &DetectOptions, _: &[(f64, f64)], _: Option<&mut DetectionStats>| {
+        Some((vec![seg(0.0, 500.0, "fl_match")], band.clone()))
+    };
+    let mut mf_fired = false;
+    let mut mf_reg = None;
+    let mut mf_cb = || mf_fired = true;
+    let mut mf_r_cb = |rt: &RegionTimeline| mf_reg = Some(rt.clone());
+    let mut mf_cbs = DetectCallbacks {
+        masked_fallback: Some(&mut mf_cb),
+        region: Some(&mut mf_r_cb),
+        ..DetectCallbacks::default()
+    };
+    let mf_hooks = DetectHooks {
+        cpu_scanner: Some(&no_dark),
+        masked_fallback: Some(&mf_hit),
+        ..DetectHooks::default()
+    };
+    let mf_out =
+        detect_match_boundaries_with_hooks(&obs_opts, None, &mut mf_cbs, &mf_hooks).unwrap();
+    assert!(mf_fired);
+    assert_eq!(mf_reg.unwrap().coarse.source, "band");
+    assert_eq!(mf_out.len(), 1);
+
+    // GPU success mode label.
+    let gpu_ok = |_: &GpuScanOptions, _: &mut GpuScanCallbacks<'_>| {
+        Ok(vec![(0.0, 128.0), (100.0, 128.0)])
+    };
+    let mut g_stats = DetectionStats::default();
+    let g_hooks = DetectHooks {
+        gpu_scanner: Some(&gpu_ok),
+        frame_source: Some(&SyntheticFrameSource::new()),
+        ..DetectHooks::default()
+    };
+    detect_match_boundaries_with_hooks(
+        &gpu_opts,
+        Some(&mut g_stats),
+        &mut DetectCallbacks::default(),
+        &g_hooks,
+    )
+    .unwrap();
+    assert_eq!(g_stats.mode.as_deref(), Some("GPU"));
+}
+
+#[test]
+fn detect_match_boundaries_forwards_all_gpu_callbacks() {
+    let mut opts = DetectOptions::new("v.mp4");
+    opts.duration_hint = Some(300.0);
+    opts.min_match_duration = 100.0;
+    opts.use_gpu = true;
+
+    let sample_status = GpuUsageStatus::Active {
+        decoder: "h264_cuvid".into(),
+    };
+    let status_for_hook = sample_status.clone();
+    let gpu_hook = move |_: &GpuScanOptions, cbs: &mut GpuScanCallbacks<'_>| {
+        if let Some(cb) = cbs.progress.as_deref_mut() {
+            cb(2, 10, 1);
+        }
+        if let Some(cb) = cbs.chunk_progress.as_deref_mut() {
+            cb(1, 2, 4.5);
+        }
+        if let Some(cb) = cbs.chunk_dispatch.as_deref_mut() {
+            cb(2);
+        }
+        if let Some(cb) = cbs.gpu_usage.as_deref_mut() {
+            cb(&status_for_hook);
+        }
+        if let Some(cb) = cbs.boundary_drop.as_deref_mut() {
+            cb(1, 5, 3);
+        }
+        Ok(vec![(0.0, 128.0), (100.0, 128.0)])
+    };
+
+    let mut seen_p = Vec::new();
+    let mut seen_cp = Vec::new();
+    let mut seen_cd = Vec::new();
+    let mut seen_gu = Vec::new();
+    let mut seen_bd = Vec::new();
+    {
+        let mut p_cb = |c, t, b| seen_p.push((c, t, b));
+        let mut cp_cb = |d, t, eta| seen_cp.push((d, t, eta));
+        let mut cd_cb = |n| seen_cd.push(n);
+        let mut gu_cb = |s: &GpuUsageStatus| seen_gu.push(s.clone());
+        let mut bd_cb = |c, t, d| seen_bd.push((c, t, d));
+        let mut cbs = DetectCallbacks {
+            progress: Some(&mut p_cb),
+            chunk_progress: Some(&mut cp_cb),
+            chunk_dispatch: Some(&mut cd_cb),
+            gpu_usage: Some(&mut gu_cb),
+            boundary_drop: Some(&mut bd_cb),
+            ..DetectCallbacks::default()
+        };
+        let hooks = DetectHooks {
+            gpu_scanner: Some(&gpu_hook),
+            frame_source: Some(&SyntheticFrameSource::new()),
+            ..DetectHooks::default()
+        };
+        detect_match_boundaries_with_hooks(&opts, None, &mut cbs, &hooks).unwrap();
+    }
+    assert_eq!(seen_p, vec![(2, 10, 1)]);
+    assert_eq!(seen_cp, vec![(1, 2, 4.5)]);
+    assert_eq!(seen_cd, vec![2]);
+    assert_eq!(seen_gu, vec![sample_status]);
+    assert_eq!(seen_bd, vec![(1, 5, 3)]);
+}
+
+#[test]
+fn detect_match_boundaries_threshold_hysteresis_and_borderline_refinement() {
+    // Pass 1 strict count (< blackout_threshold) vs hysteresis (< blackout_threshold + 2.0).
+    let mut opts = DetectOptions::new("v.mp4");
+    opts.duration_hint = Some(1000.0);
+    opts.sample_interval = 10.0;
+    opts.blackout_threshold = 15.0;
+    opts.min_match_duration = 300.0;
+    let cpu_boundary = |_: &_, _: Option<&mut dyn FnMut(usize, usize, usize)>| {
+        Ok(vec![
+            (0.0, 100.0),
+            (100.0, 14.0),
+            (150.0, 13.0),
+            (200.0, 15.0),
+            (300.0, 16.0),
+            (990.0, 100.0),
+        ])
+    };
+    let dark_src = SyntheticFrameSource::new().with_gray(|t| {
+        let b = if (99.0..=101.0).contains(&t)
+            || (199.0..=201.0).contains(&t)
+            || (299.0..=301.0).contains(&t)
+        {
+            5u8
+        } else {
+            100u8
+        };
+        Ok(Some(vec![b; FRAME_SIZE]))
+    });
+    let mut st = DetectionStats::default();
+    let hooks = DetectHooks {
+        frame_source: Some(&dark_src),
+        cpu_scanner: Some(&cpu_boundary),
+        ..DetectHooks::default()
+    };
+    detect_match_boundaries_with_hooks(&opts, Some(&mut st), &mut DetectCallbacks::default(), &hooks)
+        .unwrap();
+    assert_eq!(st.pass1_blackout_frames, Some(2));
+    assert_eq!(st.pass2_regions, Some(3));
+
+    // blackout_threshold = 54.0 -> pass1_threshold = 56.0 (> TRANSITION_THRESHOLD = 55.0):
+    // 55.0 enters blackout_times; 56.0 does NOT (kills < -> <= and + -> -/* on pass1_threshold).
+    let mut hyst_opts = opts.clone();
+    hyst_opts.blackout_threshold = 54.0;
+    let hyst_cpu = |_: &_, _: Option<&mut dyn FnMut(usize, usize, usize)>| {
+        Ok(vec![
+            (0.0, 100.0),
+            (200.0, 56.0),
+            (500.0, 55.0),
+            (990.0, 100.0),
+        ])
+    };
+    let hyst_src = SyntheticFrameSource::new().with_gray(|t| {
+        let b = if (199.0..=202.0).contains(&t) || (499.0..=502.0).contains(&t) {
+            5u8
+        } else {
+            100u8
+        };
+        Ok(Some(vec![b; FRAME_SIZE]))
+    });
+    let mut hyst_st = DetectionStats::default();
+    let hyst_hooks = DetectHooks {
+        frame_source: Some(&hyst_src),
+        cpu_scanner: Some(&hyst_cpu),
+        ..DetectHooks::default()
+    };
+    detect_match_boundaries_with_hooks(
+        &hyst_opts,
+        Some(&mut hyst_st),
+        &mut DetectCallbacks::default(),
+        &hyst_hooks,
+    )
+    .unwrap();
+    assert_eq!(hyst_st.pass1_blackout_frames, Some(0));
+    assert_eq!(hyst_st.pass2_regions, Some(1));
+
+    // Borderline pseudo-region: 0 frames < 17.0, single frame at 30.0 triggers Pass 2 [495, 505].
+    let border_cpu = |_: &_, _: Option<&mut dyn FnMut(usize, usize, usize)>| {
+        Ok(vec![(0.0, 100.0), (500.0, 30.0), (990.0, 100.0)])
+    };
+    let border_src = SyntheticFrameSource::new().with_gray(|t| {
+        Ok(Some(vec![
+            if (499.0..=502.0).contains(&t) {
+                5u8
+            } else {
+                100u8
+            };
+            FRAME_SIZE
+        ]))
+    });
+    let mut border_st = DetectionStats::default();
+    let border_hooks = DetectHooks {
+        frame_source: Some(&border_src),
+        cpu_scanner: Some(&border_cpu),
+        ..DetectHooks::default()
+    };
+    let segs = detect_match_boundaries_with_hooks(
+        &opts,
+        Some(&mut border_st),
+        &mut DetectCallbacks::default(),
+        &border_hooks,
+    )
+    .unwrap();
+    assert_eq!(border_st.pass1_blackout_frames, Some(0));
+    assert_eq!(border_st.pass2_regions, Some(1));
+    assert_eq!(segs.len(), 2);
+}
+
+#[test]
+fn detect_match_boundaries_vtuber_fallback_and_masked_truth_table() {
+    let band = CaptureRegion {
+        x: 0.1,
+        y: 0.2,
+        w: 0.7,
+        h: 0.6,
+        confidence: 0.85,
+        source: "stage0".into(),
+    };
+    let obs_src = SyntheticFrameSource::new()
+        .with_gray(|t| {
+            Ok(Some(vec![
+                if (499.0..=502.0).contains(&t) {
+                    5u8
+                } else {
+                    100u8
+                };
+                FRAME_SIZE
+            ]))
+        })
+        .with_rgb_hires(|t| {
+            if t < 499.0 {
+                Ok(Some(V2_TRUE_FRAME.clone()))
+            } else {
+                Ok(Some(V2_FALSE_FRAME.clone()))
+            }
+        });
+    let one_dark_cpu = |_: &_, _: Option<&mut dyn FnMut(usize, usize, usize)>| {
+        Ok(vec![(0.0, 100.0), (500.0, 5.0), (990.0, 100.0)])
+    };
+
+    // vtuber=false never calls vtuber_timeline, stage0_region_resolver, or scorebar_localizer.
+    let tl_called = Arc::new(AtomicBool::new(false));
+    let s0_called = Arc::new(AtomicBool::new(false));
+    let loc_called = Arc::new(AtomicBool::new(false));
+    let mf_called = Arc::new(AtomicBool::new(false));
+    let tc = Arc::clone(&tl_called);
+    let sc = Arc::clone(&s0_called);
+    let lc = Arc::clone(&loc_called);
+    let mc = Arc::clone(&mf_called);
+    let tl_spy = move |_: &DetectOptions,
+                       _: Option<&mut dyn FnMut(usize, usize, usize)>,
+                       _: Option<&mut DetectionStats>| {
+        tc.store(true, Ordering::SeqCst);
+        None
+    };
+    let band_for_s0 = band.clone();
+    let s0_spy = move |_: &DetectOptions| {
+        sc.store(true, Ordering::SeqCst);
+        (band_for_s0.clone(), Some("no_anchor".into()))
+    };
+    let loc_spy = move |bytes: &[u8],
+                        _: Option<&allaganeye_core::video::capture_region::ScorebarLocalization>| {
+        lc.store(true, Ordering::SeqCst);
+        if bytes.first() == Some(&40) {
+            PresenceState::Present
+        } else {
+            PresenceState::Absent
+        }
+    };
+    let mf_spy = move |_: &DetectOptions, _: &[(f64, f64)], _: Option<&mut DetectionStats>| {
+        mc.store(true, Ordering::SeqCst);
+        None
+    };
+    let mut obs_opts = DetectOptions::new("v.mp4");
+    obs_opts.duration_hint = Some(1000.0);
+    obs_opts.sample_interval = 10.0;
+    obs_opts.min_match_duration = 300.0;
+    obs_opts.src_resolution = Some((1920, 1080));
+    let obs_hooks = DetectHooks {
+        frame_source: Some(&obs_src),
+        cpu_scanner: Some(&one_dark_cpu),
+        vtuber_timeline: Some(&tl_spy),
+        stage0_region_resolver: Some(&s0_spy),
+        masked_fallback: Some(&mf_spy),
+        scorebar_localizer: Some(&loc_spy),
+        ..DetectHooks::default()
+    };
+    detect_match_boundaries_with_hooks(&obs_opts, None, &mut DetectCallbacks::default(), &obs_hooks)
+        .unwrap();
+    assert!(!tl_called.load(Ordering::SeqCst));
+    assert!(!s0_called.load(Ordering::SeqCst));
+    assert!(!loc_called.load(Ordering::SeqCst));
+    assert!(!mf_called.load(Ordering::SeqCst));
+
+    // vtuber=true with vtuber_timeline returning None AND empty Some((vec![], ...)) falls back to Stage 0,
+    // propagates fallback_reason, passes detect_region to CPU scanner, sets localize=true, skips trailing flag.
+    let empty_tl = |_: &DetectOptions,
+                    _: Option<&mut dyn FnMut(usize, usize, usize)>,
+                    _: Option<&mut DetectionStats>| {
+        Some((
+            Vec::new(),
+            RegionTimeline {
+                coarse: CaptureRegion::full_frame(),
+                segments: vec![],
+                fallback_reason: None,
+            },
+        ))
+    };
+    let mut vt_opts = obs_opts.clone();
+    vt_opts.vtuber = true;
+    vt_opts.masked = true;
+    vt_opts.keep_trailing = false;
+    for use_empty_tl in [false, true] {
+        s0_called.store(false, Ordering::SeqCst);
+        loc_called.store(false, Ordering::SeqCst);
+        mf_called.store(false, Ordering::SeqCst);
+        let seen_cpu_reg = Arc::new(Mutex::new(None));
+        let scr = Arc::clone(&seen_cpu_reg);
+        let vt_cpu = move |opts: &CpuScanOptions, _: Option<&mut dyn FnMut(usize, usize, usize)>| {
+            *scr.lock().unwrap() = Some(opts.region.clone());
+            Ok(vec![(0.0, 100.0), (500.0, 5.0), (990.0, 100.0)])
+        };
+        let mut seen_rt = None;
+        let out = {
+            let mut r_cb = |rt: &RegionTimeline| seen_rt = Some(rt.clone());
+            let mut cbs = DetectCallbacks {
+                region: Some(&mut r_cb),
+                ..DetectCallbacks::default()
+            };
+            let hooks = DetectHooks {
+                frame_source: Some(&obs_src),
+                cpu_scanner: Some(&vt_cpu),
+                vtuber_timeline: if use_empty_tl {
+                    Some(&empty_tl)
+                } else {
+                    Some(&tl_spy)
+                },
+                stage0_region_resolver: Some(&s0_spy),
+                masked_fallback: Some(&mf_spy),
+                scorebar_localizer: Some(&loc_spy),
+                ..DetectHooks::default()
+            };
+            detect_match_boundaries_with_hooks(&vt_opts, None, &mut cbs, &hooks).unwrap()
+        };
+        assert!(s0_called.load(Ordering::SeqCst));
+        assert!(loc_called.load(Ordering::SeqCst));
+        assert!(!mf_called.load(Ordering::SeqCst));
+        assert_eq!(seen_cpu_reg.lock().unwrap().as_ref(), Some(&band));
+        let rt = seen_rt.unwrap();
+        assert_eq!(rt.coarse, band);
+        assert_eq!(rt.fallback_reason.as_deref(), Some("no_anchor"));
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[1].post_match, None);
+    }
+
+    // vtuber=true + masked=true + 0 blackouts must NOT invoke masked_fallback.
+    let no_dark_cpu = |_: &_, _: Option<&mut dyn FnMut(usize, usize, usize)>| Ok(vec![(0.0, 100.0)]);
+    mf_called.store(false, Ordering::SeqCst);
+    let vt_nodark_hooks = DetectHooks {
+        frame_source: Some(&obs_src),
+        cpu_scanner: Some(&no_dark_cpu),
+        masked_fallback: Some(&mf_spy),
+        ..DetectHooks::default()
+    };
+    detect_match_boundaries_with_hooks(
+        &vt_opts,
+        None,
+        &mut DetectCallbacks::default(),
+        &vt_nodark_hooks,
+    )
+    .unwrap();
+    assert!(!mf_called.load(Ordering::SeqCst));
+
+    // vtuber=false + masked=true + >=1 blackouts DOES invoke masked_fallback; returning None falls through.
+    let mut masked_opts = obs_opts.clone();
+    masked_opts.masked = true;
+    mf_called.store(false, Ordering::SeqCst);
+    let mut mf_cb_fired = false;
+    let mut seen_fallback_rt = None;
+    {
+        let mut mf_cb = || mf_cb_fired = true;
+        let mut r_cb = |rt: &RegionTimeline| seen_fallback_rt = Some(rt.clone());
+        let mut cbs = DetectCallbacks {
+            masked_fallback: Some(&mut mf_cb),
+            region: Some(&mut r_cb),
+            ..DetectCallbacks::default()
+        };
+        let masked_none_hooks = DetectHooks {
+            frame_source: Some(&obs_src),
+            cpu_scanner: Some(&one_dark_cpu),
+            masked_fallback: Some(&mf_spy),
+            ..DetectHooks::default()
+        };
+        detect_match_boundaries_with_hooks(&masked_opts, None, &mut cbs, &masked_none_hooks)
+            .unwrap();
+    }
+    assert!(mf_called.load(Ordering::SeqCst));
+    assert!(!mf_cb_fired);
+    assert_eq!(seen_fallback_rt.unwrap().coarse, CaptureRegion::full_frame());
+}
+
+#[test]
+fn detect_match_boundaries_effective_min_blackout_and_no_src_resolution() {
+    // src_resolution=None skips scorebar filtering and trailing flag.
+    // min_blackout_duration=5.0 clamps to REFINED_MIN_BLACKOUT (1.5s), so a 2.0s blackout splits.
+    let mut opts = DetectOptions::new("v.mp4");
+    opts.duration_hint = Some(1000.0);
+    opts.sample_interval = 10.0;
+    opts.min_match_duration = 300.0;
+    opts.min_blackout_duration = 5.0;
+    opts.src_resolution = None;
+    let cpu = |_: &_, _: Option<&mut dyn FnMut(usize, usize, usize)>| {
+        Ok(vec![(0.0, 100.0), (500.0, 5.0), (990.0, 100.0)])
+    };
+    let src_2s = SyntheticFrameSource::new().with_gray(|t| {
+        Ok(Some(vec![
+            if (500.0..=502.0).contains(&t) {
+                5u8
+            } else {
+                100u8
+            };
+            FRAME_SIZE
+        ]))
+    });
+    let mut sb_calls = 0usize;
+    let segs_5 = {
+        let mut sp_cb = |_: usize, _: usize| sb_calls += 1;
+        let mut cbs = DetectCallbacks {
+            scorebar_progress: Some(&mut sp_cb),
+            ..DetectCallbacks::default()
+        };
+        let hooks = DetectHooks {
+            frame_source: Some(&src_2s),
+            cpu_scanner: Some(&cpu),
+            ..DetectHooks::default()
+        };
+        detect_match_boundaries_with_hooks(&opts, None, &mut cbs, &hooks).unwrap()
+    };
+    assert_eq!(sb_calls, 0);
+    assert_eq!(segs_5.len(), 2);
+    assert_eq!(segs_5[1].post_match, None);
+
+    // min_blackout_duration=0.5 keeps 0.5 < REFINED_MIN_BLACKOUT (1.5s), so a 1.0s blackout splits.
+    let mut opts_short = opts;
+    opts_short.min_blackout_duration = 0.5;
+    let src_1s = SyntheticFrameSource::new().with_gray(|t| {
+        Ok(Some(vec![
+            if (500.0..=501.0).contains(&t) {
+                5u8
+            } else {
+                100u8
+            };
+            FRAME_SIZE
+        ]))
+    });
+    let hooks_short = DetectHooks {
+        frame_source: Some(&src_1s),
+        cpu_scanner: Some(&cpu),
+        ..DetectHooks::default()
+    };
+    let segs_short = detect_match_boundaries_with_hooks(
+        &opts_short,
+        None,
+        &mut DetectCallbacks::default(),
+        &hooks_short,
+    )
+    .unwrap();
+    assert_eq!(segs_short.len(), 2);
+}
+
+#[test]
+fn synthetic_mp4_detect_and_split_e2e() {
+    let (Ok(ffmpeg), Ok(_ffprobe)) = (find_ffmpeg(), find_ffprobe()) else {
+        return;
+    };
+    let dir = TempDir::new().unwrap();
+    let mp4 = dir.path().join("synthetic.mp4");
+    let status = std::process::Command::new(&ffmpeg)
+        .args([
+            "-y",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=white:s=320x180:r=30:d=4",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=black:s=320x180:r=30:d=3",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=white:s=320x180:r=30:d=5",
+            "-filter_complex",
+            "[0:v][1:v][2:v]concat=n=3:v=1:a=0",
+            "-c:v",
+            "mpeg4",
+            "-pix_fmt",
+            "yuv420p",
+        ])
+        .arg(&mp4)
+        .status()
+        .expect("run ffmpeg");
+    assert!(status.success(), "synthetic mp4 encode failed");
+
+    let probed = probe_video(&mp4).expect("probe synthetic mp4");
+    let mut opts = DetectOptions::new(&mp4);
+    opts.duration_hint = Some(probed.duration);
+    opts.sample_interval = 1.0;
+    opts.min_match_duration = 2.0;
+    opts.min_blackout_duration = 2.0;
+    opts.source_fps = Some(probed.fps);
+    let segs = detect_match_boundaries(&opts, None, &mut DetectCallbacks::default()).expect("detect");
+    assert_eq!(segs.len(), 2, "expected 2 segments, got {segs:?}");
+    assert!((segs[0].end - 5.5).abs() < 0.75, "segs={segs:?}");
+    assert!((segs[1].start - 5.5).abs() < 0.75, "segs={segs:?}");
+    let out_dir = dir.path().join("splits");
+    std::fs::create_dir_all(&out_dir).unwrap();
+    let files = split_video(&mp4, &segs, &out_dir, None::<&mut fn(usize, usize)>).expect("split");
+    assert_eq!(files.len(), 2);
+    for f in files {
+        assert!(probe_video(&f).expect("probe split").duration > 2.0);
     }
 }

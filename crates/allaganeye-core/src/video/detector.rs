@@ -1,8 +1,9 @@
-//! CPU Pass 1 chunk scan, Pass 2 fine refinement, and post-match trailing flag
-//! (port of stage helpers in `allaganeye/video/detector.py`).
+//! Match-boundary detection pipeline (`detect_match_boundaries*`), CPU Pass 1 chunk scan,
+//! Pass 2 fine refinement, and post-match trailing flag
+//! (port of `allaganeye/video/detector.py`).
 //!
 //! Pure algorithms live in `detector_alg`; GPU scan in `gpu_detector`; scorebar filtering in `scorebar`.
-//! `PR 3-2d2` adds `detect_match_boundaries*` orchestration with `PR 3-3` extension hooks.
+//! `PR 3-3` supplies the VTuber timeline, Stage 0 band-region, and masked fallback implementations via [`DetectHooks`].
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ffi::{OsStr, OsString};
@@ -12,22 +13,30 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use crate::error::{AllaganEyeError, Result};
+use crate::error::{AllaganEyeError, ErrorKind, Result};
 use crate::export::paths::os_path;
 use crate::ffmpeg_path::find_ffmpeg;
-use crate::video::capture_region::CaptureRegion;
+use crate::video::capture_region::{CaptureRegion, RegionTimeline};
 use crate::video::detector_alg::{
-    frame_brightness, generate_timestamps, group_blackout_regions, resolve_fps_rational,
-    sample_chunk_frames, DetectionStats, MatchBoundary, REFINE_INTERVAL, REFINE_WINDOW,
-    SEEK_LEAD_SECONDS, TRAILING_PROBE_STRIDE,
+    borderline_pseudo_regions, expand_regions_with_transitions, filter_and_extract_segments,
+    frame_brightness, generate_timestamps, group_blackout_regions, merge_regions,
+    resolve_fps_rational, sample_chunk_frames, DetectionStats, MatchBoundary,
+    BLACKOUT_THRESHOLD_UPPER_MARGIN, ENABLE_BORDERLINE_REFINEMENT, REFINED_MIN_BLACKOUT,
+    REFINE_INTERVAL, REFINE_WINDOW, SEEK_LEAD_SECONDS, TRAILING_PROBE_STRIDE,
+    TRANSITION_THRESHOLD,
 };
-use crate::video::frame_source::FrameSource;
-use crate::video::gpu_detector::{chunk_decode_deadline_secs, wait_with_deadline};
+use crate::video::frame_source::{FfmpegFrameSource, FrameSource};
+use crate::video::gpu_detector::{
+    chunk_decode_deadline_secs, scan_gpu, wait_with_deadline, GpuScanCallbacks, GpuScanOptions,
+    GpuUsageStatus,
+};
 use crate::video::probe::read_all_bytes;
-use crate::video::scorebar::resolve_workers;
-use crate::video::scorebar_eval::{has_scorebar_v2, SAMPLE_HEIGHT, SAMPLE_WIDTH};
+use crate::video::scorebar::{
+    filter_blackouts_with_scorebar, resolve_workers, ScorebarFilterOptions, ScorebarLocalizer,
+};
+use crate::video::scorebar_eval::{has_scorebar_v2, scaled_height, SAMPLE_HEIGHT, SAMPLE_WIDTH};
 
 pub const CPU_CHUNK_CAP: usize = 32;
 
@@ -582,4 +591,407 @@ pub fn flag_post_match_trailing(
         last_mut.post_match = Some(true);
     }
     segments
+}
+
+/// Options for [`detect_match_boundaries`] and [`detect_match_boundaries_with_hooks`].
+#[derive(Debug, Clone)]
+pub struct DetectOptions {
+    pub video_path: PathBuf,
+    pub duration_hint: Option<f64>,
+    pub sample_interval: f64,
+    pub blackout_threshold: f64,
+    pub min_match_duration: f64,
+    pub min_blackout_duration: f64,
+    pub use_gpu: bool,
+    pub vtuber: bool,
+    pub masked: bool,
+    pub workers: Option<usize>,
+    pub src_resolution: Option<(u32, u32)>,
+    pub codec: Option<String>,
+    pub gpu_vendor: Option<String>,
+    pub source_fps_num: Option<u64>,
+    pub source_fps_den: Option<u64>,
+    pub source_fps: Option<f64>,
+    pub keep_trailing: bool,
+}
+
+impl DetectOptions {
+    pub fn new(video_path: impl Into<PathBuf>) -> Self {
+        Self {
+            video_path: video_path.into(),
+            duration_hint: None,
+            sample_interval: 1.0,
+            blackout_threshold: 15.0,
+            min_match_duration: 300.0,
+            min_blackout_duration: 3.0,
+            use_gpu: false,
+            vtuber: false,
+            masked: false,
+            workers: None,
+            src_resolution: None,
+            codec: None,
+            gpu_vendor: None,
+            source_fps_num: None,
+            source_fps_den: None,
+            source_fps: None,
+            keep_trailing: false,
+        }
+    }
+}
+
+/// Callback receiving the full Pass 1 `(timestamp_s, brightness)` series.
+pub type BrightnessCallback<'a> = dyn FnMut(&[(f64, f64)]) + 'a;
+
+/// Optional progress and provenance callbacks emitted by [`detect_match_boundaries`].
+#[derive(Default)]
+pub struct DetectCallbacks<'a> {
+    pub progress: Option<&'a mut dyn FnMut(usize, usize, usize)>,
+    pub refine_progress: Option<&'a mut dyn FnMut(usize, usize)>,
+    pub scorebar_progress: Option<&'a mut dyn FnMut(usize, usize)>,
+    pub chunk_progress: Option<&'a mut dyn FnMut(usize, usize, f64)>,
+    pub chunk_dispatch: Option<&'a mut dyn FnMut(usize)>,
+    pub brightness: Option<&'a mut BrightnessCallback<'a>>,
+    pub masked_fallback: Option<&'a mut dyn FnMut()>,
+    pub region: Option<&'a mut dyn FnMut(&RegionTimeline)>,
+    pub gpu_usage: Option<&'a mut dyn FnMut(&GpuUsageStatus)>,
+    pub boundary_drop: Option<&'a mut dyn FnMut(usize, usize, usize)>,
+}
+
+pub type GpuScannerHook<'a> =
+    dyn Fn(&GpuScanOptions, &mut GpuScanCallbacks<'_>) -> Result<Vec<(f64, f64)>> + 'a;
+pub type CpuScannerHook<'a> =
+    dyn Fn(&CpuScanOptions, Option<&mut dyn FnMut(usize, usize, usize)>) -> Result<Vec<(f64, f64)>>
+        + 'a;
+pub type VtuberTimelineHook<'a> = dyn Fn(
+        &DetectOptions,
+        Option<&mut dyn FnMut(usize, usize, usize)>,
+        Option<&mut DetectionStats>,
+    ) -> Option<(Vec<MatchBoundary>, RegionTimeline)>
+    + 'a;
+pub type Stage0RegionHook<'a> = dyn Fn(&DetectOptions) -> (CaptureRegion, Option<String>) + 'a;
+pub type MaskedFallbackHook<'a> = dyn Fn(&DetectOptions, &[(f64, f64)], Option<&mut DetectionStats>) -> Option<(Vec<MatchBoundary>, CaptureRegion)>
+    + 'a;
+
+/// Optional dependency-injection hooks (used by tests and `PR 3-3` VTuber/masked modules).
+#[derive(Default)]
+pub struct DetectHooks<'a> {
+    pub frame_source: Option<&'a dyn FrameSource>,
+    pub gpu_scanner: Option<&'a GpuScannerHook<'a>>,
+    pub cpu_scanner: Option<&'a CpuScannerHook<'a>>,
+    pub vtuber_timeline: Option<&'a VtuberTimelineHook<'a>>,
+    pub stage0_region_resolver: Option<&'a Stage0RegionHook<'a>>,
+    pub masked_fallback: Option<&'a MaskedFallbackHook<'a>>,
+    pub scorebar_localizer: Option<&'a ScorebarLocalizer>,
+}
+
+/// Run the full match-boundary detection pipeline with optional extension hooks.
+pub fn detect_match_boundaries_with_hooks(
+    options: &DetectOptions,
+    mut stats: Option<&mut DetectionStats>,
+    callbacks: &mut DetectCallbacks<'_>,
+    hooks: &DetectHooks<'_>,
+) -> Result<Vec<MatchBoundary>> {
+    let duration_hint = match options.duration_hint {
+        Some(d) if d.is_finite() && d > 0.0 => d,
+        _ => {
+            return Err(AllaganEyeError::video_processing(
+                "Cannot determine video duration. Provide duration_hint via probe.",
+            ));
+        }
+    };
+
+    if options.vtuber {
+        if let Some(tl_hook) = hooks.vtuber_timeline {
+            let has_p = callbacks.progress.is_some();
+            let mut vt_p_wrap = |c: usize, t: usize, bc: usize| {
+                if let Some(cb) = callbacks.progress.as_deref_mut() {
+                    cb(c, t, bc);
+                }
+            };
+            let vt_res = tl_hook(
+                options,
+                has_p.then_some(&mut vt_p_wrap as &mut dyn FnMut(usize, usize, usize)),
+                stats.as_deref_mut(),
+            );
+            if let Some((bounds, tl_region)) = vt_res {
+                if !bounds.is_empty() {
+                    if let Some(cb) = callbacks.region.as_deref_mut() {
+                        cb(&tl_region);
+                    }
+                    return Ok(bounds);
+                }
+            }
+        }
+    }
+
+    let (detect_region, region_fallback_reason) = if options.vtuber {
+        hooks
+            .stage0_region_resolver
+            .map_or_else(|| (CaptureRegion::full_frame(), None), |f| f(options))
+    } else {
+        (CaptureRegion::full_frame(), None)
+    };
+
+    let cpu_opts = CpuScanOptions {
+        video_path: options.video_path.clone(),
+        duration: duration_hint,
+        sample_interval: options.sample_interval,
+        blackout_threshold: options.blackout_threshold,
+        workers: options.workers,
+        source_fps_num: options.source_fps_num,
+        source_fps_den: options.source_fps_den,
+        source_fps: options.source_fps,
+        region: detect_region.clone(),
+        cpu_count_override: None,
+    };
+    let run_cpu = |callbacks: &mut DetectCallbacks<'_>| {
+        let has_p = callbacks.progress.is_some();
+        let mut p_wrap = |c: usize, t: usize, bc: usize| {
+            if let Some(cb) = callbacks.progress.as_deref_mut() {
+                cb(c, t, bc);
+            }
+        };
+        let cb = has_p.then_some(&mut p_wrap as &mut dyn FnMut(usize, usize, usize));
+        match hooks.cpu_scanner {
+            Some(f) => f(&cpu_opts, cb),
+            None => scan_cpu(&cpu_opts, cb),
+        }
+    };
+
+    let pass1_start = Instant::now();
+    let (results, resolved_mode) = if options.use_gpu {
+        let gpu_opts = GpuScanOptions {
+            video_path: options.video_path.clone(),
+            duration: duration_hint,
+            sample_interval: options.sample_interval,
+            blackout_threshold: options.blackout_threshold,
+            codec: options.codec.clone(),
+            vendor: options.gpu_vendor.clone(),
+            source_fps_num: options.source_fps_num,
+            source_fps_den: options.source_fps_den,
+            source_fps: options.source_fps,
+            region: detect_region.clone(),
+            cpu_count_override: None,
+        };
+        let gpu_res = {
+            let has_p = callbacks.progress.is_some();
+            let has_cp = callbacks.chunk_progress.is_some();
+            let has_cd = callbacks.chunk_dispatch.is_some();
+            let has_gu = callbacks.gpu_usage.is_some();
+            let has_bd = callbacks.boundary_drop.is_some();
+            let mut p_wrap = |c: usize, t: usize, bc: usize| {
+                if let Some(cb) = callbacks.progress.as_deref_mut() {
+                    cb(c, t, bc);
+                }
+            };
+            let mut cp_wrap = |d: usize, t: usize, eta: f64| {
+                if let Some(cb) = callbacks.chunk_progress.as_deref_mut() {
+                    cb(d, t, eta);
+                }
+            };
+            let mut cd_wrap = |n: usize| {
+                if let Some(cb) = callbacks.chunk_dispatch.as_deref_mut() {
+                    cb(n);
+                }
+            };
+            let mut gu_wrap = |s: &GpuUsageStatus| {
+                if let Some(cb) = callbacks.gpu_usage.as_deref_mut() {
+                    cb(s);
+                }
+            };
+            let mut bd_wrap = |c: usize, t: usize, d: usize| {
+                if let Some(cb) = callbacks.boundary_drop.as_deref_mut() {
+                    cb(c, t, d);
+                }
+            };
+            let mut gpu_cbs = GpuScanCallbacks {
+                progress: has_p
+                    .then_some(&mut p_wrap as &mut dyn FnMut(usize, usize, usize)),
+                chunk_progress: has_cp
+                    .then_some(&mut cp_wrap as &mut dyn FnMut(usize, usize, f64)),
+                chunk_dispatch: has_cd.then_some(&mut cd_wrap as &mut dyn FnMut(usize)),
+                gpu_usage: has_gu
+                    .then_some(&mut gu_wrap as &mut dyn FnMut(&GpuUsageStatus)),
+                boundary_drop: has_bd
+                    .then_some(&mut bd_wrap as &mut dyn FnMut(usize, usize, usize)),
+            };
+            match hooks.gpu_scanner {
+                Some(f) => f(&gpu_opts, &mut gpu_cbs),
+                None => scan_gpu(&gpu_opts, &mut gpu_cbs),
+            }
+        };
+        match gpu_res {
+            Ok(r) => (r, "GPU"),
+            Err(e) if e.kind() == ErrorKind::VideoProcessing => {
+                (run_cpu(callbacks)?, "CPU (GPU fallback)")
+            }
+            Err(e) => return Err(e),
+        }
+    } else {
+        (run_cpu(callbacks)?, "CPU")
+    };
+    let pass1_elapsed = pass1_start.elapsed().as_secs_f64();
+
+    if let Some(cb) = callbacks.brightness.as_deref_mut() {
+        cb(&results);
+    }
+    if let Some(st) = stats.as_deref_mut() {
+        st.mode = Some(resolved_mode.to_string());
+        st.pass1_samples = Some(results.len());
+        st.pass1_blackout_frames = Some(
+            results
+                .iter()
+                .filter(|&&(_, b)| b < options.blackout_threshold)
+                .count(),
+        );
+        st.pass1_elapsed_s = Some(pass1_elapsed);
+    }
+
+    let pass1_threshold = options.blackout_threshold + BLACKOUT_THRESHOLD_UPPER_MARGIN;
+    let mut blackout_times: Vec<f64> = results
+        .iter()
+        .filter(|&&(_, b)| b < pass1_threshold)
+        .map(|&(t, _)| t)
+        .collect();
+    blackout_times.sort_by(|a, b| a.total_cmp(b));
+
+    if !options.vtuber && (options.masked || blackout_times.is_empty()) {
+        if let Some(mf_hook) = hooks.masked_fallback {
+            if let Some((masked_segs, masked_reg)) =
+                mf_hook(options, &results, stats.as_deref_mut())
+            {
+                if let Some(cb) = callbacks.masked_fallback.as_deref_mut() {
+                    cb();
+                }
+                if let Some(cb) = callbacks.region.as_deref_mut() {
+                    cb(&RegionTimeline {
+                        coarse: masked_reg,
+                        segments: Vec::new(),
+                        fallback_reason: None,
+                    });
+                }
+                return Ok(masked_segs);
+            }
+        }
+    }
+
+    if let Some(cb) = callbacks.region.as_deref_mut() {
+        cb(&RegionTimeline {
+            coarse: detect_region.clone(),
+            segments: Vec::new(),
+            fallback_reason: region_fallback_reason,
+        });
+    }
+
+    let mut blackout_regions = group_blackout_regions(&blackout_times, options.sample_interval);
+    blackout_regions = expand_regions_with_transitions(
+        &blackout_regions,
+        &results,
+        options.sample_interval,
+        TRANSITION_THRESHOLD,
+    );
+    if ENABLE_BORDERLINE_REFINEMENT {
+        let pseudo = borderline_pseudo_regions(&results, options.blackout_threshold, duration_hint);
+        if !pseudo.is_empty() {
+            blackout_regions.extend(pseudo);
+            blackout_regions = merge_regions(&blackout_regions, options.sample_interval);
+        }
+    }
+
+    let owned_source;
+    let source: &dyn FrameSource = match hooks.frame_source {
+        Some(s) => s,
+        None => {
+            owned_source = FfmpegFrameSource::new(&options.video_path);
+            &owned_source
+        }
+    };
+
+    let pass2_start = Instant::now();
+    let mut refined_regions = refine_blackout_regions(
+        source,
+        &blackout_regions,
+        options.blackout_threshold,
+        duration_hint,
+        options.workers,
+        &detect_region,
+        callbacks.refine_progress.as_deref_mut(),
+    );
+    let pass2_elapsed = pass2_start.elapsed().as_secs_f64();
+    if let Some(st) = stats.as_deref_mut() {
+        st.pass2_regions = Some(refined_regions.len());
+        st.pass2_elapsed_s = Some(pass2_elapsed);
+    }
+
+    let mut region_classifications: Option<Vec<String>> = None;
+    if let Some((w, h)) = options.src_resolution {
+        let sb_opts = ScorebarFilterOptions {
+            duration: duration_hint,
+            height: scaled_height(w, h),
+            workers: options.workers,
+            method: Default::default(),
+            band_region: detect_region,
+            localize: options.vtuber,
+            anchor: None,
+            localizer: hooks.scorebar_localizer,
+        };
+        let sb_start = Instant::now();
+        let (filtered, cls) = if callbacks.scorebar_progress.is_some() {
+            let mut sb_cb = |d: usize, t: usize| {
+                if let Some(cb) = callbacks.scorebar_progress.as_deref_mut() {
+                    cb(d, t);
+                }
+            };
+            filter_blackouts_with_scorebar(
+                source,
+                &refined_regions,
+                &sb_opts,
+                stats.as_deref_mut(),
+                Some(&mut sb_cb),
+            )
+        } else {
+            filter_blackouts_with_scorebar(
+                source,
+                &refined_regions,
+                &sb_opts,
+                stats.as_deref_mut(),
+                None::<&mut fn(usize, usize)>,
+            )
+        };
+        let sb_elapsed = sb_start.elapsed().as_secs_f64();
+        refined_regions = filtered;
+        region_classifications = Some(cls);
+        if let Some(st) = stats.as_deref_mut() {
+            st.scorebar_elapsed_s = Some(sb_elapsed);
+        }
+    }
+
+    let effective_min = options.min_blackout_duration.min(REFINED_MIN_BLACKOUT);
+    let segments = filter_and_extract_segments(
+        &refined_regions,
+        duration_hint,
+        options.min_match_duration,
+        effective_min,
+        region_classifications.as_deref(),
+        stats.as_deref_mut(),
+    );
+    if options.src_resolution.is_some() && !options.vtuber && !options.keep_trailing {
+        return Ok(flag_post_match_trailing(
+            segments,
+            source,
+            duration_hint,
+            options.min_match_duration,
+            stats,
+        ));
+    }
+    Ok(segments)
+}
+
+/// Run the full match-boundary detection pipeline with default production hooks.
+pub fn detect_match_boundaries(
+    options: &DetectOptions,
+    stats: Option<&mut DetectionStats>,
+    callbacks: &mut DetectCallbacks<'_>,
+) -> Result<Vec<MatchBoundary>> {
+    detect_match_boundaries_with_hooks(options, stats, callbacks, &DetectHooks::default())
 }
