@@ -6,7 +6,8 @@
 //! `PR 3-1c1` adds `ffmpeg_path` and `video::{probe_state, probe}`; `PR 3-1c2` adds `system_info`;
 //! `PR 3-2a1` adds `video::{image_ops, capture_region}`;
 //! `PR 3-2a2` adds `video::scorebar_eval`;
-//! `PR 3-2b1` adds `video::detector_alg`.
+//! `PR 3-2b1` adds `video::detector_alg`;
+//! `PR 3-2b2` adds `video::{frame_source, splitter}` and `probe::run_command_bytes_with_timeout`.
 
 pub mod config;
 pub mod detection;
