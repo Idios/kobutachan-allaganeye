@@ -27,6 +27,7 @@ from scripts.oracle.gen_image_capture import generate_image_capture_3_2a1
 from scripts.oracle.gen_probe import generate_probe_3_1c1
 from scripts.oracle.gen_scorebar import generate_scorebar_3_2c2
 from scripts.oracle.gen_scorebar_eval import generate_scorebar_eval_3_2a2
+from scripts.oracle.gen_split_helpers import generate_split_helpers_3_2e1a
 from scripts.oracle.gen_splitter import generate_splitter_3_2b2
 from scripts.oracle.gen_sysinfo import generate_sysinfo_3_1c2
 
@@ -43,6 +44,7 @@ GENERATOR_REGISTRY: dict[str, Callable[[], dict[str, Any]]] = {
     "probe_3_1c1": generate_probe_3_1c1,
     "scorebar_3_2c2": generate_scorebar_3_2c2,
     "scorebar_eval_3_2a2": generate_scorebar_eval_3_2a2,
+    "split_helpers_3_2e1a": generate_split_helpers_3_2e1a,
     "splitter_3_2b2": generate_splitter_3_2b2,
     "sysinfo_3_1c2": generate_sysinfo_3_1c2,
 }

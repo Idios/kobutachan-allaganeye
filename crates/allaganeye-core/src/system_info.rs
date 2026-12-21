@@ -476,20 +476,18 @@ pub fn get_memory_info() -> String {
     format_memory_info(detect_total_memory_bytes_with(Platform::current(), &mut run_text))
 }
 
-/// Probe disk usage for `path` using an injectable runner (strict `[A-Za-z]:` check on Windows).
-pub fn get_disk_info_with(
+/// Probe `(free_bytes, total_bytes)` for `path` using an injectable runner (strict `[A-Za-z]:` check on Windows).
+pub fn probe_disk_usage_bytes_with(
     path: &Path,
     platform: Platform,
     runner: &mut dyn FnMut(&[&str], Duration) -> Option<String>,
-) -> String {
-    let Some(probe) = first_existing_ancestor(path) else {
-        return UNAVAILABLE.to_string();
-    };
-    let drive = drive_label(&probe, platform);
-    let usage = match platform {
+) -> Option<(u64, u64)> {
+    let probe = first_existing_ancestor(path)?;
+    match platform {
         Platform::Windows => {
+            let drive = drive_label(&probe, platform);
             if !is_ascii_drive_label(&drive) {
-                return UNAVAILABLE.to_string();
+                return None;
             }
             let wmic_filter = format!("DeviceID='{drive}'");
             runner(
@@ -510,8 +508,25 @@ pub fn get_disk_info_with(
             runner(&["df", "-kP", p_str.as_ref()], SUBPROCESS_TIMEOUT)
                 .and_then(|s| parse_df_kp_bytes(&s))
         }
+    }
+}
+
+/// Probe available free bytes on the filesystem containing `path`, or `None` if unavailable.
+pub fn disk_free_bytes(path: &Path) -> Option<u64> {
+    probe_disk_usage_bytes_with(path, Platform::current(), &mut run_text).map(|(free, _)| free)
+}
+
+/// Probe disk usage for `path` using an injectable runner (strict `[A-Za-z]:` check on Windows).
+pub fn get_disk_info_with(
+    path: &Path,
+    platform: Platform,
+    runner: &mut dyn FnMut(&[&str], Duration) -> Option<String>,
+) -> String {
+    let Some(probe) = first_existing_ancestor(path) else {
+        return UNAVAILABLE.to_string();
     };
-    match usage {
+    let drive = drive_label(&probe, platform);
+    match probe_disk_usage_bytes_with(path, platform, runner) {
         Some((free, total)) => format_disk_info_bytes(free, total, &drive),
         None => UNAVAILABLE.to_string(),
     }

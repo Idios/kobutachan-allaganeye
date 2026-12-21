@@ -1,0 +1,618 @@
+{
+  "auto_sample_interval": [
+    {
+      "configured": 1.0,
+      "duration": 3599,
+      "expected": 1.0
+    },
+    {
+      "configured": 1.0,
+      "duration": 3600,
+      "expected": 1.0
+    },
+    {
+      "configured": 1.0,
+      "duration": 3601,
+      "expected": 2.0
+    },
+    {
+      "configured": 1.0,
+      "duration": 7200,
+      "expected": 2.0
+    },
+    {
+      "configured": 1.0,
+      "duration": 7201,
+      "expected": 3.0
+    },
+    {
+      "configured": 0.5,
+      "duration": 10000,
+      "expected": 0.5
+    },
+    {
+      "configured": 2.0,
+      "duration": 10000,
+      "expected": 2.0
+    }
+  ],
+  "domain": "split_helpers_3_2e1a",
+  "estimate_output_size": [
+    {
+      "boundaries": [
+        {
+          "end": 500,
+          "start": 0,
+          "type": "unknown"
+        }
+      ],
+      "duration": 1000.0,
+      "expected": 550000,
+      "size": 1000000
+    },
+    {
+      "boundaries": [
+        {
+          "end": 300,
+          "start": 0,
+          "type": "unknown"
+        },
+        {
+          "end": 700,
+          "start": 500,
+          "type": "unknown"
+        }
+      ],
+      "duration": 1000.0,
+      "expected": 550000,
+      "size": 1000000
+    },
+    {
+      "boundaries": [
+        {
+          "end": 500,
+          "start": 0,
+          "type": "unknown"
+        }
+      ],
+      "duration": 0.0,
+      "expected": 0,
+      "size": 1000000
+    }
+  ],
+  "find_gaps": {
+    "boundaries": [
+      {
+        "end": 400.0,
+        "start": 0.0,
+        "type": "unknown"
+      },
+      {
+        "end": 900.0,
+        "start": 699.0,
+        "type": "unknown"
+      },
+      {
+        "end": 1500.0,
+        "start": 1200.0,
+        "type": "unknown"
+      },
+      {
+        "end": 2400.0,
+        "start": 2000.5,
+        "type": "unknown"
+      }
+    ],
+    "expected": [
+      {
+        "duration": 300.0,
+        "end": 1200.0,
+        "start": 900.0
+      },
+      {
+        "duration": 500.5,
+        "end": 2000.5,
+        "start": 1500.0
+      }
+    ],
+    "min_gap": 300.0
+  },
+  "format_bytes": [
+    {
+      "expected": "0.0 KB",
+      "n": 0
+    },
+    {
+      "expected": "0.5 KB",
+      "n": 512
+    },
+    {
+      "expected": "1.0 KB",
+      "n": 1024
+    },
+    {
+      "expected": "1024.0 KB",
+      "n": 1048575
+    },
+    {
+      "expected": "1.0 MB",
+      "n": 1048576
+    },
+    {
+      "expected": "1024.0 MB",
+      "n": 1073741823
+    },
+    {
+      "expected": "1.0 GB",
+      "n": 1073741824
+    },
+    {
+      "expected": "45.2 GB",
+      "n": 48533130444
+    }
+  ],
+  "format_eta": [
+    {
+      "expected": "0s",
+      "seconds": 0
+    },
+    {
+      "expected": "45s",
+      "seconds": 45.9
+    },
+    {
+      "expected": "1m00s",
+      "seconds": 60
+    },
+    {
+      "expected": "3m20s",
+      "seconds": 200
+    },
+    {
+      "expected": "59m59s",
+      "seconds": 3599
+    },
+    {
+      "expected": "1h00m",
+      "seconds": 3600
+    },
+    {
+      "expected": "1h01m",
+      "seconds": 3660
+    },
+    {
+      "expected": "2h02m",
+      "seconds": 7325
+    }
+  ],
+  "format_region_token": [
+    {
+      "expected": "unknown",
+      "input": null
+    },
+    {
+      "expected": "unknown",
+      "input": "garbage"
+    },
+    {
+      "expected": "unknown",
+      "input": {
+        "segments": []
+      }
+    },
+    {
+      "expected": "full_frame",
+      "input": {
+        "coarse": {
+          "confidence": 0.9,
+          "h": 0.042,
+          "source": "fallback",
+          "w": 0.76,
+          "x": 0.1,
+          "y": 0.0
+        },
+        "fallback_reason": null,
+        "segments": []
+      }
+    },
+    {
+      "expected": "band(0.10,0.00,0.76,0.04)",
+      "input": {
+        "coarse": {
+          "confidence": 0.9,
+          "h": 0.042,
+          "source": "band",
+          "w": 0.76,
+          "x": 0.1,
+          "y": 0.0
+        },
+        "fallback_reason": null,
+        "segments": []
+      }
+    },
+    {
+      "expected": "full_frame, fallback=no_anchor",
+      "input": {
+        "coarse": {
+          "confidence": 0.9,
+          "h": 0.042,
+          "source": "fallback",
+          "w": 0.76,
+          "x": 0.1,
+          "y": 0.0
+        },
+        "fallback_reason": "no_anchor",
+        "segments": []
+      }
+    },
+    {
+      "expected": "invalid",
+      "input": {
+        "coarse": {
+          "confidence": 0.9,
+          "h": 0.042,
+          "source": "band",
+          "w": 0.76,
+          "x": "oops",
+          "y": 0.0
+        },
+        "fallback_reason": null,
+        "segments": []
+      }
+    },
+    {
+      "expected": "invalid",
+      "input": {
+        "coarse": {
+          "confidence": 0.9,
+          "h": 0.042,
+          "source": "band",
+          "w": 0.76,
+          "x": true,
+          "y": 0.0
+        },
+        "fallback_reason": null,
+        "segments": []
+      }
+    },
+    {
+      "expected": "?[31mevil?[0m(0.10,0.00,0.76,0.04), fallback=?]0;pwn?",
+      "input": {
+        "coarse": {
+          "confidence": 0.9,
+          "h": 0.042,
+          "source": "\u001b[31mevil\u001b[0m",
+          "w": 0.76,
+          "x": 0.1,
+          "y": 0.0
+        },
+        "fallback_reason": "\u001b]0;pwn\u0007",
+        "segments": []
+      }
+    },
+    {
+      "expected": "ssssssssssssssssssssssssssssssss...(0.10,0.00,0.76,0.04), fallback=rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr...",
+      "input": {
+        "coarse": {
+          "confidence": 0.9,
+          "h": 0.042,
+          "source": "ssssssssssssssssssssssssssssssssssssssssssssssssss",
+          "w": 0.76,
+          "x": 0.1,
+          "y": 0.0
+        },
+        "fallback_reason": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+        "segments": []
+      }
+    }
+  ],
+  "parse_ffmpeg_version": [
+    {
+      "expected": "8.1",
+      "line": "ffmpeg version 8.1-full_build-www.gyan.dev Copyright (c) 2000-2026"
+    },
+    {
+      "expected": "7.1",
+      "line": "ffmpeg version n7.1 Copyright (c) 2000-2026"
+    },
+    {
+      "expected": "6.1.2",
+      "line": "ffmpeg version v6.1.2-extra Copyright"
+    },
+    {
+      "expected": "4.4.2",
+      "line": "ffmpeg version 4.4.2-0ubuntu0.22.04.1 Copyright"
+    },
+    {
+      "expected": "git-2023-01-01-abcdef",
+      "line": "ffmpeg version git-2023-01-01-abcdef Copyright"
+    },
+    {
+      "expected": "(unknown)",
+      "line": "not ffmpeg output"
+    },
+    {
+      "expected": "(unknown)",
+      "line": ""
+    }
+  ],
+  "partition_post_match": {
+    "active": [
+      {
+        "end": 400.0,
+        "start": 0.0,
+        "type": "fl_match"
+      },
+      {
+        "end": 900.0,
+        "start": 500.0,
+        "type": "unknown"
+      }
+    ],
+    "input": [
+      {
+        "end": 400.0,
+        "start": 0.0,
+        "type": "fl_match"
+      },
+      {
+        "end": 900.0,
+        "start": 500.0,
+        "type": "unknown"
+      },
+      {
+        "end": 1600.0,
+        "post_match": true,
+        "start": 1200.0,
+        "type": "unknown"
+      }
+    ],
+    "post_match": [
+      {
+        "end": 1600.0,
+        "post_match": true,
+        "start": 1200.0,
+        "type": "unknown"
+      }
+    ]
+  },
+  "resolve_gpu_mode": [
+    {
+      "available": [
+        "nvidia"
+      ],
+      "codec": "av1",
+      "expected": {
+        "available": [
+          "nvidia"
+        ],
+        "ok": true,
+        "use_gpu": true,
+        "vendor": "nvidia"
+      },
+      "use_gpu": true,
+      "vendor": null
+    },
+    {
+      "available": [
+        "nvidia"
+      ],
+      "codec": "h264",
+      "expected": {
+        "available": [
+          "nvidia"
+        ],
+        "ok": true,
+        "use_gpu": false,
+        "vendor": "nvidia"
+      },
+      "use_gpu": false,
+      "vendor": null
+    },
+    {
+      "available": [
+        "nvidia"
+      ],
+      "codec": "h264",
+      "expected": {
+        "available": [
+          "nvidia"
+        ],
+        "ok": true,
+        "use_gpu": true,
+        "vendor": "nvidia"
+      },
+      "use_gpu": null,
+      "vendor": null
+    },
+    {
+      "available": [
+        "nvidia"
+      ],
+      "codec": "HEVC",
+      "expected": {
+        "available": [
+          "nvidia"
+        ],
+        "ok": true,
+        "use_gpu": true,
+        "vendor": "nvidia"
+      },
+      "use_gpu": null,
+      "vendor": null
+    },
+    {
+      "available": [
+        "nvidia"
+      ],
+      "codec": "av1",
+      "expected": {
+        "available": [
+          "nvidia"
+        ],
+        "ok": true,
+        "use_gpu": true,
+        "vendor": "nvidia"
+      },
+      "use_gpu": null,
+      "vendor": null
+    },
+    {
+      "available": [
+        "nvidia"
+      ],
+      "codec": "vp9",
+      "expected": {
+        "available": [
+          "nvidia"
+        ],
+        "ok": true,
+        "use_gpu": true,
+        "vendor": "nvidia"
+      },
+      "use_gpu": null,
+      "vendor": null
+    },
+    {
+      "available": [
+        "nvidia"
+      ],
+      "codec": "mpeg2video",
+      "expected": {
+        "available": [
+          "nvidia"
+        ],
+        "ok": true,
+        "use_gpu": false,
+        "vendor": null
+      },
+      "use_gpu": null,
+      "vendor": null
+    },
+    {
+      "available": [
+        "nvidia"
+      ],
+      "codec": null,
+      "expected": {
+        "available": [
+          "nvidia"
+        ],
+        "ok": true,
+        "use_gpu": false,
+        "vendor": null
+      },
+      "use_gpu": null,
+      "vendor": null
+    },
+    {
+      "available": [
+        "intel",
+        "amd",
+        "nvidia"
+      ],
+      "codec": "av1",
+      "expected": {
+        "available": [
+          "intel",
+          "amd",
+          "nvidia"
+        ],
+        "ok": true,
+        "use_gpu": true,
+        "vendor": "nvidia"
+      },
+      "use_gpu": null,
+      "vendor": null
+    },
+    {
+      "available": [
+        "intel",
+        "amd"
+      ],
+      "codec": "av1",
+      "expected": {
+        "available": [
+          "intel",
+          "amd"
+        ],
+        "ok": true,
+        "use_gpu": true,
+        "vendor": "amd"
+      },
+      "use_gpu": null,
+      "vendor": null
+    },
+    {
+      "available": [
+        "intel"
+      ],
+      "codec": "av1",
+      "expected": {
+        "available": [
+          "intel"
+        ],
+        "ok": true,
+        "use_gpu": true,
+        "vendor": "intel"
+      },
+      "use_gpu": null,
+      "vendor": null
+    },
+    {
+      "available": [],
+      "codec": "av1",
+      "expected": {
+        "available": [],
+        "ok": true,
+        "use_gpu": true,
+        "vendor": null
+      },
+      "use_gpu": null,
+      "vendor": null
+    },
+    {
+      "available": [
+        "nvidia",
+        "amd"
+      ],
+      "codec": "av1",
+      "expected": {
+        "available": [
+          "nvidia",
+          "amd"
+        ],
+        "ok": true,
+        "use_gpu": true,
+        "vendor": "amd"
+      },
+      "use_gpu": null,
+      "vendor": "amd"
+    },
+    {
+      "available": [
+        "amd"
+      ],
+      "codec": "av1",
+      "expected": {
+        "error_kind": "ConfigValidation",
+        "ok": false
+      },
+      "use_gpu": null,
+      "vendor": "nvidia"
+    },
+    {
+      "available": [
+        "nvidia"
+      ],
+      "codec": "av1",
+      "expected": {
+        "error_kind": "ConfigValidation",
+        "ok": false
+      },
+      "use_gpu": null,
+      "vendor": "bogus"
+    }
+  ],
+  "schema_version": 1
+}

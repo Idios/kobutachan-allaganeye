@@ -11,7 +11,8 @@
 //! `PR 3-2c1` adds `video::gpu_detector`;
 //! `PR 3-2c2` adds `video::scorebar`;
 //! `PR 3-2d1` adds `video::detector` (CPU scan, Pass 2, trailing flag);
-//! `PR 3-2d2` adds `video::detector::detect_match_boundaries*` orchestration and `PR 3-3` extension hooks.
+//! `PR 3-2d2` adds `video::detector::detect_match_boundaries*` orchestration and `PR 3-3` extension hooks;
+//! `PR 3-2e1a` adds `pipeline::helpers` and `system_info::disk_free_bytes`.
 
 pub mod config;
 pub mod detection;
@@ -19,6 +20,7 @@ pub mod error;
 pub mod export;
 pub mod ffmpeg_path;
 pub mod integrity;
+pub mod pipeline;
 pub mod system_info;
 pub mod video;
 
