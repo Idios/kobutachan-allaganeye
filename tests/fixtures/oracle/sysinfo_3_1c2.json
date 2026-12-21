@@ -1,0 +1,261 @@
+{
+  "cpu_format_cases": [
+    {
+      "expected": "AMD Ryzen 9 9950X3D (16C/32T)",
+      "logical": 32,
+      "models": [
+        "AMD Ryzen 9 9950X3D"
+      ],
+      "name": "single_socket",
+      "physical": 16
+    },
+    {
+      "expected": "Apple M4 (8T)",
+      "logical": 8,
+      "models": [
+        "Apple M4"
+      ],
+      "name": "physical_eq_logical",
+      "physical": 8
+    },
+    {
+      "expected": "AMD EPYC 7763 x2 (128C/256T)",
+      "logical": 256,
+      "models": [
+        "AMD EPYC 7763",
+        "AMD EPYC 7763"
+      ],
+      "name": "dual_same",
+      "physical": 128
+    },
+    {
+      "expected": "Intel Xeon Gold + AMD EPYC 7763 (64C/128T)",
+      "logical": 128,
+      "models": [
+        "Intel Xeon Gold",
+        "AMD EPYC 7763"
+      ],
+      "name": "mixed_models",
+      "physical": 64
+    },
+    {
+      "expected": "(unknown CPU) (8C/16T)",
+      "logical": 16,
+      "models": null,
+      "name": "unknown_cpu",
+      "physical": 8
+    },
+    {
+      "expected": "(unavailable)",
+      "logical": null,
+      "models": null,
+      "name": "unavailable",
+      "physical": null
+    },
+    {
+      "expected": "Custom CPU",
+      "logical": null,
+      "models": [
+        "Custom CPU"
+      ],
+      "name": "no_logical",
+      "physical": 4
+    }
+  ],
+  "domain": "sysinfo_3_1c2",
+  "gpu_platform_and_vendors_cases": [
+    {
+      "gpu_lines": [
+        "NVIDIA GeForce RTX 5090 (32GB VRAM)"
+      ],
+      "name": "win_nvidia_only",
+      "outputs": {
+        "nvidia-smi": "NVIDIA GeForce RTX 5090, 32768\n",
+        "wmic": "Name\nNVIDIA GeForce RTX 5090\n"
+      },
+      "platform": "Windows",
+      "primary_gpu": "NVIDIA GeForce RTX 5090 (32GB VRAM)",
+      "vendors": [
+        "nvidia"
+      ]
+    },
+    {
+      "gpu_lines": [
+        "NVIDIA GeForce RTX 5090 (32GB VRAM)",
+        "AMD Radeon(TM) Graphics"
+      ],
+      "name": "win_dual_nvidia_amd",
+      "outputs": {
+        "nvidia-smi": "NVIDIA GeForce RTX 5090, 32768\n",
+        "wmic": "Name\nNVIDIA GeForce RTX 5090\nAMD Radeon(TM) Graphics\n"
+      },
+      "platform": "Windows",
+      "primary_gpu": "NVIDIA GeForce RTX 5090 (32GB VRAM)",
+      "vendors": [
+        "nvidia",
+        "amd"
+      ]
+    },
+    {
+      "gpu_lines": [
+        "AMD Radeon(TM) Graphics"
+      ],
+      "name": "win_amd_only",
+      "outputs": {
+        "wmic": "Name\nAMD Radeon(TM) Graphics\n"
+      },
+      "platform": "Windows",
+      "primary_gpu": "AMD Radeon(TM) Graphics",
+      "vendors": [
+        "amd"
+      ]
+    },
+    {
+      "gpu_lines": [
+        "Intel(R) UHD Graphics 770"
+      ],
+      "name": "win_intel_only",
+      "outputs": {
+        "wmic": "Name\nIntel(R) UHD Graphics 770\n"
+      },
+      "platform": "Windows",
+      "primary_gpu": "Intel(R) UHD Graphics 770",
+      "vendors": [
+        "intel"
+      ]
+    },
+    {
+      "gpu_lines": [
+        "AMD Radeon RX 7900 XTX",
+        "Intel UHD Graphics"
+      ],
+      "name": "win_ps_fallback",
+      "outputs": {
+        "powershell": "AMD Radeon RX 7900 XTX\nIntel UHD Graphics\n"
+      },
+      "platform": "Windows",
+      "primary_gpu": "AMD Radeon RX 7900 XTX",
+      "vendors": [
+        "amd",
+        "intel"
+      ]
+    },
+    {
+      "gpu_lines": [
+        "NVIDIA GeForce GTX 1080 (8GB VRAM)",
+        "Intel Corporation UHD Graphics 770",
+        "NVIDIA Corporation GeForce GTX 1080",
+        "Matrox Electronics MGA"
+      ],
+      "name": "linux_lspci_mixed",
+      "outputs": {
+        "lspci": "00:02.0 VGA compatible controller: Intel Corporation UHD Graphics 770\n01:00.0 3D controller: NVIDIA Corporation GeForce GTX 1080\n02:00.0 VGA compatible controller: Matrox Electronics MGA\n",
+        "nvidia-smi": "NVIDIA GeForce GTX 1080, 8192\n"
+      },
+      "platform": "Linux",
+      "primary_gpu": "NVIDIA GeForce GTX 1080 (8GB VRAM)",
+      "vendors": [
+        "nvidia",
+        "intel"
+      ]
+    },
+    {
+      "gpu_lines": [
+        "Apple M3 Max"
+      ],
+      "name": "macos_displays",
+      "outputs": {
+        "system_profiler": "Graphics/Displays:\n    Chipset Model: Apple M3 Max\n"
+      },
+      "platform": "Darwin",
+      "primary_gpu": "Apple M3 Max",
+      "vendors": []
+    },
+    {
+      "gpu_lines": [],
+      "name": "all_fail",
+      "outputs": {},
+      "platform": "Windows",
+      "primary_gpu": "(unavailable)",
+      "vendors": []
+    }
+  ],
+  "gpu_signature_cases": [
+    {
+      "expected": "nvidia geforce rtx 5090",
+      "input": "NVIDIA GeForce RTX 5090 (32GB VRAM)"
+    },
+    {
+      "expected": "amd radeon(tm) graphics",
+      "input": "AMD Radeon(TM) Graphics"
+    },
+    {
+      "expected": "intel(r) uhd graphics 770",
+      "input": "  Intel(R) UHD Graphics 770  "
+    }
+  ],
+  "memory_format_cases": [
+    {
+      "bytes": 0,
+      "expected": "(unavailable)"
+    },
+    {
+      "bytes": null,
+      "expected": "(unavailable)"
+    },
+    {
+      "bytes": 34359738368,
+      "expected": "32.0 GB"
+    },
+    {
+      "bytes": 137438953472,
+      "expected": "128.0 GB"
+    }
+  ],
+  "nvidia_smi_cases": [
+    {
+      "expected": [
+        "NVIDIA GeForce RTX 5090 (32GB VRAM)"
+      ],
+      "input": "NVIDIA GeForce RTX 5090, 32768\n"
+    },
+    {
+      "expected": [
+        "NVIDIA GeForce RTX 4090 (24GB VRAM)",
+        "NVIDIA GeForce RTX 3080 (10GB VRAM)"
+      ],
+      "input": "NVIDIA GeForce RTX 4090, 24576\nNVIDIA GeForce RTX 3080, 10240\n"
+    },
+    {
+      "expected": [],
+      "input": "01:00.0 VGA compatible controller: NVIDIA Corporation\n"
+    },
+    {
+      "expected": [],
+      "input": ""
+    }
+  ],
+  "schema_version": 1,
+  "warning_cases": [
+    {
+      "expected": "GPU vendor を検出できませんでした (wmic 非搭載環境では PowerShell fallback も失敗した可能性)。GPU エンコーダ (NVENC/QSV/AMF) は提示されず export は libx264 になります。",
+      "name": "win_empty",
+      "platform": "Windows",
+      "vendors": []
+    },
+    {
+      "expected": null,
+      "name": "win_non_empty",
+      "platform": "Windows",
+      "vendors": [
+        "nvidia"
+      ]
+    },
+    {
+      "expected": null,
+      "name": "linux_empty",
+      "platform": "Linux",
+      "vendors": []
+    }
+  ]
+}
