@@ -4,7 +4,8 @@
 //! stateful online detectors. `PR 3-1a` added `error`, `config`,
 //! `export::paths`, and promoted `integrity`; `PR 3-1b` adds `detection`;
 //! `PR 3-1c1` adds `ffmpeg_path` and `video::{probe_state, probe}`; `PR 3-1c2` adds `system_info`;
-//! `PR 3-2a1` adds `video::{image_ops, capture_region}`.
+//! `PR 3-2a1` adds `video::{image_ops, capture_region}`;
+//! `PR 3-2a2` adds `video::scorebar_eval`.
 
 pub mod config;
 pub mod detection;
