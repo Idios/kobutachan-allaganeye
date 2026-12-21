@@ -1,0 +1,1645 @@
+{
+  "classify_localize_cases": [
+    {
+      "classification": "in_match",
+      "duration": 200.0,
+      "name": "loc_in_match",
+      "probed_timestamp_batches": [
+        [
+          97.0,
+          98.0,
+          99.0
+        ],
+        [
+          103.0,
+          104.0,
+          105.0
+        ]
+      ],
+      "region": [
+        100.0,
+        102.0
+      ],
+      "replies": [
+        [
+          "present",
+          "present",
+          "present"
+        ],
+        [
+          "present",
+          "present",
+          "absent"
+        ]
+      ]
+    },
+    {
+      "classification": "match_boundary",
+      "duration": 200.0,
+      "name": "loc_match_boundary_pre",
+      "probed_timestamp_batches": [
+        [
+          97.0,
+          98.0,
+          99.0
+        ],
+        [
+          106.0,
+          107.0,
+          108.0
+        ]
+      ],
+      "region": [
+        100.0,
+        105.0
+      ],
+      "replies": [
+        [
+          "present",
+          "unknown",
+          "unknown"
+        ],
+        [
+          "absent",
+          "absent",
+          "absent"
+        ]
+      ]
+    },
+    {
+      "classification": "match_boundary",
+      "duration": 200.0,
+      "name": "loc_reprobe_rescue",
+      "probed_timestamp_batches": [
+        [
+          97.0,
+          98.0,
+          99.0
+        ],
+        [
+          106.0,
+          107.0,
+          108.0
+        ],
+        [
+          92.0,
+          93.0,
+          94.0
+        ],
+        [
+          111.0,
+          112.0,
+          113.0
+        ]
+      ],
+      "region": [
+        100.0,
+        105.0
+      ],
+      "replies": [
+        [
+          "absent",
+          "absent",
+          "absent"
+        ],
+        [
+          "absent",
+          "absent",
+          "absent"
+        ],
+        [
+          "unknown",
+          "unknown",
+          "unknown"
+        ],
+        [
+          "present",
+          "present",
+          "absent"
+        ]
+      ]
+    },
+    {
+      "classification": "unknown",
+      "duration": 200.0,
+      "name": "loc_all_unknown",
+      "probed_timestamp_batches": [
+        [
+          97.0,
+          98.0,
+          99.0
+        ],
+        [
+          106.0,
+          107.0,
+          108.0
+        ],
+        [
+          92.0,
+          93.0,
+          94.0
+        ],
+        [
+          111.0,
+          112.0,
+          113.0
+        ]
+      ],
+      "region": [
+        100.0,
+        105.0
+      ],
+      "replies": [
+        [
+          "unknown",
+          "unknown",
+          "unknown"
+        ],
+        [
+          "unknown",
+          "unknown",
+          "unknown"
+        ],
+        [
+          "unknown",
+          "unknown",
+          "unknown"
+        ],
+        [
+          "unknown",
+          "unknown",
+          "unknown"
+        ]
+      ]
+    },
+    {
+      "classification": "non_fl",
+      "duration": 200.0,
+      "name": "loc_non_fl",
+      "probed_timestamp_batches": [
+        [
+          97.0,
+          98.0,
+          99.0
+        ],
+        [
+          106.0,
+          107.0,
+          108.0
+        ],
+        [
+          92.0,
+          93.0,
+          94.0
+        ],
+        [
+          111.0,
+          112.0,
+          113.0
+        ]
+      ],
+      "region": [
+        100.0,
+        105.0
+      ],
+      "replies": [
+        [
+          "absent",
+          "absent",
+          "absent"
+        ],
+        [
+          "absent",
+          "absent",
+          "absent"
+        ],
+        [
+          "absent",
+          "absent",
+          "absent"
+        ],
+        [
+          "absent",
+          "absent",
+          "absent"
+        ]
+      ]
+    }
+  ],
+  "classify_obs_cases": [
+    {
+      "classification": "in_match",
+      "duration": 200.0,
+      "name": "short_in_match_dynamic",
+      "probed_timestamp_batches": [
+        [
+          97.0,
+          98.0,
+          99.0
+        ],
+        [
+          103.0,
+          104.0,
+          105.0
+        ]
+      ],
+      "region": [
+        100.0,
+        102.0
+      ],
+      "replies": [
+        {
+          "scores": [
+            true,
+            true,
+            true
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            true,
+            true,
+            true
+          ],
+          "static": false
+        }
+      ]
+    },
+    {
+      "classification": "match_boundary",
+      "duration": 200.0,
+      "name": "short_in_match_static_post_override",
+      "probed_timestamp_batches": [
+        [
+          97.0,
+          98.0,
+          99.0
+        ],
+        [
+          103.0,
+          104.0,
+          105.0
+        ]
+      ],
+      "region": [
+        100.0,
+        102.0
+      ],
+      "replies": [
+        {
+          "scores": [
+            true,
+            true,
+            true
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            true,
+            true,
+            true
+          ],
+          "static": true
+        }
+      ]
+    },
+    {
+      "classification": "match_boundary",
+      "duration": 200.0,
+      "name": "short_in_match_static_pre_override",
+      "probed_timestamp_batches": [
+        [
+          97.0,
+          98.0,
+          99.0
+        ],
+        [
+          103.0,
+          104.0,
+          105.0
+        ]
+      ],
+      "region": [
+        100.0,
+        102.0
+      ],
+      "replies": [
+        {
+          "scores": [
+            true,
+            true,
+            true
+          ],
+          "static": true
+        },
+        {
+          "scores": [
+            true,
+            true,
+            true
+          ],
+          "static": false
+        }
+      ]
+    },
+    {
+      "classification": "in_match",
+      "duration": 200.0,
+      "name": "long_in_match_static_not_overridden",
+      "probed_timestamp_batches": [
+        [
+          97.0,
+          98.0,
+          99.0
+        ],
+        [
+          104.5,
+          105.5,
+          106.5
+        ]
+      ],
+      "region": [
+        100.0,
+        103.5
+      ],
+      "replies": [
+        {
+          "scores": [
+            true,
+            true,
+            true
+          ],
+          "static": true
+        },
+        {
+          "scores": [
+            true,
+            true,
+            true
+          ],
+          "static": true
+        }
+      ]
+    },
+    {
+      "classification": "match_boundary",
+      "duration": 200.0,
+      "name": "match_boundary_start",
+      "probed_timestamp_batches": [
+        [
+          97.0,
+          98.0,
+          99.0
+        ],
+        [
+          106.0,
+          107.0,
+          108.0
+        ]
+      ],
+      "region": [
+        100.0,
+        105.0
+      ],
+      "replies": [
+        {
+          "scores": [
+            false,
+            false,
+            false
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            true,
+            true,
+            true
+          ],
+          "static": false
+        }
+      ]
+    },
+    {
+      "classification": "match_boundary",
+      "duration": 200.0,
+      "name": "match_boundary_end",
+      "probed_timestamp_batches": [
+        [
+          97.0,
+          98.0,
+          99.0
+        ],
+        [
+          106.0,
+          107.0,
+          108.0
+        ]
+      ],
+      "region": [
+        100.0,
+        105.0
+      ],
+      "replies": [
+        {
+          "scores": [
+            true,
+            true,
+            false
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            false,
+            false,
+            false
+          ],
+          "static": false
+        }
+      ]
+    },
+    {
+      "classification": "non_fl",
+      "duration": 200.0,
+      "name": "non_fl_with_reprobe",
+      "probed_timestamp_batches": [
+        [
+          97.0,
+          98.0,
+          99.0
+        ],
+        [
+          106.0,
+          107.0,
+          108.0
+        ],
+        [
+          92.0,
+          93.0,
+          94.0
+        ],
+        [
+          111.0,
+          112.0,
+          113.0
+        ]
+      ],
+      "region": [
+        100.0,
+        105.0
+      ],
+      "replies": [
+        {
+          "scores": [
+            false,
+            false,
+            false
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            false,
+            false,
+            false
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            false,
+            false,
+            false
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            false,
+            false,
+            false
+          ],
+          "static": false
+        }
+      ]
+    },
+    {
+      "classification": "match_boundary",
+      "duration": 200.0,
+      "name": "reprobe_post_recovery",
+      "probed_timestamp_batches": [
+        [
+          97.0,
+          98.0,
+          99.0
+        ],
+        [
+          106.0,
+          107.0,
+          108.0
+        ],
+        [
+          92.0,
+          93.0,
+          94.0
+        ],
+        [
+          111.0,
+          112.0,
+          113.0
+        ]
+      ],
+      "region": [
+        100.0,
+        105.0
+      ],
+      "replies": [
+        {
+          "scores": [
+            false,
+            false,
+            false
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            false,
+            false,
+            false
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            false,
+            false,
+            false
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            true,
+            true,
+            false
+          ],
+          "static": false
+        }
+      ]
+    },
+    {
+      "classification": "match_boundary",
+      "duration": 200.0,
+      "name": "reprobe_pre_recovery",
+      "probed_timestamp_batches": [
+        [
+          97.0,
+          98.0,
+          99.0
+        ],
+        [
+          106.0,
+          107.0,
+          108.0
+        ],
+        [
+          92.0,
+          93.0,
+          94.0
+        ],
+        [
+          111.0,
+          112.0,
+          113.0
+        ]
+      ],
+      "region": [
+        100.0,
+        105.0
+      ],
+      "replies": [
+        {
+          "scores": [
+            null,
+            null,
+            null
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            false,
+            false,
+            false
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            true,
+            false,
+            true
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            null,
+            null,
+            null
+          ],
+          "static": false
+        }
+      ]
+    },
+    {
+      "classification": "non_fl",
+      "duration": 200.0,
+      "name": "reprobe_unknown_to_non_fl",
+      "probed_timestamp_batches": [
+        [
+          97.0,
+          98.0,
+          99.0
+        ],
+        [
+          106.0,
+          107.0,
+          108.0
+        ],
+        [
+          92.0,
+          93.0,
+          94.0
+        ],
+        [
+          111.0,
+          112.0,
+          113.0
+        ]
+      ],
+      "region": [
+        100.0,
+        105.0
+      ],
+      "replies": [
+        {
+          "scores": [
+            null,
+            null,
+            null
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            null,
+            null,
+            null
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            false,
+            false,
+            false
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            false,
+            false,
+            false
+          ],
+          "static": false
+        }
+      ]
+    },
+    {
+      "classification": "unknown",
+      "duration": 200.0,
+      "name": "all_failed_unknown",
+      "probed_timestamp_batches": [
+        [
+          97.0,
+          98.0,
+          99.0
+        ],
+        [
+          106.0,
+          107.0,
+          108.0
+        ],
+        [
+          92.0,
+          93.0,
+          94.0
+        ],
+        [
+          111.0,
+          112.0,
+          113.0
+        ]
+      ],
+      "region": [
+        100.0,
+        105.0
+      ],
+      "replies": [
+        {
+          "scores": [
+            null,
+            null,
+            null
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            null,
+            null,
+            null
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            null,
+            null,
+            null
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            null,
+            null,
+            null
+          ],
+          "static": false
+        }
+      ]
+    },
+    {
+      "classification": "unknown",
+      "duration": 200.0,
+      "name": "pre_failed_post_true_unknown",
+      "probed_timestamp_batches": [
+        [
+          97.0,
+          98.0,
+          99.0
+        ],
+        [
+          106.0,
+          107.0,
+          108.0
+        ]
+      ],
+      "region": [
+        100.0,
+        105.0
+      ],
+      "replies": [
+        {
+          "scores": [
+            null,
+            null,
+            null
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            true,
+            true,
+            true
+          ],
+          "static": false
+        }
+      ]
+    },
+    {
+      "classification": "non_fl",
+      "duration": 200.0,
+      "name": "region_at_video_start_clamped",
+      "probed_timestamp_batches": [
+        [
+          0.0
+        ],
+        [
+          5.0,
+          6.0,
+          7.0
+        ],
+        [
+          8.0,
+          9.0,
+          10.0
+        ]
+      ],
+      "region": [
+        1.0,
+        4.0
+      ],
+      "replies": [
+        {
+          "scores": [
+            false,
+            false
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            false,
+            false,
+            false
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            false,
+            false,
+            false
+          ],
+          "static": false
+        }
+      ]
+    },
+    {
+      "classification": "non_fl",
+      "duration": 100.0,
+      "name": "region_at_video_end_clamped",
+      "probed_timestamp_batches": [
+        [
+          92.0,
+          93.0,
+          94.0
+        ],
+        [
+          100.0
+        ],
+        [
+          88.0,
+          89.0,
+          90.0
+        ]
+      ],
+      "region": [
+        95.0,
+        99.0
+      ],
+      "replies": [
+        {
+          "scores": [
+            false,
+            false,
+            false
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            false
+          ],
+          "static": false
+        },
+        {
+          "scores": [
+            false,
+            false,
+            false
+          ],
+          "static": false
+        }
+      ]
+    }
+  ],
+  "domain": "scorebar_3_2c2",
+  "filter_and_merge_cases": [
+    {
+      "anchored": false,
+      "classify_labels": [
+        "in_match",
+        "in_match",
+        "in_match",
+        "non_fl",
+        "unknown"
+      ],
+      "duration": 200.0,
+      "localize": false,
+      "merge_probe_points": [],
+      "merge_probes": [],
+      "name": "obs_mixed",
+      "out_classifications": [
+        "in_match",
+        "in_match",
+        "unknown"
+      ],
+      "out_regions": [
+        [
+          20.0,
+          23.5
+        ],
+        [
+          30.0,
+          36.0
+        ],
+        [
+          50.0,
+          55.0
+        ]
+      ],
+      "regions": [
+        [
+          10.0,
+          13.49
+        ],
+        [
+          20.0,
+          23.5
+        ],
+        [
+          30.0,
+          36.0
+        ],
+        [
+          40.0,
+          45.0
+        ],
+        [
+          50.0,
+          55.0
+        ]
+      ],
+      "stats": {
+        "audio_promotions": 0,
+        "scorebar_in_match": 3,
+        "scorebar_match_boundary": 0,
+        "scorebar_non_fl": 1,
+        "scorebar_unknown": 1
+      }
+    },
+    {
+      "anchored": true,
+      "classify_labels": [
+        "in_match",
+        "non_fl",
+        "unknown"
+      ],
+      "duration": 200.0,
+      "localize": true,
+      "merge_probe_points": [],
+      "merge_probes": [],
+      "name": "anchored_localize_rules",
+      "out_classifications": [
+        "non_fl",
+        "unknown"
+      ],
+      "out_regions": [
+        [
+          30.0,
+          35.0
+        ],
+        [
+          50.0,
+          55.0
+        ]
+      ],
+      "regions": [
+        [
+          10.0,
+          18.0
+        ],
+        [
+          30.0,
+          35.0
+        ],
+        [
+          50.0,
+          55.0
+        ]
+      ],
+      "stats": {
+        "audio_promotions": 0,
+        "scorebar_in_match": 1,
+        "scorebar_match_boundary": 0,
+        "scorebar_non_fl": 1,
+        "scorebar_unknown": 1
+      }
+    },
+    {
+      "anchored": false,
+      "classify_labels": [
+        "in_match",
+        "in_match",
+        "non_fl"
+      ],
+      "duration": 200.0,
+      "localize": true,
+      "merge_probe_points": [],
+      "merge_probes": [],
+      "name": "degraded_localize_rules",
+      "out_classifications": [
+        "in_match"
+      ],
+      "out_regions": [
+        [
+          20.0,
+          28.0
+        ]
+      ],
+      "regions": [
+        [
+          10.0,
+          12.0
+        ],
+        [
+          20.0,
+          28.0
+        ],
+        [
+          40.0,
+          45.0
+        ]
+      ],
+      "stats": {
+        "audio_promotions": 0,
+        "scorebar_in_match": 2,
+        "scorebar_match_boundary": 0,
+        "scorebar_non_fl": 1,
+        "scorebar_unknown": 0
+      }
+    },
+    {
+      "anchored": false,
+      "classify_labels": [
+        "match_boundary",
+        "match_boundary"
+      ],
+      "duration": 7200.0,
+      "localize": false,
+      "merge_probe_points": [
+        [
+          465.0,
+          825.0,
+          1185.0,
+          1545.0,
+          1905.0,
+          2265.0,
+          2625.0,
+          2985.0,
+          3345.0
+        ]
+      ],
+      "merge_probes": [
+        [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ]
+      ],
+      "name": "merge_one_hour_gap",
+      "out_classifications": [
+        "match_boundary"
+      ],
+      "out_regions": [
+        [
+          100.0,
+          3710.0
+        ]
+      ],
+      "regions": [
+        [
+          100.0,
+          105.0
+        ],
+        [
+          3705.0,
+          3710.0
+        ]
+      ],
+      "stats": {
+        "audio_promotions": 0,
+        "scorebar_in_match": 0,
+        "scorebar_match_boundary": 2,
+        "scorebar_non_fl": 0,
+        "scorebar_unknown": 0
+      }
+    },
+    {
+      "anchored": false,
+      "classify_labels": [
+        "match_boundary",
+        "match_boundary"
+      ],
+      "duration": 14400.0,
+      "localize": false,
+      "merge_probe_points": [
+        [
+          825.0,
+          1545.0,
+          2265.0,
+          2985.0,
+          3705.0,
+          4425.0,
+          5145.0,
+          5865.0,
+          6585.0
+        ]
+      ],
+      "merge_probes": [
+        [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ]
+      ],
+      "name": "merge_two_hour_gap",
+      "out_classifications": [
+        "match_boundary"
+      ],
+      "out_regions": [
+        [
+          100.0,
+          7310.0
+        ]
+      ],
+      "regions": [
+        [
+          100.0,
+          105.0
+        ],
+        [
+          7305.0,
+          7310.0
+        ]
+      ],
+      "stats": {
+        "audio_promotions": 0,
+        "scorebar_in_match": 0,
+        "scorebar_match_boundary": 2,
+        "scorebar_non_fl": 0,
+        "scorebar_unknown": 0
+      }
+    },
+    {
+      "anchored": false,
+      "classify_labels": [
+        "match_boundary",
+        "match_boundary"
+      ],
+      "duration": 7200.0,
+      "localize": false,
+      "merge_probe_points": [
+        [
+          465.0,
+          825.0,
+          1185.0,
+          1545.0,
+          1905.0,
+          2265.0,
+          2625.0,
+          2985.0,
+          3345.0
+        ]
+      ],
+      "merge_probes": [
+        [
+          false,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          false
+        ]
+      ],
+      "name": "no_merge_one_true",
+      "out_classifications": [
+        "match_boundary",
+        "match_boundary"
+      ],
+      "out_regions": [
+        [
+          100.0,
+          105.0
+        ],
+        [
+          3705.0,
+          3710.0
+        ]
+      ],
+      "regions": [
+        [
+          100.0,
+          105.0
+        ],
+        [
+          3705.0,
+          3710.0
+        ]
+      ],
+      "stats": {
+        "audio_promotions": 0,
+        "scorebar_in_match": 0,
+        "scorebar_match_boundary": 2,
+        "scorebar_non_fl": 0,
+        "scorebar_unknown": 0
+      }
+    },
+    {
+      "anchored": false,
+      "classify_labels": [
+        "match_boundary",
+        "match_boundary"
+      ],
+      "duration": 7200.0,
+      "localize": false,
+      "merge_probe_points": [
+        [
+          465.0,
+          825.0,
+          1185.0,
+          1545.0,
+          1905.0,
+          2265.0,
+          2625.0,
+          2985.0,
+          3345.0
+        ]
+      ],
+      "merge_probes": [
+        [
+          false,
+          false,
+          null,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ]
+      ],
+      "name": "no_merge_one_none",
+      "out_classifications": [
+        "match_boundary",
+        "match_boundary"
+      ],
+      "out_regions": [
+        [
+          100.0,
+          105.0
+        ],
+        [
+          3705.0,
+          3710.0
+        ]
+      ],
+      "regions": [
+        [
+          100.0,
+          105.0
+        ],
+        [
+          3705.0,
+          3710.0
+        ]
+      ],
+      "stats": {
+        "audio_promotions": 0,
+        "scorebar_in_match": 0,
+        "scorebar_match_boundary": 2,
+        "scorebar_non_fl": 0,
+        "scorebar_unknown": 0
+      }
+    },
+    {
+      "anchored": false,
+      "classify_labels": [
+        "match_boundary",
+        "match_boundary",
+        "match_boundary"
+      ],
+      "duration": 500.0,
+      "localize": false,
+      "merge_probe_points": [
+        [
+          23.5,
+          32.0,
+          40.5,
+          49.0,
+          57.5,
+          66.0,
+          74.5,
+          83.0,
+          91.5
+        ]
+      ],
+      "merge_probes": [
+        [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ]
+      ],
+      "name": "three_consecutive_match_boundary",
+      "out_classifications": [
+        "match_boundary",
+        "match_boundary"
+      ],
+      "out_regions": [
+        [
+          10.0,
+          105.0
+        ],
+        [
+          200.0,
+          205.0
+        ]
+      ],
+      "regions": [
+        [
+          10.0,
+          15.0
+        ],
+        [
+          100.0,
+          105.0
+        ],
+        [
+          200.0,
+          205.0
+        ]
+      ],
+      "stats": {
+        "audio_promotions": 0,
+        "scorebar_in_match": 0,
+        "scorebar_match_boundary": 3,
+        "scorebar_non_fl": 0,
+        "scorebar_unknown": 0
+      }
+    },
+    {
+      "anchored": true,
+      "classify_labels": [
+        "match_boundary",
+        "match_boundary"
+      ],
+      "duration": 500.0,
+      "localize": true,
+      "merge_probe_points": [
+        [
+          23.5,
+          32.0,
+          40.5,
+          49.0,
+          57.5,
+          66.0,
+          74.5,
+          83.0,
+          91.5
+        ]
+      ],
+      "merge_probes": [
+        [
+          "absent",
+          "absent",
+          "absent",
+          "absent",
+          "absent",
+          "absent",
+          "absent",
+          "absent",
+          "absent"
+        ]
+      ],
+      "name": "localize_merge_all_absent",
+      "out_classifications": [
+        "match_boundary"
+      ],
+      "out_regions": [
+        [
+          10.0,
+          105.0
+        ]
+      ],
+      "regions": [
+        [
+          10.0,
+          15.0
+        ],
+        [
+          100.0,
+          105.0
+        ]
+      ],
+      "stats": {
+        "audio_promotions": 0,
+        "scorebar_in_match": 0,
+        "scorebar_match_boundary": 2,
+        "scorebar_non_fl": 0,
+        "scorebar_unknown": 0
+      }
+    },
+    {
+      "anchored": true,
+      "classify_labels": [
+        "match_boundary",
+        "match_boundary"
+      ],
+      "duration": 500.0,
+      "localize": true,
+      "merge_probe_points": [
+        [
+          23.5,
+          32.0,
+          40.5,
+          49.0,
+          57.5,
+          66.0,
+          74.5,
+          83.0,
+          91.5
+        ]
+      ],
+      "merge_probes": [
+        [
+          "absent",
+          "absent",
+          "absent",
+          "absent",
+          "absent",
+          "absent",
+          "absent",
+          "absent",
+          "unknown"
+        ]
+      ],
+      "name": "localize_no_merge_one_unknown",
+      "out_classifications": [
+        "match_boundary",
+        "match_boundary"
+      ],
+      "out_regions": [
+        [
+          10.0,
+          15.0
+        ],
+        [
+          100.0,
+          105.0
+        ]
+      ],
+      "regions": [
+        [
+          10.0,
+          15.0
+        ],
+        [
+          100.0,
+          105.0
+        ]
+      ],
+      "stats": {
+        "audio_promotions": 0,
+        "scorebar_in_match": 0,
+        "scorebar_match_boundary": 2,
+        "scorebar_non_fl": 0,
+        "scorebar_unknown": 0
+      }
+    }
+  ],
+  "resolve_workers_cases": [
+    {
+      "cpu_count": null,
+      "expected": 4,
+      "workers": null
+    },
+    {
+      "cpu_count": null,
+      "expected": 1,
+      "workers": 1
+    },
+    {
+      "cpu_count": null,
+      "expected": 4,
+      "workers": 4
+    },
+    {
+      "cpu_count": null,
+      "expected": 16,
+      "workers": 16
+    },
+    {
+      "cpu_count": null,
+      "expected": 64,
+      "workers": 64
+    },
+    {
+      "cpu_count": 4,
+      "expected": 4,
+      "workers": null
+    },
+    {
+      "cpu_count": 4,
+      "expected": 1,
+      "workers": 1
+    },
+    {
+      "cpu_count": 4,
+      "expected": 4,
+      "workers": 4
+    },
+    {
+      "cpu_count": 4,
+      "expected": 16,
+      "workers": 16
+    },
+    {
+      "cpu_count": 4,
+      "expected": 64,
+      "workers": 64
+    },
+    {
+      "cpu_count": 16,
+      "expected": 16,
+      "workers": null
+    },
+    {
+      "cpu_count": 16,
+      "expected": 1,
+      "workers": 1
+    },
+    {
+      "cpu_count": 16,
+      "expected": 4,
+      "workers": 4
+    },
+    {
+      "cpu_count": 16,
+      "expected": 16,
+      "workers": 16
+    },
+    {
+      "cpu_count": 16,
+      "expected": 64,
+      "workers": 64
+    },
+    {
+      "cpu_count": 64,
+      "expected": 32,
+      "workers": null
+    },
+    {
+      "cpu_count": 64,
+      "expected": 1,
+      "workers": 1
+    },
+    {
+      "cpu_count": 64,
+      "expected": 4,
+      "workers": 4
+    },
+    {
+      "cpu_count": 64,
+      "expected": 16,
+      "workers": 16
+    },
+    {
+      "cpu_count": 64,
+      "expected": 64,
+      "workers": 64
+    }
+  ],
+  "schema_version": 1
+}

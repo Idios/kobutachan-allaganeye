@@ -9,5 +9,6 @@ pub mod gpu_detector;
 pub mod image_ops;
 pub mod probe;
 pub mod probe_state;
+pub mod scorebar;
 pub mod scorebar_eval;
 pub mod splitter;
