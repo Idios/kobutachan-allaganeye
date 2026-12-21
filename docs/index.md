@@ -56,7 +56,7 @@ Allagan Eye の公開ドキュメント索引です。リポジトリ内の Mark
 - [マークダウン lint ガイド](markdownlint-guide.md) — よくある違反と修正
 - [プロセスツリー孤児監査](process-tree-orphan-audit.md) — 子プロセス残留の調査
 - [v0.3.0 ベースライン監査](v030-baseline-audit.md) — v0.3.0 時点の記録
-- [このサイトの運用](github-pages.md) — GitHub Pages のビルドとデプロイ
+- [このサイトの運用](cloudflare-pages.md) — Cloudflare Pages のビルドとデプロイ
 
 ## アーカイブ・監査記録
 

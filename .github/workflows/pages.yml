@@ -1,11 +1,12 @@
-name: Deploy GitHub Pages
+name: Deploy Cloudflare Pages
 
 # ドキュメントサイト (`https://clip.allaganeye.cc/`) を
-# Jekyll でビルドして GitHub Pages へ公開する。
+# Jekyll でビルドし、Cloudflare Pages へ Direct Upload で公開する。
 #
-# - 設定・公開対象の正は `_config.yml` と `docs/github-pages.md`
-# - PR ではビルド検証のみ行い、deploy は push / 手動実行に限る
-# - Pages の Source は "GitHub Actions" にしておくこと (docs/github-pages.md §初回セットアップ)
+# - 設定・公開対象の正は `_config.yml` と `docs/cloudflare-pages.md`
+# - PR ではビルド検証のみ行い、deploy は main への push / 手動実行に限る
+# - deploy には GitHub Secrets の CLOUDFLARE_API_TOKEN と
+#   CLOUDFLARE_ACCOUNT_ID が必要 (docs/cloudflare-pages.md §初回セットアップ)
 
 on:
   push:
@@ -38,31 +39,56 @@ jobs:
           source: ./
           destination: ./_site
 
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+      - name: Upload site artifact
+        uses: actions/upload-artifact@v7
         with:
+          name: site
           path: ./_site
 
   deploy:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    # 複数 branch から deploy が走っても、公開処理だけは直列化する。
     concurrency:
-      group: github-pages
+      group: cloudflare-pages
       cancel-in-progress: false
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Download site artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: site
+          path: ./_site
+
+      - name: Validate Cloudflare credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN secret is not set"
+            exit 1
+          fi
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::CLOUDFLARE_ACCOUNT_ID secret is not set"
+            exit 1
+          fi
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.176.1"
+          preCommands: |
+            set -e
+            wrangler pages project list --json > /tmp/cloudflare-pages-projects.json
+            if ! node -e 'const fs = require("fs"); const data = JSON.parse(fs.readFileSync("/tmp/cloudflare-pages-projects.json", "utf8")); const projects = Array.isArray(data) ? data : (data.result || []); process.exit(projects.some((project) => project.name === "allaganeye-docs") ? 0 : 1);'; then
+              wrangler pages project create allaganeye-docs --production-branch main
+            fi
+          command: pages deploy _site --project-name=allaganeye-docs --branch=main --commit-hash=${{ github.sha }} --commit-dirty=true
