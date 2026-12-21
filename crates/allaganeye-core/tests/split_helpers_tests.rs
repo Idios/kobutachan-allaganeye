@@ -46,6 +46,21 @@ fn disk_space_checks_and_quoting() {
         .expect_err("expected insufficient disk space");
     assert_eq!(err.kind(), ErrorKind::General);
     assert!(err.message().contains("Not enough disk space"));
+    #[cfg(windows)]
+    {
+        let drive = out_dir
+            .components()
+            .next()
+            .and_then(|c| match c {
+                std::path::Component::Prefix(p) => {
+                    Some(p.as_os_str().to_string_lossy().into_owned())
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| out_dir.display().to_string());
+        assert!(err.message().contains(&format!("({drive})")), "msg={}", err.message());
+    }
+    #[cfg(not(windows))]
     assert!(err.message().contains(&format!("({})", out_dir.display())));
     assert!(err.message().contains("allaganeye split \""));
 
