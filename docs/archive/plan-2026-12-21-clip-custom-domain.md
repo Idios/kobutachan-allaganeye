@@ -11,12 +11,14 @@
 
 - `_config.yml`: `url` → `https://clip.allaganeye.cc` / `baseurl` → `""`（コメントも更新）。
 - `docs/github-pages.md`: 公開 URL 表記・ローカル確認手順・トラブルシューティングの `url`/`baseurl` 記述をカスタムドメイン運用と整合。
-- 検証: `git diff` で 2 ファイルの差分を確認。Jekyll local build は Ruby 不在のため省略（PR の build job で実測）。表示崩れの実機確認はマージ後 deploy にて。
+- 検証: `git diff` で差分を確認。Jekyll local build は Ruby 不在のため省略（PR の build job で実測）。表示崩れの実機確認はマージ後 deploy にて。
 
-## 波及立ち戻り
+## 波及立ち戻り（直接の波及）
 
-- なし（ロジック変更・テスト・CI・機械ガードへの影響なし。純ドキュメント + 設定値）。
+- `README.md`: トップページの「公開ドキュメントサイト」リンクが旧 URL `https://idios.github.io/kobutachan-allaganeye/` のまま。→ `https://clip.allaganeye.cc/` に更新。
+- `.github/workflows/pages.yml`: 冒頭コメントの旧 URL を更新。
+- `README.md` の `kobutachan-ffxiv-research` リンクは別リポジトリの別サイトのため対象外（維持）。
 
 ## 収束
 
-- 未処理波及 0 件。
+- 未処理波及 0 件（README / pages.yml の URL 更新含む）。

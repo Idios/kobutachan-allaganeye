@@ -1,6 +1,6 @@
 name: Deploy GitHub Pages
 
-# ドキュメントサイト (`https://idios.github.io/kobutachan-allaganeye/`) を
+# ドキュメントサイト (`https://clip.allaganeye.cc/`) を
 # Jekyll でビルドして GitHub Pages へ公開する。
 #
 # - 設定・公開対象の正は `_config.yml` と `docs/github-pages.md`
