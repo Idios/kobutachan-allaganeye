@@ -1032,7 +1032,7 @@
       "test_funcs": 12,
       "category": "port-to-rust",
       "target_pr": "PR 3-2",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::video::splitter",
       "decouple_required": false
     },

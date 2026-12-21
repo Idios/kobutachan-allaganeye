@@ -186,22 +186,30 @@ pub(crate) enum CommandOutcome {
     Io(io::Error),
 }
 
-fn read_all_lossy<R: Read + Send + 'static>(pipe: Option<R>) -> thread::JoinHandle<String> {
+pub(crate) enum BinaryCommandOutcome {
+    Success { stdout: Vec<u8> },
+    NonZero { code: Option<i32>, stderr: String },
+    NotFound,
+    TimedOut,
+    Io(io::Error),
+}
+
+fn read_all_bytes<R: Read + Send + 'static>(pipe: Option<R>) -> thread::JoinHandle<Vec<u8>> {
     thread::spawn(move || {
         let mut buf = Vec::new();
         if let Some(mut reader) = pipe {
             let _ = reader.read_to_end(&mut buf);
         }
-        String::from_utf8_lossy(&buf).into_owned()
+        buf
     })
 }
 
-/// Execute a subprocess with concurrent pipe draining, timeout enforcement, and lossy UTF-8 decoding.
-pub(crate) fn run_command_with_timeout(
+/// Execute a subprocess returning raw stdout bytes with concurrent pipe draining and timeout.
+pub(crate) fn run_command_bytes_with_timeout(
     program: &OsStr,
     args: &[&OsStr],
     timeout: Duration,
-) -> CommandOutcome {
+) -> BinaryCommandOutcome {
     let mut cmd = Command::new(program);
     cmd.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
@@ -211,11 +219,11 @@ pub(crate) fn run_command_with_timeout(
     }
     let mut child = match cmd.spawn() {
         Ok(c) => c,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return CommandOutcome::NotFound,
-        Err(e) => return CommandOutcome::Io(e),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return BinaryCommandOutcome::NotFound,
+        Err(e) => return BinaryCommandOutcome::Io(e),
     };
-    let out_handle = read_all_lossy(child.stdout.take());
-    let err_handle = read_all_lossy(child.stderr.take());
+    let out_handle = read_all_bytes(child.stdout.take());
+    let err_handle = read_all_bytes(child.stderr.take());
     let start = Instant::now();
     let status = loop {
         match child.try_wait() {
@@ -225,21 +233,38 @@ pub(crate) fn run_command_with_timeout(
                 let _ = child.wait();
                 let _ = out_handle.join();
                 let _ = err_handle.join();
-                return CommandOutcome::TimedOut;
+                return BinaryCommandOutcome::TimedOut;
             }
             Ok(None) => thread::sleep(Duration::from_millis(10)),
             Err(e) => break Err(e),
         }
     };
     let stdout = out_handle.join().unwrap_or_default();
-    let stderr = err_handle.join().unwrap_or_default();
+    let stderr = String::from_utf8_lossy(&err_handle.join().unwrap_or_default()).into_owned();
     match status {
-        Ok(st) if st.success() => CommandOutcome::Success { stdout },
-        Ok(st) => CommandOutcome::NonZero {
+        Ok(st) if st.success() => BinaryCommandOutcome::Success { stdout },
+        Ok(st) => BinaryCommandOutcome::NonZero {
             code: st.code(),
             stderr,
         },
-        Err(e) => CommandOutcome::Io(e),
+        Err(e) => BinaryCommandOutcome::Io(e),
+    }
+}
+
+/// Execute a subprocess with concurrent pipe draining, timeout enforcement, and lossy UTF-8 decoding.
+pub(crate) fn run_command_with_timeout(
+    program: &OsStr,
+    args: &[&OsStr],
+    timeout: Duration,
+) -> CommandOutcome {
+    match run_command_bytes_with_timeout(program, args, timeout) {
+        BinaryCommandOutcome::Success { stdout } => CommandOutcome::Success {
+            stdout: String::from_utf8_lossy(&stdout).into_owned(),
+        },
+        BinaryCommandOutcome::NonZero { code, stderr } => CommandOutcome::NonZero { code, stderr },
+        BinaryCommandOutcome::NotFound => CommandOutcome::NotFound,
+        BinaryCommandOutcome::TimedOut => CommandOutcome::TimedOut,
+        BinaryCommandOutcome::Io(e) => CommandOutcome::Io(e),
     }
 }
 

@@ -1,9 +1,12 @@
-//! Video metadata probing, image ops, region contracts, and scorebar evaluation
+//! Video metadata probing, frame sources, image ops, region contracts,
+//! scorebar evaluation, detector algorithms, and FFmpeg splitting
 //! (port of `allaganeye/video/*`).
 
 pub mod capture_region;
 pub mod detector_alg;
+pub mod frame_source;
 pub mod image_ops;
 pub mod probe;
 pub mod probe_state;
 pub mod scorebar_eval;
+pub mod splitter;

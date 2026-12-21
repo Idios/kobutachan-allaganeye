@@ -1,0 +1,333 @@
+{
+  "domain": "splitter_3_2b2",
+  "error_messages": {
+    "nonzero_ascii_tail": "ffmpeg split failed for match_001.mp4: BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB (previous output files may remain in the output directory)",
+    "nonzero_utf8_tail": "ffmpeg split failed for match_001.mp4: いいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいいい (previous output files may remain in the output directory)",
+    "not_found": "ffmpeg not found. Please install ffmpeg and ensure it is in PATH.",
+    "timed_out": "ffmpeg split timed out after 120s for match_001.mp4"
+  },
+  "probe_arg_cases": [
+    {
+      "args": [
+        "-threads",
+        "1",
+        "-ss",
+        "0.0",
+        "-i",
+        "sample.mp4",
+        "-frames:v",
+        "1",
+        "-s",
+        "320x180",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "gray",
+        "pipe:1"
+      ],
+      "kind": "gray",
+      "timeout": 30,
+      "timestamp": 0.0
+    },
+    {
+      "args": [
+        "-threads",
+        "1",
+        "-ss",
+        "12.5",
+        "-i",
+        "sample.mp4",
+        "-frames:v",
+        "1",
+        "-s",
+        "320x180",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "gray",
+        "pipe:1"
+      ],
+      "kind": "gray",
+      "timeout": 30,
+      "timestamp": 12.5
+    },
+    {
+      "args": [
+        "-threads",
+        "1",
+        "-ss",
+        "600.25",
+        "-i",
+        "sample.mp4",
+        "-frames:v",
+        "1",
+        "-s",
+        "320x180",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "gray",
+        "pipe:1"
+      ],
+      "kind": "gray",
+      "timeout": 30,
+      "timestamp": 600.25
+    },
+    {
+      "args": [
+        "-threads",
+        "1",
+        "-ss",
+        "0.0",
+        "-i",
+        "sample.mp4",
+        "-frames:v",
+        "1",
+        "-vf",
+        "scale=320:-2,format=rgb24",
+        "-f",
+        "rawvideo",
+        "pipe:1"
+      ],
+      "kind": "rgb_lowres",
+      "timeout": 30,
+      "timestamp": 0.0
+    },
+    {
+      "args": [
+        "-threads",
+        "1",
+        "-ss",
+        "12.5",
+        "-i",
+        "sample.mp4",
+        "-frames:v",
+        "1",
+        "-vf",
+        "scale=320:-2,format=rgb24",
+        "-f",
+        "rawvideo",
+        "pipe:1"
+      ],
+      "kind": "rgb_lowres",
+      "timeout": 30,
+      "timestamp": 12.5
+    },
+    {
+      "args": [
+        "-threads",
+        "1",
+        "-ss",
+        "600.25",
+        "-i",
+        "sample.mp4",
+        "-frames:v",
+        "1",
+        "-vf",
+        "scale=320:-2,format=rgb24",
+        "-f",
+        "rawvideo",
+        "pipe:1"
+      ],
+      "kind": "rgb_lowres",
+      "timeout": 30,
+      "timestamp": 600.25
+    },
+    {
+      "args": [
+        "-threads",
+        "1",
+        "-ss",
+        "0.0",
+        "-i",
+        "sample.mp4",
+        "-frames:v",
+        "1",
+        "-vf",
+        "scale=1920:1080,format=rgb24",
+        "-f",
+        "rawvideo",
+        "pipe:1"
+      ],
+      "kind": "rgb_hires",
+      "timeout": 30,
+      "timestamp": 0.0
+    },
+    {
+      "args": [
+        "-threads",
+        "1",
+        "-ss",
+        "12.5",
+        "-i",
+        "sample.mp4",
+        "-frames:v",
+        "1",
+        "-vf",
+        "scale=1920:1080,format=rgb24",
+        "-f",
+        "rawvideo",
+        "pipe:1"
+      ],
+      "kind": "rgb_hires",
+      "timeout": 30,
+      "timestamp": 12.5
+    },
+    {
+      "args": [
+        "-threads",
+        "1",
+        "-ss",
+        "600.25",
+        "-i",
+        "sample.mp4",
+        "-frames:v",
+        "1",
+        "-vf",
+        "scale=1920:1080,format=rgb24",
+        "-f",
+        "rawvideo",
+        "pipe:1"
+      ],
+      "kind": "rgb_hires",
+      "timeout": 30,
+      "timestamp": 600.25
+    }
+  ],
+  "schema_version": 1,
+  "split_cases": [
+    {
+      "args": [
+        "-y",
+        "-ss",
+        "0.0",
+        "-i",
+        "input.mp4",
+        "-to",
+        "10.0",
+        "-c",
+        "copy",
+        "-avoid_negative_ts",
+        "make_zero",
+        "match_001.mp4"
+      ],
+      "end": 10.0,
+      "start": 0.0,
+      "timeout": 120
+    },
+    {
+      "args": [
+        "-y",
+        "-ss",
+        "0.0",
+        "-i",
+        "input.mp4",
+        "-to",
+        "30.0",
+        "-c",
+        "copy",
+        "-avoid_negative_ts",
+        "make_zero",
+        "match_001.mp4"
+      ],
+      "end": 30.0,
+      "start": 0.0,
+      "timeout": 120
+    },
+    {
+      "args": [
+        "-y",
+        "-ss",
+        "0.0",
+        "-i",
+        "input.mp4",
+        "-to",
+        "30.4",
+        "-c",
+        "copy",
+        "-avoid_negative_ts",
+        "make_zero",
+        "match_001.mp4"
+      ],
+      "end": 30.4,
+      "start": 0.0,
+      "timeout": 120
+    },
+    {
+      "args": [
+        "-y",
+        "-ss",
+        "0.0",
+        "-i",
+        "input.mp4",
+        "-to",
+        "30.5",
+        "-c",
+        "copy",
+        "-avoid_negative_ts",
+        "make_zero",
+        "match_001.mp4"
+      ],
+      "end": 30.5,
+      "start": 0.0,
+      "timeout": 121
+    },
+    {
+      "args": [
+        "-y",
+        "-ss",
+        "120.5",
+        "-i",
+        "input.mp4",
+        "-to",
+        "1259.7",
+        "-c",
+        "copy",
+        "-avoid_negative_ts",
+        "make_zero",
+        "match_001.mp4"
+      ],
+      "end": 1380.2,
+      "start": 120.5,
+      "timeout": 2579
+    },
+    {
+      "args": [
+        "-y",
+        "-ss",
+        "600.0",
+        "-i",
+        "input.mp4",
+        "-to",
+        "600.0",
+        "-c",
+        "copy",
+        "-avoid_negative_ts",
+        "make_zero",
+        "match_001.mp4"
+      ],
+      "end": 1200.0,
+      "start": 600.0,
+      "timeout": 1260
+    },
+    {
+      "args": [
+        "-y",
+        "-ss",
+        "10.0",
+        "-i",
+        "input.mp4",
+        "-to",
+        "-10.0",
+        "-c",
+        "copy",
+        "-avoid_negative_ts",
+        "make_zero",
+        "match_001.mp4"
+      ],
+      "end": 0.0,
+      "start": 10.0,
+      "timeout": 120
+    }
+  ]
+}
