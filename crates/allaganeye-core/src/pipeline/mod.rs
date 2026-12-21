@@ -4,3 +4,4 @@
 //! `PR 3-2e1b` adds `metadata`; `PR 3-2e2` adds `cache` and `split_matches`.
 
 pub mod helpers;
+pub mod metadata;
