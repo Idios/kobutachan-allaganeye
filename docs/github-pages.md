@@ -2,7 +2,7 @@
 
 このリポジトリのドキュメントは GitHub Pages で公開しています。
 
-- **公開 URL**: <https://idios.github.io/kobutachan-allaganeye/>
+- **公開 URL**: <https://clip.allaganeye.cc/>（カスタムドメイン。`_config.yml` の `url` / `baseurl` はこのドメイン向け）
 - **ビルド**: `.github/workflows/pages.yml`（Jekyll / `github-pages` gem）
 - **デプロイ元 branch**: `main` のみ（push 時）、PR 時はビルド検証のみ。サイト内の GitHub リンクは `main` を既定にし、CI では deploy 元 commit の SHA を使う
 - **サイト設定**: `_config.yml`（`url` / `baseurl` / 公開対象 / 除外）
@@ -79,7 +79,7 @@ gem install github-pages
 jekyll serve --baseurl ""
 ```
 
-`--baseurl ""` を付けないと、ローカル URL に `/kobutachan-allaganeye` が付いて 404 になります。Ruby を用意できない環境では、PR の build job のログと `_site` artifact で確認してください。
+`--baseurl ""` を付けないと、ローカル URL に `_config.yml` の `baseurl`（現行はカスタムドメイン運用のため空）が反映されます。リポジトリ名で公開していた頃は `/kobutachan-allaganeye` が付いて 404 になっていました。Ruby を用意できない環境では、PR の build job のログと `_site` artifact で確認してください。
 
 ## 既知の制約
 
@@ -94,7 +94,7 @@ jekyll serve --baseurl ""
 
 | 症状 | 確認すること |
 | --- | --- |
-| サイトが 404 | Settings → Pages の Source が GitHub Actions か。`_config.yml` の `url` / `baseurl` がリポジトリ名と一致しているか |
+| サイトが 404 | Settings → Pages の Source が GitHub Actions か。`_config.yml` の `url` / `baseurl` が公開ドメイン（現行はカスタムドメイン `clip.allaganeye.cc`）と一致しているか |
 | build が失敗する | 追加した Markdown に Liquid の式展開構文が入っていないか。`pages.yml` のログで Jekyll のエラー行を確認 |
 | deploy が失敗する | Settings → Pages の Source が GitHub Actions か。`main` 以外（許可されていない branch）から deploy していないか |
 | ページ内リンクが 404 | リンク先の実ファイル名（大文字小文字含む）と、そのファイルが `exclude` されていないか |

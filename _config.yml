@@ -13,10 +13,11 @@ title: "ALLAGAN EYE — 観測器"
 description: "FF14 フロントラインの長時間録画を、試合ごとの戦果へ。試合分割・書き出し・イベント抽出をローカルで行う Windows 向けツール。"
 lang: ja
 
-# Project Pages URL.  Update both values together when the repository is
-# renamed or a custom domain is configured.
-url: "https://idios.github.io"
-baseurl: "/kobutachan-allaganeye"
+# Site URL.  The site is published on a custom domain (clip.allaganeye.cc),
+# so `baseurl` is empty: the domain serves the repository root, not a
+# project subpath.
+url: "https://clip.allaganeye.cc"
+baseurl: ""
 
 repository: "Idios/kobutachan-allaganeye"
 
