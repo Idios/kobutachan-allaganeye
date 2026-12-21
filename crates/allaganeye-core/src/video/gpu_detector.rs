@@ -416,7 +416,7 @@ pub fn decode_chunk_with_bin_and_deadline(
     }
 }
 
-fn wait_with_deadline(
+pub(crate) fn wait_with_deadline(
     child: &Arc<Mutex<Child>>,
     deadline: Duration,
     kill_immediately: bool,

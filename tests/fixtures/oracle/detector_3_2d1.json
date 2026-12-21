@@ -1,0 +1,1544 @@
+{
+  "cpu_chunk_cmd_cases": [
+    {
+      "args": [
+        "-threads",
+        "1",
+        "-ss",
+        "0.0",
+        "-i",
+        "test.mp4",
+        "-ss",
+        "0.0",
+        "-t",
+        "10.0",
+        "-fps_mode",
+        "passthrough",
+        "-vf",
+        "select='not(mod(n\\,60))',scale=320:180,format=gray",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "gray",
+        "pipe:1"
+      ],
+      "chunk_end": 10.0,
+      "chunk_start": 0.0,
+      "deadline": 300,
+      "fps_den": 1,
+      "fps_num": 60,
+      "sample_interval": 1.0
+    },
+    {
+      "args": [
+        "-threads",
+        "1",
+        "-ss",
+        "0.0",
+        "-i",
+        "test.mp4",
+        "-ss",
+        "3.0",
+        "-t",
+        "10.0",
+        "-fps_mode",
+        "passthrough",
+        "-vf",
+        "select='not(mod(n\\,60))',scale=320:180,format=gray",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "gray",
+        "pipe:1"
+      ],
+      "chunk_end": 13.0,
+      "chunk_start": 3.0,
+      "deadline": 300,
+      "fps_den": 1,
+      "fps_num": 60,
+      "sample_interval": 1.0
+    },
+    {
+      "args": [
+        "-threads",
+        "1",
+        "-ss",
+        "5.0",
+        "-i",
+        "test.mp4",
+        "-ss",
+        "5.0",
+        "-t",
+        "10.0",
+        "-fps_mode",
+        "passthrough",
+        "-vf",
+        "select='not(mod(n\\,60))',scale=320:180,format=gray",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "gray",
+        "pipe:1"
+      ],
+      "chunk_end": 20.0,
+      "chunk_start": 10.0,
+      "deadline": 300,
+      "fps_den": 1,
+      "fps_num": 60,
+      "sample_interval": 1.0
+    },
+    {
+      "args": [
+        "-threads",
+        "1",
+        "-ss",
+        "5.0",
+        "-i",
+        "test.mp4",
+        "-ss",
+        "5.0",
+        "-t",
+        "190.0",
+        "-fps_mode",
+        "passthrough",
+        "-vf",
+        "select='not(mod(n\\,180))',scale=320:180,format=gray",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "gray",
+        "pipe:1"
+      ],
+      "chunk_end": 200.0,
+      "chunk_start": 10.0,
+      "deadline": 380,
+      "fps_den": 1001,
+      "fps_num": 60000,
+      "sample_interval": 3.0
+    },
+    {
+      "args": [
+        "-threads",
+        "1",
+        "-ss",
+        "7.0",
+        "-i",
+        "test.mp4",
+        "-ss",
+        "5.0",
+        "-t",
+        "10.0",
+        "-fps_mode",
+        "passthrough",
+        "-vf",
+        "select='not(mod(n\\,75))',scale=320:180,format=gray",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "gray",
+        "pipe:1"
+      ],
+      "chunk_end": 22.0,
+      "chunk_start": 12.0,
+      "deadline": 300,
+      "fps_den": 1,
+      "fps_num": 30,
+      "sample_interval": 2.5
+    },
+    {
+      "args": [
+        "-threads",
+        "1",
+        "-ss",
+        "0.0",
+        "-i",
+        "test.mp4",
+        "-ss",
+        "5.0",
+        "-t",
+        "155.0",
+        "-fps_mode",
+        "passthrough",
+        "-vf",
+        "select='not(mod(n\\,24))',scale=320:180,format=gray",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "gray",
+        "pipe:1"
+      ],
+      "chunk_end": 160.0,
+      "chunk_start": 5.0,
+      "deadline": 310,
+      "fps_den": 1,
+      "fps_num": 24,
+      "sample_interval": 1.0
+    }
+  ],
+  "cpu_chunk_plan_cases": [
+    {
+      "chunks": [
+        {
+          "chunk_end": 3.5,
+          "chunk_start": 0.0,
+          "chunk_timestamps": [
+            0.0,
+            1.0,
+            2.0,
+            3.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 6.0,
+          "chunk_start": 2.5,
+          "chunk_timestamps": [
+            3.0,
+            4.0,
+            5.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 8.5,
+          "chunk_start": 5.0,
+          "chunk_timestamps": [
+            5.0,
+            6.0,
+            7.0,
+            8.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 10.0,
+          "chunk_start": 7.5,
+          "chunk_timestamps": [
+            8.0,
+            9.0
+          ],
+          "is_tail": true
+        }
+      ],
+      "cpu_count": 4,
+      "duration": 10.0,
+      "sample_interval": 1.0
+    },
+    {
+      "chunks": [
+        {
+          "chunk_end": 4.25,
+          "chunk_start": 0.0,
+          "chunk_timestamps": [
+            0.0,
+            3.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 5.5,
+          "chunk_start": 1.25,
+          "chunk_timestamps": [
+            3.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 6.75,
+          "chunk_start": 2.5,
+          "chunk_timestamps": [
+            3.0,
+            6.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 8.0,
+          "chunk_start": 3.75,
+          "chunk_timestamps": [
+            6.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 9.25,
+          "chunk_start": 5.0,
+          "chunk_timestamps": [
+            6.0,
+            9.0
+          ],
+          "is_tail": true
+        },
+        {
+          "chunk_end": 10.0,
+          "chunk_start": 6.25,
+          "chunk_timestamps": [
+            9.0
+          ],
+          "is_tail": true
+        },
+        {
+          "chunk_end": 10.0,
+          "chunk_start": 7.5,
+          "chunk_timestamps": [
+            9.0
+          ],
+          "is_tail": true
+        },
+        {
+          "chunk_end": 10.0,
+          "chunk_start": 8.75,
+          "chunk_timestamps": [
+            9.0
+          ],
+          "is_tail": true
+        }
+      ],
+      "cpu_count": 8,
+      "duration": 10.0,
+      "sample_interval": 3.0
+    },
+    {
+      "chunks": [
+        {
+          "chunk_end": 6.0,
+          "chunk_start": 0.0,
+          "chunk_timestamps": [
+            0.0,
+            3.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 9.0,
+          "chunk_start": 3.0,
+          "chunk_timestamps": [
+            3.0,
+            6.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 12.0,
+          "chunk_start": 6.0,
+          "chunk_timestamps": [
+            6.0,
+            9.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 15.0,
+          "chunk_start": 9.0,
+          "chunk_timestamps": [
+            9.0,
+            12.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 18.0,
+          "chunk_start": 12.0,
+          "chunk_timestamps": [
+            12.0,
+            15.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 21.0,
+          "chunk_start": 15.0,
+          "chunk_timestamps": [
+            15.0,
+            18.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 24.0,
+          "chunk_start": 18.0,
+          "chunk_timestamps": [
+            18.0,
+            21.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 27.0,
+          "chunk_start": 21.0,
+          "chunk_timestamps": [
+            21.0,
+            24.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 30.0,
+          "chunk_start": 24.0,
+          "chunk_timestamps": [
+            24.0,
+            27.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 33.0,
+          "chunk_start": 27.0,
+          "chunk_timestamps": [
+            27.0,
+            30.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 36.0,
+          "chunk_start": 30.0,
+          "chunk_timestamps": [
+            30.0,
+            33.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 39.0,
+          "chunk_start": 33.0,
+          "chunk_timestamps": [
+            33.0,
+            36.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 42.0,
+          "chunk_start": 36.0,
+          "chunk_timestamps": [
+            36.0,
+            39.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 45.0,
+          "chunk_start": 39.0,
+          "chunk_timestamps": [
+            39.0,
+            42.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 48.0,
+          "chunk_start": 42.0,
+          "chunk_timestamps": [
+            42.0,
+            45.0
+          ],
+          "is_tail": true
+        },
+        {
+          "chunk_end": 48.0,
+          "chunk_start": 45.0,
+          "chunk_timestamps": [
+            45.0
+          ],
+          "is_tail": true
+        }
+      ],
+      "cpu_count": 16,
+      "duration": 48.0,
+      "sample_interval": 3.0
+    },
+    {
+      "chunks": [
+        {
+          "chunk_end": 10.0,
+          "chunk_start": 0.0,
+          "chunk_timestamps": [
+            0.0,
+            2.5,
+            5.0,
+            7.5
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 17.5,
+          "chunk_start": 7.5,
+          "chunk_timestamps": [
+            7.5,
+            10.0,
+            12.5,
+            15.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 25.0,
+          "chunk_start": 15.0,
+          "chunk_timestamps": [
+            15.0,
+            17.5,
+            20.0,
+            22.5
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 32.5,
+          "chunk_start": 22.5,
+          "chunk_timestamps": [
+            22.5,
+            25.0,
+            27.5,
+            30.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 40.0,
+          "chunk_start": 30.0,
+          "chunk_timestamps": [
+            30.0,
+            32.5,
+            35.0,
+            37.5
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 47.5,
+          "chunk_start": 37.5,
+          "chunk_timestamps": [
+            37.5,
+            40.0,
+            42.5,
+            45.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 55.0,
+          "chunk_start": 45.0,
+          "chunk_timestamps": [
+            45.0,
+            47.5,
+            50.0,
+            52.5
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 60.0,
+          "chunk_start": 52.5,
+          "chunk_timestamps": [
+            52.5,
+            55.0,
+            57.5
+          ],
+          "is_tail": true
+        }
+      ],
+      "cpu_count": 8,
+      "duration": 60.0,
+      "sample_interval": 2.5
+    },
+    {
+      "chunks": [
+        {
+          "chunk_end": 3.625,
+          "chunk_start": 0.0,
+          "chunk_timestamps": [
+            0.0,
+            3.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 4.25,
+          "chunk_start": 0.625,
+          "chunk_timestamps": [
+            3.0
+          ],
+          "is_tail": true
+        },
+        {
+          "chunk_end": 4.875,
+          "chunk_start": 1.25,
+          "chunk_timestamps": [
+            3.0
+          ],
+          "is_tail": true
+        },
+        {
+          "chunk_end": 5.0,
+          "chunk_start": 1.875,
+          "chunk_timestamps": [
+            3.0
+          ],
+          "is_tail": true
+        },
+        {
+          "chunk_end": 5.0,
+          "chunk_start": 2.5,
+          "chunk_timestamps": [
+            3.0
+          ],
+          "is_tail": true
+        }
+      ],
+      "cpu_count": 8,
+      "duration": 5.0,
+      "sample_interval": 3.0
+    },
+    {
+      "chunks": [
+        {
+          "chunk_end": 4.125,
+          "chunk_start": 0.0,
+          "chunk_timestamps": [
+            0.0,
+            1.0,
+            2.0,
+            3.0,
+            4.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 7.25,
+          "chunk_start": 3.125,
+          "chunk_timestamps": [
+            4.0,
+            5.0,
+            6.0,
+            7.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 10.375,
+          "chunk_start": 6.25,
+          "chunk_timestamps": [
+            7.0,
+            8.0,
+            9.0,
+            10.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 13.5,
+          "chunk_start": 9.375,
+          "chunk_timestamps": [
+            10.0,
+            11.0,
+            12.0,
+            13.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 16.625,
+          "chunk_start": 12.5,
+          "chunk_timestamps": [
+            13.0,
+            14.0,
+            15.0,
+            16.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 19.75,
+          "chunk_start": 15.625,
+          "chunk_timestamps": [
+            16.0,
+            17.0,
+            18.0,
+            19.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 22.875,
+          "chunk_start": 18.75,
+          "chunk_timestamps": [
+            19.0,
+            20.0,
+            21.0,
+            22.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 26.0,
+          "chunk_start": 21.875,
+          "chunk_timestamps": [
+            22.0,
+            23.0,
+            24.0,
+            25.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 29.125,
+          "chunk_start": 25.0,
+          "chunk_timestamps": [
+            25.0,
+            26.0,
+            27.0,
+            28.0,
+            29.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 32.25,
+          "chunk_start": 28.125,
+          "chunk_timestamps": [
+            29.0,
+            30.0,
+            31.0,
+            32.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 35.375,
+          "chunk_start": 31.25,
+          "chunk_timestamps": [
+            32.0,
+            33.0,
+            34.0,
+            35.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 38.5,
+          "chunk_start": 34.375,
+          "chunk_timestamps": [
+            35.0,
+            36.0,
+            37.0,
+            38.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 41.625,
+          "chunk_start": 37.5,
+          "chunk_timestamps": [
+            38.0,
+            39.0,
+            40.0,
+            41.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 44.75,
+          "chunk_start": 40.625,
+          "chunk_timestamps": [
+            41.0,
+            42.0,
+            43.0,
+            44.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 47.875,
+          "chunk_start": 43.75,
+          "chunk_timestamps": [
+            44.0,
+            45.0,
+            46.0,
+            47.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 51.0,
+          "chunk_start": 46.875,
+          "chunk_timestamps": [
+            47.0,
+            48.0,
+            49.0,
+            50.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 54.125,
+          "chunk_start": 50.0,
+          "chunk_timestamps": [
+            50.0,
+            51.0,
+            52.0,
+            53.0,
+            54.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 57.25,
+          "chunk_start": 53.125,
+          "chunk_timestamps": [
+            54.0,
+            55.0,
+            56.0,
+            57.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 60.375,
+          "chunk_start": 56.25,
+          "chunk_timestamps": [
+            57.0,
+            58.0,
+            59.0,
+            60.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 63.5,
+          "chunk_start": 59.375,
+          "chunk_timestamps": [
+            60.0,
+            61.0,
+            62.0,
+            63.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 66.625,
+          "chunk_start": 62.5,
+          "chunk_timestamps": [
+            63.0,
+            64.0,
+            65.0,
+            66.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 69.75,
+          "chunk_start": 65.625,
+          "chunk_timestamps": [
+            66.0,
+            67.0,
+            68.0,
+            69.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 72.875,
+          "chunk_start": 68.75,
+          "chunk_timestamps": [
+            69.0,
+            70.0,
+            71.0,
+            72.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 76.0,
+          "chunk_start": 71.875,
+          "chunk_timestamps": [
+            72.0,
+            73.0,
+            74.0,
+            75.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 79.125,
+          "chunk_start": 75.0,
+          "chunk_timestamps": [
+            75.0,
+            76.0,
+            77.0,
+            78.0,
+            79.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 82.25,
+          "chunk_start": 78.125,
+          "chunk_timestamps": [
+            79.0,
+            80.0,
+            81.0,
+            82.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 85.375,
+          "chunk_start": 81.25,
+          "chunk_timestamps": [
+            82.0,
+            83.0,
+            84.0,
+            85.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 88.5,
+          "chunk_start": 84.375,
+          "chunk_timestamps": [
+            85.0,
+            86.0,
+            87.0,
+            88.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 91.625,
+          "chunk_start": 87.5,
+          "chunk_timestamps": [
+            88.0,
+            89.0,
+            90.0,
+            91.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 94.75,
+          "chunk_start": 90.625,
+          "chunk_timestamps": [
+            91.0,
+            92.0,
+            93.0,
+            94.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 97.875,
+          "chunk_start": 93.75,
+          "chunk_timestamps": [
+            94.0,
+            95.0,
+            96.0,
+            97.0
+          ],
+          "is_tail": false
+        },
+        {
+          "chunk_end": 100.0,
+          "chunk_start": 96.875,
+          "chunk_timestamps": [
+            97.0,
+            98.0,
+            99.0
+          ],
+          "is_tail": true
+        }
+      ],
+      "cpu_count": 64,
+      "duration": 100.0,
+      "sample_interval": 1.0
+    }
+  ],
+  "domain": "detector_3_2d1",
+  "refine_probe_cases": [
+    {
+      "dark_windows": [
+        [
+          0.5,
+          3.25
+        ]
+      ],
+      "duration": 20.0,
+      "name": "start_clamped",
+      "probed_timestamps": [
+        0.0,
+        0.25,
+        0.5,
+        0.75,
+        1.0,
+        1.25,
+        1.5,
+        1.75,
+        2.0,
+        2.25,
+        2.5,
+        2.75,
+        3.0,
+        3.25,
+        3.5,
+        3.75,
+        4.0,
+        4.25,
+        4.5,
+        4.75,
+        5.0,
+        5.25,
+        5.5,
+        5.75,
+        6.0,
+        6.25,
+        6.5,
+        6.75,
+        7.0,
+        7.25,
+        7.5,
+        7.75
+      ],
+      "refined_regions": [
+        [
+          0.5,
+          3.25
+        ]
+      ],
+      "regions": [
+        [
+          1.0,
+          3.0
+        ]
+      ]
+    },
+    {
+      "dark_windows": [
+        [
+          10.0,
+          12.0
+        ],
+        [
+          15.0,
+          17.5
+        ]
+      ],
+      "duration": 30.0,
+      "name": "overlapping",
+      "probed_timestamps": [
+        5.0,
+        5.25,
+        5.5,
+        5.75,
+        6.0,
+        6.25,
+        6.5,
+        6.75,
+        7.0,
+        7.25,
+        7.5,
+        7.75,
+        8.0,
+        8.25,
+        8.5,
+        8.75,
+        9.0,
+        9.25,
+        9.5,
+        9.75,
+        10.0,
+        10.25,
+        10.5,
+        10.75,
+        11.0,
+        11.25,
+        11.5,
+        11.75,
+        12.0,
+        12.25,
+        12.5,
+        12.75,
+        13.0,
+        13.25,
+        13.5,
+        13.75,
+        14.0,
+        14.25,
+        14.5,
+        14.75,
+        15.0,
+        15.25,
+        15.5,
+        15.75,
+        16.0,
+        16.25,
+        16.5,
+        16.75,
+        17.0,
+        17.25,
+        17.5,
+        17.75,
+        18.0,
+        18.25,
+        18.5,
+        18.75,
+        19.0,
+        19.25,
+        19.5,
+        19.75,
+        20.0,
+        20.25,
+        20.5,
+        20.75,
+        21.0,
+        21.25,
+        21.5,
+        21.75
+      ],
+      "refined_regions": [
+        [
+          10.0,
+          12.0
+        ],
+        [
+          15.0,
+          17.5
+        ]
+      ],
+      "regions": [
+        [
+          10.0,
+          12.0
+        ],
+        [
+          15.0,
+          17.0
+        ]
+      ]
+    },
+    {
+      "dark_windows": [
+        [
+          10.0,
+          12.75
+        ]
+      ],
+      "duration": 30.0,
+      "name": "fractional",
+      "probed_timestamps": [
+        5.3333,
+        5.5833,
+        5.8333,
+        6.0833,
+        6.3333,
+        6.5833,
+        6.8333,
+        7.0833,
+        7.3333,
+        7.5833,
+        7.8333,
+        8.0833,
+        8.3333,
+        8.5833,
+        8.8333,
+        9.0833,
+        9.3333,
+        9.5833,
+        9.8333,
+        10.0833,
+        10.3333,
+        10.5833,
+        10.8333,
+        11.0833,
+        11.3333,
+        11.5833,
+        11.8333,
+        12.0833,
+        12.3333,
+        12.5833,
+        12.8333,
+        13.0833,
+        13.3333,
+        13.5833,
+        13.8333,
+        14.0833,
+        14.3333,
+        14.5833,
+        14.8333,
+        15.0833,
+        15.3333,
+        15.5833,
+        15.8333,
+        16.0833,
+        16.3333,
+        16.5833,
+        16.8333,
+        17.0833,
+        17.3333,
+        17.5833
+      ],
+      "refined_regions": [
+        [
+          10.0833,
+          12.5833
+        ]
+      ],
+      "regions": [
+        [
+          10.3333,
+          12.6667
+        ]
+      ]
+    },
+    {
+      "dark_windows": [
+        [
+          96.0,
+          99.5
+        ]
+      ],
+      "duration": 100.0,
+      "name": "end_clamped",
+      "probed_timestamps": [
+        91.0,
+        91.25,
+        91.5,
+        91.75,
+        92.0,
+        92.25,
+        92.5,
+        92.75,
+        93.0,
+        93.25,
+        93.5,
+        93.75,
+        94.0,
+        94.25,
+        94.5,
+        94.75,
+        95.0,
+        95.25,
+        95.5,
+        95.75,
+        96.0,
+        96.25,
+        96.5,
+        96.75,
+        97.0,
+        97.25,
+        97.5,
+        97.75,
+        98.0,
+        98.25,
+        98.5,
+        98.75,
+        99.0,
+        99.25,
+        99.5,
+        99.75
+      ],
+      "refined_regions": [
+        [
+          96.0,
+          99.5
+        ]
+      ],
+      "regions": [
+        [
+          96.0,
+          99.0
+        ]
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "trailing_flag_cases": [
+    {
+      "duration": 1200.0,
+      "filter_drops": {},
+      "min_match_duration": 300.0,
+      "name": "sole_segment_kept",
+      "out_segments": [
+        {
+          "end": 1200.0,
+          "start": 605.0,
+          "type": "unknown"
+        }
+      ],
+      "probe_points": [],
+      "probe_replies": [],
+      "segments": [
+        {
+          "end": 1200.0,
+          "start": 605.0,
+          "type": "unknown"
+        }
+      ]
+    },
+    {
+      "duration": 1200.0,
+      "filter_drops": {},
+      "min_match_duration": 300.0,
+      "name": "fl_match_last_kept",
+      "out_segments": [
+        {
+          "end": 600.0,
+          "start": 0.0,
+          "type": "unknown"
+        },
+        {
+          "end": 1200.0,
+          "start": 605.0,
+          "type": "fl_match"
+        }
+      ],
+      "probe_points": [],
+      "probe_replies": [],
+      "segments": [
+        {
+          "end": 600.0,
+          "start": 0.0,
+          "type": "unknown"
+        },
+        {
+          "end": 1200.0,
+          "start": 605.0,
+          "type": "fl_match"
+        }
+      ]
+    },
+    {
+      "duration": 1200.0,
+      "filter_drops": {},
+      "min_match_duration": 300.0,
+      "name": "not_at_end_kept",
+      "out_segments": [
+        {
+          "end": 600.0,
+          "start": 0.0,
+          "type": "fl_match"
+        },
+        {
+          "end": 1198.0,
+          "start": 605.0,
+          "type": "unknown"
+        }
+      ],
+      "probe_points": [],
+      "probe_replies": [],
+      "segments": [
+        {
+          "end": 600.0,
+          "start": 0.0,
+          "type": "fl_match"
+        },
+        {
+          "end": 1198.0,
+          "start": 605.0,
+          "type": "unknown"
+        }
+      ]
+    },
+    {
+      "duration": 1200.0,
+      "filter_drops": {
+        "post_match_trailing": 1
+      },
+      "min_match_duration": 300.0,
+      "name": "all_false_flagged",
+      "out_segments": [
+        {
+          "end": 600.0,
+          "start": 0.0,
+          "type": "fl_match"
+        },
+        {
+          "end": 1200.0,
+          "post_match": true,
+          "start": 605.0,
+          "type": "unknown"
+        }
+      ],
+      "probe_points": [
+        665.0,
+        725.0,
+        785.0,
+        845.0,
+        905.0
+      ],
+      "probe_replies": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "segments": [
+        {
+          "end": 600.0,
+          "start": 0.0,
+          "type": "fl_match"
+        },
+        {
+          "end": 1200.0,
+          "start": 605.0,
+          "type": "unknown"
+        }
+      ]
+    },
+    {
+      "duration": 1200.0,
+      "filter_drops": {},
+      "min_match_duration": 300.0,
+      "name": "hit_true_kept",
+      "out_segments": [
+        {
+          "end": 600.0,
+          "start": 0.0,
+          "type": "fl_match"
+        },
+        {
+          "end": 1200.0,
+          "start": 605.0,
+          "type": "unknown"
+        }
+      ],
+      "probe_points": [
+        665.0,
+        725.0
+      ],
+      "probe_replies": [
+        false,
+        true
+      ],
+      "segments": [
+        {
+          "end": 600.0,
+          "start": 0.0,
+          "type": "fl_match"
+        },
+        {
+          "end": 1200.0,
+          "start": 605.0,
+          "type": "unknown"
+        }
+      ]
+    },
+    {
+      "duration": 1200.0,
+      "filter_drops": {},
+      "min_match_duration": 300.0,
+      "name": "probe_none_kept",
+      "out_segments": [
+        {
+          "end": 600.0,
+          "start": 0.0,
+          "type": "fl_match"
+        },
+        {
+          "end": 1200.0,
+          "start": 605.0,
+          "type": "unknown"
+        }
+      ],
+      "probe_points": [
+        665.0,
+        725.0
+      ],
+      "probe_replies": [
+        false,
+        null
+      ],
+      "segments": [
+        {
+          "end": 600.0,
+          "start": 0.0,
+          "type": "fl_match"
+        },
+        {
+          "end": 1200.0,
+          "start": 605.0,
+          "type": "unknown"
+        }
+      ]
+    },
+    {
+      "duration": 900.0,
+      "filter_drops": {
+        "post_match_trailing": 1
+      },
+      "min_match_duration": 300.0,
+      "name": "exact_min_window_backoff",
+      "out_segments": [
+        {
+          "end": 600.0,
+          "start": 0.0,
+          "type": "fl_match"
+        },
+        {
+          "end": 900.0,
+          "post_match": true,
+          "start": 600.0,
+          "type": "unknown"
+        }
+      ],
+      "probe_points": [
+        660.0,
+        720.0,
+        780.0,
+        840.0,
+        899.0
+      ],
+      "probe_replies": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "segments": [
+        {
+          "end": 600.0,
+          "start": 0.0,
+          "type": "fl_match"
+        },
+        {
+          "end": 900.0,
+          "start": 600.0,
+          "type": "unknown"
+        }
+      ]
+    },
+    {
+      "duration": 1000.0,
+      "filter_drops": {},
+      "min_match_duration": 300.0,
+      "name": "tiny_trailing_no_probe",
+      "out_segments": [
+        {
+          "end": 600.0,
+          "start": 0.0,
+          "type": "fl_match"
+        },
+        {
+          "end": 1000.0,
+          "start": 999.0,
+          "type": "unknown"
+        }
+      ],
+      "probe_points": [],
+      "probe_replies": [],
+      "segments": [
+        {
+          "end": 600.0,
+          "start": 0.0,
+          "type": "fl_match"
+        },
+        {
+          "end": 1000.0,
+          "start": 999.0,
+          "type": "unknown"
+        }
+      ]
+    }
+  ]
+}
