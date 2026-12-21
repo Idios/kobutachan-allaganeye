@@ -7,7 +7,8 @@
 //! `PR 3-2a1` adds `video::{image_ops, capture_region}`;
 //! `PR 3-2a2` adds `video::scorebar_eval`;
 //! `PR 3-2b1` adds `video::detector_alg`;
-//! `PR 3-2b2` adds `video::{frame_source, splitter}` and `probe::run_command_bytes_with_timeout`.
+//! `PR 3-2b2` adds `video::{frame_source, splitter}` and `probe::run_command_bytes_with_timeout`;
+//! `PR 3-2c1` adds `video::gpu_detector`.
 
 pub mod config;
 pub mod detection;

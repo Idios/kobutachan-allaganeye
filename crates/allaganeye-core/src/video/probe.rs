@@ -194,7 +194,7 @@ pub(crate) enum BinaryCommandOutcome {
     Io(io::Error),
 }
 
-fn read_all_bytes<R: Read + Send + 'static>(pipe: Option<R>) -> thread::JoinHandle<Vec<u8>> {
+pub(crate) fn read_all_bytes<R: Read + Send + 'static>(pipe: Option<R>) -> thread::JoinHandle<Vec<u8>> {
     thread::spawn(move || {
         let mut buf = Vec::new();
         if let Some(mut reader) = pipe {
