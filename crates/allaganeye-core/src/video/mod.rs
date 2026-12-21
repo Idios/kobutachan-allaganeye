@@ -1,4 +1,7 @@
-//! Video metadata probing and detection contract types (port of `allaganeye/video/*`).
+//! Video metadata probing, image ops, region contracts, and scorebar evaluation
+//! (port of `allaganeye/video/*`).
 
+pub mod capture_region;
+pub mod image_ops;
 pub mod probe;
 pub mod probe_state;
