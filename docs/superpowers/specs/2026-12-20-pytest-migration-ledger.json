@@ -532,7 +532,7 @@
       "test_funcs": 225,
       "category": "port-to-rust",
       "target_pr": "PR 3-2",
-      "status": "planned",
+      "status": "in-progress",
       "rust_target": "crates/allaganeye-core::video::detector",
       "decouple_required": false
     },
