@@ -171,6 +171,10 @@ fn system_info_and_path_helpers() {
 
     #[cfg(windows)]
     {
+        assert_eq!(
+            lexical_abspath_with_cwd(Path::new(r"C:\..\x.mp4"), Path::new(r"C:\work\dir")),
+            PathBuf::from(r"C:\x.mp4")
+        );
         assert_eq!(relpath_posix(Path::new(r"C:\a\b.mp4"), Path::new(r"D:\out")), None);
         assert_eq!(
             output_file_field_with_cwd(Path::new(r"C:\a\b.mp4"), Path::new(r"D:\out"), Path::new(r"D:\work")),

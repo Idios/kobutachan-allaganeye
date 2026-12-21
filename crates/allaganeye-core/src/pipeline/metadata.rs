@@ -250,7 +250,7 @@ fn normalize_components(path: &Path) -> PathBuf {
             Component::ParentDir => {
                 if matches!(out.components().next_back(), Some(Component::Normal(_))) {
                     out.pop();
-                } else if !path.is_absolute() {
+                } else if !path.has_root() {
                     out.push(comp.as_os_str());
                 }
             }
