@@ -3,7 +3,7 @@
 //! Phase 3 migrates the Python domain logic here behind `FrameSource` and
 //! stateful online detectors. `PR 3-1a` added `error`, `config`,
 //! `export::paths`, and promoted `integrity`; `PR 3-1b` adds `detection`;
-//! `PR 3-1c1` adds `ffmpeg_path` and `video::{probe_state, probe}`.
+//! `PR 3-1c1` adds `ffmpeg_path` and `video::{probe_state, probe}`; `PR 3-1c2` adds `system_info`.
 
 pub mod config;
 pub mod detection;
@@ -11,6 +11,7 @@ pub mod error;
 pub mod export;
 pub mod ffmpeg_path;
 pub mod integrity;
+pub mod system_info;
 pub mod video;
 
 /// Package version baked in from `[workspace.package].version`.
