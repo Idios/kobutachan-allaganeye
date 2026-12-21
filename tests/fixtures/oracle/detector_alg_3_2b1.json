@@ -1,0 +1,916 @@
+{
+  "borderline_cases": [
+    {
+      "dur": 20.0,
+      "expected": [
+        [
+          2.0,
+          8.0
+        ],
+        [
+          7.0,
+          13.0
+        ]
+      ],
+      "name": "normal",
+      "samples": [
+        [
+          1.0,
+          14.9
+        ],
+        [
+          5.0,
+          15.0
+        ],
+        [
+          10.0,
+          54.9
+        ],
+        [
+          15.0,
+          55.0
+        ]
+      ],
+      "thr": 15.0
+    },
+    {
+      "dur": 12.0,
+      "expected": [
+        [
+          0.0,
+          3.0
+        ],
+        [
+          1.0,
+          7.0
+        ],
+        [
+          5.0,
+          11.0
+        ],
+        [
+          9.0,
+          12.0
+        ],
+        [
+          13.0,
+          12.0
+        ],
+        [
+          17.0,
+          12.0
+        ],
+        [
+          21.0,
+          12.0
+        ],
+        [
+          25.0,
+          12.0
+        ],
+        [
+          29.0,
+          12.0
+        ],
+        [
+          33.0,
+          12.0
+        ]
+      ],
+      "name": "span_cap",
+      "samples": [
+        [
+          0.0,
+          30.0
+        ],
+        [
+          4.0,
+          30.0
+        ],
+        [
+          8.0,
+          30.0
+        ],
+        [
+          12.0,
+          30.0
+        ],
+        [
+          16.0,
+          30.0
+        ],
+        [
+          20.0,
+          30.0
+        ],
+        [
+          24.0,
+          30.0
+        ],
+        [
+          28.0,
+          30.0
+        ],
+        [
+          32.0,
+          30.0
+        ],
+        [
+          36.0,
+          30.0
+        ]
+      ],
+      "thr": 15.0
+    }
+  ],
+  "domain": "detector_alg_3_2b1",
+  "expand_transitions_cases": [
+    {
+      "expected": [
+        [
+          2.0,
+          6.0
+        ]
+      ],
+      "iv": 2.0,
+      "regions": [
+        [
+          4.0,
+          4.0
+        ]
+      ],
+      "samples": [
+        [
+          0.0,
+          80.0
+        ],
+        [
+          2.0,
+          40.0
+        ],
+        [
+          4.0,
+          10.0
+        ],
+        [
+          6.0,
+          30.0
+        ],
+        [
+          8.0,
+          55.0
+        ],
+        [
+          10.0,
+          70.0
+        ]
+      ],
+      "thr": 55.0
+    },
+    {
+      "expected": [
+        [
+          2.0,
+          10.0
+        ]
+      ],
+      "iv": 2.0,
+      "regions": [
+        [
+          4.0,
+          4.0
+        ],
+        [
+          10.0,
+          10.0
+        ]
+      ],
+      "samples": [
+        [
+          0.0,
+          80.0
+        ],
+        [
+          2.0,
+          40.0
+        ],
+        [
+          4.0,
+          10.0
+        ],
+        [
+          6.0,
+          30.0
+        ],
+        [
+          8.0,
+          55.0
+        ],
+        [
+          10.0,
+          70.0
+        ]
+      ],
+      "thr": 55.0
+    }
+  ],
+  "filter_extract_cases": [
+    {
+      "cls": null,
+      "dur": 100.0,
+      "expected": [],
+      "min_blackout": 3.0,
+      "min_match": 300.0,
+      "name": "empty_short",
+      "regions": [],
+      "stats": {
+        "filter_candidates": 0,
+        "filter_drops": {
+          "below_min_match_duration": 0,
+          "other": 1
+        },
+        "filter_unknown": 0
+      }
+    },
+    {
+      "cls": null,
+      "dur": 500.0,
+      "expected": [
+        {
+          "end": 500.0,
+          "start": 0.0,
+          "type": "unknown"
+        }
+      ],
+      "min_blackout": 3.0,
+      "min_match": 300.0,
+      "name": "empty_long",
+      "regions": [],
+      "stats": {
+        "filter_candidates": 0,
+        "filter_drops": {
+          "below_min_match_duration": 0,
+          "other": 0
+        },
+        "filter_unknown": 1
+      }
+    },
+    {
+      "cls": null,
+      "dur": 500.0,
+      "expected": [
+        {
+          "end": 500.0,
+          "start": 0.0,
+          "type": "unknown"
+        }
+      ],
+      "min_blackout": 3.0,
+      "min_match": 300.0,
+      "name": "all_short_blackouts",
+      "regions": [
+        [
+          10.0,
+          12.0
+        ],
+        [
+          50.0,
+          51.5
+        ]
+      ],
+      "stats": {
+        "filter_candidates": 2,
+        "filter_drops": {
+          "below_min_match_duration": 0,
+          "other": 0
+        },
+        "filter_unknown": 1
+      }
+    },
+    {
+      "cls": null,
+      "dur": 1300.0,
+      "expected": [
+        {
+          "end": 403.0,
+          "start": 0.0,
+          "type": "unknown"
+        },
+        {
+          "end": 803.0,
+          "start": 407.0,
+          "type": "unknown"
+        },
+        {
+          "end": 1300.0,
+          "start": 809.0,
+          "type": "unknown"
+        }
+      ],
+      "min_blackout": 3.0,
+      "min_match": 300.0,
+      "name": "two_blackouts_plain",
+      "regions": [
+        [
+          400.0,
+          410.0
+        ],
+        [
+          800.0,
+          812.0
+        ]
+      ],
+      "stats": {
+        "filter_candidates": 2,
+        "filter_drops": {
+          "below_min_match_duration": 0,
+          "other": 0
+        },
+        "filter_unknown": 3
+      }
+    },
+    {
+      "cls": [
+        "match_boundary",
+        "in_match",
+        "non_fl"
+      ],
+      "dur": 1400.0,
+      "expected": [
+        {
+          "end": 503.0,
+          "start": 105.0,
+          "type": "fl_match"
+        },
+        {
+          "end": 952.0,
+          "start": 507.0,
+          "type": "unknown"
+        },
+        {
+          "end": 1400.0,
+          "start": 952.0,
+          "type": "unknown"
+        }
+      ],
+      "min_blackout": 3.0,
+      "min_match": 300.0,
+      "name": "three_blackouts_classified",
+      "regions": [
+        [
+          100.0,
+          108.0
+        ],
+        [
+          500.0,
+          510.0
+        ],
+        [
+          950.0,
+          954.0
+        ]
+      ],
+      "stats": {
+        "filter_candidates": 3,
+        "filter_drops": {
+          "below_min_match_duration": 1,
+          "other": 0
+        },
+        "filter_unknown": 2
+      }
+    },
+    {
+      "cls": null,
+      "dur": 900.0,
+      "expected": [
+        {
+          "end": 453.0,
+          "start": 7.0,
+          "type": "unknown"
+        },
+        {
+          "end": 900.0,
+          "start": 457.0,
+          "type": "unknown"
+        }
+      ],
+      "min_blackout": 3.0,
+      "min_match": 300.0,
+      "name": "starts_at_zero",
+      "regions": [
+        [
+          0.0,
+          10.0
+        ],
+        [
+          450.0,
+          460.0
+        ]
+      ],
+      "stats": {
+        "filter_candidates": 2,
+        "filter_drops": {
+          "below_min_match_duration": 0,
+          "other": 0
+        },
+        "filter_unknown": 2
+      }
+    }
+  ],
+  "fps_rational_cases": [
+    {
+      "d": 1,
+      "err": false,
+      "n": 60,
+      "ok": [
+        60,
+        1
+      ],
+      "src": null
+    },
+    {
+      "d": 1001,
+      "err": false,
+      "n": 60000,
+      "ok": [
+        60000,
+        1001
+      ],
+      "src": 59.94
+    },
+    {
+      "d": 0,
+      "err": false,
+      "n": 0,
+      "ok": [
+        2997,
+        100
+      ],
+      "src": 29.97
+    },
+    {
+      "d": null,
+      "err": false,
+      "n": null,
+      "ok": [
+        30000,
+        1001
+      ],
+      "src": 29.97002997002997
+    },
+    {
+      "d": null,
+      "err": false,
+      "n": null,
+      "ok": [
+        60000,
+        1001
+      ],
+      "src": 59.94005994005994
+    },
+    {
+      "d": null,
+      "err": false,
+      "n": null,
+      "ok": [
+        24000,
+        1001
+      ],
+      "src": 23.976023976023978
+    },
+    {
+      "d": null,
+      "err": false,
+      "n": null,
+      "ok": [
+        60,
+        1
+      ],
+      "src": 60.0
+    },
+    {
+      "d": null,
+      "err": false,
+      "n": null,
+      "ok": [
+        120000,
+        1001
+      ],
+      "src": 119.88011988011988
+    },
+    {
+      "d": null,
+      "err": true,
+      "n": null,
+      "ok": null,
+      "src": null
+    }
+  ],
+  "generate_timestamps_cases": [
+    {
+      "dur": 10.0,
+      "err": false,
+      "iv": 3.0,
+      "ok": [
+        0.0,
+        3.0,
+        6.0,
+        9.0
+      ]
+    },
+    {
+      "dur": 0.0,
+      "err": false,
+      "iv": 1.0,
+      "ok": []
+    },
+    {
+      "dur": 6.0,
+      "err": false,
+      "iv": 2.0,
+      "ok": [
+        0.0,
+        2.0,
+        4.0
+      ]
+    },
+    {
+      "dur": 5.0,
+      "err": true,
+      "iv": 0.0,
+      "ok": null
+    }
+  ],
+  "group_regions_cases": [
+    {
+      "expected": [],
+      "iv": 1.0,
+      "times": []
+    },
+    {
+      "expected": [
+        [
+          5.0,
+          5.0
+        ]
+      ],
+      "iv": 1.0,
+      "times": [
+        5.0
+      ]
+    },
+    {
+      "expected": [
+        [
+          1.0,
+          4.0
+        ],
+        [
+          10.0,
+          11.0
+        ]
+      ],
+      "iv": 1.0,
+      "times": [
+        1.0,
+        2.0,
+        4.0,
+        10.0,
+        11.0
+      ]
+    },
+    {
+      "expected": [
+        [
+          0.0,
+          6.0
+        ],
+        [
+          12.1,
+          12.1
+        ]
+      ],
+      "iv": 3.0,
+      "times": [
+        0.0,
+        6.0,
+        12.1
+      ]
+    }
+  ],
+  "infer_segment_type_cases": [
+    {
+      "expected": "fl_match",
+      "left": "match_boundary",
+      "right": "match_boundary"
+    },
+    {
+      "expected": "fl_match",
+      "left": "match_boundary",
+      "right": "in_match"
+    },
+    {
+      "expected": "unknown",
+      "left": "match_boundary",
+      "right": "non_fl"
+    },
+    {
+      "expected": "unknown",
+      "left": "match_boundary",
+      "right": "unknown"
+    },
+    {
+      "expected": "fl_match",
+      "left": "in_match",
+      "right": "match_boundary"
+    },
+    {
+      "expected": "fl_match",
+      "left": "in_match",
+      "right": "in_match"
+    },
+    {
+      "expected": "unknown",
+      "left": "in_match",
+      "right": "non_fl"
+    },
+    {
+      "expected": "unknown",
+      "left": "in_match",
+      "right": "unknown"
+    },
+    {
+      "expected": "unknown",
+      "left": "non_fl",
+      "right": "match_boundary"
+    },
+    {
+      "expected": "unknown",
+      "left": "non_fl",
+      "right": "in_match"
+    },
+    {
+      "expected": "unknown",
+      "left": "non_fl",
+      "right": "non_fl"
+    },
+    {
+      "expected": "unknown",
+      "left": "non_fl",
+      "right": "unknown"
+    },
+    {
+      "expected": "unknown",
+      "left": "unknown",
+      "right": "match_boundary"
+    },
+    {
+      "expected": "unknown",
+      "left": "unknown",
+      "right": "in_match"
+    },
+    {
+      "expected": "unknown",
+      "left": "unknown",
+      "right": "non_fl"
+    },
+    {
+      "expected": "unknown",
+      "left": "unknown",
+      "right": "unknown"
+    }
+  ],
+  "merge_regions_cases": [
+    {
+      "expected": [],
+      "iv": 1.0,
+      "regions": []
+    },
+    {
+      "expected": [
+        [
+          1.0,
+          15.0
+        ],
+        [
+          30.0,
+          32.0
+        ]
+      ],
+      "iv": 1.0,
+      "regions": [
+        [
+          10.0,
+          15.0
+        ],
+        [
+          1.0,
+          5.0
+        ],
+        [
+          6.0,
+          8.0
+        ],
+        [
+          30.0,
+          32.0
+        ]
+      ]
+    },
+    {
+      "expected": [
+        [
+          0.0,
+          18.0
+        ]
+      ],
+      "iv": 3.0,
+      "regions": [
+        [
+          0.0,
+          4.0
+        ],
+        [
+          10.0,
+          12.0
+        ],
+        [
+          16.0,
+          18.0
+        ]
+      ]
+    }
+  ],
+  "padding_cases": [
+    {
+      "padded_end": 12.0,
+      "padded_start": 12.0,
+      "region": [
+        10.0,
+        14.0
+      ]
+    },
+    {
+      "padded_end": 13.0,
+      "padded_start": 17.0,
+      "region": [
+        10.0,
+        20.0
+      ]
+    },
+    {
+      "padded_end": 5.0,
+      "padded_start": 5.0,
+      "region": [
+        5.0,
+        5.0
+      ]
+    }
+  ],
+  "sample_chunk_cases": [
+    {
+      "error_contains": null,
+      "expected_frames": 2,
+      "fills": [
+        10,
+        120
+      ],
+      "fps_den": 1,
+      "fps_num": 60,
+      "is_tail": false,
+      "name": "full_ok",
+      "ok": [
+        [
+          0.0,
+          10.0
+        ],
+        [
+          1.0,
+          120.0
+        ]
+      ],
+      "region": {
+        "confidence": 1.0,
+        "h": 1.0,
+        "source": "fallback",
+        "w": 1.0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "timestamps": [
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "error_contains": null,
+      "expected_frames": 2,
+      "fills": [
+        50,
+        200
+      ],
+      "fps_den": 1,
+      "fps_num": 60,
+      "is_tail": false,
+      "name": "inset_ok",
+      "ok": [
+        [
+          0.0,
+          50.0
+        ],
+        [
+          1.0,
+          200.0
+        ]
+      ],
+      "region": {
+        "confidence": 1.0,
+        "h": 0.5,
+        "source": "band",
+        "w": 0.5,
+        "x": 0.1,
+        "y": 0.2
+      },
+      "timestamps": [
+        0.0,
+        1.0
+      ]
+    },
+    {
+      "error_contains": null,
+      "expected_frames": 5,
+      "fills": [
+        10
+      ],
+      "fps_den": 1,
+      "fps_num": 1,
+      "is_tail": true,
+      "name": "vfr_tail_ok",
+      "ok": [
+        [
+          0.0,
+          10.0
+        ],
+        [
+          1.0,
+          255.0
+        ],
+        [
+          2.0,
+          255.0
+        ],
+        [
+          3.0,
+          255.0
+        ],
+        [
+          4.0,
+          255.0
+        ]
+      ],
+      "region": {
+        "confidence": 1.0,
+        "h": 1.0,
+        "source": "fallback",
+        "w": 1.0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "timestamps": [
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        4.0
+      ]
+    },
+    {
+      "error_contains": "Dynamic VFR detection: chunk e",
+      "expected_frames": 5,
+      "fills": [
+        10
+      ],
+      "fps_den": 1,
+      "fps_num": 1,
+      "is_tail": false,
+      "name": "vfr_non_tail_err",
+      "ok": null,
+      "region": {
+        "confidence": 1.0,
+        "h": 1.0,
+        "source": "fallback",
+        "w": 1.0,
+        "x": 0.0,
+        "y": 0.0
+      },
+      "timestamps": [
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        4.0
+      ]
+    }
+  ],
+  "schema_version": 1
+}
