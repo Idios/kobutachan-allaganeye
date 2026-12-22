@@ -690,7 +690,7 @@
       "test_funcs": 16,
       "category": "port-to-rust",
       "target_pr": "PR 3-5",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::video::indicator_scan",
       "decouple_required": false
     },
@@ -726,7 +726,7 @@
       "test_funcs": 18,
       "category": "port-to-rust",
       "target_pr": "PR 3-5",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::video::frames",
       "decouple_required": false
     },

@@ -1,0 +1,603 @@
+{
+  "command_cases": [
+    {
+      "crop": null,
+      "duration": null,
+      "expected": [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-ss",
+        "0.000",
+        "-i",
+        "in.mp4",
+        "-vf",
+        "fps=10.0",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "gray",
+        "-"
+      ],
+      "fps": 10.0,
+      "hwaccel": null,
+      "name": "basic_10fps",
+      "start": 0.0,
+      "video": "in.mp4"
+    },
+    {
+      "crop": null,
+      "duration": 5.0,
+      "expected": [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-ss",
+        "493.200",
+        "-i",
+        "in.mp4",
+        "-t",
+        "5.000",
+        "-vf",
+        "fps=10.0",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "gray",
+        "-"
+      ],
+      "fps": 10.0,
+      "hwaccel": null,
+      "name": "seek_and_duration",
+      "start": 493.2,
+      "video": "in.mp4"
+    },
+    {
+      "crop": null,
+      "duration": 3.75,
+      "expected": [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-ss",
+        "1.250",
+        "-i",
+        "in.mp4",
+        "-t",
+        "3.750",
+        "-vf",
+        "fps=2.5",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "gray",
+        "-"
+      ],
+      "fps": 2.5,
+      "hwaccel": null,
+      "name": "fractional_fps",
+      "start": 1.25,
+      "video": "in.mp4"
+    },
+    {
+      "crop": [
+        640,
+        620,
+        340,
+        140
+      ],
+      "duration": null,
+      "expected": [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-ss",
+        "0.000",
+        "-i",
+        "in.mp4",
+        "-vf",
+        "format=gray,crop=340:140:640:620,fps=10.0",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "gray",
+        "-"
+      ],
+      "fps": 10.0,
+      "hwaccel": null,
+      "name": "crop_after_gray",
+      "start": 0.0,
+      "video": "in.mp4"
+    },
+    {
+      "crop": null,
+      "duration": null,
+      "expected": [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-hwaccel",
+        "cuda",
+        "-c:v",
+        "h264_cuvid",
+        "-ss",
+        "5.000",
+        "-i",
+        "in.mp4",
+        "-vf",
+        "fps=10.0",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "gray",
+        "-"
+      ],
+      "fps": 10.0,
+      "hwaccel": {
+        "args": [
+          "-hwaccel",
+          "cuda",
+          "-c:v",
+          "h264_cuvid"
+        ],
+        "filter_prefix": "",
+        "vendor": "nvidia"
+      },
+      "name": "nvidia_hwaccel_no_crop",
+      "start": 5.0,
+      "video": "in.mp4"
+    },
+    {
+      "crop": [
+        10,
+        20,
+        30,
+        40
+      ],
+      "duration": 20.0,
+      "expected": [
+        "ffmpeg",
+        "-v",
+        "error",
+        "-hwaccel",
+        "d3d11va",
+        "-hwaccel_output_format",
+        "d3d11",
+        "-ss",
+        "12.500",
+        "-i",
+        "in.mp4",
+        "-t",
+        "20.000",
+        "-vf",
+        "hwdownload,format=nv12,format=gray,crop=30:40:10:20,fps=10.0",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "gray",
+        "-"
+      ],
+      "fps": 10.0,
+      "hwaccel": {
+        "args": [
+          "-hwaccel",
+          "d3d11va",
+          "-hwaccel_output_format",
+          "d3d11"
+        ],
+        "filter_prefix": "hwdownload,format=nv12,",
+        "vendor": "amd"
+      },
+      "name": "amd_hwdownload_and_crop",
+      "start": 12.5,
+      "video": "in.mp4"
+    }
+  ],
+  "constants": {
+    "MAX_SCAN_WORKERS": 8,
+    "MIN_CHUNK_SECONDS": 20.0
+  },
+  "hwaccel_cases": [
+    {
+      "codec": "h264",
+      "expected": {
+        "args": [
+          "-hwaccel",
+          "cuda",
+          "-c:v",
+          "h264_cuvid"
+        ],
+        "filter_prefix": "",
+        "vendor": "nvidia"
+      },
+      "name": "nvidia_h264",
+      "vendors": [
+        "nvidia"
+      ]
+    },
+    {
+      "codec": "hevc",
+      "expected": {
+        "args": [
+          "-hwaccel",
+          "cuda",
+          "-c:v",
+          "hevc_cuvid"
+        ],
+        "filter_prefix": "",
+        "vendor": "nvidia"
+      },
+      "name": "nvidia_hevc",
+      "vendors": [
+        "nvidia"
+      ]
+    },
+    {
+      "codec": "vp9",
+      "expected": null,
+      "name": "nvidia_vp9_excluded",
+      "vendors": [
+        "nvidia"
+      ]
+    },
+    {
+      "codec": "h264",
+      "expected": {
+        "args": [
+          "-hwaccel",
+          "d3d11va",
+          "-hwaccel_output_format",
+          "d3d11",
+          "-c:v",
+          "h264"
+        ],
+        "filter_prefix": "hwdownload,format=nv12,",
+        "vendor": "amd"
+      },
+      "name": "amd_h264",
+      "vendors": [
+        "amd"
+      ]
+    },
+    {
+      "codec": "vp9",
+      "expected": {
+        "args": [
+          "-hwaccel",
+          "qsv",
+          "-hwaccel_output_format",
+          "qsv",
+          "-c:v",
+          "vp9_qsv"
+        ],
+        "filter_prefix": "hwdownload,format=nv12,",
+        "vendor": "intel"
+      },
+      "name": "intel_vp9",
+      "vendors": [
+        "intel"
+      ]
+    },
+    {
+      "codec": "h264",
+      "expected": {
+        "args": [
+          "-hwaccel",
+          "cuda",
+          "-c:v",
+          "h264_cuvid"
+        ],
+        "filter_prefix": "",
+        "vendor": "nvidia"
+      },
+      "name": "priority_nvidia_over_amd",
+      "vendors": [
+        "amd",
+        "nvidia"
+      ]
+    },
+    {
+      "codec": "h264",
+      "expected": {
+        "args": [
+          "-hwaccel",
+          "d3d11va",
+          "-hwaccel_output_format",
+          "d3d11",
+          "-c:v",
+          "h264"
+        ],
+        "filter_prefix": "hwdownload,format=nv12,",
+        "vendor": "amd"
+      },
+      "name": "priority_amd_over_intel",
+      "vendors": [
+        "intel",
+        "amd"
+      ]
+    },
+    {
+      "codec": "h264",
+      "expected": null,
+      "name": "no_gpu",
+      "vendors": []
+    },
+    {
+      "codec": "theora",
+      "expected": null,
+      "name": "unknown_codec",
+      "vendors": [
+        "nvidia"
+      ]
+    },
+    {
+      "codec": null,
+      "expected": null,
+      "name": "none_codec",
+      "vendors": [
+        "nvidia"
+      ]
+    },
+    {
+      "codec": "",
+      "expected": null,
+      "name": "empty_codec",
+      "vendors": [
+        "nvidia"
+      ]
+    }
+  ],
+  "merge_cases": [
+    {
+      "expected": [
+        {
+          "kind": "ko",
+          "score": 0.9,
+          "timestamp": 0.0
+        },
+        {
+          "kind": null,
+          "score": 0.0,
+          "timestamp": 0.1
+        },
+        {
+          "kind": null,
+          "score": 0.0,
+          "timestamp": 0.2
+        }
+      ],
+      "name": "out_of_order_chunks",
+      "parts": [
+        [
+          {
+            "kind": null,
+            "score": 0.0,
+            "timestamp": 0.2
+          }
+        ],
+        [
+          {
+            "kind": "ko",
+            "score": 0.9,
+            "timestamp": 0.0
+          },
+          {
+            "kind": null,
+            "score": 0.0,
+            "timestamp": 0.1
+          }
+        ]
+      ]
+    },
+    {
+      "expected": [
+        {
+          "kind": "ko",
+          "score": 0.9,
+          "timestamp": 0.1
+        },
+        {
+          "kind": null,
+          "score": 0.0,
+          "timestamp": 0.2
+        }
+      ],
+      "name": "duplicate_boundary_keeps_first",
+      "parts": [
+        [
+          {
+            "kind": "ko",
+            "score": 0.9,
+            "timestamp": 0.1000001
+          }
+        ],
+        [
+          {
+            "kind": "assist",
+            "score": 0.5,
+            "timestamp": 0.1000004
+          },
+          {
+            "kind": null,
+            "score": 0.0,
+            "timestamp": 0.2
+          }
+        ]
+      ]
+    },
+    {
+      "expected": [],
+      "name": "empty_parts",
+      "parts": [
+        [],
+        []
+      ]
+    }
+  ],
+  "plan_cases": [
+    {
+      "expected": [
+        {
+          "duration": 25.0,
+          "start": 0.0
+        },
+        {
+          "duration": 25.0,
+          "start": 25.0
+        },
+        {
+          "duration": 25.0,
+          "start": 50.0
+        },
+        {
+          "duration": 25.0,
+          "start": 75.0
+        }
+      ],
+      "interval": 0.1,
+      "min_chunk_seconds": 20.0,
+      "name": "standard_100s_4w",
+      "total": 100.0,
+      "workers": 4
+    },
+    {
+      "expected": [
+        {
+          "duration": 3.0,
+          "start": 0.0
+        }
+      ],
+      "interval": 0.1,
+      "min_chunk_seconds": 20.0,
+      "name": "short_3s_8w",
+      "total": 3.0,
+      "workers": 8
+    },
+    {
+      "expected": [
+        {
+          "duration": 25.1,
+          "start": 0.0
+        },
+        {
+          "duration": 25.1,
+          "start": 25.1
+        },
+        {
+          "duration": 25.099999999999994,
+          "start": 50.2
+        },
+        {
+          "duration": 24.730000000000004,
+          "start": 75.3
+        }
+      ],
+      "interval": 0.1,
+      "min_chunk_seconds": 20.0,
+      "name": "non_multiple_100_03s",
+      "total": 100.03,
+      "workers": 4
+    },
+    {
+      "expected": [],
+      "interval": 0.1,
+      "min_chunk_seconds": 20.0,
+      "name": "empty_zero",
+      "total": 0.0,
+      "workers": 4
+    },
+    {
+      "expected": [],
+      "interval": 0.1,
+      "min_chunk_seconds": 20.0,
+      "name": "negative_total",
+      "total": -5.0,
+      "workers": 4
+    },
+    {
+      "expected": [
+        {
+          "duration": 3333.4,
+          "start": 0.0
+        },
+        {
+          "duration": 3333.4,
+          "start": 3333.4
+        },
+        {
+          "duration": 3333.2,
+          "start": 6666.8
+        }
+      ],
+      "interval": 0.1,
+      "min_chunk_seconds": 20.0,
+      "name": "long_10000s_3w",
+      "total": 10000.0,
+      "workers": 3
+    },
+    {
+      "expected": [
+        {
+          "duration": 20.0,
+          "start": 0.0
+        }
+      ],
+      "interval": 0.1,
+      "min_chunk_seconds": 20.0,
+      "name": "exact_min_chunk_20s",
+      "total": 20.0,
+      "workers": 4
+    },
+    {
+      "expected": [
+        {
+          "duration": 0.3,
+          "start": 0.0
+        },
+        {
+          "duration": 0.3,
+          "start": 0.3
+        },
+        {
+          "duration": 0.30000000000000004,
+          "start": 0.6
+        },
+        {
+          "duration": 0.09999999999999998,
+          "start": 0.9
+        }
+      ],
+      "interval": 0.1,
+      "min_chunk_seconds": 0.0,
+      "name": "min_chunk_zero_forces_split",
+      "total": 1.0,
+      "workers": 4
+    },
+    {
+      "expected": [
+        {
+          "duration": 100.0,
+          "start": 0.0
+        }
+      ],
+      "interval": 0.1,
+      "min_chunk_seconds": 20.0,
+      "name": "workers_zero_clamps_to_1",
+      "total": 100.0,
+      "workers": 0
+    },
+    {
+      "expected": [
+        {
+          "duration": 0.05,
+          "start": 0.0
+        }
+      ],
+      "interval": 0.1,
+      "min_chunk_seconds": 20.0,
+      "name": "single_sample",
+      "total": 0.05,
+      "workers": 4
+    }
+  ]
+}
