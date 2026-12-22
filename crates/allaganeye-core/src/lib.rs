@@ -22,7 +22,8 @@
 //! `PR 3-3c1` adds pure `video::vtuber_timeline` V2-V3 algorithms;
 //! `PR 3-3c2` completes `video::vtuber_timeline` V0-V4 I/O and orchestration;
 //! `PR 3-3d` adds `video::masked` (Stage 0, masked fallback, Layer 2 validation) and wires production `detector` hooks;
-//! `PR 3-4a` adds `export::{nvenc_probe, encoder, schema, wire}`.
+//! `PR 3-4a` adds `export::{nvenc_probe, encoder, schema, wire}`;
+//! `PR 3-4b1` adds `export::ffmpeg_runner` (failure patterns, argv, atomic partial lifecycle, progress parser).
 
 pub mod config;
 pub mod detection;
