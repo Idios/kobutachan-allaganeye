@@ -1,0 +1,398 @@
+{
+  "clip_type_label": [
+    {
+      "label": "ko",
+      "signal_ids": [
+        "ko_indicator"
+      ]
+    },
+    {
+      "label": "assist",
+      "signal_ids": [
+        "assist_indicator"
+      ]
+    },
+    {
+      "label": "assist_ko",
+      "signal_ids": [
+        "assist_indicator",
+        "ko_indicator"
+      ]
+    },
+    {
+      "label": "clip",
+      "signal_ids": []
+    },
+    {
+      "label": "booster",
+      "signal_ids": [
+        "Booster!!"
+      ]
+    },
+    {
+      "label": "kill_feed_v2",
+      "signal_ids": [
+        "kill_feed/v2"
+      ]
+    },
+    {
+      "label": "unknown",
+      "signal_ids": [
+        "___!!!___"
+      ]
+    },
+    {
+      "label": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "signal_ids": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ]
+    }
+  ],
+  "domain": "export_clips_3_5a",
+  "highlight_plan": {
+    "events": [
+      {
+        "end": 86.5,
+        "match_index": 1,
+        "signal_id": "ko_indicator",
+        "timestamp": 79.2
+      },
+      {
+        "clip_end": 109.6,
+        "clip_start": 108.1,
+        "end": 109.6,
+        "match_index": 1,
+        "signal_id": "assist_indicator",
+        "timestamp": 108.1
+      },
+      {
+        "end": 120.0,
+        "match_index": 1,
+        "signal_id": "ko_indicator",
+        "timestamp": 118.6
+      },
+      {
+        "clip_end": 200.0,
+        "clip_start": 190.0,
+        "end": 201.5,
+        "match_index": 1,
+        "signal_id": "ko_indicator",
+        "timestamp": 200.0
+      },
+      {
+        "end": 207.9,
+        "match_index": 1,
+        "signal_id": "ko_indicator",
+        "timestamp": 206.4
+      }
+    ],
+    "expected_all": {
+      "clips": [
+        {
+          "end": 118.6,
+          "event_indexes": [
+            1
+          ],
+          "excluded_events": [],
+          "index": 1,
+          "match_index": 1,
+          "signal_ids": [
+            "ko_indicator"
+          ],
+          "start": 79.2,
+          "type_label": "ko"
+        },
+        {
+          "end": 109.6,
+          "event_indexes": [
+            2
+          ],
+          "excluded_events": [],
+          "index": 2,
+          "match_index": 1,
+          "signal_ids": [
+            "assist_indicator"
+          ],
+          "start": 108.1,
+          "type_label": "assist"
+        },
+        {
+          "end": 165.0,
+          "event_indexes": [
+            3
+          ],
+          "excluded_events": [],
+          "index": 3,
+          "match_index": 1,
+          "signal_ids": [
+            "ko_indicator"
+          ],
+          "start": 118.6,
+          "type_label": "ko"
+        },
+        {
+          "end": 200.0,
+          "event_indexes": [
+            4,
+            5
+          ],
+          "excluded_events": [
+            [
+              4,
+              200.0
+            ],
+            [
+              5,
+              206.4
+            ]
+          ],
+          "index": 4,
+          "match_index": 1,
+          "signal_ids": [],
+          "start": 190.0,
+          "type_label": "clip"
+        }
+      ],
+      "merged_events": 0,
+      "outside_events": 0
+    },
+    "expected_top2": {
+      "clips": [
+        {
+          "end": 131.5,
+          "event_indexes": [
+            1
+          ],
+          "excluded_events": [],
+          "index": 1,
+          "match_index": 1,
+          "signal_ids": [
+            "ko_indicator"
+          ],
+          "start": 79.2,
+          "type_label": "ko"
+        },
+        {
+          "end": 200.0,
+          "event_indexes": [
+            4,
+            5
+          ],
+          "excluded_events": [
+            [
+              4,
+              200.0
+            ],
+            [
+              5,
+              206.4
+            ]
+          ],
+          "index": 2,
+          "match_index": 1,
+          "signal_ids": [],
+          "start": 190.0,
+          "type_label": "clip"
+        }
+      ],
+      "merged_events": 0,
+      "outside_events": 0
+    },
+    "highlights": [
+      {
+        "event_positions": [
+          1
+        ],
+        "score": 0.4
+      },
+      {
+        "event_positions": [
+          2
+        ],
+        "score": 0.3
+      },
+      {
+        "event_positions": [
+          3
+        ],
+        "score": 0.25
+      },
+      {
+        "event_positions": [
+          4,
+          5
+        ],
+        "score": 0.9
+      }
+    ],
+    "matches": [
+      {
+        "end_time": 600.0,
+        "index": 1,
+        "start_time": 0.0
+      }
+    ],
+    "post": 45.0,
+    "pre": 0.0
+  },
+  "normal_plan": {
+    "events": [
+      {
+        "end": 51.5,
+        "match_index": null,
+        "signal_id": "ko_indicator",
+        "timestamp": 50.0
+      },
+      {
+        "end": 201.5,
+        "match_index": 1,
+        "signal_id": "ko_indicator",
+        "timestamp": 200.0
+      },
+      {
+        "end": 205.5,
+        "match_index": 1,
+        "signal_id": "assist_indicator",
+        "timestamp": 204.0
+      },
+      {
+        "end": 219.5,
+        "match_index": 1,
+        "signal_id": "ko_indicator",
+        "timestamp": 218.0
+      },
+      {
+        "clip_end": 268.0,
+        "clip_start": 255.0,
+        "end": 261.5,
+        "match_index": 1,
+        "signal_id": "ko_indicator",
+        "timestamp": 260.0
+      },
+      {
+        "end": 701.5,
+        "match_index": 2,
+        "signal_id": "ko_indicator",
+        "timestamp": 700.0
+      },
+      {
+        "clip_end": 950.0,
+        "clip_start": 900.0,
+        "end": 703.5,
+        "match_index": 2,
+        "signal_id": "ko_indicator",
+        "timestamp": 702.0
+      }
+    ],
+    "expected": {
+      "clips": [
+        {
+          "end": 229.5,
+          "event_indexes": [
+            2,
+            3,
+            4
+          ],
+          "excluded_events": [],
+          "index": 1,
+          "match_index": 1,
+          "signal_ids": [
+            "assist_indicator",
+            "ko_indicator"
+          ],
+          "start": 190.0,
+          "type_label": "assist_ko"
+        },
+        {
+          "end": 268.0,
+          "event_indexes": [
+            5
+          ],
+          "excluded_events": [],
+          "index": 2,
+          "match_index": 1,
+          "signal_ids": [
+            "ko_indicator"
+          ],
+          "start": 255.0,
+          "type_label": "ko"
+        },
+        {
+          "end": 713.5,
+          "event_indexes": [
+            6,
+            7
+          ],
+          "excluded_events": [],
+          "index": 3,
+          "match_index": 2,
+          "signal_ids": [
+            "ko_indicator"
+          ],
+          "start": 690.0,
+          "type_label": "ko"
+        }
+      ],
+      "merged_events": 3,
+      "outside_events": 1
+    },
+    "expected_filtered": {
+      "clips": [
+        {
+          "end": 229.5,
+          "event_indexes": [
+            2,
+            3,
+            4
+          ],
+          "excluded_events": [],
+          "index": 1,
+          "match_index": 1,
+          "signal_ids": [
+            "assist_indicator",
+            "ko_indicator"
+          ],
+          "start": 190.0,
+          "type_label": "assist_ko"
+        },
+        {
+          "end": 713.5,
+          "event_indexes": [
+            6,
+            7
+          ],
+          "excluded_events": [],
+          "index": 3,
+          "match_index": 2,
+          "signal_ids": [
+            "ko_indicator"
+          ],
+          "start": 690.0,
+          "type_label": "ko"
+        }
+      ],
+      "merged_events": 3,
+      "outside_events": 1
+    },
+    "filtered_indexes": [
+      2,
+      6
+    ],
+    "gap": 0.0,
+    "matches": [
+      {
+        "end_time": 400.0,
+        "index": 1,
+        "start_time": 100.0
+      },
+      {
+        "end_time": 800.0,
+        "index": 2,
+        "start_time": 500.0
+      }
+    ],
+    "post": 10.0,
+    "pre": 10.0
+  },
+  "schema_version": 1
+}

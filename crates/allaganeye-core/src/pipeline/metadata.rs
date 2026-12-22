@@ -57,7 +57,7 @@ pub struct MetadataBuildInput<'a> {
     pub cwd_override: Option<&'a Path>,
 }
 
-fn round_decimals(value: f64, decimals: usize) -> f64 {
+pub(crate) fn round_decimals(value: f64, decimals: usize) -> f64 {
     format!("{value:.decimals$}")
         .parse::<f64>()
         .unwrap_or(value)

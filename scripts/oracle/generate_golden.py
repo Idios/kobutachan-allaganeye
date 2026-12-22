@@ -23,6 +23,7 @@ from scripts.oracle.gen_capture_region import generate_capture_region_3_3a
 from scripts.oracle.gen_detection import generate_detection_3_1b
 from scripts.oracle.gen_detector import generate_detector_3_2d1
 from scripts.oracle.gen_detector_alg import generate_detector_alg_3_2b1
+from scripts.oracle.gen_export_clips import generate_export_clips_3_5a
 from scripts.oracle.gen_export_core import generate_export_core_3_4a
 from scripts.oracle.gen_export_ffmpeg_runner import generate_export_ffmpeg_runner_3_4b
 from scripts.oracle.gen_export_pool import generate_export_pool_3_4c
@@ -50,6 +51,7 @@ GENERATOR_REGISTRY: dict[str, Callable[[], dict[str, Any]]] = {
     "detection_3_1b": generate_detection_3_1b,
     "detector_3_2d1": generate_detector_3_2d1,
     "detector_alg_3_2b1": generate_detector_alg_3_2b1,
+    "export_clips_3_5a": generate_export_clips_3_5a,
     "export_core_3_4a": generate_export_core_3_4a,
     "export_ffmpeg_runner_3_4b": generate_export_ffmpeg_runner_3_4b,
     "export_pool_3_4c": generate_export_pool_3_4c,
