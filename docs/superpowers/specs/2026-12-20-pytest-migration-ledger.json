@@ -1023,7 +1023,7 @@
       "test_funcs": 308,
       "category": "port-to-rust",
       "target_pr": "PR 3-2",
-      "status": "in-progress",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::pipeline::split_matches",
       "decouple_required": false
     },

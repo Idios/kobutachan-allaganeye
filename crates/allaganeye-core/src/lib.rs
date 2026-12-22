@@ -14,7 +14,8 @@
 //! `PR 3-2d2` adds `video::detector::detect_match_boundaries*` orchestration and `PR 3-3` extension hooks;
 //! `PR 3-2e1a` adds `pipeline::helpers` and `system_info::disk_free_bytes`;
 //! `PR 3-2e1b` adds `pipeline::metadata`;
-//! `PR 3-2e2a` adds `pipeline::{cache, display}`.
+//! `PR 3-2e2a` adds `pipeline::{cache, display}`;
+//! `PR 3-2e2b` adds `pipeline::split_matches` orchestration.
 
 pub mod config;
 pub mod detection;
