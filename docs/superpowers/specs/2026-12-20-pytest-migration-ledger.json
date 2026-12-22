@@ -578,7 +578,7 @@
       "test_funcs": 18,
       "category": "port-to-rust",
       "target_pr": "PR 3-4",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::export::encoder",
       "decouple_required": false
     },
@@ -596,7 +596,7 @@
       "test_funcs": 19,
       "category": "port-to-rust",
       "target_pr": "PR 3-4",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::export::nvenc_probe",
       "decouple_required": false
     },
@@ -614,7 +614,7 @@
       "test_funcs": 12,
       "category": "port-to-rust",
       "target_pr": "PR 3-4",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::export::schema",
       "decouple_required": false
     },

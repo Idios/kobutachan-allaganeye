@@ -1,0 +1,333 @@
+{
+  "domain": "export_core_3_4a",
+  "encoder_meta": {
+    "h264_amf": {
+      "display_label": "AMF",
+      "quality_args": [
+        "-quality",
+        "quality",
+        "-rc",
+        "cqp",
+        "-qp_i",
+        "19",
+        "-qp_p",
+        "21"
+      ]
+    },
+    "h264_nvenc": {
+      "display_label": "NVENC",
+      "quality_args": [
+        "-rc",
+        "vbr",
+        "-cq",
+        "19",
+        "-preset",
+        "p5"
+      ]
+    },
+    "h264_qsv": {
+      "display_label": "QSV",
+      "quality_args": [
+        "-global_quality",
+        "20",
+        "-look_ahead",
+        "1",
+        "-preset",
+        "medium"
+      ]
+    },
+    "libx264": {
+      "display_label": "libx264 (CPU)",
+      "quality_args": [
+        "-crf",
+        "18",
+        "-preset",
+        "medium"
+      ]
+    }
+  },
+  "enumerate_h264_encoders": {
+    "amf": [
+      {
+        "display_label": "AMF",
+        "encoder_kind": "h264_amf",
+        "slot_index": 0
+      }
+    ],
+    "cpu": [
+      {
+        "display_label": "libx264 (CPU)",
+        "encoder_kind": "libx264",
+        "slot_index": 0
+      }
+    ],
+    "nvenc_5090": [
+      {
+        "display_label": "NVENC #1",
+        "encoder_kind": "h264_nvenc",
+        "slot_index": 0
+      },
+      {
+        "display_label": "NVENC #2",
+        "encoder_kind": "h264_nvenc",
+        "slot_index": 1
+      },
+      {
+        "display_label": "NVENC #3",
+        "encoder_kind": "h264_nvenc",
+        "slot_index": 2
+      }
+    ],
+    "nvenc_override_2": [
+      {
+        "display_label": "NVENC #1",
+        "encoder_kind": "h264_nvenc",
+        "slot_index": 0
+      },
+      {
+        "display_label": "NVENC #2",
+        "encoder_kind": "h264_nvenc",
+        "slot_index": 1
+      }
+    ],
+    "qsv": [
+      {
+        "display_label": "QSV",
+        "encoder_kind": "h264_qsv",
+        "slot_index": 0
+      }
+    ]
+  },
+  "events": {
+    "error_no_hint": {
+      "error_hint": null,
+      "error_kind": "cancelled",
+      "error_message": "user requested",
+      "match_index": 0,
+      "type": "error"
+    },
+    "error_with_hint": {
+      "error_hint": "see stderr tail",
+      "error_kind": "ffmpeg.exit_failed",
+      "error_message": "exit 1",
+      "match_index": 3,
+      "type": "error"
+    },
+    "fallback": {
+      "fallback_from": "h264_nvenc",
+      "fallback_to": "libx264",
+      "match_index": 2,
+      "message": "NVENC init failed",
+      "type": "fallback"
+    },
+    "progress": {
+      "match_index": 0,
+      "percent": 12.5,
+      "stage": "encoding",
+      "type": "progress"
+    },
+    "proposal_none": {
+      "confidence": 0.0,
+      "match_index": 3,
+      "region": null,
+      "scattered": false,
+      "type": "proposal"
+    },
+    "proposal_some": {
+      "confidence": 0.87,
+      "match_index": 2,
+      "region": {
+        "h": 400,
+        "w": 300,
+        "x": 10,
+        "y": 20
+      },
+      "scattered": false,
+      "type": "proposal"
+    },
+    "result_abs": {
+      "duration_ms": 12345,
+      "encoder_used": "h264_nvenc",
+      "match_index": 1,
+      "output_path": "/var/export/match_001.mp4",
+      "type": "result"
+    },
+    "summary": {
+      "cancelled": false,
+      "failure": 1,
+      "skipped": 0,
+      "success": 2,
+      "type": "summary"
+    }
+  },
+  "nvenc_probe": [
+    {
+      "count": 3,
+      "env": null,
+      "models": [
+        "NVIDIA GeForce RTX 5090 (32GB VRAM)"
+      ]
+    },
+    {
+      "count": 2,
+      "env": null,
+      "models": [
+        "nvidia geforce rtx 5080"
+      ]
+    },
+    {
+      "count": 2,
+      "env": null,
+      "models": [
+        "NVIDIA GeForce RTX 5070"
+      ]
+    },
+    {
+      "count": 1,
+      "env": null,
+      "models": [
+        "NVIDIA GeForce RTX 5060"
+      ]
+    },
+    {
+      "count": 2,
+      "env": null,
+      "models": [
+        "NVIDIA GeForce RTX 4090"
+      ]
+    },
+    {
+      "count": 2,
+      "env": null,
+      "models": [
+        "NVIDIA GeForce RTX 4080"
+      ]
+    },
+    {
+      "count": 2,
+      "env": null,
+      "models": [
+        "NVIDIA GeForce RTX 4070"
+      ]
+    },
+    {
+      "count": 1,
+      "env": null,
+      "models": [
+        "NVIDIA GeForce RTX 4060"
+      ]
+    },
+    {
+      "count": 1,
+      "env": null,
+      "models": [
+        "NVIDIA GeForce GTX 1660"
+      ]
+    },
+    {
+      "count": 1,
+      "env": null,
+      "models": []
+    },
+    {
+      "count": 1,
+      "env": null,
+      "models": [
+        "NVIDIA GeForce RTX 5090",
+        "NVIDIA GeForce RTX 4060"
+      ]
+    },
+    {
+      "count": 2,
+      "env": null,
+      "models": [
+        "NVIDIA GeForce RTX 4090",
+        "Future Unknown 9000"
+      ]
+    },
+    {
+      "count": 5,
+      "env": "5",
+      "models": [
+        "NVIDIA GeForce RTX 5090"
+      ]
+    },
+    {
+      "count": 3,
+      "env": "0",
+      "models": [
+        "NVIDIA GeForce RTX 5090"
+      ]
+    },
+    {
+      "count": 3,
+      "env": "auto",
+      "models": [
+        "NVIDIA GeForce RTX 5090"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "select_h264_encoder": [
+    {
+      "preference": [
+        "nvidia",
+        "amd",
+        "intel"
+      ],
+      "selected": "h264_nvenc",
+      "vendors": [
+        "nvidia",
+        "amd"
+      ]
+    },
+    {
+      "preference": [
+        "nvidia",
+        "amd",
+        "intel"
+      ],
+      "selected": "h264_amf",
+      "vendors": [
+        "amd"
+      ]
+    },
+    {
+      "preference": [
+        "nvidia",
+        "amd",
+        "intel"
+      ],
+      "selected": "h264_qsv",
+      "vendors": [
+        "intel"
+      ]
+    },
+    {
+      "preference": [
+        "nvidia",
+        "amd",
+        "intel"
+      ],
+      "selected": "libx264",
+      "vendors": []
+    },
+    {
+      "preference": [],
+      "selected": "libx264",
+      "vendors": [
+        "nvidia"
+      ]
+    },
+    {
+      "preference": [
+        "mali",
+        "nvidia"
+      ],
+      "selected": "libx264",
+      "vendors": [
+        "mali"
+      ]
+    }
+  ]
+}
