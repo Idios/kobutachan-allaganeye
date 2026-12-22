@@ -445,7 +445,7 @@
       "test_funcs": 74,
       "category": "port-to-rust",
       "target_pr": "PR 3-5",
-      "status": "in-progress",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::export::clips",
       "decouple_required": false
     },
@@ -659,7 +659,7 @@
       "test_funcs": 31,
       "category": "port-to-rust",
       "target_pr": "PR 3-5",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::highlights::scoring",
       "decouple_required": false
     },
@@ -681,7 +681,7 @@
       "test_funcs": 9,
       "category": "port-to-rust",
       "target_pr": "PR 3-5",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::highlights::selection",
       "decouple_required": false
     },
