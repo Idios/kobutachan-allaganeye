@@ -699,7 +699,7 @@
       "test_funcs": 51,
       "category": "port-to-rust",
       "target_pr": "PR 3-5",
-      "status": "in-progress",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::video::indicators",
       "decouple_required": false
     },

@@ -2,6 +2,7 @@
 //! detection grouping, and vision matching (port of `allaganeye/video/indicators.py`).
 
 pub mod layout;
+pub mod matcher;
 
 use crate::video::frames::GrayFrame;
 
@@ -11,6 +12,14 @@ pub use layout::{
     IndicatorHit, IndicatorLayout, Rect, TextMatch, ANCHOR_X, ANCHOR_Y, BAND_BOTTOM_RATIO,
     BAND_LEFT_RATIO, BAND_RIGHT_RATIO, BAND_TOP_RATIO, DEFAULT_MAX_GAP, DEFAULT_MIN_SAMPLES,
     MIN_BAND_PX, REF_BAR, REGION_ASPECT_TOLERANCE, REGION_MIN_HEIGHT_PX, REGION_MIN_WIDTH_PX,
+};
+pub use matcher::{
+    calibrate_layout, classify_text, detect_indicator, detect_indicator_patch, glyph_core,
+    glyph_mask, high_pass, match_text, peak_candidates, prefilter_threshold,
+    prefilter_threshold_for, resize_min8, resolve_layout, scan_indicators, TextMatches,
+    BRIGHT_CORE, CONSENSUS_DS, CONSENSUS_DX, CONSENSUS_DY, DEFAULT_SCALES, DEFAULT_SCALE_FACTORS,
+    GATED_OUT, HIGH_PASS_KERNEL, MIN_BRIGHT_FRACTION, MIN_CONFIDENCE, MIN_SCORE_ASSIST,
+    MIN_SCORE_KO, MIN_SUPPORT, PEAKS_PER_FRAME, PEAK_NMS_PX, SCAN_SCALE_FACTORS,
 };
 
 const BUNDLED_TEMPLATES_BIN: &[u8] = include_bytes!("../../../assets/indicators.bin");

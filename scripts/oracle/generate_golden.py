@@ -37,6 +37,7 @@ from scripts.oracle.gen_indicators_frames_scan import (
 from scripts.oracle.gen_indicators_layout_ops import (
     generate_indicators_layout_ops_3_5d1,
 )
+from scripts.oracle.gen_indicators_vision import generate_indicators_vision_3_5d2
 from scripts.oracle.gen_masked import generate_masked_3_3d
 from scripts.oracle.gen_presence import generate_presence_3_3b2
 from scripts.oracle.gen_probe import generate_probe_3_1c1
@@ -68,6 +69,7 @@ GENERATOR_REGISTRY: dict[str, Callable[[], dict[str, Any]]] = {
     "image_capture_3_2a1": generate_image_capture_3_2a1,
     "indicators_frames_scan_3_5c": generate_indicators_frames_scan_3_5c,
     "indicators_layout_ops_3_5d1": generate_indicators_layout_ops_3_5d1,
+    "indicators_vision_3_5d2": generate_indicators_vision_3_5d2,
     "masked_3_3d": generate_masked_3_3d,
     "presence_3_3b2": generate_presence_3_3b2,
     "probe_3_1c1": generate_probe_3_1c1,
