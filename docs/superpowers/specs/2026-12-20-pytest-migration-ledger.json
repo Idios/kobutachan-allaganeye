@@ -911,7 +911,7 @@
       "test_funcs": 31,
       "category": "port-to-rust",
       "target_pr": "PR 3-3",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::video::presence",
       "decouple_required": false
     },
@@ -920,7 +920,7 @@
       "test_funcs": 7,
       "category": "port-to-rust",
       "target_pr": "PR 3-3",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::video::presence (harness)",
       "decouple_required": false
     },

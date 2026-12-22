@@ -26,6 +26,7 @@ from scripts.oracle.gen_detector_alg import generate_detector_alg_3_2b1
 from scripts.oracle.gen_foundation import generate_foundation_3_1a
 from scripts.oracle.gen_gpu_detector import generate_gpu_detector_3_2c1
 from scripts.oracle.gen_image_capture import generate_image_capture_3_2a1
+from scripts.oracle.gen_presence import generate_presence_3_3b2
 from scripts.oracle.gen_probe import generate_probe_3_1c1
 from scripts.oracle.gen_scorebar import generate_scorebar_3_2c2
 from scripts.oracle.gen_scorebar_eval import generate_scorebar_eval_3_2a2
@@ -47,6 +48,7 @@ GENERATOR_REGISTRY: dict[str, Callable[[], dict[str, Any]]] = {
     "foundation_3_1a": generate_foundation_3_1a,
     "gpu_detector_3_2c1": generate_gpu_detector_3_2c1,
     "image_capture_3_2a1": generate_image_capture_3_2a1,
+    "presence_3_3b2": generate_presence_3_3b2,
     "probe_3_1c1": generate_probe_3_1c1,
     "scorebar_3_2c2": generate_scorebar_3_2c2,
     "scorebar_eval_3_2a2": generate_scorebar_eval_3_2a2,

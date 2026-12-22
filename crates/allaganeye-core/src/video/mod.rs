@@ -9,6 +9,7 @@ pub mod detector_alg;
 pub mod frame_source;
 pub mod gpu_detector;
 pub mod image_ops;
+pub mod presence;
 pub mod probe;
 pub mod probe_state;
 pub mod scorebar;
