@@ -1,13 +1,24 @@
 //! VTuber presence x motion timeline detection (V0-V4, port of `allaganeye/video/vtuber_timeline.py`).
 //!
-//! `PR 3-3c1` implements the pure V2-V3 algorithms (segmentation, blackout/evidence run analysis,
-//! in-match flicker guard, window extension check, boundary snapping, and gap adjudication).
-//! `PR 3-3c2` adds V0/V1/V3/V4 probe I/O and pipeline orchestration.
+//! `PR 3-3c1` implemented the pure V2-V3 algorithms; `PR 3-3c2` adds V0 anchor consensus,
+//! V1/V3 parallel probe I/O, two-pass V3 segment refinement + outer-edge snapping, and
+//! V0-V4 orchestration (`detect_matches_timeline*`).
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
 
 use serde::{Deserialize, Serialize};
 
-use crate::video::capture_region::ScorebarLocalization;
-use crate::video::detector_alg::MatchBoundary;
+use crate::error::Result;
+use crate::video::capture_region::{
+    band_region_from_localization, consensus_scorebar_localization, localize_from_rgb_bytes,
+    localize_from_rgb_bytes_at_anchor, LocalizationSample, RegionTimeline, ScorebarLocalization,
+};
+use crate::video::detector_alg::{DetectionStats, MatchBoundary};
+use crate::video::frame_source::{FfmpegFrameSource, FrameSource};
+use crate::video::scorebar::resolve_workers;
 use crate::video::scorebar_eval::{SCOREBAR_V2_PROBE_HEIGHT, SCOREBAR_V2_PROBE_WIDTH};
 
 pub const TIMELINE_STRIDE: f64 = 10.0;
@@ -489,4 +500,699 @@ pub fn adjudicate_gap(
     } else {
         GapDecision::Boundary
     }
+}
+
+// ---------------------------------------------------------------------------
+// V0 / V1 / V3 / V4 probe I/O and pipeline orchestration (PR 3-3c2)
+// ---------------------------------------------------------------------------
+
+fn round2(value: f64) -> f64 {
+    (value * 100.0).round_ties_even() / 100.0 + 0.0
+}
+
+/// V0: resolve a per-video scorebar anchor via sparse consensus (`VT_ANCHOR_*` constants).
+///
+/// Maps probe failures/errors to [`LocalizationSample::Unknown`] and filters hits below
+/// [`VT_ANCHOR_MIN_CONF`] to [`LocalizationSample::Miss`].
+pub fn resolve_vtuber_anchor_with<F>(
+    duration_hint: f64,
+    mut probe_rgb: F,
+) -> Option<ScorebarLocalization>
+where
+    F: FnMut(f64) -> Result<Option<Vec<u8>>>,
+{
+    consensus_scorebar_localization(
+        duration_hint,
+        VT_ANCHOR_NUM_SAMPLES,
+        VT_ANCHOR_MIN_HITS,
+        |t| {
+            let Ok(Some(raw)) = probe_rgb(t) else {
+                return LocalizationSample::Unknown;
+            };
+            match localize_from_rgb_bytes(
+                Some(&raw),
+                SCOREBAR_V2_PROBE_HEIGHT,
+                SCOREBAR_V2_PROBE_WIDTH,
+            ) {
+                Some(loc) if loc.confidence >= VT_ANCHOR_MIN_CONF => LocalizationSample::Hit(loc),
+                _ => LocalizationSample::Miss,
+            }
+        },
+    )
+}
+
+/// V0 production entry backed by a [`FrameSource`].
+pub fn resolve_vtuber_anchor(
+    source: &dyn FrameSource,
+    duration_hint: f64,
+) -> Option<ScorebarLocalization> {
+    resolve_vtuber_anchor_with(duration_hint, |t| source.probe_rgb_hires(t))
+}
+
+/// Single V1 probe: decode frame pair at `t` and `t + TIMELINE_PAIR_DT`, compute band MAD + presence.
+pub fn probe_pair_with(
+    source: &dyn FrameSource,
+    t: f64,
+    anchor: &ScorebarLocalization,
+) -> TimelineProbe {
+    let Ok(Some(raw1)) = source.probe_rgb_hires(t) else {
+        return TimelineProbe {
+            t,
+            present: false,
+            band_mad: None,
+        };
+    };
+    let Ok(Some(raw2)) = source.probe_rgb_hires(t + TIMELINE_PAIR_DT) else {
+        return TimelineProbe {
+            t,
+            present: false,
+            band_mad: None,
+        };
+    };
+    let expected = SCOREBAR_V2_PROBE_HEIGHT * SCOREBAR_V2_PROBE_WIDTH * 3;
+    if raw1.len() < expected || raw2.len() < expected {
+        return TimelineProbe {
+            t,
+            present: false,
+            band_mad: None,
+        };
+    }
+    let (band_mad, _) = band_frame_stats(
+        &raw1,
+        &raw2,
+        SCOREBAR_V2_PROBE_HEIGHT,
+        SCOREBAR_V2_PROBE_WIDTH,
+        anchor,
+    );
+    let present = localize_from_rgb_bytes_at_anchor(
+        Some(&raw1),
+        anchor,
+        SCOREBAR_V2_PROBE_HEIGHT,
+        SCOREBAR_V2_PROBE_WIDTH,
+    )
+    .is_some();
+    TimelineProbe {
+        t,
+        present,
+        band_mad: Some(band_mad),
+    }
+}
+
+/// Build the V1 timeline timestamp schedule `[0, 10, 20, ...]` (always at least 1 probe at `0.0`).
+pub fn timeline_timestamps(duration_hint: f64) -> Vec<f64> {
+    let count = if duration_hint.is_finite() && duration_hint > 0.0 {
+        ((duration_hint / TIMELINE_STRIDE) as usize).max(1)
+    } else {
+        1
+    };
+    (0..count)
+        .map(|i| round2(i as f64 * TIMELINE_STRIDE))
+        .collect()
+}
+
+/// V1: parallel timeline scan with per-probe error isolation and ordered progress callbacks.
+pub fn scan_timeline_with<F>(
+    duration_hint: f64,
+    workers: Option<usize>,
+    mut progress_callback: Option<&mut dyn FnMut(usize, usize, usize)>,
+    probe_fn: F,
+) -> Vec<TimelineProbe>
+where
+    F: Fn(f64) -> Result<TimelineProbe> + Sync,
+{
+    let ts = timeline_timestamps(duration_hint);
+    let total = ts.len();
+    let worker_count = resolve_workers(workers).max(1).min(total);
+    let next_idx = Arc::new(Mutex::new(0usize));
+    let slots: Arc<Mutex<Vec<Option<TimelineProbe>>>> =
+        Arc::new(Mutex::new((0..total).map(|_| None).collect()));
+
+    thread::scope(|scope| {
+        for _ in 0..worker_count {
+            let next_c = Arc::clone(&next_idx);
+            let slots_c = Arc::clone(&slots);
+            let ts_ref = &ts;
+            let fn_ref = &probe_fn;
+            scope.spawn(move || loop {
+                let idx = {
+                    let mut guard = next_c.lock().unwrap_or_else(PoisonError::into_inner);
+                    if *guard >= ts_ref.len() {
+                        break;
+                    }
+                    let cur = *guard;
+                    *guard += 1;
+                    cur
+                };
+                let t = ts_ref[idx];
+                let probe = match fn_ref(t) {
+                    Ok(p) => p,
+                    Err(_) => TimelineProbe {
+                        t,
+                        present: false,
+                        band_mad: None,
+                    },
+                };
+                slots_c.lock().unwrap_or_else(PoisonError::into_inner)[idx] = Some(probe);
+            });
+        }
+    });
+
+    let drained = Arc::try_unwrap(slots)
+        .expect("unique slots")
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner);
+    let mut results = Vec::with_capacity(total);
+    for (i, slot) in drained.into_iter().enumerate() {
+        results.push(slot.expect("completed timeline slot"));
+        if let Some(cb) = progress_callback.as_deref_mut() {
+            cb(i + 1, total, 0);
+        }
+    }
+    results
+}
+
+/// V1 production entry backed by a [`FrameSource`].
+pub fn scan_timeline(
+    source: &dyn FrameSource,
+    duration_hint: f64,
+    anchor: &ScorebarLocalization,
+    workers: Option<usize>,
+    progress_callback: Option<&mut dyn FnMut(usize, usize, usize)>,
+) -> Vec<TimelineProbe> {
+    scan_timeline_with(duration_hint, workers, progress_callback, |t| {
+        Ok(probe_pair_with(source, t, anchor))
+    })
+}
+
+/// Single V3 dense gap probe: decode pair at `t` and `t + TIMELINE_PAIR_DT`, compute MAD/brightness/presence.
+pub fn probe_gap_one_with(
+    source: &dyn FrameSource,
+    t: f64,
+    anchor: &ScorebarLocalization,
+) -> GapProbe {
+    let Ok(Some(raw1)) = source.probe_rgb_hires(t) else {
+        return GapProbe {
+            t,
+            present: false,
+            band_mad: None,
+            band_b: None,
+        };
+    };
+    let Ok(Some(raw2)) = source.probe_rgb_hires(t + TIMELINE_PAIR_DT) else {
+        return GapProbe {
+            t,
+            present: false,
+            band_mad: None,
+            band_b: None,
+        };
+    };
+    let expected = SCOREBAR_V2_PROBE_HEIGHT * SCOREBAR_V2_PROBE_WIDTH * 3;
+    if raw1.len() < expected || raw2.len() < expected {
+        return GapProbe {
+            t,
+            present: false,
+            band_mad: None,
+            band_b: None,
+        };
+    }
+    let (band_mad, band_b) = band_frame_stats(
+        &raw1,
+        &raw2,
+        SCOREBAR_V2_PROBE_HEIGHT,
+        SCOREBAR_V2_PROBE_WIDTH,
+        anchor,
+    );
+    let present = localize_from_rgb_bytes_at_anchor(
+        Some(&raw1),
+        anchor,
+        SCOREBAR_V2_PROBE_HEIGHT,
+        SCOREBAR_V2_PROBE_WIDTH,
+    )
+    .is_some();
+    GapProbe {
+        t,
+        present,
+        band_mad: Some(band_mad),
+        band_b: Some(band_b),
+    }
+}
+
+/// Dense V3 probe over `[t0, t1)` at `stride` spacing with per-probe error isolation.
+pub fn probe_gap_with<F>(
+    t0: f64,
+    t1: f64,
+    stride: f64,
+    workers: Option<usize>,
+    probe_fn: F,
+) -> Vec<GapProbe>
+where
+    F: Fn(f64) -> Result<GapProbe> + Sync,
+{
+    if !t0.is_finite() || !t1.is_finite() || !stride.is_finite() || stride <= 0.0 || t1 <= t0 {
+        return Vec::new();
+    }
+    let count = ((t1 - t0) / stride) as usize;
+    if count == 0 {
+        return Vec::new();
+    }
+    let ts: Vec<f64> = (0..count)
+        .map(|i| round2(t0 + i as f64 * stride))
+        .collect();
+    let worker_count = resolve_workers(workers).max(1).min(ts.len());
+    let next_idx = Arc::new(Mutex::new(0usize));
+    let slots: Arc<Mutex<Vec<Option<GapProbe>>>> =
+        Arc::new(Mutex::new((0..ts.len()).map(|_| None).collect()));
+
+    thread::scope(|scope| {
+        for _ in 0..worker_count {
+            let next_c = Arc::clone(&next_idx);
+            let slots_c = Arc::clone(&slots);
+            let ts_ref = &ts;
+            let fn_ref = &probe_fn;
+            scope.spawn(move || loop {
+                let idx = {
+                    let mut guard = next_c.lock().unwrap_or_else(PoisonError::into_inner);
+                    if *guard >= ts_ref.len() {
+                        break;
+                    }
+                    let cur = *guard;
+                    *guard += 1;
+                    cur
+                };
+                let t = ts_ref[idx];
+                let probe = match fn_ref(t) {
+                    Ok(p) => p,
+                    Err(_) => GapProbe {
+                        t,
+                        present: false,
+                        band_mad: None,
+                        band_b: None,
+                    },
+                };
+                slots_c.lock().unwrap_or_else(PoisonError::into_inner)[idx] = Some(probe);
+            });
+        }
+    });
+
+    Arc::try_unwrap(slots)
+        .expect("unique gap slots")
+        .into_inner()
+        .unwrap_or_else(PoisonError::into_inner)
+        .into_iter()
+        .map(|s| s.expect("completed gap slot"))
+        .collect()
+}
+
+/// V3 production gap probe backed by a [`FrameSource`].
+pub fn probe_gap(
+    source: &dyn FrameSource,
+    anchor: &ScorebarLocalization,
+    t0: f64,
+    t1: f64,
+    stride: f64,
+    workers: Option<usize>,
+) -> Vec<GapProbe> {
+    probe_gap_with(t0, t1, stride, workers, |t| {
+        Ok(probe_gap_one_with(source, t, anchor))
+    })
+}
+
+fn maybe_extend_snap_window<F>(
+    mut probes: Vec<GapProbe>,
+    fallback_t0: f64,
+    fallback_t1: f64,
+    probe_gap_fn: &mut F,
+) -> Vec<GapProbe>
+where
+    F: FnMut(f64, f64) -> Result<Vec<GapProbe>>,
+{
+    let (before_ext, after_ext) = snap_window_needs_extension(&probes, BLACKOUT_B_MAX);
+    if before_ext <= 0.0 && after_ext <= 0.0 {
+        return probes;
+    }
+    let snap_t0 = probes.first().map_or(fallback_t0, |p| p.t);
+    let snap_t1 = probes.last().map_or(fallback_t1, |p| p.t + GAP_STRIDE);
+    let new_t0 = (snap_t0 - before_ext.min(SNAP_WINDOW_EXTEND_MAX_S)).max(0.0);
+    let new_t1 = snap_t1 + after_ext.min(SNAP_WINDOW_EXTEND_MAX_S);
+    if new_t0 < snap_t0 || new_t1 > snap_t1 {
+        if let Ok(extended) = probe_gap_fn(new_t0, new_t1) {
+            probes = extended;
+        }
+    }
+    probes
+}
+
+/// Snap the first segment's start and the last segment's end with crossing guards and error isolation.
+pub fn snap_outer_edges_with<F>(
+    segments: &[MatchBoundary],
+    probe_gap_fn: &mut F,
+) -> Vec<MatchBoundary>
+where
+    F: FnMut(f64, f64) -> Result<Vec<GapProbe>>,
+{
+    if segments.is_empty() {
+        return Vec::new();
+    }
+    let mut result = segments.to_vec();
+
+    // First segment start snap
+    let first_start = result[0].start;
+    let first_end = result[0].end;
+    let t0 = (first_start - EDGE_EXT_S).max(0.0);
+    let t1 = first_start + LONG_GAP_EDGE_WINDOW_S;
+    if let Ok(probes) = probe_gap_fn(t0, t1) {
+        if !probes.is_empty() {
+            let probes = maybe_extend_snap_window(probes, t0, t1, probe_gap_fn);
+            if let Some(new_start) = snap_start(
+                &probes,
+                t0,
+                first_start,
+                Some(t1),
+                BLACKOUT_B_MAX,
+                FROZEN_MAX,
+                SNAP_FLICKER_TOL,
+            ) {
+                if new_start < first_end {
+                    result[0].start = new_start;
+                }
+            }
+        }
+    }
+
+    // Last segment end snap
+    let last_idx = result.len() - 1;
+    let last_start = result[last_idx].start;
+    let last_end = result[last_idx].end;
+    let t0 = (last_end - EDGE_EXT_END_S).max(0.0);
+    let t1 = last_end + EDGE_EXT_S;
+    if let Ok(probes) = probe_gap_fn(t0, t1) {
+        if !probes.is_empty() {
+            if let Some(new_end) = snap_end(&probes, last_end, t1, SNAP_FLICKER_TOL) {
+                if new_end > last_start {
+                    result[last_idx].end = new_end;
+                }
+            }
+        }
+    }
+
+    result
+}
+
+/// V3 two-pass refinement: Pass 1 coarse merge adjudication (+ peek override), Pass 2 boundary snapping.
+pub fn refine_segments_with<F>(
+    segments: &[MatchBoundary],
+    mut stats: Option<&mut DetectionStats>,
+    probe_gap_fn: &mut F,
+) -> Vec<MatchBoundary>
+where
+    F: FnMut(f64, f64) -> Result<Vec<GapProbe>>,
+{
+    if segments.is_empty() {
+        return Vec::new();
+    }
+
+    // Pass 1: merge adjudication on coarse edges
+    let mut merged: Vec<MatchBoundary> = vec![segments[0].clone()];
+    let mut gap_probes_cache: BTreeMap<usize, Vec<GapProbe>> = BTreeMap::new();
+
+    for nxt in &segments[1..] {
+        let orig_prev_end = merged.last().expect("non-empty").end;
+        let orig_next_start = nxt.start;
+        let gap = orig_next_start - orig_prev_end;
+        if gap <= MERGE_GAP_MAX {
+            let adj_outcome = (|| -> Result<bool> {
+                let adj_probes = probe_gap_fn(orig_prev_end, orig_next_start)?;
+                if let Some(st) = stats.as_deref_mut() {
+                    *st.vtuber_gaps_tested.get_or_insert(0) += 1;
+                }
+                if adjudicate_gap(
+                    &adj_probes,
+                    MERGE_RATE,
+                    FROZEN_MAX,
+                    FROZEN_RUN_MIN_PROBES,
+                    BLACKOUT_B_MAX,
+                ) == GapDecision::Merge
+                {
+                    let peek_probes =
+                        probe_gap_fn(orig_next_start, orig_next_start + EDGE_EXT_S)?;
+                    if has_peek_boundary_blackout(&peek_probes, BLACKOUT_B_MAX, FROZEN_MAX) {
+                        if let Some(st) = stats.as_deref_mut() {
+                            *st.vtuber_merge_overridden.get_or_insert(0) += 1;
+                        }
+                    } else {
+                        if let Some(st) = stats.as_deref_mut() {
+                            *st.vtuber_gaps_merged.get_or_insert(0) += 1;
+                        }
+                        merged.last_mut().expect("non-empty").end = nxt.end;
+                        return Ok(true);
+                    }
+                }
+                let t0_ext = (orig_prev_end - EDGE_EXT_END_S).max(0.0);
+                let t1_ext = orig_next_start + EDGE_EXT_S;
+                let snap_probes = probe_gap_fn(t0_ext, t1_ext)?;
+                gap_probes_cache.insert(merged.len() - 1, snap_probes);
+                Ok(false)
+            })();
+            if matches!(adj_outcome, Ok(true)) {
+                continue;
+            }
+        }
+        merged.push(nxt.clone());
+    }
+
+    if merged.len() < 2 {
+        return snap_outer_edges_with(&merged, probe_gap_fn);
+    }
+
+    // Pass 2: boundary snapping on confirmed boundaries
+    let mut result: Vec<MatchBoundary> = vec![merged[0].clone()];
+    for (i, nxt) in merged[1..].iter().enumerate() {
+        let prev_start = result.last().expect("non-empty").start;
+        let prev_end_orig = result.last().expect("non-empty").end;
+        let next_start_orig = nxt.start;
+        let gap = next_start_orig - prev_end_orig;
+
+        let snapped = if gap <= MERGE_GAP_MAX {
+            let t0_ext = (prev_end_orig - EDGE_EXT_END_S).max(0.0);
+            let t1_ext = next_start_orig + EDGE_EXT_S;
+            let probes_res = match gap_probes_cache.remove(&i) {
+                Some(cached) => Ok(cached),
+                None => probe_gap_fn(t0_ext, t1_ext),
+            };
+            probes_res.map(|probes| {
+                let probes = maybe_extend_snap_window(probes, t0_ext, t1_ext, probe_gap_fn);
+                snap_segment_edges(
+                    prev_end_orig,
+                    next_start_orig,
+                    &probes,
+                    BLACKOUT_B_MAX,
+                    Some(next_start_orig + EDGE_EXT_S),
+                )
+            })
+        } else {
+            let head_t0 = (prev_end_orig - EDGE_EXT_END_S).max(0.0);
+            let head_t1 = prev_end_orig + LONG_GAP_EDGE_WINDOW_S;
+            let tail_t0 = next_start_orig - LONG_GAP_START_BACK_S;
+            let tail_t1 = next_start_orig + EDGE_EXT_S;
+            (|| -> Result<(f64, f64)> {
+                let head = probe_gap_fn(head_t0, head_t1)?;
+                let tail = probe_gap_fn(tail_t0, tail_t1)?;
+                let new_end =
+                    snap_end(&head, prev_end_orig, head_t1, SNAP_FLICKER_TOL).unwrap_or(prev_end_orig);
+                let tail = maybe_extend_snap_window(tail, tail_t0, tail_t1, probe_gap_fn);
+                let new_start = snap_start(
+                    &tail,
+                    tail_t0,
+                    next_start_orig,
+                    Some(tail_t1),
+                    BLACKOUT_B_MAX,
+                    FROZEN_MAX,
+                    SNAP_FLICKER_TOL,
+                )
+                .unwrap_or(next_start_orig);
+                Ok((new_end, new_start))
+            })()
+        };
+
+        let Ok((mut new_end, mut new_start)) = snapped else {
+            result.push(nxt.clone());
+            continue;
+        };
+
+        if new_end <= prev_start {
+            new_end = prev_end_orig;
+        }
+        if new_start >= nxt.end {
+            new_start = next_start_orig;
+        }
+        result.last_mut().expect("non-empty").end = new_end;
+        let mut follower = nxt.clone();
+        follower.start = new_start;
+        result.push(follower);
+    }
+
+    snap_outer_edges_with(&result, probe_gap_fn)
+}
+
+/// V3 production entry backed by a [`FrameSource`].
+pub fn refine_segments(
+    source: &dyn FrameSource,
+    anchor: &ScorebarLocalization,
+    segments: &[MatchBoundary],
+    workers: Option<usize>,
+    stats: Option<&mut DetectionStats>,
+) -> Vec<MatchBoundary> {
+    let mut probe_fn =
+        |t0: f64, t1: f64| -> Result<Vec<GapProbe>> { Ok(probe_gap(source, anchor, t0, t1, GAP_STRIDE, workers)) };
+    refine_segments_with(segments, stats, &mut probe_fn)
+}
+
+/// Clear all 5 pre-V4 `vtuber_*` stats fields when V4 drops all segments and falls back to `None`.
+pub fn clear_pre_v4_stats(stats: &mut DetectionStats) {
+    stats.vtuber_timeline_probes = None;
+    stats.vtuber_anchor_confidence = None;
+    stats.vtuber_gaps_tested = None;
+    stats.vtuber_gaps_merged = None;
+    stats.vtuber_merge_overridden = None;
+}
+
+/// V4 segment validator hook signature (matches `detector._validate_match_segments(..., on_all_drop="empty")`).
+pub type VtuberSegmentValidator<'a> = dyn Fn(
+        &[MatchBoundary],
+        &ScorebarLocalization,
+        Option<usize>,
+        &mut DetectionStats,
+        f64,
+    ) -> Vec<MatchBoundary>
+    + 'a;
+
+/// V1 timeline scan hook signature.
+pub type TimelineScanFn<'a> = dyn Fn(
+        f64,
+        &ScorebarLocalization,
+        Option<usize>,
+        Option<&mut dyn FnMut(usize, usize, usize)>,
+    ) -> Vec<TimelineProbe>
+    + 'a;
+
+/// V3 gap probe hook signature.
+pub type GapProbeFn<'a> =
+    dyn Fn(&ScorebarLocalization, f64, f64, Option<usize>) -> Result<Vec<GapProbe>> + 'a;
+
+/// Injectable dependencies for [`detect_matches_timeline_with`].
+pub struct VtuberTimelineDeps<'a> {
+    pub resolve_anchor: &'a dyn Fn(f64) -> Option<ScorebarLocalization>,
+    pub scan_timeline: &'a TimelineScanFn<'a>,
+    pub probe_gap: &'a GapProbeFn<'a>,
+    pub validate_segments: &'a VtuberSegmentValidator<'a>,
+}
+
+/// Parameters for [`detect_matches_timeline_with`] / [`detect_matches_timeline`].
+#[derive(Debug, Clone, Copy)]
+pub struct DetectTimelineOptions {
+    pub duration_hint: f64,
+    pub min_match_duration: f64,
+    pub workers: Option<usize>,
+}
+
+/// V0 -> V1 -> V2 -> V3 -> V4 orchestration with injectable stages; returns `None` to trigger legacy fallback.
+pub fn detect_matches_timeline_with(
+    options: &DetectTimelineOptions,
+    progress_callback: Option<&mut dyn FnMut(usize, usize, usize)>,
+    mut stats: Option<&mut DetectionStats>,
+    deps: &VtuberTimelineDeps<'_>,
+) -> Option<(Vec<MatchBoundary>, RegionTimeline)> {
+    let anchor = (deps.resolve_anchor)(options.duration_hint)?;
+    let probes = (deps.scan_timeline)(
+        options.duration_hint,
+        &anchor,
+        options.workers,
+        progress_callback,
+    );
+    let unknown = probes.iter().filter(|p| p.band_mad.is_none()).count();
+    if !probes.is_empty() && (unknown as f64) / (probes.len() as f64) > UNKNOWN_ABORT_RATIO {
+        return None;
+    }
+
+    let boundaries = segment_timeline(
+        &probes,
+        options.min_match_duration,
+        TIMELINE_MAD_MIN,
+        TIMELINE_WINDOW,
+        TIMELINE_QUORUM,
+    );
+    if boundaries.is_empty() {
+        return None;
+    }
+
+    if let Some(st) = stats.as_deref_mut() {
+        st.vtuber_timeline_probes = Some(probes.len());
+        st.vtuber_anchor_confidence = Some(anchor.confidence);
+    }
+
+    let mut gap_fn = |t0: f64, t1: f64| (deps.probe_gap)(&anchor, t0, t1, options.workers);
+    let refined = refine_segments_with(&boundaries, stats.as_deref_mut(), &mut gap_fn);
+
+    let mut local_stats = DetectionStats::default();
+    let validated = (deps.validate_segments)(
+        &refined,
+        &anchor,
+        options.workers,
+        &mut local_stats,
+        options.duration_hint,
+    );
+    if validated.is_empty() {
+        if let Some(st) = stats.as_deref_mut() {
+            clear_pre_v4_stats(st);
+        }
+        return None;
+    }
+
+    let low_conf_count = validated
+        .iter()
+        .filter(|b| b.end - b.start > LOW_CONFIDENCE_SEGMENT_S)
+        .count();
+    if let Some(st) = stats {
+        st.vtuber_v4_dropped = Some(local_stats.masked_segments_dropped.unwrap_or(0));
+        st.vtuber_low_confidence_segments = Some(low_conf_count);
+    }
+
+    let region = RegionTimeline {
+        coarse: band_region_from_localization(
+            &anchor,
+            SCOREBAR_V2_PROBE_WIDTH,
+            SCOREBAR_V2_PROBE_HEIGHT,
+        ),
+        segments: Vec::new(),
+        fallback_reason: None,
+    };
+    Some((validated, region))
+}
+
+/// Production V0-V4 entry backed by [`FfmpegFrameSource`] and an injected V4 validator.
+pub fn detect_matches_timeline(
+    video_path: &Path,
+    options: &DetectTimelineOptions,
+    progress_callback: Option<&mut dyn FnMut(usize, usize, usize)>,
+    stats: Option<&mut DetectionStats>,
+    validate_segments: &VtuberSegmentValidator<'_>,
+) -> Option<(Vec<MatchBoundary>, RegionTimeline)> {
+    let source = FfmpegFrameSource::new(video_path.to_path_buf());
+    let resolve_anchor = |dur: f64| resolve_vtuber_anchor(&source, dur);
+    let scan = |dur: f64,
+                anchor: &ScorebarLocalization,
+                workers: Option<usize>,
+                cb: Option<&mut dyn FnMut(usize, usize, usize)>| {
+        scan_timeline(&source, dur, anchor, workers, cb)
+    };
+    let gap = |anchor: &ScorebarLocalization, t0: f64, t1: f64, workers: Option<usize>| {
+        Ok(probe_gap(&source, anchor, t0, t1, GAP_STRIDE, workers))
+    };
+    let deps = VtuberTimelineDeps {
+        resolve_anchor: &resolve_anchor,
+        scan_timeline: &scan,
+        probe_gap: &gap,
+        validate_segments,
+    };
+    detect_matches_timeline_with(options, progress_callback, stats, &deps)
 }
