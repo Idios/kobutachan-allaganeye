@@ -172,3 +172,185 @@ pub fn connected_components_8(
     }
     (labels, stats)
 }
+
+fn morph_1d_pass(
+    src: &[u8],
+    height: usize,
+    width: usize,
+    ksize: usize,
+    dilate: bool,
+) -> Vec<u8> {
+    let Some(len) = height.checked_mul(width) else {
+        return Vec::new();
+    };
+    if height == 0 || width == 0 || src.len() < len {
+        return Vec::new();
+    }
+    if ksize <= 1 {
+        return src[..len].to_vec();
+    }
+    let lo_off = ksize / 2;
+    let hi_off = ksize - 1 - lo_off;
+    let mut tmp = vec![0u8; len];
+    for y in 0..height {
+        let row = y * width;
+        for x in 0..width {
+            let x0 = x.saturating_sub(lo_off);
+            let x1 = (x + hi_off).min(width - 1);
+            let mut acc = src[row + x0];
+            for &v in &src[row + x0 + 1..=row + x1] {
+                acc = if dilate { acc.max(v) } else { acc.min(v) };
+            }
+            tmp[row + x] = acc;
+        }
+    }
+    let mut out = vec![0u8; len];
+    for y in 0..height {
+        let y0 = y.saturating_sub(lo_off);
+        let y1 = (y + hi_off).min(height - 1);
+        for x in 0..width {
+            let mut acc = tmp[y0 * width + x];
+            for ny in (y0 + 1)..=y1 {
+                let v = tmp[ny * width + x];
+                acc = if dilate { acc.max(v) } else { acc.min(v) };
+            }
+            out[y * width + x] = acc;
+        }
+    }
+    out
+}
+
+/// Rectangular all-ones dilation matching `cv2.dilate(src, np.ones((k, k), uint8))`.
+pub fn morph_dilate_rect(src: &[u8], height: usize, width: usize, ksize: usize) -> Vec<u8> {
+    morph_1d_pass(src, height, width, ksize, true)
+}
+
+/// Rectangular all-ones erosion matching `cv2.erode(src, np.ones((k, k), uint8))`.
+pub fn morph_erode_rect(src: &[u8], height: usize, width: usize, ksize: usize) -> Vec<u8> {
+    morph_1d_pass(src, height, width, ksize, false)
+}
+
+/// Morphological closing (`erode(dilate(src))`) matching `cv2.morphologyEx(src, MORPH_CLOSE, ones)`.
+pub fn morph_close_rect(src: &[u8], height: usize, width: usize, ksize: usize) -> Vec<u8> {
+    let dilated = morph_dilate_rect(src, height, width, ksize);
+    morph_erode_rect(&dilated, height, width, ksize)
+}
+
+/// Morphological opening (`dilate(erode(src))`) matching `cv2.morphologyEx(src, MORPH_OPEN, ones)`.
+pub fn morph_open_rect(src: &[u8], height: usize, width: usize, ksize: usize) -> Vec<u8> {
+    let eroded = morph_erode_rect(src, height, width, ksize);
+    morph_dilate_rect(&eroded, height, width, ksize)
+}
+
+/// OpenCV-compatible 3x3 L1 Canny edge detector (`cv2.Canny(gray, low, high)`).
+pub fn canny_edges_u8(
+    gray: &[u8],
+    height: usize,
+    width: usize,
+    low_thresh: f64,
+    high_thresh: f64,
+) -> Vec<u8> {
+    let Some(len) = height.checked_mul(width) else {
+        return Vec::new();
+    };
+    if height == 0 || width == 0 || gray.len() < len {
+        return Vec::new();
+    }
+    let (low_f, high_f) = if low_thresh > high_thresh {
+        (high_thresh, low_thresh)
+    } else {
+        (low_thresh, high_thresh)
+    };
+    let low = low_f.floor() as i32;
+    let high = high_f.floor() as i32;
+
+    let mut dx = vec![0i32; len];
+    let mut dy = vec![0i32; len];
+    let mut mag = vec![0i32; len];
+    for y in 0..height {
+        let ym = y.saturating_sub(1) * width;
+        let y0 = y * width;
+        let yp = (y + 1).min(height - 1) * width;
+        for x in 0..width {
+            let xm = x.saturating_sub(1);
+            let xp = (x + 1).min(width - 1);
+            let p00 = i32::from(gray[ym + xm]);
+            let p01 = i32::from(gray[ym + x]);
+            let p02 = i32::from(gray[ym + xp]);
+            let p10 = i32::from(gray[y0 + xm]);
+            let p12 = i32::from(gray[y0 + xp]);
+            let p20 = i32::from(gray[yp + xm]);
+            let p21 = i32::from(gray[yp + x]);
+            let p22 = i32::from(gray[yp + xp]);
+            let gx = (p02 - p00) + 2 * (p12 - p10) + (p22 - p20);
+            let gy = (p20 - p00) + 2 * (p21 - p01) + (p22 - p02);
+            dx[y0 + x] = gx;
+            dy[y0 + x] = gy;
+            mag[y0 + x] = gx.abs() + gy.abs();
+        }
+    }
+
+    const TG22: i64 = 13573; // round(tan(22.5 deg) * (1 << 15))
+    let mag_at = |yy: isize, xx: isize| -> i32 {
+        if yy < 0 || xx < 0 || (yy as usize) >= height || (xx as usize) >= width {
+            0
+        } else {
+            mag[yy as usize * width + xx as usize]
+        }
+    };
+
+    // State: 0 = suppressed/below low, 1 = weak candidate, 2 = strong edge.
+    let mut state = vec![0u8; len];
+    let mut stack: Vec<(usize, usize)> = Vec::new();
+    for y in 0..height {
+        let iy = y as isize;
+        for x in 0..width {
+            let idx = y * width + x;
+            let m = mag[idx];
+            if m <= low {
+                continue;
+            }
+            let ix = x as isize;
+            let gx = dx[idx];
+            let gy = dy[idx];
+            let ax = i64::from(gx.abs());
+            let ay = i64::from(gy.abs()) << 15;
+            let tg22x = ax * TG22;
+            let is_max = if ay < tg22x {
+                m > mag_at(iy, ix - 1) && m >= mag_at(iy, ix + 1)
+            } else if ay > tg22x + (ax << 16) {
+                m > mag_at(iy - 1, ix) && m >= mag_at(iy + 1, ix)
+            } else {
+                let s = if (gx ^ gy) < 0 { -1 } else { 1 };
+                m > mag_at(iy - 1, ix - s) && m > mag_at(iy + 1, ix + s)
+            };
+            if is_max {
+                if m > high {
+                    state[idx] = 2;
+                    stack.push((x, y));
+                } else {
+                    state[idx] = 1;
+                }
+            }
+        }
+    }
+
+    while let Some((cx, cy)) = stack.pop() {
+        let y_lo = cy.saturating_sub(1);
+        let y_hi = (cy + 1).min(height - 1);
+        let x_lo = cx.saturating_sub(1);
+        let x_hi = (cx + 1).min(width - 1);
+        for ny in y_lo..=y_hi {
+            let row = ny * width;
+            for nx in x_lo..=x_hi {
+                let nidx = row + nx;
+                if state[nidx] == 1 {
+                    state[nidx] = 2;
+                    stack.push((nx, ny));
+                }
+            }
+        }
+    }
+
+    state.into_iter().map(|s| if s == 2 { 255 } else { 0 }).collect()
+}
