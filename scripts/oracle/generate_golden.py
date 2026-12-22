@@ -24,6 +24,7 @@ from scripts.oracle.gen_detection import generate_detection_3_1b
 from scripts.oracle.gen_detector import generate_detector_3_2d1
 from scripts.oracle.gen_detector_alg import generate_detector_alg_3_2b1
 from scripts.oracle.gen_export_core import generate_export_core_3_4a
+from scripts.oracle.gen_export_ffmpeg_runner import generate_export_ffmpeg_runner_3_4b
 from scripts.oracle.gen_foundation import generate_foundation_3_1a
 from scripts.oracle.gen_gpu_detector import generate_gpu_detector_3_2c1
 from scripts.oracle.gen_image_capture import generate_image_capture_3_2a1
@@ -49,6 +50,7 @@ GENERATOR_REGISTRY: dict[str, Callable[[], dict[str, Any]]] = {
     "detector_3_2d1": generate_detector_3_2d1,
     "detector_alg_3_2b1": generate_detector_alg_3_2b1,
     "export_core_3_4a": generate_export_core_3_4a,
+    "export_ffmpeg_runner_3_4b": generate_export_ffmpeg_runner_3_4b,
     "foundation_3_1a": generate_foundation_3_1a,
     "gpu_detector_3_2c1": generate_gpu_detector_3_2c1,
     "image_capture_3_2a1": generate_image_capture_3_2a1,
