@@ -21,6 +21,12 @@
 - `docs/github-pages.md`: 旧 URL の参照用に移行案内の stub を残す（`sitemap: false`）。
 - 過去の計画文書 `docs/archive/plan-2026-12-21-clip-custom-domain.md` は当時の記録として更新しない。
 
+## CI 失敗の修正 (2026-12-22)
+
+- マージ後の Deploy Cloudflare Pages が失敗。`cloudflare/wrangler-action@v4` の `preCommands` が複数行の shell 構文を 1 行ずつ別実行するため、`if ... fi` が構文エラーになっていた。
+- 修正: プロジェクト一覧確認と不在時の `wrangler pages project create` を通常の GitHub Actions step に分離し、`preCommands` を削除する。
+- 検証: workflow の YAML 構文と `check_scope.py` を確認し、`main` への push 後に Actions の deploy 成功と `https://allaganeye-docs.pages.dev/` を確認する。
+
 ## 収束
 
 - 未処理波及 0 件（上記の直接波及をすべて反映済み）。
