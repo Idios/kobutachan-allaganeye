@@ -15,3 +15,4 @@ pub mod probe_state;
 pub mod scorebar;
 pub mod scorebar_eval;
 pub mod splitter;
+pub mod vtuber_timeline;

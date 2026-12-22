@@ -35,6 +35,7 @@ from scripts.oracle.gen_split_helpers import generate_split_helpers_3_2e1a
 from scripts.oracle.gen_split_metadata import generate_split_metadata_3_2e1b
 from scripts.oracle.gen_splitter import generate_splitter_3_2b2
 from scripts.oracle.gen_sysinfo import generate_sysinfo_3_1c2
+from scripts.oracle.gen_vtuber_timeline import generate_vtuber_timeline_3_3c1
 
 DEFAULT_FIXTURE_DIR = Path("tests/fixtures/oracle")
 
@@ -57,6 +58,7 @@ GENERATOR_REGISTRY: dict[str, Callable[[], dict[str, Any]]] = {
     "split_metadata_3_2e1b": generate_split_metadata_3_2e1b,
     "splitter_3_2b2": generate_splitter_3_2b2,
     "sysinfo_3_1c2": generate_sysinfo_3_1c2,
+    "vtuber_timeline_3_3c1": generate_vtuber_timeline_3_3c1,
 }
 
 
