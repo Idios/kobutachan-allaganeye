@@ -1,0 +1,106 @@
+# Cloudflare Pages の運用
+
+このリポジトリのドキュメントは Cloudflare Pages で公開しています。
+
+- **公開 URL**: <https://clip.allaganeye.cc/>（Cloudflare Pages プロジェクト `allaganeye-docs` のカスタムドメイン。`_config.yml` の `url` / `baseurl` はこのドメイン向け）
+- **ビルド**: `.github/workflows/pages.yml`（Jekyll / `github-pages` gem）
+- **デプロイ**: GitHub Actions から Wrangler で Direct Upload（`wrangler pages deploy`）。`main` への push、および `main` で実行した `workflow_dispatch` で deploy し、PR ではビルド検証のみ行う
+- **サイト設定**: `_config.yml`（`url` / `baseurl` / 公開対象 / 除外）
+
+## 仕組み
+
+リポジトリ直下を Jekyll の source にして、README をトップページ、`docs/` 配下の Markdown を HTML に変換しています。
+
+- `README.md` は `jekyll-readme-index` により `/` として出力されます。
+- `docs/` 配下は `jekyll-optional-front-matter` により、front matter なしの Markdown もページになります。
+- `[text](quickstart.md)` 形式のリンクは `jekyll-relative-links` が `.html` に書き換えます。
+- README 内の生 HTML にある `.md` リンク、GFM の `[!WARNING]` 形式の警告、Mermaid 図は `assets/js/site.js` がクライアント側で補います。
+- サイト対象外の `CHANGELOG.md` / `docs/ci-security-audit.md` / `docs/superpowers/**` / dot path (`.github/` など) へのリンクは、`_data/site.json` に記録したビルド元 commit の GitHub URL へ書き換えます。`_data/site.json` は workflow の「Record source revision」ステップが生成します（gitignore 済み）。
+- 通常の GitHub リンク（`docs/index.md` など）は `main` を既定にします。`_config.yml` の `source_branch` も `main` で、ローカル preview のフォールバックに使います。
+- レイアウト・配色は `_layouts/default.html` / `_includes/docs-nav.html` / `assets/css/site.css` にあります。GUI の `aetherTheme`（`#0a0e14` × 金 / シアン）に合わせています。
+- Cloudflare Pages は Direct Upload プロジェクトなので、Git 連携は使いません。build job が `_site` を artifact として渡し、deploy job が `wrangler pages deploy` でアップロードします。
+
+コードディレクトリ（`allaganeye/` / `gui/` / `scripts/` / `schemas/` / `tests/`）は除外していません。開発者向けドキュメントに `../gui/src/...` のようなソース参照が多数あり、それらをサイト上でも解決させるための割り切りです。`.py` / `.ts` などは静的ファイルとしてコピーされるだけで、HTML には変換されません。
+
+## 初回セットアップ（1 回だけ）
+
+1. Cloudflare の API トークンを作成する。`My Profile` → `API Tokens` → `Create Token` → `Custom Token` を選び、権限を **Account / Cloudflare Pages / Edit** のみにする。
+2. Cloudflare の Account ID を確認する。ゾーン概要画面の API 欄、またはダッシュボード URL のアカウント部分に表示される。
+3. GitHub のリポジトリ Settings → Secrets and variables → Actions に、`CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を登録する。
+4. deploy job はプロジェクト `allaganeye-docs` が無ければ `wrangler pages project create allaganeye-docs --production-branch main` で自動作成する。手動で作る場合は Workers & Pages → Create → Pages → Direct Upload を使い、プロジェクト名を `allaganeye-docs`、production branch を `main` にする。production branch が異なると `--branch=main` のデプロイが preview 扱いになり、カスタムドメインに反映されない。
+5. 1〜3（手動作成を選ぶ場合は 4 も）をマージ前に完了してから、`main` への push または `main` で `workflow_dispatch` を実行し、まず `https://allaganeye-docs.pages.dev/` で表示を確認する。自動作成を選ぶ場合、プロジェクトは初回 deploy 時に作成される。Secrets が未登録のまま `main` に push すると deploy job は資格情報チェックで失敗する。
+6. Cloudflare の Workers & Pages → `allaganeye-docs` → Custom domains → Set up a custom domain で `clip.allaganeye.cc` を追加する。Cloudflare がゾーンの CNAME レコードを `allaganeye-docs.pages.dev`（Proxied）へ更新する。CNAME だけを先に変更すると Pages 側のドメイン登録が無いため 522 になる。必ず Pages の Custom domains から追加する。
+7. `https://clip.allaganeye.cc/` で表示・HTTPS・Web Analytics のビーコンを確認する。その後、GitHub の Settings → Pages で **Unpublish site** を押し、Custom domain を削除する。GitHub のドメイン検証 TXT（`_github-pages-challenge-Idios.allaganeye.cc`）はアカウント保護のため残す。
+
+Cloudflare の SSL/TLS モードはゾーンの設定（現在は自動 SSL/TLS）に従います。Cloudflare Pages のカスタムドメインは Cloudflare が証明書を管理するため、GitHub Pages の証明書更新問題は発生しません。
+
+## デプロイの流れ
+
+| イベント | 動作 |
+| --- | --- |
+| `main` への push | Jekyll build → `_site` artifact → Cloudflare Pages へ deploy |
+| Pull request | Jekyll build のみ（deploy なし、`_site` artifact は確認用） |
+| `workflow_dispatch` | 選択した ref で Jekyll build。`main` を選択した場合のみ deploy も実行 |
+
+deploy job は `main` 参照のときだけ実行します。開発ブランチでの事前確認は PR の build job と `_site` artifact で行い、公開サイトの更新はリリース（`main` への push）に揃えます。
+
+## 公開対象と除外
+
+`_config.yml` の `exclude` で主に次を除外しています。
+
+| 対象 | 理由 |
+| --- | --- |
+| `CHANGELOG.md` | コード例に Liquid の式展開構文が含まれ、Jekyll が誤って解釈するため |
+| `docs/ci-security-audit.md` | 同上。GitHub 上で参照する |
+| `docs/superpowers/**` | dated plan / spec の開発セッション史料。サイトの読み物としては対象外 |
+| `.github/` / `.agents/` / `.markdownlint-cli2.yaml` | Jekyll が出力しない dot path。開発者向けリンクは GitHub へ逃がす |
+| `build/` / `build-cache/` / `output/` / `tmp/` | ローカル生成物 |
+| `gui/node_modules/` / `gui/dist/` / `gui/src-tauri/target/` など | 依存物・ビルド生成物 |
+
+上記のうち `CHANGELOG.md` と `docs/ci-security-audit.md`、`docs/superpowers/` は [docs/index.md](index.md) から GitHub の URL へリンクしています。
+
+## ページを追加する
+
+1. `docs/` 配下に Markdown を追加する（`# 見出し` から始める）。
+2. `docs/index.md` の一覧にリンクを追加する。
+3. 左サイドバーに出す場合は `_includes/docs-nav.html` に 1 行追加する。
+4. 本文に Liquid の式展開構文（二重中括弧やパーセント記号のタグ）を書かない。コード例で必要な場合は、そのファイルを `_config.yml` の `exclude` に追加するか、Jekyll の raw ブロックで囲む。exclude したファイルへの `.md` リンクは GitHub へ逃がされます。
+5. 相対リンクは `.md` のままでよい（ビルド時に `.html` へ変換される）。画像は `image/` か `docs/` 配下の実ファイルを参照する。
+
+PR では build job が走るので、Liquid 構文エラーや Jekyll のビルド失敗はマージ前に検出できます。相対リンクの一部は別 job の `doc-code-refs` が検査します。
+
+## ローカルで確認する
+
+GitHub Actions の build が正です。手元で HTML を確認したい場合は Ruby 3.x と Jekyll が必要です。
+
+```bash
+gem install github-pages
+jekyll serve --baseurl ""
+```
+
+`--baseurl ""` を付けないと、ローカル URL に `_config.yml` の `baseurl`（現行はカスタムドメイン運用のため空）が反映されます。リポジトリ名で公開していた頃は `/kobutachan-allaganeye` が付いて 404 になっていました。Ruby を用意できない環境では、PR の build job のログと `_site` artifact で確認してください。
+
+Cloudflare Pages は HTML を拡張子なし URL へ 308 でリダイレクトするため、ローカルの `jekyll serve` とは URL の見え方が異なります。最終確認は deploy 後の `https://clip.allaganeye.cc/` または preview URL で行います。
+
+## 既知の制約
+
+- **検索機能はありません。** ブラウザのページ内検索と、左サイドバーの索引を使ってください。
+- **Mermaid は CDN から読み込みます。** `assets/js/site.js` で Mermaid を exact pin しています（バージョンは同ファイル）。オフラインでは図が描画されません。
+- **GFM の警告ブロックはクライアント側で装飾**しています。JavaScript 無効時は通常の引用として表示されます。
+- **Cloudflare Pages は HTML の `.html` 拡張子を外した URL へ 308 でリダイレクト**します。サイト内リンクは `.html` のまま生成されますが、遷移先は `/docs/quickstart` などの拡張子なし URL になります。
+- **Cloudflare Pages はルートの `404.html` をカスタム 404 に使います。** サイト対象外のパスは SPA fallback せず 404 を返します。
+- **Web Analytics はゾーンの自動セットアップで HTML にビーコンを注入します。** `Cache-Control: public, no-transform` を HTML に付けると注入されなくなるため、HTML のキャッシュ設定を変更するときは確認します。
+- **サイト対象外のページ**（`CHANGELOG.md` / `docs/ci-security-audit.md` / `docs/superpowers/**` / dot path）はサイト内に存在しません。`docs/` 内からこれらの `.md` や dot path へのリンクは、ビルド元 commit の GitHub URL へ書き換わります。`docs/index.md` では最初から GitHub の URL にリンクしています。
+- **ソース参照リンク**（`../gui/src/...` など）は、コピーされたソースファイルをそのまま表示します。GitHub のようなシンタックスハイライトや行番号はありません。
+- **見出しアンカー**は kramdown が生成するため、GitHub の slug と完全には一致しない場合があります。
+
+## トラブルシューティング
+
+| 症状 | 確認すること |
+| --- | --- |
+| サイトが 404 / 522 | Cloudflare Pages プロジェクトの Custom domains に `clip.allaganeye.cc` が登録され、CNAME が `allaganeye-docs.pages.dev` を指しているか。CNAME だけを先に変更していないか |
+| deploy が失敗する | GitHub Secrets の `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` が登録されているか。API トークンに Account / Cloudflare Pages / Edit があるか。`pages.yml` のログで Wrangler のエラー行を確認 |
+| build が失敗する | 追加した Markdown に Liquid の式展開構文が入っていないか。`pages.yml` のログで Jekyll のエラー行を確認 |
+| ページ内リンクが 404 | リンク先の実ファイル名（大文字小文字含む）と、そのファイルが `exclude` されていないか。`.html` から拡張子なしへの 308 を確認する |
+| Mermaid が表示されない | ブラウザの開発者ツールで CDN への通信を確認。`site.js` の `MERMAID_VERSION` が jsDelivr に存在するか |
+| 古い内容が表示される | `main` への push 後の deploy 完了を待つ。ゾーン側の Cache Rules / Page Rules が HTML をキャッシュしていないか確認する |

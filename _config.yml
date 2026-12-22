@@ -1,8 +1,8 @@
-# GitHub Pages site configuration.
+# Documentation site configuration (Jekyll).
 #
 # The site is built by `.github/workflows/pages.yml` with
-# `actions/jekyll-build-pages` (the same `github-pages` gem used by GitHub's
-# native Pages build).  See `docs/github-pages.md` for the operating guide.
+# `actions/jekyll-build-pages` and deployed to Cloudflare Pages via Direct
+# Upload.  See `docs/cloudflare-pages.md` for the operating guide.
 #
 # The source is the repository root so that the README, `docs/` and `image/`
 # keep their repository-relative links.  Code directories are not excluded:
@@ -40,7 +40,7 @@ kramdown:
   syntax_highlighter: rouge
 
 # ---------------------------------------------------------------------------
-# Plugins (all available in the `github-pages` gem)
+# Plugins (all available in the `github-pages` gem used by the build action)
 # ---------------------------------------------------------------------------
 plugins:
   - jekyll-optional-front-matter

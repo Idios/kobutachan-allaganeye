@@ -63,7 +63,7 @@ gui/.vite/
 gui/src-tauri/target/
 gui/src-tauri/gen/schemas/
 
-# GitHub Pages / Jekyll (_config.yml + .github/workflows/pages.yml)
+# Documentation site / Jekyll (_config.yml + .github/workflows/pages.yml)
 _site/
 .jekyll-cache/
 .sass-cache/
