@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use crate::error::{AllaganEyeError, ErrorKind, Result};
 use crate::export::paths::os_path;
 use crate::ffmpeg_path::find_ffmpeg;
-use crate::video::capture_region::{CaptureRegion, RegionTimeline};
+use crate::video::capture_region::{CaptureRegion, RegionTimeline, ScorebarLocalization};
 use crate::video::detector_alg::{
     borderline_pseudo_regions, expand_regions_with_transitions, filter_and_extract_segments,
     frame_brightness, generate_timestamps, group_blackout_regions, merge_regions,
@@ -32,11 +32,16 @@ use crate::video::gpu_detector::{
     chunk_decode_deadline_secs, scan_gpu, wait_with_deadline, GpuScanCallbacks, GpuScanOptions,
     GpuUsageStatus,
 };
+use crate::video::masked::{
+    default_presence_localizer, detect_masked_fallback, resolve_detect_region,
+    validate_match_segments, OnAllDrop,
+};
 use crate::video::probe::read_all_bytes;
 use crate::video::scorebar::{
     filter_blackouts_with_scorebar, resolve_workers, ScorebarFilterOptions, ScorebarLocalizer,
 };
 use crate::video::scorebar_eval::{has_scorebar_v2, scaled_height, SAMPLE_HEIGHT, SAMPLE_WIDTH};
+use crate::video::vtuber_timeline::{detect_matches_timeline, DetectTimelineOptions};
 
 pub const CPU_CHUNK_CAP: usize = 32;
 
@@ -987,11 +992,50 @@ pub fn detect_match_boundaries_with_hooks(
     Ok(segments)
 }
 
-/// Run the full match-boundary detection pipeline with default production hooks.
+/// Run the full match-boundary detection pipeline with default production hooks
+/// (VTuber timeline V0-V4, Stage 0 band-region resolver, masked-OBS fallback, and pure-Rust localizer).
 pub fn detect_match_boundaries(
     options: &DetectOptions,
     stats: Option<&mut DetectionStats>,
     callbacks: &mut DetectCallbacks<'_>,
 ) -> Result<Vec<MatchBoundary>> {
-    detect_match_boundaries_with_hooks(options, stats, callbacks, &DetectHooks::default())
+    let vtuber_hook = |opts: &DetectOptions,
+                       cb: Option<&mut dyn FnMut(usize, usize, usize)>,
+                       st: Option<&mut DetectionStats>| {
+        let dur = opts.duration_hint?;
+        let tl_opts = DetectTimelineOptions {
+            duration_hint: dur,
+            min_match_duration: opts.min_match_duration,
+            workers: opts.workers,
+        };
+        let src = FfmpegFrameSource::new(&opts.video_path);
+        let v4_validator = |segs: &[MatchBoundary],
+                            anchor: &ScorebarLocalization,
+                            workers: Option<usize>,
+                            local_st: &mut DetectionStats,
+                            d: f64| {
+            validate_match_segments(&src, segs, anchor, workers, Some(local_st), d, OnAllDrop::Empty)
+        };
+        detect_matches_timeline(&opts.video_path, &tl_opts, cb, st, &v4_validator)
+    };
+    let stage0_hook = |opts: &DetectOptions| {
+        let Some(dur) = opts.duration_hint else {
+            return (CaptureRegion::full_frame(), Some("consensus_miss".to_string()));
+        };
+        let src = FfmpegFrameSource::new(&opts.video_path);
+        resolve_detect_region(&src, dur)
+    };
+    let masked_hook = |opts: &DetectOptions,
+                       brightness: &[(f64, f64)],
+                       st: Option<&mut DetectionStats>| {
+        detect_masked_fallback(opts, brightness, st)
+    };
+    let hooks = DetectHooks {
+        vtuber_timeline: Some(&vtuber_hook),
+        stage0_region_resolver: Some(&stage0_hook),
+        masked_fallback: Some(&masked_hook),
+        scorebar_localizer: Some(&default_presence_localizer),
+        ..DetectHooks::default()
+    };
+    detect_match_boundaries_with_hooks(options, stats, callbacks, &hooks)
 }

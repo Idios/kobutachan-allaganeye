@@ -20,7 +20,8 @@
 //! `PR 3-3b1` adds `image_ops` morphology/Canny and `video::areamap`;
 //! `PR 3-3b2` adds `video::presence` and its offline ground-truth harness;
 //! `PR 3-3c1` adds pure `video::vtuber_timeline` V2-V3 algorithms;
-//! `PR 3-3c2` completes `video::vtuber_timeline` V0-V4 I/O and orchestration.
+//! `PR 3-3c2` completes `video::vtuber_timeline` V0-V4 I/O and orchestration;
+//! `PR 3-3d` adds `video::masked` (Stage 0, masked fallback, Layer 2 validation) and wires production `detector` hooks.
 
 pub mod config;
 pub mod detection;
