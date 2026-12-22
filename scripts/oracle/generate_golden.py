@@ -18,6 +18,7 @@ from typing import Any
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from scripts.oracle.gen_capture_region import generate_capture_region_3_3a
 from scripts.oracle.gen_detection import generate_detection_3_1b
 from scripts.oracle.gen_detector import generate_detector_3_2d1
 from scripts.oracle.gen_detector_alg import generate_detector_alg_3_2b1
@@ -37,6 +38,7 @@ DEFAULT_FIXTURE_DIR = Path("tests/fixtures/oracle")
 
 # Populated by PR 3-1〜PR 3-5 domain generators.
 GENERATOR_REGISTRY: dict[str, Callable[[], dict[str, Any]]] = {
+    "capture_region_3_3a": generate_capture_region_3_3a,
     "detection_3_1b": generate_detection_3_1b,
     "detector_3_2d1": generate_detector_3_2d1,
     "detector_alg_3_2b1": generate_detector_alg_3_2b1,

@@ -91,3 +91,84 @@ pub fn sobel_3x3_f64(gray: &[u8], h: usize, w: usize) -> (Vec<f64>, Vec<f64>) {
     }
     (sx, sy)
 }
+
+/// Bounding box and pixel count for one connected component (matches `cv2.connectedComponentsWithStats`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ComponentStats {
+    pub left: usize,
+    pub top: usize,
+    pub width: usize,
+    pub height: usize,
+    pub area: usize,
+}
+
+/// Label 8-connected foreground components (`mask[i] != 0`) in row-major first-pixel order.
+///
+/// Returns `(labels, stats)` where index `0` is background (`mask[i] == 0`) and indices `1..`
+/// are foreground components, matching `cv2.connectedComponentsWithStats(mask, connectivity=8)`.
+pub fn connected_components_8(
+    mask: &[u8],
+    height: usize,
+    width: usize,
+) -> (Vec<u32>, Vec<ComponentStats>) {
+    let Some(len) = height.checked_mul(width) else {
+        return (Vec::new(), Vec::new());
+    };
+    if height == 0 || width == 0 || mask.len() < len {
+        return (Vec::new(), Vec::new());
+    }
+    let mut labels = vec![0u32; len];
+    let mut stats = vec![ComponentStats {
+        left: 0,
+        top: 0,
+        width,
+        height,
+        area: 0,
+    }];
+    let mut stack: Vec<(usize, usize)> = Vec::new();
+    for y in 0..height {
+        for x in 0..width {
+            let idx = y * width + x;
+            if mask[idx] == 0 {
+                stats[0].area += 1;
+                continue;
+            }
+            if labels[idx] != 0 {
+                continue;
+            }
+            let lbl = stats.len() as u32;
+            labels[idx] = lbl;
+            stack.push((x, y));
+            let (mut min_x, mut max_x, mut min_y, mut max_y, mut area) = (x, x, y, y, 0usize);
+            while let Some((cx, cy)) = stack.pop() {
+                area += 1;
+                min_x = min_x.min(cx);
+                max_x = max_x.max(cx);
+                min_y = min_y.min(cy);
+                max_y = max_y.max(cy);
+                let y_lo = cy.saturating_sub(1);
+                let y_hi = (cy + 1).min(height - 1);
+                let x_lo = cx.saturating_sub(1);
+                let x_hi = (cx + 1).min(width - 1);
+                for ny in y_lo..=y_hi {
+                    let row = ny * width;
+                    for nx in x_lo..=x_hi {
+                        let nidx = row + nx;
+                        if mask[nidx] != 0 && labels[nidx] == 0 {
+                            labels[nidx] = lbl;
+                            stack.push((nx, ny));
+                        }
+                    }
+                }
+            }
+            stats.push(ComponentStats {
+                left: min_x,
+                top: min_y,
+                width: max_x - min_x + 1,
+                height: max_y - min_y + 1,
+                area,
+            });
+        }
+    }
+    (labels, stats)
+}
