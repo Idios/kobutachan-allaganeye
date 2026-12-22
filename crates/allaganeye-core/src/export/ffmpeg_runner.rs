@@ -1,22 +1,23 @@
-//! Single-match ffmpeg launcher primitives: GPU/NVDEC failure classification, argv builder,
-//! atomic `.allaganeye-part.*` lifecycle, and `-progress pipe:2` parser
+//! Single-match ffmpeg launcher, atomic `.allaganeye-part.*` lifecycle, bounded stderr ring pump,
+//! and 3-tier fallback retry
 //! (port of `allaganeye/export/ffmpeg_runner.py`, `#761` / `#791` / `#899` / `#1132` / `#1229`).
-//!
-//! Process pumping and 3-tier fallback orchestration follow in `PR 3-4b2`.
 
 use std::collections::hash_map::RandomState;
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, OpenOptions};
 use std::hash::{BuildHasher, Hasher};
-use std::io;
+use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::export::encoder::H264Encoder;
 use crate::export::paths::{display_io_error, os_path, utf16_units};
-use crate::export::schema::ExportError;
+use crate::export::schema::{ExportError, ExportResult};
+use crate::ffmpeg_path::find_ffmpeg;
 
 /// Maximum queued stderr lines from the reader thread (ring buffer evicts oldest on flood, P2-40).
 pub const STDERR_QUEUE_MAX: usize = 4096;
@@ -31,6 +32,9 @@ pub const PARTIAL_STEM_MAX_CHARS: usize = 64;
 
 const PARTIAL_PREFIX: &str = ".allaganeye-part.";
 const PARTIAL_RESERVE_MAX_ATTEMPTS: usize = 8;
+const CANCEL_POLL_INTERVAL: Duration = Duration::from_millis(100);
+const PROCESS_WAIT_TIMEOUT: Duration = Duration::from_secs(10);
+const PROCESS_WAIT_POLL: Duration = Duration::from_millis(10);
 
 static TOKEN_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -228,6 +232,7 @@ mod win_ffi {
 
     pub type Handle = *mut c_void;
     pub const INVALID_HANDLE_VALUE: Handle = (-1isize) as Handle;
+    pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
     #[repr(C)]
     #[derive(Default)]
@@ -613,4 +618,473 @@ pub fn parse_ffmpeg_progress_line(line: &str, duration_s: f64) -> Option<(f64, &
         return Some((percent, "encoding"));
     }
     (stripped.trim() == "progress=end").then_some((100.0, "done"))
+}
+
+struct RingState {
+    lines: VecDeque<Vec<u8>>,
+    closed: bool,
+}
+
+enum PopResult {
+    Line(Vec<u8>),
+    Timeout,
+    Eof,
+}
+
+struct StderrRingQueue {
+    state: Mutex<RingState>,
+    cvar: Condvar,
+    max_lines: usize,
+}
+
+impl StderrRingQueue {
+    fn new(max_lines: usize) -> Self {
+        Self {
+            state: Mutex::new(RingState {
+                lines: VecDeque::new(),
+                closed: false,
+            }),
+            cvar: Condvar::new(),
+            max_lines: max_lines.max(1),
+        }
+    }
+
+    fn push(&self, line: Vec<u8>) {
+        let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.lines.len() >= self.max_lines {
+            guard.lines.pop_front();
+        }
+        guard.lines.push_back(line);
+        self.cvar.notify_one();
+    }
+
+    fn close(&self) {
+        let mut guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        guard.closed = true;
+        self.cvar.notify_all();
+    }
+
+    fn pop_timeout(&self, timeout: Duration) -> PopResult {
+        let guard = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut guard, _) = self
+            .cvar
+            .wait_timeout_while(guard, timeout, |s| s.lines.is_empty() && !s.closed)
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(line) = guard.lines.pop_front() {
+            PopResult::Line(line)
+        } else if guard.closed {
+            PopResult::Eof
+        } else {
+            PopResult::Timeout
+        }
+    }
+}
+
+struct StderrTailBuffer {
+    chunks: VecDeque<Vec<u8>>,
+    total_bytes: usize,
+    max_tail: usize,
+}
+
+impl StderrTailBuffer {
+    fn new(max_tail: usize) -> Self {
+        Self {
+            chunks: VecDeque::new(),
+            total_bytes: 0,
+            max_tail,
+        }
+    }
+
+    fn push(&mut self, line: Vec<u8>) {
+        self.total_bytes += line.len();
+        self.chunks.push_back(line);
+        if self.total_bytes > self.max_tail * 2 {
+            while self.total_bytes > self.max_tail {
+                let Some(front) = self.chunks.pop_front() else {
+                    break;
+                };
+                self.total_bytes -= front.len();
+            }
+        }
+    }
+
+    fn finish(self) -> String {
+        let mut combined = Vec::with_capacity(self.total_bytes);
+        for chunk in self.chunks {
+            combined.extend_from_slice(&chunk);
+        }
+        let text = String::from_utf8_lossy(&combined);
+        let char_count = text.chars().count();
+        if char_count <= self.max_tail {
+            text.into_owned()
+        } else {
+            text.chars().skip(char_count - self.max_tail).collect()
+        }
+    }
+}
+
+/// Raw process exit code and bounded stderr tail returned by a single FFmpeg run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttemptOutcome {
+    pub returncode: i32,
+    pub stderr_tail: String,
+}
+
+/// Progress callback `(percent, stage)`.
+pub type ProgressCb<'a> = dyn FnMut(f64, &str) + 'a;
+/// Fallback notification callback `(from_encoder, to_encoder, message)`.
+pub type FallbackCb<'a> = dyn FnMut(H264Encoder, H264Encoder, &str) + 'a;
+
+/// Pump a stderr stream on a background thread with ring-buffered overflow and 100ms cancel polling.
+pub fn pump_attempt_io<R, K, W>(
+    mut reader: R,
+    duration_s: f64,
+    progress_cb: &mut ProgressCb<'_>,
+    cancel_flag: &AtomicBool,
+    mut kill_fn: K,
+    wait_fn: W,
+) -> AttemptOutcome
+where
+    R: BufRead + Send + 'static,
+    K: FnMut(),
+    W: FnOnce() -> i32,
+{
+    let queue = Arc::new(StderrRingQueue::new(STDERR_QUEUE_MAX));
+    let stop_reading = Arc::new(AtomicBool::new(false));
+    let (q_clone, stop_clone) = (Arc::clone(&queue), Arc::clone(&stop_reading));
+    let _reader_thread = std::thread::Builder::new()
+        .name("ffmpeg-stderr".to_string())
+        .spawn(move || {
+            while !stop_clone.load(Ordering::Acquire) {
+                let mut buf = Vec::new();
+                match reader.read_until(b'\n', &mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => q_clone.push(buf),
+                }
+            }
+            q_clone.close();
+        });
+
+    let mut tail = StderrTailBuffer::new(STDERR_MAX_TAIL);
+    loop {
+        if cancel_flag.load(Ordering::Acquire) {
+            kill_fn();
+            break;
+        }
+        match queue.pop_timeout(CANCEL_POLL_INTERVAL) {
+            PopResult::Line(line) => {
+                let line_str = String::from_utf8_lossy(&line);
+                if let Some((percent, stage)) = parse_ffmpeg_progress_line(&line_str, duration_s) {
+                    progress_cb(percent, stage);
+                } else {
+                    tail.push(line);
+                }
+            }
+            PopResult::Timeout => continue,
+            PopResult::Eof => break,
+        }
+    }
+    stop_reading.store(true, Ordering::Release);
+    AttemptOutcome {
+        returncode: wait_fn(),
+        stderr_tail: tail.finish(),
+    }
+}
+
+/// Spawn one real FFmpeg process and wait for completion with bounded stderr and cancel support.
+pub fn run_single_attempt(
+    args: &[OsString],
+    duration_s: f64,
+    progress_cb: &mut ProgressCb<'_>,
+    cancel_flag: &AtomicBool,
+) -> Result<AttemptOutcome, ExportError> {
+    let Some((program, rest)) = args.split_first() else {
+        return Err(ExportError::new(
+            "ffmpeg.spawn_failed",
+            "empty ffmpeg argv",
+            None::<&str>,
+        ));
+    };
+    let mut cmd = Command::new(program);
+    cmd.args(rest)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(win_ffi::CREATE_NO_WINDOW);
+    }
+
+    let mut child = cmd.spawn().map_err(|err| {
+        ExportError::new(
+            "ffmpeg.spawn_failed",
+            format!(
+                "failed to spawn ffmpeg: {}",
+                display_io_error(&err, None, None)
+            ),
+            Some("Check ffmpeg installation and permissions."),
+        )
+    })?;
+    let stderr = child.stderr.take().ok_or_else(|| {
+        let _ = child.kill();
+        let _ = child.wait();
+        ExportError::new(
+            "ffmpeg.spawn_failed",
+            "ffmpeg stderr pipe was not captured",
+            None::<&str>,
+        )
+    })?;
+
+    let child_cell = Mutex::new(child);
+    let outcome = pump_attempt_io(
+        BufReader::new(stderr),
+        duration_s,
+        progress_cb,
+        cancel_flag,
+        || {
+            if let Ok(mut guard) = child_cell.lock() {
+                let _ = guard.kill();
+            }
+        },
+        || {
+            let mut guard = child_cell.lock().unwrap_or_else(|e| e.into_inner());
+            let deadline = Instant::now() + PROCESS_WAIT_TIMEOUT;
+            loop {
+                match guard.try_wait() {
+                    Ok(Some(status)) => return status.code().unwrap_or(-1),
+                    Ok(None) if Instant::now() >= deadline => {
+                        let _ = guard.kill();
+                        return guard.wait().ok().and_then(|s| s.code()).unwrap_or(-9);
+                    }
+                    Ok(None) => std::thread::sleep(PROCESS_WAIT_POLL),
+                    Err(_) => return -1,
+                }
+            }
+        },
+    );
+    Ok(outcome)
+}
+
+/// Request parameters for [`run_export_attempt`] and [`run_export_attempt_with`].
+#[derive(Debug, Clone, Copy)]
+pub struct ExportAttemptRequest<'a> {
+    pub video: &'a Path,
+    pub start: f64,
+    pub end: f64,
+    pub output: &'a Path,
+    pub codec: &'a str,
+    pub encoder: H264Encoder,
+    pub video_filter: Option<&'a str>,
+}
+
+fn validate_request(req: &ExportAttemptRequest<'_>) -> Result<(), ExportError> {
+    if req.video_filter.is_some() && req.codec == "copy" {
+        return Err(ExportError::new(
+            "config.invalid",
+            "video_filter cannot be used with codec='copy': stream-copy does not re-encode and therefore cannot apply a video filter.",
+            None::<&str>,
+        ));
+    }
+    Ok(())
+}
+
+fn invoke_and_check_cancel<P, F>(
+    runner: &mut F,
+    args: &[OsString],
+    duration: f64,
+    progress_cb: &mut P,
+    cancel_flag: &AtomicBool,
+    partial: &Path,
+) -> Result<AttemptOutcome, ExportError>
+where
+    P: FnMut(f64, &str) + ?Sized,
+    F: FnMut(&[OsString], f64, &mut P, &AtomicBool) -> Result<AttemptOutcome, ExportError>,
+{
+    let outcome = runner(args, duration, progress_cb, cancel_flag).inspect_err(|_| {
+        unlink_partial(partial);
+    })?;
+    if cancel_flag.load(Ordering::Acquire) {
+        unlink_partial(partial);
+        return Err(ExportError::new(
+            "cancelled",
+            "export cancelled by user",
+            None::<&str>,
+        ));
+    }
+    Ok(outcome)
+}
+
+fn finish_published(
+    partial: &Path,
+    output: &Path,
+    started: Instant,
+    encoder_used: String,
+    fallback_from: Option<String>,
+) -> Result<ExportResult, ExportError> {
+    publish_output(partial, output)?;
+    Ok(ExportResult {
+        match_index: 0,
+        output_path: output.to_path_buf(),
+        duration_ms: started.elapsed().as_millis() as u64,
+        encoder_used,
+        fallback_from,
+    })
+}
+
+/// Execute one match export with atomic partial publishing and 3-tier fallback using an injectable runner.
+pub fn run_export_attempt_with<P, F>(
+    req: &ExportAttemptRequest<'_>,
+    ffmpeg_bin: &OsStr,
+    progress_cb: &mut P,
+    fallback_cb: Option<&mut FallbackCb<'_>>,
+    cancel_flag: &AtomicBool,
+    runner: &mut F,
+) -> Result<ExportResult, ExportError>
+where
+    P: FnMut(f64, &str) + ?Sized,
+    F: FnMut(&[OsString], f64, &mut P, &AtomicBool) -> Result<AttemptOutcome, ExportError>,
+{
+    validate_request(req)?;
+    let duration = req.end - req.start;
+    let started = Instant::now();
+    assert_output_replaceable(req.output)?;
+    let partial = reserve_partial_output_path(req.output, Some(req.video))?;
+
+    let args_for = |encoder: H264Encoder, force_software_decode: bool| {
+        build_ffmpeg_args(&FfmpegArgsParams {
+            ffmpeg: ffmpeg_bin,
+            video: req.video,
+            start: req.start,
+            end: req.end,
+            output: &partial,
+            codec: req.codec,
+            encoder,
+            video_filter: req.video_filter,
+            force_software_decode,
+        })
+    };
+
+    let mut outcome = invoke_and_check_cancel(
+        runner,
+        &args_for(req.encoder, false),
+        duration,
+        progress_cb,
+        cancel_flag,
+        &partial,
+    )?;
+    if outcome.returncode == 0 {
+        let used = if req.codec == "copy" {
+            "copy"
+        } else {
+            req.encoder.as_ffmpeg_codec()
+        };
+        return finish_published(&partial, req.output, started, used.to_string(), None);
+    }
+
+    // #899 Tier 2: filtered NVENC NVDEC decode-stage failure -> silent software decode + NVENC retry.
+    if req.codec == "h264"
+        && req.encoder == H264Encoder::Nvenc
+        && req.video_filter.is_some()
+        && is_nvenc_decode_stage_failure(&outcome.stderr_tail)
+    {
+        outcome = invoke_and_check_cancel(
+            runner,
+            &args_for(req.encoder, true),
+            duration,
+            progress_cb,
+            cancel_flag,
+            &partial,
+        )?;
+        if outcome.returncode == 0 {
+            return finish_published(
+                &partial,
+                req.output,
+                started,
+                req.encoder.as_ffmpeg_codec().to_string(),
+                None,
+            );
+        }
+    }
+
+    // Tier 3: GPU encoder init failure -> libx264 retry (overwriting `partial` in place via `-y`).
+    if req.codec == "h264"
+        && req.encoder != H264Encoder::Libx264
+        && is_gpu_encoder_failure(&outcome.stderr_tail, req.encoder)
+    {
+        if let Some(cb) = fallback_cb {
+            let msg = format!(
+                "{} init failed; retrying with libx264",
+                req.encoder.display_label()
+            );
+            cb(req.encoder, H264Encoder::Libx264, &msg);
+        }
+        let retry = invoke_and_check_cancel(
+            runner,
+            &args_for(H264Encoder::Libx264, false),
+            duration,
+            progress_cb,
+            cancel_flag,
+            &partial,
+        )?;
+        if retry.returncode == 0 {
+            return finish_published(
+                &partial,
+                req.output,
+                started,
+                H264Encoder::Libx264.as_ffmpeg_codec().to_string(),
+                Some(req.encoder.as_ffmpeg_codec().to_string()),
+            );
+        }
+        unlink_partial(&partial);
+        return Err(ExportError::new(
+            "ffmpeg.exit_failed",
+            format!(
+                "libx264 retry exited with {}: {}",
+                retry.returncode,
+                retry.stderr_tail.trim()
+            ),
+            Some("Check ffmpeg/codec installation or verify the input video."),
+        ));
+    }
+
+    unlink_partial(&partial);
+    Err(ExportError::new(
+        "ffmpeg.exit_failed",
+        format!(
+            "ffmpeg ({}) exited with {}: {}",
+            req.encoder.as_ffmpeg_codec(),
+            outcome.returncode,
+            outcome.stderr_tail.trim()
+        ),
+        Some("Check ffmpeg/codec installation or verify the input video."),
+    ))
+}
+
+/// Launch FFmpeg for one match using auto-discovered `ffmpeg` binary and 3-tier fallback retry.
+pub fn run_export_attempt(
+    req: &ExportAttemptRequest<'_>,
+    progress_cb: &mut ProgressCb<'_>,
+    fallback_cb: Option<&mut FallbackCb<'_>>,
+    cancel_flag: &AtomicBool,
+) -> Result<ExportResult, ExportError> {
+    validate_request(req)?;
+    let ffmpeg = find_ffmpeg().map_err(|err| {
+        ExportError::new(
+            "ffmpeg.not_found",
+            err.to_string(),
+            Some("Install ffmpeg or set ALLAGANEYE_FFMPEG."),
+        )
+    })?;
+    let mut runner = |args: &[OsString], dur: f64, cb: &mut ProgressCb<'_>, cancel: &AtomicBool| {
+        run_single_attempt(args, dur, cb, cancel)
+    };
+    run_export_attempt_with(
+        req,
+        ffmpeg.as_os_str(),
+        progress_cb,
+        fallback_cb,
+        cancel_flag,
+        &mut runner,
+    )
 }
