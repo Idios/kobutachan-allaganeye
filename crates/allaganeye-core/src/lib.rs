@@ -25,7 +25,8 @@
 //! `PR 3-4a` adds `export::{nvenc_probe, encoder, schema, wire}`;
 //! `PR 3-4b1` adds `export::ffmpeg_runner` (failure patterns, argv, atomic partial lifecycle, progress parser);
 //! `PR 3-4b2` completes `export::ffmpeg_runner` (bounded stderr ring pump, `run_single_attempt`, 3-tier fallback);
-//! `PR 3-4c` adds `export::pool` (parallel match-export worker pool and `--name-pattern` sandbox).
+//! `PR 3-4c` adds `export::pool` (parallel match-export worker pool and `--name-pattern` sandbox);
+//! `PR 3-5a` adds `export::clips` (proximity bundling, highlight clip planning, overlap splitting).
 
 pub mod config;
 pub mod detection;
