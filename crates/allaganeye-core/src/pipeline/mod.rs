@@ -7,3 +7,4 @@ pub mod cache;
 pub mod display;
 pub mod helpers;
 pub mod metadata;
+pub mod split_matches;
