@@ -15,7 +15,8 @@
 //! `PR 3-2e1a` adds `pipeline::helpers` and `system_info::disk_free_bytes`;
 //! `PR 3-2e1b` adds `pipeline::metadata`;
 //! `PR 3-2e2a` adds `pipeline::{cache, display}`;
-//! `PR 3-2e2b` adds `pipeline::split_matches` orchestration.
+//! `PR 3-2e2b` adds `pipeline::split_matches` orchestration;
+//! `PR 3-3a` adds `image_ops::connected_components_8` and full `video::capture_region` detectors.
 
 pub mod config;
 pub mod detection;

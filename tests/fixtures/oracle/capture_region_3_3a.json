@@ -1,0 +1,188 @@
+{
+  "consensus": {
+    "noise_band": {
+      "confidence": 0.85,
+      "h": 0.041666666666666664,
+      "source": "band",
+      "w": 0.3645833333333333,
+      "x": 0.3145833333333333,
+      "y": 0.013888888888888888
+    },
+    "noise_loc": {
+      "confidence": 0.85,
+      "x_left": 604,
+      "x_right": 1304,
+      "y_bottom": 60,
+      "y_top": 15
+    },
+    "tie_loc": {
+      "confidence": 0.8,
+      "x_left": 505,
+      "x_right": 1205,
+      "y_bottom": 60,
+      "y_top": 15
+    }
+  },
+  "domain": "capture_region_3_3a",
+  "emblem_and_margin": 3.1,
+  "grayscale_detectors": {
+    "full_overlap": {
+      "confidence": 1.0,
+      "h": 1.0,
+      "source": "fallback",
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0
+    },
+    "full_variance": {
+      "confidence": 1.0,
+      "h": 1.0,
+      "source": "fallback",
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0
+    },
+    "inset_overlap": {
+      "confidence": 0.8,
+      "h": 0.5,
+      "source": "tierA",
+      "w": 0.5,
+      "x": 0.2,
+      "y": 0.16666666666666666
+    },
+    "inset_variance": {
+      "confidence": 1.0,
+      "h": 0.5,
+      "source": "tierA",
+      "w": 0.5,
+      "x": 0.2,
+      "y": 0.16666666666666666
+    },
+    "mask_free": {
+      "confidence": 0.8,
+      "h": 1.0,
+      "source": "tierA",
+      "w": 0.75,
+      "x": 0.0,
+      "y": 0.0
+    }
+  },
+  "localize": {
+    "centered": {
+      "confidence": 1.0,
+      "x_left": 500,
+      "x_right": 1398,
+      "y_bottom": 165,
+      "y_top": 120
+    },
+    "far_y_at_anchor": null,
+    "low_iou_at_anchor": null,
+    "off_center": {
+      "confidence": 1.0,
+      "x_left": 100,
+      "x_right": 820,
+      "y_bottom": 225,
+      "y_top": 180
+    },
+    "two_bars_at_anchor": {
+      "confidence": 1.0,
+      "x_left": 614,
+      "x_right": 1305,
+      "y_bottom": 63,
+      "y_top": 18
+    },
+    "two_bars_full": {
+      "confidence": 1.0,
+      "x_left": 614,
+      "x_right": 1305,
+      "y_bottom": 345,
+      "y_top": 300
+    }
+  },
+  "maximal_ones_rectangle": [
+    {
+      "expected": null,
+      "grid": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "name": "empty"
+    },
+    {
+      "expected": [
+        1,
+        0,
+        3,
+        2
+      ],
+      "grid": [
+        [
+          0,
+          1,
+          1,
+          0
+        ],
+        [
+          0,
+          1,
+          1,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "name": "block"
+    },
+    {
+      "expected": [
+        0,
+        0,
+        2,
+        3
+      ],
+      "grid": [
+        [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        [
+          1,
+          1,
+          0,
+          1,
+          1
+        ],
+        [
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      ],
+      "name": "hole_splits_tall_vs_wide"
+    }
+  ],
+  "schema_version": 1,
+  "scorebar_saturated_runs": [
+    [
+      700,
+      1300
+    ]
+  ]
+}
