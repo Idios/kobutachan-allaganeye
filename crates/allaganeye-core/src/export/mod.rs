@@ -5,5 +5,6 @@ pub mod encoder;
 pub mod ffmpeg_runner;
 pub mod nvenc_probe;
 pub mod paths;
+pub mod pool;
 pub mod schema;
 pub mod wire;

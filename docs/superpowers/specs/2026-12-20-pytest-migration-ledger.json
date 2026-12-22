@@ -605,7 +605,7 @@
       "test_funcs": 31,
       "category": "port-to-rust",
       "target_pr": "PR 3-4",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::export::pool",
       "decouple_required": false
     },

@@ -216,7 +216,7 @@ fn random_hex_12() -> String {
 }
 
 #[cfg(unix)]
-fn file_identity(path: &Path) -> Option<(u64, u64)> {
+pub(crate) fn file_identity(path: &Path) -> Option<(u64, u64)> {
     use std::os::unix::fs::MetadataExt;
     let meta = fs::metadata(os_path(path)).ok()?;
     let ino = meta.ino();
@@ -323,12 +323,12 @@ mod win_ffi {
 }
 
 #[cfg(windows)]
-fn file_identity(path: &Path) -> Option<(u64, u64)> {
+pub(crate) fn file_identity(path: &Path) -> Option<(u64, u64)> {
     win_ffi::windows_file_identity(&os_path(path))
 }
 
 #[cfg(not(any(unix, windows)))]
-fn file_identity(_path: &Path) -> Option<(u64, u64)> {
+pub(crate) fn file_identity(_path: &Path) -> Option<(u64, u64)> {
     None
 }
 
