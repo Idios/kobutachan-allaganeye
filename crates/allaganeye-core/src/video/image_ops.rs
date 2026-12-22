@@ -517,7 +517,7 @@ pub fn resize_area_f32(
 }
 
 /// In-place radix-2 Cooley-Tukey 1D FFT (`inverse = true` computes unscaled IFFT divided by `n`).
-fn fft_1d(re: &mut [f64], im: &mut [f64], inverse: bool) {
+pub(crate) fn fft_1d(re: &mut [f64], im: &mut [f64], inverse: bool) {
     let n = re.len();
     debug_assert!(n.is_power_of_two() && im.len() == n);
     let mut j = 0usize;
