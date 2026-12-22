@@ -1,0 +1,41 @@
+{
+  "compare_segments": {
+    "matched": 2,
+    "max_boundary_error": 2.0,
+    "missed": 1,
+    "spurious": 1
+  },
+  "domain": "presence_3_3b2",
+  "grids": {
+    "exact": [
+      0.0,
+      4.0,
+      8.0,
+      12.0,
+      16.0
+    ],
+    "non_div": [
+      0.0,
+      3.0,
+      6.0,
+      9.0
+    ],
+    "short": [
+      0.0
+    ],
+    "zero": []
+  },
+  "refine_bwd": 47.625,
+  "refine_fwd": 102.375,
+  "schema_version": 1,
+  "segment_presence": [
+    {
+      "end": 220.0,
+      "start": 100.0
+    },
+    {
+      "end": 620.0,
+      "start": 450.0
+    }
+  ]
+}
