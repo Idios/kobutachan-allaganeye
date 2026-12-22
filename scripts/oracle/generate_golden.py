@@ -29,6 +29,7 @@ from scripts.oracle.gen_export_ffmpeg_runner import generate_export_ffmpeg_runne
 from scripts.oracle.gen_export_pool import generate_export_pool_3_4c
 from scripts.oracle.gen_foundation import generate_foundation_3_1a
 from scripts.oracle.gen_gpu_detector import generate_gpu_detector_3_2c1
+from scripts.oracle.gen_highlights import generate_highlights_3_5b
 from scripts.oracle.gen_image_capture import generate_image_capture_3_2a1
 from scripts.oracle.gen_masked import generate_masked_3_3d
 from scripts.oracle.gen_presence import generate_presence_3_3b2
@@ -57,6 +58,7 @@ GENERATOR_REGISTRY: dict[str, Callable[[], dict[str, Any]]] = {
     "export_pool_3_4c": generate_export_pool_3_4c,
     "foundation_3_1a": generate_foundation_3_1a,
     "gpu_detector_3_2c1": generate_gpu_detector_3_2c1,
+    "highlights_3_5b": generate_highlights_3_5b,
     "image_capture_3_2a1": generate_image_capture_3_2a1,
     "masked_3_3d": generate_masked_3_3d,
     "presence_3_3b2": generate_presence_3_3b2,

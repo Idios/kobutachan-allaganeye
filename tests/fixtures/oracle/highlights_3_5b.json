@@ -1,0 +1,468 @@
+{
+  "direct_highlights": [
+    {
+      "end": 31.5,
+      "event_positions": [],
+      "index": 1,
+      "match_index": null,
+      "score": 0.4,
+      "signal_ids": [],
+      "start": 30.0
+    },
+    {
+      "end": 42.5,
+      "event_positions": [],
+      "index": 2,
+      "match_index": null,
+      "score": 0.4,
+      "signal_ids": [],
+      "start": 41.0
+    },
+    {
+      "end": 11.5,
+      "event_positions": [],
+      "index": 3,
+      "match_index": null,
+      "score": 0.252,
+      "signal_ids": [],
+      "start": 10.0
+    }
+  ],
+  "domain": "highlights_3_5b",
+  "events": [
+    {
+      "end": 11.5,
+      "match_index": 1,
+      "signal_id": "ko_indicator",
+      "timestamp": 10.0
+    },
+    {
+      "end": 15.5,
+      "match_index": 1,
+      "signal_id": "assist_indicator",
+      "timestamp": 14.0
+    },
+    {
+      "end": 19.5,
+      "match_index": 1,
+      "signal_id": "ko_indicator",
+      "timestamp": 18.0
+    },
+    {
+      "end": 20.0,
+      "match_index": 1,
+      "signal_id": "future_signal",
+      "timestamp": 19.0
+    },
+    {
+      "end": 101.5,
+      "match_index": 1.0,
+      "signal_id": "ko_indicator",
+      "timestamp": 100.0
+    },
+    {
+      "end": 103.5,
+      "match_index": 2.0,
+      "signal_id": "ko_indicator",
+      "timestamp": 102.0
+    },
+    {
+      "end": 301.0,
+      "match_index": null,
+      "signal_id": "assist_indicator",
+      "timestamp": 300.0
+    }
+  ],
+  "extreme_scores": {
+    "one_ko_1e308": 0.47,
+    "one_ko_absent_assist_1e308": 0.4,
+    "one_ko_default": 0.4,
+    "two_ko_1e308": 0.685
+  },
+  "matches": [
+    {
+      "end_time": 120.0,
+      "index": 1,
+      "start_time": 0.0
+    },
+    {
+      "end_time": 200.0,
+      "index": 2,
+      "start_time": 100.0
+    }
+  ],
+  "payloads_default": [
+    {
+      "end": 19.5,
+      "event_positions": [
+        1,
+        2,
+        3
+      ],
+      "index": 1,
+      "match_index": 1,
+      "score": 0.627,
+      "signal_ids": [
+        "ko_indicator",
+        "assist_indicator"
+      ],
+      "start": 10.0
+    },
+    {
+      "end": 101.5,
+      "event_positions": [
+        5
+      ],
+      "index": 2,
+      "match_index": 1,
+      "score": 0.4,
+      "signal_ids": [
+        "ko_indicator"
+      ],
+      "start": 100.0
+    },
+    {
+      "end": 103.5,
+      "event_positions": [
+        6
+      ],
+      "index": 3,
+      "match_index": 2,
+      "score": 0.4,
+      "signal_ids": [
+        "ko_indicator"
+      ],
+      "start": 102.0
+    },
+    {
+      "end": 301.0,
+      "event_positions": [
+        7
+      ],
+      "index": 4,
+      "match_index": null,
+      "score": 0.252,
+      "signal_ids": [
+        "assist_indicator"
+      ],
+      "start": 300.0
+    }
+  ],
+  "payloads_tight": [
+    {
+      "end": 11.5,
+      "event_positions": [
+        1
+      ],
+      "index": 1,
+      "match_index": 1,
+      "score": 0.58,
+      "signal_ids": [
+        "ko_indicator"
+      ],
+      "start": 10.0
+    },
+    {
+      "end": 19.5,
+      "event_positions": [
+        3
+      ],
+      "index": 2,
+      "match_index": 1,
+      "score": 0.58,
+      "signal_ids": [
+        "ko_indicator"
+      ],
+      "start": 18.0
+    },
+    {
+      "end": 101.5,
+      "event_positions": [
+        5
+      ],
+      "index": 3,
+      "match_index": 1,
+      "score": 0.58,
+      "signal_ids": [
+        "ko_indicator"
+      ],
+      "start": 100.0
+    },
+    {
+      "end": 103.5,
+      "event_positions": [
+        6
+      ],
+      "index": 4,
+      "match_index": 2,
+      "score": 0.58,
+      "signal_ids": [
+        "ko_indicator"
+      ],
+      "start": 102.0
+    },
+    {
+      "end": 15.5,
+      "event_positions": [
+        2
+      ],
+      "index": 5,
+      "match_index": 1,
+      "score": 0.432,
+      "signal_ids": [
+        "assist_indicator"
+      ],
+      "start": 14.0
+    },
+    {
+      "end": 301.0,
+      "event_positions": [
+        7
+      ],
+      "index": 6,
+      "match_index": null,
+      "score": 0.432,
+      "signal_ids": [
+        "assist_indicator"
+      ],
+      "start": 300.0
+    }
+  ],
+  "ranked_all": [
+    {
+      "end": 24.5,
+      "event_indexes": [
+        1,
+        2,
+        3
+      ],
+      "index": 1,
+      "match_index": 1,
+      "rank": 1,
+      "score": 0.627,
+      "signal_ids": [
+        "assist_indicator",
+        "ko_indicator"
+      ],
+      "start": 5.0
+    },
+    {
+      "end": 106.5,
+      "event_indexes": [
+        5
+      ],
+      "index": 2,
+      "match_index": 1,
+      "rank": 2,
+      "score": 0.4,
+      "signal_ids": [
+        "ko_indicator"
+      ],
+      "start": 95.0
+    },
+    {
+      "end": 108.5,
+      "event_indexes": [
+        6
+      ],
+      "index": 3,
+      "match_index": 2,
+      "rank": 3,
+      "score": 0.4,
+      "signal_ids": [
+        "ko_indicator"
+      ],
+      "start": 100.0
+    },
+    {
+      "end": 25.0,
+      "event_indexes": [
+        4
+      ],
+      "index": 4,
+      "match_index": 1,
+      "rank": 4,
+      "score": 0.0,
+      "signal_ids": [
+        "future_signal"
+      ],
+      "start": 14.0
+    }
+  ],
+  "ranked_top2": [
+    {
+      "end": 24.5,
+      "event_indexes": [
+        1,
+        2,
+        3
+      ],
+      "index": 1,
+      "match_index": 1,
+      "rank": 1,
+      "score": 0.627,
+      "signal_ids": [
+        "assist_indicator",
+        "ko_indicator"
+      ],
+      "start": 5.0
+    },
+    {
+      "end": 106.5,
+      "event_indexes": [
+        5
+      ],
+      "index": 2,
+      "match_index": 1,
+      "rank": 2,
+      "score": 0.4,
+      "signal_ids": [
+        "ko_indicator"
+      ],
+      "start": 95.0
+    }
+  ],
+  "raw_highlights_dirty": [
+    {
+      "end": 19.5,
+      "event_positions": [
+        1.0,
+        2,
+        3
+      ],
+      "extra_field": "dropped",
+      "index": 1,
+      "match_index": 1.0,
+      "score": 0.725,
+      "signal_ids": [
+        "ko_indicator",
+        "assist_indicator"
+      ],
+      "start": 10
+    },
+    {
+      "end": 301,
+      "event_positions": [
+        7
+      ],
+      "index": 2,
+      "match_index": null,
+      "score": 0.2,
+      "signal_ids": [
+        "assist_indicator"
+      ],
+      "start": 300
+    },
+    {
+      "end": 2,
+      "event_positions": [
+        1
+      ],
+      "index": 0,
+      "match_index": 1,
+      "score": 0.5,
+      "signal_ids": [
+        "ko"
+      ],
+      "start": 1
+    },
+    {
+      "end": 2,
+      "event_positions": [
+        1
+      ],
+      "index": 3,
+      "match_index": 1,
+      "score": 0.5,
+      "signal_ids": [
+        "ko"
+      ],
+      "start": 5
+    },
+    {
+      "end": 2,
+      "event_positions": [
+        1
+      ],
+      "index": 4,
+      "match_index": 1,
+      "score": 1.2,
+      "signal_ids": [
+        "ko"
+      ],
+      "start": 1
+    },
+    {
+      "end": 2,
+      "event_positions": [
+        99
+      ],
+      "index": 5,
+      "match_index": 1,
+      "score": 0.5,
+      "signal_ids": [
+        "ko"
+      ],
+      "start": 1
+    },
+    {
+      "end": 2,
+      "event_positions": [
+        1,
+        1
+      ],
+      "index": 6,
+      "match_index": 1,
+      "score": 0.5,
+      "signal_ids": [
+        "ko"
+      ],
+      "start": 1
+    },
+    {
+      "end": 2,
+      "event_positions": [
+        1
+      ],
+      "index": 7,
+      "match_index": 1,
+      "score": 0.5,
+      "signal_ids": [
+        ""
+      ],
+      "start": 1
+    }
+  ],
+  "sanitized_highlights": [
+    {
+      "end": 19.5,
+      "event_positions": [
+        1,
+        2,
+        3
+      ],
+      "index": 1,
+      "match_index": 1,
+      "score": 0.725,
+      "signal_ids": [
+        "ko_indicator",
+        "assist_indicator"
+      ],
+      "start": 10.0
+    },
+    {
+      "end": 301.0,
+      "event_positions": [
+        7
+      ],
+      "index": 2,
+      "match_index": null,
+      "score": 0.2,
+      "signal_ids": [
+        "assist_indicator"
+      ],
+      "start": 300.0
+    }
+  ],
+  "schema_version": 1
+}

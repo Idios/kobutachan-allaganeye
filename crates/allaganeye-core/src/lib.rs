@@ -26,13 +26,15 @@
 //! `PR 3-4b1` adds `export::ffmpeg_runner` (failure patterns, argv, atomic partial lifecycle, progress parser);
 //! `PR 3-4b2` completes `export::ffmpeg_runner` (bounded stderr ring pump, `run_single_attempt`, 3-tier fallback);
 //! `PR 3-4c` adds `export::pool` (parallel match-export worker pool and `--name-pattern` sandbox);
-//! `PR 3-5a` adds `export::clips` (proximity bundling, highlight clip planning, overlap splitting).
+//! `PR 3-5a` adds `export::clips` (proximity bundling, highlight clip planning, overlap splitting);
+//! `PR 3-5b` adds `highlights::{scoring, selection}` (L6 streak scoring, L7 sanitization and ranking).
 
 pub mod config;
 pub mod detection;
 pub mod error;
 pub mod export;
 pub mod ffmpeg_path;
+pub mod highlights;
 pub mod integrity;
 pub mod pipeline;
 pub mod system_info;
