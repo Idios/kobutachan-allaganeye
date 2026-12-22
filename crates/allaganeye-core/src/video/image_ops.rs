@@ -354,3 +354,397 @@ pub fn canny_edges_u8(
 
     state.into_iter().map(|s| if s == 2 { 255 } else { 0 }).collect()
 }
+
+/// Separable `ksize x ksize` normalized box blur matching `cv2.blur(src_f32, (k, k))` (`BORDER_REFLECT_101`).
+pub fn box_blur_f32(src: &[f32], height: usize, width: usize, ksize: usize) -> Vec<f32> {
+    let Some(len) = height.checked_mul(width) else {
+        return Vec::new();
+    };
+    if height == 0 || width == 0 || src.len() < len {
+        return Vec::new();
+    }
+    if ksize <= 1 {
+        return src[..len].to_vec();
+    }
+    let lo = (ksize / 2) as isize;
+    let hi = (ksize - 1) as isize - lo;
+    let inv_k = 1.0 / (ksize as f64);
+    let mut tmp = vec![0.0f64; len];
+    for y in 0..height {
+        let row = y * width;
+        for x in 0..width {
+            let mut sum = 0.0f64;
+            for dx in -lo..=hi {
+                let sx = reflect101(x as isize + dx, width);
+                sum += f64::from(src[row + sx]);
+            }
+            tmp[row + x] = sum * inv_k;
+        }
+    }
+    let mut out = vec![0.0f32; len];
+    for y in 0..height {
+        let mut sy_idx = Vec::with_capacity(ksize);
+        for dy in -lo..=hi {
+            sy_idx.push(reflect101(y as isize + dy, height) * width);
+        }
+        let dst_row = y * width;
+        for x in 0..width {
+            let mut sum = 0.0f64;
+            for &src_row in &sy_idx {
+                sum += tmp[src_row + x];
+            }
+            out[dst_row + x] = (sum * inv_k) as f32;
+        }
+    }
+    out
+}
+
+fn resize_area_f64_core(
+    src: &[f64],
+    src_h: usize,
+    src_w: usize,
+    dst_h: usize,
+    dst_w: usize,
+) -> Vec<f64> {
+    if src_h == 0 || src_w == 0 || dst_h == 0 || dst_w == 0 || src.len() < src_h * src_w {
+        return Vec::new();
+    }
+    if src_h == dst_h && src_w == dst_w {
+        return src[..src_h * src_w].to_vec();
+    }
+    let scale_x = (src_w as f64) / (dst_w as f64);
+    let scale_y = (src_h as f64) / (dst_h as f64);
+    let mut out = vec![0.0f64; dst_h * dst_w];
+    if scale_x >= 1.0 && scale_y >= 1.0 {
+        // Exact OpenCV INTER_AREA downscale (separable horizontal then vertical area integration).
+        let mut horiz = vec![0.0f64; src_h * dst_w];
+        let inv_sx = 1.0 / scale_x;
+        let inv_sy = 1.0 / scale_y;
+        for dx in 0..dst_w {
+            let fx0 = (dx as f64) * scale_x;
+            let fx1 = ((dx + 1) as f64) * scale_x;
+            let sx0 = fx0.floor() as usize;
+            let sx1 = (fx1.ceil() as usize).min(src_w);
+            for sy in 0..src_h {
+                let row = sy * src_w;
+                let mut acc = 0.0f64;
+                for sx in sx0..sx1 {
+                    let wx = fx1.min((sx + 1) as f64) - fx0.max(sx as f64);
+                    acc += src[row + sx] * wx;
+                }
+                horiz[sy * dst_w + dx] = acc * inv_sx;
+            }
+        }
+        for dy in 0..dst_h {
+            let fy0 = (dy as f64) * scale_y;
+            let fy1 = ((dy + 1) as f64) * scale_y;
+            let sy0 = fy0.floor() as usize;
+            let sy1 = (fy1.ceil() as usize).min(src_h);
+            let dst_row = dy * dst_w;
+            for sy in sy0..sy1 {
+                let wy = (fy1.min((sy + 1) as f64) - fy0.max(sy as f64)) * inv_sy;
+                let src_row = &horiz[sy * dst_w..(sy + 1) * dst_w];
+                let dst_slice = &mut out[dst_row..dst_row + dst_w];
+                for (d, &s) in dst_slice.iter_mut().zip(src_row) {
+                    *d += s * wy;
+                }
+            }
+        }
+    } else {
+        // OpenCV INTER_AREA upscale (inverse-scale bilinear interpolation).
+        let inv_sx = (dst_w as f64) / (src_w as f64);
+        let inv_sy = (dst_h as f64) / (src_h as f64);
+        for dy in 0..dst_h {
+            let sy = ((dy as f64) * scale_y).floor() as usize;
+            let raw_fy = ((dy + 1) as f64) - ((sy + 1) as f64) * inv_sy;
+            let fy = if raw_fy <= 0.0 {
+                0.0
+            } else {
+                raw_fy - raw_fy.floor()
+            };
+            let sy0 = sy.min(src_h - 1);
+            let sy1 = (sy + 1).min(src_h - 1);
+            let row0 = sy0 * src_w;
+            let row1 = sy1 * src_w;
+            let dst_row = dy * dst_w;
+            for dx in 0..dst_w {
+                let sx = ((dx as f64) * scale_x).floor() as usize;
+                let raw_fx = ((dx + 1) as f64) - ((sx + 1) as f64) * inv_sx;
+                let fx = if raw_fx <= 0.0 {
+                    0.0
+                } else {
+                    raw_fx - raw_fx.floor()
+                };
+                let sx0 = sx.min(src_w - 1);
+                let sx1 = (sx + 1).min(src_w - 1);
+                let v0 = src[row0 + sx0] * (1.0 - fx) + src[row0 + sx1] * fx;
+                let v1 = src[row1 + sx0] * (1.0 - fx) + src[row1 + sx1] * fx;
+                out[dst_row + dx] = v0 * (1.0 - fy) + v1 * fy;
+            }
+        }
+    }
+    out
+}
+
+/// Resize an 8-bit grayscale image matching `cv2.resize(..., interpolation=cv2.INTER_AREA)`.
+pub fn resize_area_u8(
+    src: &[u8],
+    src_h: usize,
+    src_w: usize,
+    dst_h: usize,
+    dst_w: usize,
+) -> Vec<u8> {
+    let src_f: Vec<f64> = src.iter().map(|&b| f64::from(b)).collect();
+    resize_area_f64_core(&src_f, src_h, src_w, dst_h, dst_w)
+        .into_iter()
+        .map(|v| v.round_ties_even().clamp(0.0, 255.0) as u8)
+        .collect()
+}
+
+/// Resize an `f32` grayscale image matching `cv2.resize(..., interpolation=cv2.INTER_AREA)`.
+pub fn resize_area_f32(
+    src: &[f32],
+    src_h: usize,
+    src_w: usize,
+    dst_h: usize,
+    dst_w: usize,
+) -> Vec<f32> {
+    let src_f: Vec<f64> = src.iter().map(|&v| f64::from(v)).collect();
+    resize_area_f64_core(&src_f, src_h, src_w, dst_h, dst_w)
+        .into_iter()
+        .map(|v| v as f32)
+        .collect()
+}
+
+/// In-place radix-2 Cooley-Tukey 1D FFT (`inverse = true` computes unscaled IFFT divided by `n`).
+fn fft_1d(re: &mut [f64], im: &mut [f64], inverse: bool) {
+    let n = re.len();
+    debug_assert!(n.is_power_of_two() && im.len() == n);
+    let mut j = 0usize;
+    for i in 1..n {
+        let mut bit = n >> 1;
+        while j & bit != 0 {
+            j ^= bit;
+            bit >>= 1;
+        }
+        j ^= bit;
+        if i < j {
+            re.swap(i, j);
+            im.swap(i, j);
+        }
+    }
+    let sign = if inverse { 1.0 } else { -1.0 };
+    let mut len = 2usize;
+    while len <= n {
+        let half = len >> 1;
+        let angle = sign * std::f64::consts::TAU / (len as f64);
+        let (w_im_step, w_re_step) = angle.sin_cos();
+        for start in (0..n).step_by(len) {
+            let (mut wr, mut wi) = (1.0f64, 0.0f64);
+            for k in 0..half {
+                let u_r = re[start + k];
+                let u_i = im[start + k];
+                let v_r = re[start + k + half] * wr - im[start + k + half] * wi;
+                let v_i = re[start + k + half] * wi + im[start + k + half] * wr;
+                re[start + k] = u_r + v_r;
+                im[start + k] = u_i + v_i;
+                re[start + k + half] = u_r - v_r;
+                im[start + k + half] = u_i - v_i;
+                let next_wr = wr * w_re_step - wi * w_im_step;
+                wi = wr * w_im_step + wi * w_re_step;
+                wr = next_wr;
+            }
+        }
+        len <<= 1;
+    }
+    if inverse {
+        let inv_n = 1.0 / (n as f64);
+        for (r, i) in re.iter_mut().zip(im.iter_mut()) {
+            *r *= inv_n;
+            *i *= inv_n;
+        }
+    }
+}
+
+fn fft_2d(re: &mut [f64], im: &mut [f64], rows: usize, cols: usize, inverse: bool) {
+    for r in 0..rows {
+        let off = r * cols;
+        fft_1d(&mut re[off..off + cols], &mut im[off..off + cols], inverse);
+    }
+    let mut col_re = vec![0.0f64; rows];
+    let mut col_im = vec![0.0f64; rows];
+    for c in 0..cols {
+        for r in 0..rows {
+            col_re[r] = re[r * cols + c];
+            col_im[r] = im[r * cols + c];
+        }
+        fft_1d(&mut col_re, &mut col_im, inverse);
+        for r in 0..rows {
+            re[r * cols + c] = col_re[r];
+            im[r * cols + c] = col_im[r];
+        }
+    }
+}
+
+/// Valid 2D cross-correlation matching `cv2.matchTemplate(img, tpl, cv2.TM_CCORR)`.
+///
+/// Uses a SIMD-friendly row loop for small inputs and pure-Rust radix-2 2D FFT for large inputs.
+pub fn match_template_ccorr_f32(
+    img: &[f32],
+    img_h: usize,
+    img_w: usize,
+    tpl: &[f32],
+    tpl_h: usize,
+    tpl_w: usize,
+) -> Vec<f32> {
+    if tpl_h == 0
+        || tpl_w == 0
+        || img_h < tpl_h
+        || img_w < tpl_w
+        || img.len() < img_h * img_w
+        || tpl.len() < tpl_h * tpl_w
+    {
+        return Vec::new();
+    }
+    let res_h = img_h - tpl_h + 1;
+    let res_w = img_w - tpl_w + 1;
+    let ops = (res_h as u64)
+        .saturating_mul(res_w as u64)
+        .saturating_mul(tpl_h as u64)
+        .saturating_mul(tpl_w as u64);
+    if ops <= 4_000_000 {
+        let mut out = vec![0.0f32; res_h * res_w];
+        for ky in 0..tpl_h {
+            let tpl_row = ky * tpl_w;
+            for kx in 0..tpl_w {
+                let w = tpl[tpl_row + kx];
+                if w == 0.0 {
+                    continue;
+                }
+                for y in 0..res_h {
+                    let src = &img[(y + ky) * img_w + kx..(y + ky) * img_w + kx + res_w];
+                    let dst = &mut out[y * res_w..(y + 1) * res_w];
+                    for (d, &s) in dst.iter_mut().zip(src) {
+                        *d += s * w;
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    // Radix-2 2D FFT correlation: IFFT(FFT(img) * conj(FFT(tpl))).
+    let fft_h = img_h.next_power_of_two();
+    let fft_w = img_w.next_power_of_two();
+    let total = fft_h * fft_w;
+    let mut a_re = vec![0.0f64; total];
+    let mut a_im = vec![0.0f64; total];
+    for y in 0..img_h {
+        for x in 0..img_w {
+            a_re[y * fft_w + x] = f64::from(img[y * img_w + x]);
+        }
+    }
+    let mut b_re = vec![0.0f64; total];
+    let mut b_im = vec![0.0f64; total];
+    for y in 0..tpl_h {
+        for x in 0..tpl_w {
+            b_re[y * fft_w + x] = f64::from(tpl[y * tpl_w + x]);
+        }
+    }
+    fft_2d(&mut a_re, &mut a_im, fft_h, fft_w, false);
+    fft_2d(&mut b_re, &mut b_im, fft_h, fft_w, false);
+    for i in 0..total {
+        // (a_re + i a_im) * (b_re - i b_im)
+        let r = a_re[i] * b_re[i] + a_im[i] * b_im[i];
+        let im = a_im[i] * b_re[i] - a_re[i] * b_im[i];
+        a_re[i] = r;
+        a_im[i] = im;
+    }
+    fft_2d(&mut a_re, &mut a_im, fft_h, fft_w, true);
+    let mut out = Vec::with_capacity(res_h * res_w);
+    for y in 0..res_h {
+        let off = y * fft_w;
+        for x in 0..res_w {
+            out.push(a_re[off + x] as f32);
+        }
+    }
+    out
+}
+
+/// Zero-mean normalized cross-correlation matching `cv2.matchTemplate(img, tpl, cv2.TM_CCOEFF_NORMED)`.
+pub fn match_template_ccoeff_normed_f32(
+    img: &[f32],
+    img_h: usize,
+    img_w: usize,
+    tpl: &[f32],
+    tpl_h: usize,
+    tpl_w: usize,
+) -> Vec<f32> {
+    if tpl_h == 0
+        || tpl_w == 0
+        || img_h < tpl_h
+        || img_w < tpl_w
+        || img.len() < img_h * img_w
+        || tpl.len() < tpl_h * tpl_w
+    {
+        return Vec::new();
+    }
+    let n = (tpl_h * tpl_w) as f64;
+    let t_mean = tpl[..tpl_h * tpl_w]
+        .iter()
+        .map(|&v| f64::from(v))
+        .sum::<f64>()
+        / n;
+    let mut t_zero = Vec::with_capacity(tpl_h * tpl_w);
+    let mut t_norm_sq = 0.0f64;
+    for &v in &tpl[..tpl_h * tpl_w] {
+        let d = f64::from(v) - t_mean;
+        t_norm_sq += d * d;
+        t_zero.push(d as f32);
+    }
+    let res_h = img_h - tpl_h + 1;
+    let res_w = img_w - tpl_w + 1;
+    if t_norm_sq <= 1e-12 {
+        return vec![0.0f32; res_h * res_w];
+    }
+    let corr = match_template_ccorr_f32(img, img_h, img_w, &t_zero, tpl_h, tpl_w);
+
+    // 2D integral images for exact O(HW) window variance.
+    let stride = img_w + 1;
+    let mut int_sum = vec![0.0f64; (img_h + 1) * stride];
+    let mut int_sq = vec![0.0f64; (img_h + 1) * stride];
+    for y in 0..img_h {
+        let mut row_s = 0.0f64;
+        let mut row_s2 = 0.0f64;
+        for x in 0..img_w {
+            let v = f64::from(img[y * img_w + x]);
+            row_s += v;
+            row_s2 += v * v;
+            let idx = (y + 1) * stride + (x + 1);
+            let above = y * stride + (x + 1);
+            int_sum[idx] = int_sum[above] + row_s;
+            int_sq[idx] = int_sq[above] + row_s2;
+        }
+    }
+
+    let mut out = vec![0.0f32; res_h * res_w];
+    for y in 0..res_h {
+        let y0 = y * stride;
+        let y1 = (y + tpl_h) * stride;
+        for x in 0..res_w {
+            let x0 = x;
+            let x1 = x + tpl_w;
+            let s = int_sum[y1 + x1] - int_sum[y0 + x1] - int_sum[y1 + x0] + int_sum[y0 + x0];
+            let s2 = int_sq[y1 + x1] - int_sq[y0 + x1] - int_sq[y1 + x0] + int_sq[y0 + x0];
+            let var_p = (s2 - (s * s) / n).max(0.0);
+            let denom = (var_p * t_norm_sq).sqrt();
+            let idx = y * res_w + x;
+            out[idx] = if denom > 1e-12 {
+                (f64::from(corr[idx]) / denom).clamp(-1.0, 1.0) as f32
+            } else {
+                0.0
+            };
+        }
+    }
+    out
+}
