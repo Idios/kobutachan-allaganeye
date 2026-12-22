@@ -587,7 +587,7 @@
       "test_funcs": 67,
       "category": "port-to-rust",
       "target_pr": "PR 3-4",
-      "status": "in-progress",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::export::ffmpeg_runner",
       "decouple_required": false
     },
