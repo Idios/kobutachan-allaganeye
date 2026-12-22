@@ -18,7 +18,8 @@
 //! `PR 3-2e2b` adds `pipeline::split_matches` orchestration;
 //! `PR 3-3a` adds `image_ops::connected_components_8` and full `video::capture_region` detectors;
 //! `PR 3-3b1` adds `image_ops` morphology/Canny and `video::areamap`;
-//! `PR 3-3b2` adds `video::presence` and its offline ground-truth harness.
+//! `PR 3-3b2` adds `video::presence` and its offline ground-truth harness;
+//! `PR 3-3c1` adds pure `video::vtuber_timeline` V2-V3 algorithms.
 
 pub mod config;
 pub mod detection;

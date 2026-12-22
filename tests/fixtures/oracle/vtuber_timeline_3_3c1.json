@@ -1,0 +1,121 @@
+{
+  "adjudicate_gap": {
+    "all_unknown": "boundary",
+    "boundary_blackout": "boundary",
+    "flicker_merge": "merge",
+    "frozen": "boundary",
+    "low_rate": "boundary",
+    "merge": "merge"
+  },
+  "band_slices": {
+    "edge": [
+      0,
+      1080,
+      0,
+      1920
+    ],
+    "mid": [
+      10,
+      76,
+      600,
+      1301
+    ]
+  },
+  "blackout_runs": [
+    [
+      1,
+      2
+    ],
+    [
+      5,
+      9
+    ],
+    [
+      11,
+      11
+    ],
+    [
+      13,
+      13
+    ]
+  ],
+  "boundary_blackout_runs": [
+    [
+      5,
+      9
+    ],
+    [
+      11,
+      11
+    ],
+    [
+      13,
+      13
+    ]
+  ],
+  "domain": "vtuber_timeline_3_3c1",
+  "evidence_flags": [
+    true,
+    false,
+    false,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    true
+  ],
+  "peek": {
+    "flicker": false,
+    "one_probe": false,
+    "two_probe": true
+  },
+  "schema_version": 1,
+  "segment_timeline": [
+    {
+      "end": 550.0,
+      "start": 20.0,
+      "type": "fl_match"
+    }
+  ],
+  "snap_end": {
+    "normal": 105.0,
+    "rescue": 187.0,
+    "sparse": 120.0
+  },
+  "snap_segment_edges": {
+    "cross": [
+      105.0,
+      105.0
+    ],
+    "normal": [
+      105.0,
+      176.0
+    ]
+  },
+  "snap_start": {
+    "p1": 171.0,
+    "p2": 193.0,
+    "p3": 165.0
+  },
+  "snap_window_ext": [
+    4.0,
+    2.0
+  ],
+  "tolerant_runs": [
+    [
+      0,
+      11
+    ],
+    [
+      23,
+      25
+    ]
+  ]
+}
