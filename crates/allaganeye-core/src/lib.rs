@@ -13,7 +13,8 @@
 //! `PR 3-2d1` adds `video::detector` (CPU scan, Pass 2, trailing flag);
 //! `PR 3-2d2` adds `video::detector::detect_match_boundaries*` orchestration and `PR 3-3` extension hooks;
 //! `PR 3-2e1a` adds `pipeline::helpers` and `system_info::disk_free_bytes`;
-//! `PR 3-2e1b` adds `pipeline::metadata`.
+//! `PR 3-2e1b` adds `pipeline::metadata`;
+//! `PR 3-2e2a` adds `pipeline::{cache, display}`.
 
 pub mod config;
 pub mod detection;

@@ -1,0 +1,362 @@
+{
+  "capture_regions_from_cache_data": [
+    {
+      "data": {
+        "capture_regions": {
+          "coarse": {
+            "confidence": 0.9,
+            "h": 0.042,
+            "source": "band",
+            "w": 0.76,
+            "x": 0.1,
+            "y": 0.0
+          },
+          "fallback_reason": null,
+          "segments": []
+        },
+        "params": {
+          "vtuber": false
+        }
+      },
+      "expected": {
+        "coarse": {
+          "confidence": 0.9,
+          "h": 0.042,
+          "source": "band",
+          "w": 0.76,
+          "x": 0.1,
+          "y": 0.0
+        },
+        "fallback_reason": null,
+        "segments": []
+      }
+    },
+    {
+      "data": {
+        "capture_regions": {
+          "coarse": {
+            "confidence": 0.9,
+            "h": 0.5,
+            "source": "band",
+            "w": 0.5,
+            "x": "oops",
+            "y": 0.0
+          },
+          "fallback_reason": null,
+          "segments": []
+        },
+        "params": {
+          "vtuber": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "data": {
+        "masked_fallback_used": false,
+        "params": {
+          "vtuber": false
+        }
+      },
+      "expected": {
+        "coarse": {
+          "confidence": 1.0,
+          "h": 1.0,
+          "source": "fallback",
+          "w": 1.0,
+          "x": 0.0,
+          "y": 0.0
+        },
+        "fallback_reason": null,
+        "segments": []
+      }
+    },
+    {
+      "data": {
+        "masked_fallback_used": false,
+        "params": {
+          "vtuber": true
+        }
+      },
+      "expected": null
+    },
+    {
+      "data": {
+        "masked_fallback_used": true,
+        "params": {
+          "vtuber": false
+        }
+      },
+      "expected": null
+    },
+    {
+      "data": {
+        "capture_regions": null,
+        "masked_fallback_used": false,
+        "params": {
+          "vtuber": false
+        }
+      },
+      "expected": {
+        "coarse": {
+          "confidence": 1.0,
+          "h": 1.0,
+          "source": "fallback",
+          "w": 1.0,
+          "x": 0.0,
+          "y": 0.0
+        },
+        "fallback_reason": null,
+        "segments": []
+      }
+    }
+  ],
+  "domain": "split_cache_display_3_2e2a",
+  "format_cache_hit_params": [
+    {
+      "lines": [
+        "Cache hit: detection params from .detection_cache.json",
+        "  sample_interval=1.0s, threshold=15.0, min_match=300.0s, min_blackout=3.0s, audio=frozen, vtuber=off, masked=off, keep_trailing=off, masked_fallback=off, region=band(0.10,0.00,0.76,0.04)"
+      ],
+      "name": "obs",
+      "raw": "{\"params\": {\"sample_interval\": 1.0, \"blackout_threshold\": 15.0, \"min_match_duration\": 300.0, \"min_blackout_duration\": 3.0, \"no_audio\": false, \"vtuber\": false, \"masked\": false, \"keep_trailing\": false, \"masked_algo\": 3, \"vtuber_algo\": 7}, \"capture_regions\": {\"coarse\": {\"x\": 0.1, \"y\": 0.0, \"w\": 0.76, \"h\": 0.042, \"confidence\": 0.9, \"source\": \"band\"}, \"segments\": [], \"fallback_reason\": null}}"
+    },
+    {
+      "lines": [
+        "Cache hit: detection params from .detection_cache.json",
+        "  sample_interval=1.0s, threshold=15.0, min_match=300.0s, min_blackout=3.0s, audio=frozen, vtuber=on, masked=off, keep_trailing=off, masked_fallback=off, vtuber_algo=7, region=band(0.10,0.00,0.76,0.04)"
+      ],
+      "name": "vtuber",
+      "raw": "{\"params\": {\"sample_interval\": 1.0, \"blackout_threshold\": 15.0, \"min_match_duration\": 300.0, \"min_blackout_duration\": 3.0, \"no_audio\": false, \"vtuber\": true, \"masked\": false, \"keep_trailing\": false, \"masked_algo\": 3, \"vtuber_algo\": 7}, \"capture_regions\": {\"coarse\": {\"x\": 0.1, \"y\": 0.0, \"w\": 0.76, \"h\": 0.042, \"confidence\": 0.9, \"source\": \"band\"}, \"segments\": [], \"fallback_reason\": null}}"
+    },
+    {
+      "lines": [
+        "Cache hit: detection params from .detection_cache.json",
+        "  sample_interval=1.0s, threshold=15.0, min_match=300.0s, min_blackout=3.0s, audio=frozen, vtuber=off, masked=on, keep_trailing=on, masked_fallback=off, masked_algo=3, region=unknown"
+      ],
+      "name": "masked",
+      "raw": "{\"params\": {\"sample_interval\": 1.0, \"blackout_threshold\": 15.0, \"min_match_duration\": 300.0, \"min_blackout_duration\": 3.0, \"no_audio\": false, \"vtuber\": false, \"masked\": true, \"keep_trailing\": true, \"masked_algo\": 3, \"vtuber_algo\": 7}, \"masked_fallback_used\": false}"
+    },
+    {
+      "lines": [
+        "Cache hit: detection params from .detection_cache.json",
+        "  sample_interval=1.0s, threshold=15.0, min_match=300.0s, min_blackout=3.0s, audio=frozen, vtuber=off, masked=off, keep_trailing=off, masked_fallback=on, masked_algo=3, region=unknown"
+      ],
+      "name": "auto_fallback",
+      "raw": "{\"params\": {\"sample_interval\": 1.0, \"blackout_threshold\": 15.0, \"min_match_duration\": 300.0, \"min_blackout_duration\": 3.0, \"no_audio\": false, \"vtuber\": false, \"masked\": false, \"keep_trailing\": false, \"masked_algo\": 3, \"vtuber_algo\": 7}, \"masked_fallback_used\": true}"
+    },
+    {
+      "lines": [
+        "Cache hit: detection params from .detection_cache.json",
+        "  sample_interval=1.0s, threshold=15.0, min_match=300.0s, min_blackout=3.0s, audio=frozen, vtuber=on, masked=on, keep_trailing=off, masked_fallback=off, masked_algo=?, vtuber_algo=?, region=invalid"
+      ],
+      "name": "broken_algos",
+      "raw": "{\"params\": {\"sample_interval\": 1.0, \"blackout_threshold\": 15.0, \"min_match_duration\": 300.0, \"min_blackout_duration\": 3.0, \"no_audio\": false, \"vtuber\": true, \"masked\": true, \"keep_trailing\": false, \"masked_algo\": \"x\", \"vtuber_algo\": \"x\"}, \"capture_regions\": {\"coarse\": {\"x\": \"oops\", \"y\": 0.0, \"w\": 0.5, \"h\": 0.5, \"confidence\": 0.9, \"source\": \"band\"}, \"segments\": [], \"fallback_reason\": null}}"
+    },
+    {
+      "lines": [
+        "Cache hit: detection params from .detection_cache.json",
+        "  (unavailable: cache file has no params section)"
+      ],
+      "name": "missing_params",
+      "raw": "{}"
+    },
+    {
+      "lines": [
+        "Cache hit: detection params from .detection_cache.json",
+        "  (unavailable: cache file has no params section)"
+      ],
+      "name": "empty_params",
+      "raw": "{\"params\": {}}"
+    },
+    {
+      "lines": [
+        "Cache hit: detection params from .detection_cache.json",
+        "  (unavailable: cache file has no params section)"
+      ],
+      "name": "non_dict_params",
+      "raw": "{\"params\": []}"
+    },
+    {
+      "lines": [
+        "Cache hit: detection params from .detection_cache.json",
+        "  (unavailable: cache file is not valid JSON)"
+      ],
+      "name": "invalid_json",
+      "raw": "{broken"
+    }
+  ],
+  "format_detection_stats_lines": [
+    {
+      "lines": [],
+      "name": "empty",
+      "stats": {}
+    },
+    {
+      "lines": [
+        "  Pass 1 (CPU): 100 samples, 5 blackout frames (5.0%), 0m12s",
+        "  Pass 2: 4 regions refined, 0m03s",
+        "  Scorebar: 2 match_boundary, 1 in_match, 1 non_fl, 0m04s",
+        "  Filter: 3 candidates -> 1 matches",
+        "    1 dropped (below min_match_duration)",
+        "    1 dropped (other)",
+        "  + 1 unknown match (録画途中試合)"
+      ],
+      "name": "obs_full",
+      "stats": {
+        "audio_promotions": 0,
+        "filter_candidates": 3,
+        "filter_drops": {
+          "below_min_match_duration": 1,
+          "other": 1
+        },
+        "filter_unknown": 1,
+        "mode": "CPU",
+        "pass1_blackout_frames": 5,
+        "pass1_elapsed_s": 12.0,
+        "pass1_samples": 100,
+        "pass2_elapsed_s": 3.0,
+        "pass2_regions": 4,
+        "scorebar_elapsed_s": 4.0,
+        "scorebar_in_match": 1,
+        "scorebar_match_boundary": 2,
+        "scorebar_non_fl": 1
+      }
+    },
+    {
+      "lines": [
+        "  Scorebar: 2 match_boundary, 0 in_match, 0 non_fl, 2 unknown",
+        "  Audio promotion: 1 in_match -> match_boundary",
+        "  Filter: 2 candidates -> 2 matches",
+        "  + 2 unknown matches (録画途中試合)"
+      ],
+      "name": "plural_and_promo",
+      "stats": {
+        "audio_promotions": 1,
+        "filter_candidates": 2,
+        "filter_drops": {
+          "below_min_match_duration": 0
+        },
+        "filter_unknown": 2,
+        "scorebar_in_match": 0,
+        "scorebar_match_boundary": 2,
+        "scorebar_non_fl": 0,
+        "scorebar_unknown": 2
+      }
+    },
+    {
+      "lines": [],
+      "name": "whole_video_fallback",
+      "stats": {
+        "filter_candidates": 0,
+        "filter_drops": {}
+      }
+    },
+    {
+      "lines": [
+        "  masked L2 validation: 2 segment(s) dropped (below quorum)",
+        "  masked L2 zero-gap merge: 1 pair(s) merged (flank flicker split)",
+        "  Timeline (vtuber): 120 probes, anchor conf 0.88",
+        "  V3: 6 gaps tested, 2 merged, 1 peek-overridden; V4: 3 dropped, 1 low-confidence"
+      ],
+      "name": "masked_and_vtuber",
+      "stats": {
+        "masked_l2_zero_gap_merges": 1,
+        "masked_segments_dropped": 2,
+        "vtuber_anchor_confidence": 0.875,
+        "vtuber_gaps_merged": 2,
+        "vtuber_gaps_tested": 6,
+        "vtuber_low_confidence_segments": 1,
+        "vtuber_merge_overridden": 1,
+        "vtuber_timeline_probes": 120,
+        "vtuber_v4_dropped": 3
+      }
+    }
+  ],
+  "format_gaps_lines": {
+    "gaps": [
+      {
+        "duration": 400.0,
+        "end": 800.0,
+        "start": 400.0
+      },
+      {
+        "duration": 500.0,
+        "end": 1700.5,
+        "start": 1200.5
+      }
+    ],
+    "lines": [
+      "",
+      "  Gap: 06:40 - 13:20 (6m40s)",
+      "  Gap: 20:00 - 28:20 (8m20s)"
+    ]
+  },
+  "format_results_lines": [
+    {
+      "boundaries": [
+        {
+          "end": 600.0,
+          "start": 0.0,
+          "type": "fl_match"
+        },
+        {
+          "end": 1200.0,
+          "start": 610.0,
+          "type": "fl_match"
+        }
+      ],
+      "cached": false,
+      "duration": 1800.5,
+      "lines": [
+        "Detected 2 match(es) in input.mp4 (30:00)",
+        "",
+        "  Match 1:   00:00 -   10:00  (10m00s)",
+        "  Match 2:   10:10 -   20:00  (9m50s)"
+      ],
+      "name": "input.mp4"
+    },
+    {
+      "boundaries": [
+        {
+          "end": 917.0,
+          "start": 0.0,
+          "type": "unknown"
+        },
+        {
+          "end": 2091.0,
+          "start": 1129.0,
+          "type": "fl_match"
+        }
+      ],
+      "cached": true,
+      "duration": 4000.0,
+      "lines": [
+        "Detected 2 match(es) in obs.mkv (1:06:40) (cached)",
+        "",
+        "  Match 1:   00:00 -   15:17  (15m17s)  [unknown]",
+        "  Match 2:   18:49 -   34:51  (16m02s)"
+      ],
+      "name": "obs.mkv"
+    }
+  ],
+  "masked_fallback_from_cache_data": [
+    {
+      "data": {},
+      "expected": false
+    },
+    {
+      "data": {
+        "masked_fallback_used": false
+      },
+      "expected": false
+    },
+    {
+      "data": {
+        "masked_fallback_used": true
+      },
+      "expected": true
+    }
+  ],
+  "schema_version": 1
+}
