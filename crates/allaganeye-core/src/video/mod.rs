@@ -2,6 +2,7 @@
 //! scorebar evaluation, detector algorithms, and FFmpeg splitting
 //! (port of `allaganeye/video/*`).
 
+pub mod areamap;
 pub mod capture_region;
 pub mod detector;
 pub mod detector_alg;

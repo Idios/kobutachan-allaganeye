@@ -311,7 +311,7 @@
       "test_funcs": 27,
       "category": "port-to-rust",
       "target_pr": "PR 3-3",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-core::video::areamap",
       "decouple_required": false
     },
