@@ -569,7 +569,7 @@
       "test_funcs": 40,
       "category": "port-to-rust",
       "target_pr": "PR 3-6",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-cli::export",
       "decouple_required": false
     },
@@ -623,7 +623,7 @@
       "test_funcs": 1,
       "category": "port-to-rust",
       "target_pr": "PR 3-6",
-      "status": "planned",
+      "status": "ported",
       "rust_target": "crates/allaganeye-cli::wire_protocol",
       "decouple_required": false
     },

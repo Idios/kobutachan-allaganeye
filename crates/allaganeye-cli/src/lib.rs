@@ -10,8 +10,8 @@ use std::process::ExitCode;
 
 /// Run the CLI using process `env::args()`, stdout, and stderr.
 pub fn run_from_env() -> ExitCode {
-    let mut stdout = io::stdout().lock();
-    let mut stderr = io::stderr().lock();
+    let mut stdout = io::stdout();
+    let mut stderr = io::stderr();
     let code = cli::execute_cli(env::args(), &mut stdout, &mut stderr);
     ExitCode::from(code)
 }
