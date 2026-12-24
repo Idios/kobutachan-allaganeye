@@ -9,6 +9,7 @@ use allaganeye_core::error::{AllaganEyeError, Result};
 use allaganeye_core::integrity::{check_cli, INTEGRITY_SKIP_ENV};
 use clap::{Args, CommandFactory, Parser, Subcommand};
 
+use crate::commands::clips::{run_clips, ClipsOptions, DEFAULT_NAME_PATTERN as CLIPS_DEFAULT_PATTERN};
 use crate::commands::debug_brightness::{run_debug_brightness, DebugBrightnessOptions};
 use crate::commands::encoder_slots::run_encoder_slots;
 use crate::commands::export::{run_export, ExportOptions};
@@ -224,35 +225,51 @@ pub struct IndicatorsArgs {
 
 #[derive(Debug, Args)]
 pub struct ClipsArgs {
+    /// Path to metadata.json that already has L4 `events`.
     pub metadata_path: PathBuf,
+    /// Directory for the clip files (default: <metadata dir>/clips).
     #[arg(short = 'o', long = "output-dir")]
     pub output_dir: Option<PathBuf>,
-    #[arg(long = "pre", default_value_t = 5.0)]
+    /// Seconds before the event (default 10.0).
+    #[arg(long = "pre", default_value_t = 10.0, allow_hyphen_values = true)]
     pub pre: f64,
-    #[arg(long = "post", default_value_t = 3.0)]
+    /// Seconds after the event (default 10.0).
+    #[arg(long = "post", default_value_t = 10.0, allow_hyphen_values = true)]
     pub post: f64,
-    #[arg(long = "gap", default_value_t = 10.0)]
+    /// Effective merge threshold is max(gap, pre + post); ignored with --rank.
+    #[arg(long = "gap", default_value_t = 0.0, allow_hyphen_values = true)]
     pub gap: f64,
+    /// 'copy' (lossless, keyframe-snapped) or 'h264' (re-encode).
     #[arg(long = "codec", default_value = "copy")]
     pub codec: String,
-    #[arg(long = "name-pattern", default_value = "{source}_clip_{index:02d}_{type}_{start}.mp4")]
+    /// Tokens: {idx}, {idx:03}, {type}, {start}, {date}.
+    #[arg(long = "name-pattern", default_value = CLIPS_DEFAULT_PATTERN)]
     pub name_pattern: String,
-    #[arg(long = "concurrency")]
-    pub concurrency: Option<usize>,
-    #[arg(long = "event-index")]
-    pub event_index: Vec<usize>,
+    /// Max parallel encoders for --codec h264 (default: all slots).
+    #[arg(long = "concurrency", allow_hyphen_values = true)]
+    pub concurrency: Option<i32>,
+    /// Cut only the clip containing this 1-based events[] position (repeatable).
+    #[arg(long = "event-index", allow_hyphen_values = true)]
+    pub event_index: Vec<i64>,
+    /// Plan one clip per L6 highlight, ordered by highlight score descending.
     #[arg(long = "rank")]
     pub rank: bool,
-    #[arg(long = "top")]
-    pub top: Option<usize>,
-    #[arg(long = "window")]
+    /// Keep only the top N clips by highlight score (implies --rank; N >= 1).
+    #[arg(long = "top", allow_hyphen_values = true)]
+    pub top: Option<i64>,
+    /// Recompute L6 scores from events[] with this streak window in seconds (implies --rank).
+    #[arg(long = "window", allow_hyphen_values = true)]
     pub window: Option<f64>,
-    #[arg(long = "expected-mtime")]
+    /// Refuse to plan (exit 6) when metadata.json mtime (ms) differs.
+    #[arg(long = "expected-mtime", allow_hyphen_values = true)]
     pub expected_mtime: Option<i64>,
+    /// Replace clips that already exist at the rendered paths.
     #[arg(long = "overwrite")]
     pub overwrite: bool,
+    /// Emit JSON Lines on stdout (same wire shape as `export`).
     #[arg(long = "json")]
     pub json: bool,
+    /// Suppress progress output.
     #[arg(long = "quiet")]
     pub quiet: bool,
 }
@@ -534,10 +551,26 @@ where
             report_app_error(err, &e, false, false, false);
             e.exit_code()
         }
-        Some(Commands::Clips(_)) => {
-            let e = AllaganEyeError::general("clips execution will be wired in PR 3-6c");
-            report_app_error(err, &e, false, false, false);
-            e.exit_code()
+        Some(Commands::Clips(a)) => {
+            let opts = ClipsOptions {
+                metadata_path: a.metadata_path,
+                output_dir: a.output_dir,
+                pre: a.pre,
+                post: a.post,
+                gap: a.gap,
+                codec: a.codec,
+                name_pattern: a.name_pattern,
+                concurrency: a.concurrency,
+                event_indexes: a.event_index,
+                rank: a.rank,
+                top: a.top,
+                window: a.window,
+                expected_mtime: a.expected_mtime,
+                overwrite: a.overwrite,
+                json_mode: a.json,
+                quiet: a.quiet,
+            };
+            run_clips(&opts, out, err)
         }
         None => 2,
     }
