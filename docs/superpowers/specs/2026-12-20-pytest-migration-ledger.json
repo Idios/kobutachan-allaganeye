@@ -454,8 +454,8 @@
       "test_funcs": 53,
       "category": "port-to-rust",
       "target_pr": "PR 3-6",
-      "status": "planned",
-      "rust_target": "crates/allaganeye-cli::clips",
+      "status": "ported",
+      "rust_target": "crates/allaganeye-cli::commands::clips (clips_cli_tests.rs)",
       "decouple_required": false
     },
     {
