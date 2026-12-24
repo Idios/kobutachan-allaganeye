@@ -23,21 +23,28 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
-import sys
 from pathlib import Path
 from typing import TypedDict
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+# Synced with crates/allaganeye-core/src/config.rs (DETECTION_CACHE_VERSION = 5)
+# and crates/allaganeye-core/src/pipeline/cache.rs (MASKED_ALGO_VERSION / VTUBER_ALGO_VERSION).
+_CACHE_VERSION = 5
+_MASKED_ALGO_VERSION = 3
+_VTUBER_ALGO_VERSION = 7
+_DEFAULT_SAMPLE_INTERVAL = 1.0
+_DEFAULT_BLACKOUT_THRESHOLD = 15.0
 
-from allaganeye.commands.split_matches import (  # noqa: E402
-    _CACHE_VERSION,
-    _MASKED_ALGO_VERSION,
-    _VTUBER_ALGO_VERSION,
-    _auto_sample_interval,
-)
-from allaganeye.config import SplitConfig  # noqa: E402
+
+def _auto_sample_interval(duration: float, sample_interval: float) -> float:
+    """Mirror crates/allaganeye-core/src/pipeline/helpers.rs::auto_sample_interval."""
+    if sample_interval != _DEFAULT_SAMPLE_INTERVAL:
+        return sample_interval
+    if duration >= 14400.0:
+        return 3.0
+    if duration >= 7200.0:
+        return 2.0
+    return sample_interval
+
 
 DEFAULT_DURATION = 60.0
 DEFAULT_WIDTH = 320
@@ -167,13 +174,8 @@ def prepare(video: Path, *, generate: bool, duration: float) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     stat = video.stat()
-    config = SplitConfig(
-        output_dir=output_dir,
-        min_blackout_duration=WORKFLOW_MIN_BLACKOUT_DURATION,
-        min_match_duration=WORKFLOW_MIN_MATCH_DURATION,
-    )
     effective_interval = _auto_sample_interval(
-        float(probe["duration"]), config.sample_interval
+        float(probe["duration"]), _DEFAULT_SAMPLE_INTERVAL
     )
     cache = {
         "cache_version": _CACHE_VERSION,
@@ -183,13 +185,13 @@ def prepare(video: Path, *, generate: bool, duration: float) -> Path:
         "probe": probe,
         "params": {
             "sample_interval": effective_interval,
-            "blackout_threshold": config.blackout_threshold,
-            "min_match_duration": config.min_match_duration,
-            "min_blackout_duration": config.min_blackout_duration,
-            "no_audio": config.no_audio,
-            "vtuber": config.vtuber,
-            "masked": config.masked,
-            "keep_trailing": config.keep_trailing,
+            "blackout_threshold": _DEFAULT_BLACKOUT_THRESHOLD,
+            "min_match_duration": WORKFLOW_MIN_MATCH_DURATION,
+            "min_blackout_duration": WORKFLOW_MIN_BLACKOUT_DURATION,
+            "no_audio": False,
+            "vtuber": False,
+            "masked": False,
+            "keep_trailing": False,
             "masked_algo": _MASKED_ALGO_VERSION,
             "vtuber_algo": _VTUBER_ALGO_VERSION,
         },

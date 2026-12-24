@@ -166,7 +166,9 @@ _RESOLVER_FAMILY = frozenset(
     {
         "resolve_allaganeye_command",
         "resolve_from_env",
+        "resolve_from_exe_dir",
         "resolve_from_resource_dir",
+        "resolve_from_workspace_target",
         "resolve_python_fallback",
     }
 )

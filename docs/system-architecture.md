@@ -144,7 +144,7 @@ Portable ZIP 内の `integrity-manifest.json` を起動時に読み、同梱物
 
 旧来の `python/` (embeddable interpreter) および `lib/` (`pip install --target`) ディレクトリは **v0.3.0 の #752 で廃止**。PyInstaller `--onedir` が Python interpreter + 全依存を `allaganeye/_internal/` に統合する。
 
-GUI Tauri Rust 側 (`gui/src-tauri/src/cli_runner/mod.rs::resolve_allaganeye_command`) は `<resource_dir>/allaganeye.bat` を `Command::new(...)` の program として渡すだけで、bat 内部実装の変更 (`python.exe -m allaganeye` → `allaganeye\allaganeye.exe`) は Rust から不可視 (`allaganeye.bat` 抽象化レイヤー、#646)。
+GUI Tauri Rust 側 (`gui/src-tauri/src/cli_runner/mod.rs::resolve_allaganeye_command`) は `ALLAGANEYE_BIN` → GUI 実行ファイルと同階層のネイティブ Rust CLI (`allaganeye(.exe)`) → `<resource_dir>/allaganeye(.exe)` / `<resource_dir>/allaganeye.bat` → ワークスペース `target/{release,debug}/allaganeye(.exe)` → `python -m allaganeye` フォールバック（PR 3-8 廃止まで）の順で解決する。Portable ZIP 版では `<resource_dir>/allaganeye.bat` も引き続きサポートされる (`#646` / `#1277`)。
 
 ## 3. データフロー
 
