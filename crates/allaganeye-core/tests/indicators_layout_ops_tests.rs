@@ -380,6 +380,37 @@ fn image_ops_fft_path_matches_embedded_anchor_and_edge_cases() {
     assert!(resize_area_f32(&[], 2, 2, usize::MAX, 2).is_empty());
     assert!(match_template_ccorr_f32(&[], usize::MAX, 2, &[1.0], 1, 1).is_empty());
     assert!(match_template_ccoeff_normed_f32(&[], usize::MAX, 2, &[1.0], 1, 1).is_empty());
+    // Independent zero-dim, short-slice, oversized-slice, and single-axis resize guards.
+    assert!(resize_area_u8(&[], 0, 2, 2, 2).is_empty());
+    assert!(resize_area_u8(&[], 2, 0, 2, 2).is_empty());
+    assert!(resize_area_u8(&[1, 2, 3, 4], 2, 2, 0, 2).is_empty());
+    assert!(resize_area_u8(&[1, 2, 3, 4], 2, 2, 2, 0).is_empty());
+    assert!(resize_area_u8(&[1, 2], 2, 2, 1, 1).is_empty());
+    assert_eq!(resize_area_u8(&[10, 20, 30, 40, 99], 2, 2, 2, 2), vec![10, 20, 30, 40]);
+    assert_eq!(resize_area_u8(&[10, 20, 30, 40, 50, 60, 70, 80], 4, 2, 2, 2).len(), 4);
+    assert_eq!(resize_area_u8(&[10, 20, 30, 40, 50, 60, 70, 80], 2, 4, 2, 2).len(), 4);
+    // Independent ccorr / ccoeff_normed dimension & buffer-length guards.
+    assert!(match_template_ccorr_f32(&[1.0; 6], 3, 2, &[1.0; 6], 2, 3).is_empty());
+    assert!(match_template_ccorr_f32(&[1.0; 2], 2, 2, &[1.0], 1, 1).is_empty());
+    assert!(match_template_ccorr_f32(&[1.0; 4], 2, 2, &[1.0; 2], 2, 2).is_empty());
+    assert_eq!(match_template_ccorr_f32(&[1.0; 5], 2, 2, &[2.0; 2], 1, 1), vec![2.0; 4]);
+    let exact_same_dim =
+        match_template_ccoeff_normed_f32(&[1.0, 2.0, 3.0, 4.0], 2, 2, &[1.0, 2.0, 3.0, 4.0], 2, 2);
+    assert_eq!(exact_same_dim.len(), 1);
+    assert!((exact_same_dim[0] - 1.0).abs() < 1e-6);
+    assert!(match_template_ccoeff_normed_f32(&[1.0; 6], 3, 2, &[1.0; 6], 2, 3).is_empty());
+    assert!(match_template_ccoeff_normed_f32(&[1.0; 2], 2, 2, &[1.0], 1, 1).is_empty());
+    assert!(match_template_ccoeff_normed_f32(&[1.0; 4], 2, 2, &[1.0; 2], 2, 2).is_empty());
+    let over_buf = match_template_ccoeff_normed_f32(
+        &[1.0, 2.0, 3.0, 4.0, 9.0],
+        2,
+        2,
+        &[1.0, 2.0, 3.0, 4.0, 9.0],
+        2,
+        2,
+    );
+    assert_eq!(over_buf.len(), 1);
+    assert!((over_buf[0] - 1.0).abs() < 1e-6);
     // Direct-loop (ops <= 4_000_000) accumulates in f64: 2^24 + 16*1.0 would stall at 2^24 in f32.
     let mut tpl_hi = vec![1.0f32; 17];
     tpl_hi[0] = 16_777_216.0;

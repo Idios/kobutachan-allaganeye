@@ -462,6 +462,15 @@ fn highlights_mutation_hardening_boundaries() {
             "score": 0.5,
             "event_positions": [1],
             "signal_ids": ["ko_indicator"],
+        },
+        {
+            "index": 1.5,
+            "match_index": 1,
+            "start": 10.0,
+            "end": 11.5,
+            "score": 0.5,
+            "event_positions": [1],
+            "signal_ids": ["ko_indicator"],
         }
     ]);
     assert!(sanitize_highlights(&ov_hl, Some(&ov_ev)).is_empty());

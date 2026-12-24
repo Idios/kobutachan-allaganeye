@@ -682,3 +682,21 @@ pub fn attach_indicators(
         detect_indicator_events(source, p, opts, notice, progress, stop)
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::integral_number;
+    use serde_json::json;
+
+    #[test]
+    fn integral_number_handles_exact_i64_float_bounds() {
+        let min_f64 = json!(i64::MIN as f64);
+        assert_eq!(integral_number(Some(&min_f64)), Some(i64::MIN));
+        let below_min = json!(-1e20_f64);
+        assert_eq!(integral_number(Some(&below_min)), None);
+        let at_2p63 = json!(9_223_372_036_854_775_808.0_f64);
+        assert_eq!(integral_number(Some(&at_2p63)), None);
+        let frac = json!(1.5_f64);
+        assert_eq!(integral_number(Some(&frac)), None);
+    }
+}
