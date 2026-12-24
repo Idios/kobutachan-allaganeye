@@ -66,6 +66,11 @@ export function DetectingScreen() {
   // in `DetectingErrorView`. Kept on the parent (alongside `error`) so the
   // child running view's `onError` callback can stamp both at once.
   const [errorHint, setErrorHint] = useState<string | null>(null);
+  // Distinguish CLI detection failure (where 0-match threshold/layout advice
+  // applies) from post-detect metadata.json load/validation failure.
+  const [errorSource, setErrorSource] = useState<'detect' | 'metadata_load'>(
+    'detect',
+  );
   // #646 review Round 4 補足 #6 -- run-scoped state (progress / log /
   // probeInfo / phaseLabel / elapsed / startedAt) は `DetectingRunningView`
   // 内部に閉じ込め、retry 時は `key={runCount}` で remount して initial
@@ -141,6 +146,7 @@ export function DetectingScreen() {
       <DetectingErrorView
         error={error}
         errorHint={errorHint}
+        showDetectionAdvice={errorSource === 'detect'}
         displayPath={displayPath}
         onRetry={handleRetry}
         onBack={() => navigate('drop')}
@@ -159,9 +165,10 @@ export function DetectingScreen() {
       loadSample={loadSample}
       navigate={navigate}
       onCancelClick={() => dispatch({ type: 'CANCEL_CLICKED' })}
-      onError={(msg, hint) => {
+      onError={(msg, hint, source = 'detect') => {
         setError(msg);
         setErrorHint(hint);
+        setErrorSource(source);
         dispatch({ type: 'DETECT_ERROR' });
       }}
       onComplete={() => dispatch({ type: 'PROGRESS_COMPLETE' })}
@@ -182,7 +189,11 @@ interface DetectingRunningViewProps {
    * #663 — `hint` is the AppError corrective hint (null when the error came
    * from a `phase=error` progress event or a non-AppError throw).
    */
-  onError: (message: string, hint: string | null) => void;
+  onError: (
+    message: string,
+    hint: string | null,
+    source?: 'detect' | 'metadata_load',
+  ) => void;
   onComplete: () => void;
 }
 
@@ -402,7 +413,7 @@ function DetectingRunningView({
         // Route the failure to the existing error view instead of onComplete().
         const loadErr = useMetadataStore.getState().loadErrorState;
         if (loadErr) {
-          onError(loadErr.message, loadErr.hint);
+          onError(loadErr.message, loadErr.hint, 'metadata_load');
           return;
         }
         onComplete();
@@ -632,6 +643,7 @@ interface DetectingErrorViewProps {
    * progress-event errors and bare `Error` instances.
    */
   errorHint: string | null;
+  showDetectionAdvice: boolean;
   displayPath: { fileName: string; parentDir: string; full: string };
   onRetry: () => void;
   onBack: () => void;
@@ -640,6 +652,7 @@ interface DetectingErrorViewProps {
 function DetectingErrorView({
   error,
   errorHint,
+  showDetectionAdvice,
   displayPath,
   onRetry,
   onBack,
@@ -687,13 +700,16 @@ function DetectingErrorView({
       )}
       {/* #1136: 非対応の録画形式に実際に効くのは --masked / --vtuber だが、
           #944 §D では「GUI からは指定できません」と CLI へ誘導するしかなかった。
-          #1136 で詳細設定の検知経路から選べるようになったので GUI の導線に差し替える。 */}
-      <div className={styles.errorAdvice} data-testid="detecting-error-advice">
-        試合が 1 つも見つからない場合、まず [詳細設定] の検知しきい値を調整して
-        ください。チャット欄を画像でマスクした録画や、ゲーム画面が画面全体でない
-        配信レイアウトの録画では、しきい値では直りません。その場合は [詳細設定] の
-        検知経路で「マスク録画」または「配信レイアウト」を選んでください。
-      </div>
+          #1136 で詳細設定の検知経路から選べるようになったので GUI の導線に差し替える。
+          metadata.json 読込・Zod 検証エラー時は試合 0 件ではないため非表示にする。 */}
+      {showDetectionAdvice && (
+        <div className={styles.errorAdvice} data-testid="detecting-error-advice">
+          試合が 1 つも見つからない場合、まず [詳細設定] の検知しきい値を調整して
+          ください。チャット欄を画像でマスクした録画や、ゲーム画面が画面全体でない
+          配信レイアウトの録画では、しきい値では直りません。その場合は [詳細設定] の
+          検知経路で「マスク録画」または「配信レイアウト」を選んでください。
+        </div>
+      )}
       <div className={styles.actions}>
         <button
           type="button"

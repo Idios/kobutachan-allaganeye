@@ -142,7 +142,7 @@ struct PreparedTemplate {
     t_sum: f64,
     var_t: f64,
     /// Sparse `(ky, kx, tpl_val)` for all pixels where `mask != 0`.
-    mask_entries: Vec<(usize, usize, f32)>,
+    mask_entries: Vec<(usize, usize, f64)>,
     /// Sparse `(ky, kx)` for all pixels where `core != 0`.
     core_entries: Vec<(usize, usize)>,
 }
@@ -163,7 +163,7 @@ impl PreparedTemplate {
                     m_sum += 1.0;
                     t_sum += t;
                     t2_sum += t * t;
-                    mask_entries.push((y, x, t as f32));
+                    mask_entries.push((y, x, t));
                 }
             }
         }
@@ -192,7 +192,11 @@ impl PreparedTemplate {
     }
 
     /// Compute masked NCC map `(res_h, res_w)` over hoisted `p` and `p2` buffers.
-    fn ncc_map(&self, p: &[f32], p2: &[f32], ph: usize, pw: usize) -> Vec<f32> {
+    ///
+    /// Accumulates sums and variance in `f64` to prevent `f32` catastrophic
+    /// cancellation on bright uniform patches (`p ≈ 255`, where `sum_p2 ≈ 6.5e7`
+    /// exceeds `f32` exact integer precision and would otherwise produce `score > 1.0`).
+    fn ncc_map(&self, p: &[f64], p2: &[f64], ph: usize, pw: usize) -> Vec<f32> {
         if self.m_sum < 1.0 || ph < self.height || pw < self.width {
             return Vec::new();
         }
@@ -202,9 +206,9 @@ impl PreparedTemplate {
         if self.var_t <= 1e-6 {
             return vec![GATED_OUT as f32; out_len];
         }
-        let mut sum_p = vec![0.0f32; out_len];
-        let mut sum_p2 = vec![0.0f32; out_len];
-        let mut corr = vec![0.0f32; out_len];
+        let mut sum_p = vec![0.0f64; out_len];
+        let mut sum_p2 = vec![0.0f64; out_len];
+        let mut corr = vec![0.0f64; out_len];
 
         for &(ky, kx, tv) in &self.mask_entries {
             for y in 0..res_h {
@@ -224,9 +228,9 @@ impl PreparedTemplate {
             }
         }
 
-        let m_sum = self.m_sum as f32;
-        let t_sum = self.t_sum as f32;
-        let var_t = self.var_t as f32;
+        let m_sum = self.m_sum;
+        let t_sum = self.t_sum;
+        let var_t = self.var_t;
         let gated = GATED_OUT as f32;
         let mut out = Vec::with_capacity(out_len);
         for i in 0..out_len {
@@ -234,7 +238,8 @@ impl PreparedTemplate {
             let var_p = (sum_p2[i] - (sp * sp) / m_sum).max(0.0);
             let denom = (var_p * var_t).sqrt();
             if denom > 1e-6 {
-                out.push((corr[i] - sp * t_sum / m_sum) / denom);
+                let score = ((corr[i] - sp * t_sum / m_sum) / denom).clamp(-1.0, 1.0);
+                out.push(score as f32);
             } else {
                 out.push(gated);
             }
@@ -343,7 +348,7 @@ pub fn match_text(
         let mut p2 = Vec::with_capacity(normalised.data.len());
         let mut bright = Vec::with_capacity(normalised.data.len());
         for &b in &normalised.data {
-            let vf = f32::from(b);
+            let vf = f64::from(b);
             p.push(vf);
             p2.push(vf * vf);
             if b >= BRIGHT_CORE {

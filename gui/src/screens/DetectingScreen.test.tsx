@@ -1220,6 +1220,45 @@ describe('DetectingScreen', () => {
     expect(advice).not.toHaveTextContent('GUI からは指定できません');
   });
 
+  it('omits 0-match detection advice on metadata load/validation error and restores it on retry', async () => {
+    let detectCalls = 0;
+    invokeMock.mockImplementation((cmd) => {
+      if (cmd === 'start_detect') {
+        detectCalls += 1;
+        if (detectCalls === 1) {
+          return Promise.resolve({
+            metadata_path: 'E:/out/metadata.json',
+            matches: 1,
+          });
+        }
+        return Promise.reject(new Error('No match boundaries detected.'));
+      }
+      if (cmd === 'load_metadata') {
+        return Promise.reject(
+          new Error('metadata validation failed: events[0].score <= 1'),
+        );
+      }
+      return Promise.resolve(null);
+    });
+
+    render(<DetectingScreen />);
+    await waitFor(() => {
+      expect(screen.getByTestId('detecting-error')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('detecting-error-message')).toHaveTextContent(
+      'metadata validation failed',
+    );
+    expect(
+      screen.queryByTestId('detecting-error-advice'),
+    ).not.toBeInTheDocument();
+
+    // Retry resets errorSource back to 'detect' so a subsequent CLI failure shows advice again.
+    fireEvent.click(screen.getByTestId('detecting-error-retry'));
+    await waitFor(() => {
+      expect(screen.getByTestId('detecting-error-advice')).toBeInTheDocument();
+    });
+  });
+
   it('falls back to loadSample when no video is selected (StateSwitcher dev mode)', async () => {
     // Reset to a clean state without selectedVideoPath -- mimics the
     // StateSwitcher hopping straight into "detecting" without going

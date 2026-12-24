@@ -177,11 +177,29 @@ class SuiteResult:
         return not self.failures
 
 
+def _pick_synthetic_video_encoder(ffmpeg: str) -> str:
+    """Pick an available MP4 video encoder (GPL libx264 first, LGPL libopenh264/mpeg4 fallback)."""
+    proc = subprocess.run(
+        [ffmpeg, "-hide_banner", "-encoders"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+    )
+    output = proc.stdout if proc.returncode == 0 else ""
+    for candidate in ("libx264", "libopenh264", "mpeg4"):
+        if f" {candidate} " in output or f" {candidate}\n" in output:
+            return candidate
+    return "mpeg4"
+
+
 def _make_synthetic_video(target: Path) -> None:
     """Create a deterministic 5s black-white-black MP4 (320x180, 10fps) via ffmpeg."""
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
         raise OracleSetupError("ffmpeg not found on PATH for --suite synthetic video")
+    encoder = _pick_synthetic_video_encoder(ffmpeg)
     subprocess.run(
         [
             ffmpeg,
@@ -206,7 +224,7 @@ def _make_synthetic_video(target: Path) -> None:
             "-map",
             "[v]",
             "-c:v",
-            "libx264",
+            encoder,
             "-pix_fmt",
             "yuv420p",
             str(target),
