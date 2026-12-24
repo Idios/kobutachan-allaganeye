@@ -708,8 +708,8 @@
       "test_funcs": 41,
       "category": "port-to-rust",
       "target_pr": "PR 3-6",
-      "status": "planned",
-      "rust_target": "crates/allaganeye-cli::indicators",
+      "status": "ported",
+      "rust_target": "crates/allaganeye-cli::commands::indicators (indicators_cli_tests.rs)",
       "decouple_required": false
     },
     {
