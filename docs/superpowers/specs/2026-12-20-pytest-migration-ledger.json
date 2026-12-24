@@ -513,8 +513,8 @@
       "test_funcs": 31,
       "category": "port-to-rust",
       "target_pr": "PR 3-6",
-      "status": "planned",
-      "rust_target": "crates/allaganeye-cli::detect",
+      "status": "ported",
+      "rust_target": "crates/allaganeye-cli::commands::detect (detect_split_cli_tests.rs)",
       "decouple_required": false
     },
     {
@@ -560,8 +560,8 @@
       "test_funcs": 10,
       "category": "port-to-rust",
       "target_pr": "PR 3-1",
-      "status": "in-progress",
-      "rust_target": "crates/allaganeye-core::error",
+      "status": "ported",
+      "rust_target": "crates/allaganeye-core::error + detect_split_cli_tests.rs (audio_hits context)",
       "decouple_required": false
     },
     {
@@ -902,8 +902,8 @@
       "test_funcs": 28,
       "category": "port-to-rust",
       "target_pr": "PR 3-6",
-      "status": "in-progress",
-      "rust_target": "crates/allaganeye-cli::commands::indicator_stage (indicator_stage_tests.rs; detect/split wiring in PR 3-6e)",
+      "status": "ported",
+      "rust_target": "crates/allaganeye-cli::commands::{indicator_stage,detect,split} (indicator_stage_tests.rs + detect_split_cli_tests.rs)",
       "decouple_required": false
     },
     {
@@ -1014,8 +1014,8 @@
       "test_funcs": 26,
       "category": "port-to-rust",
       "target_pr": "PR 3-6",
-      "status": "planned",
-      "rust_target": "crates/allaganeye-cli::split",
+      "status": "ported",
+      "rust_target": "crates/allaganeye-cli::commands::split + allaganeye-core::pipeline::split_matches (detect_split_cli_tests.rs)",
       "decouple_required": false
     },
     {

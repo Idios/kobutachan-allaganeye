@@ -1,0 +1,228 @@
+//! `allaganeye split` CLI command wiring (`allaganeye_core::pipeline::split_matches` + `indicator_stage`).
+//!
+//! Connects `run_split_with_hooks` and `run_split_from_metadata_with_hooks` with the shared
+//! KO / ASSIST indicator stage (`#1141`) and closed-pipe-tolerant CLI writers (`#652`).
+
+use std::io::Write;
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
+
+use allaganeye_core::config::SplitConfig;
+use allaganeye_core::detection::format::{format_indicator_summary, iso_utc_now};
+use allaganeye_core::error::Result;
+use allaganeye_core::highlights::scoring::DEFAULT_WINDOW_SECONDS;
+use allaganeye_core::highlights::selection::{highlight_payloads, sanitize_highlights};
+use allaganeye_core::pipeline::split_matches::{
+    run_split_from_metadata_with_hooks, run_split_with_hooks, SplitHooks, SplitOutput,
+    SplitRunOptions, SplitRunResult,
+};
+use serde_json::{json, Map, Value};
+
+use crate::commands::detect::IndicatorStageHook;
+use crate::commands::indicator_stage::{
+    attach_indicators_with, detect_indicator_events, reuse_indicators, sanitize_highlight_events,
+    sanitize_indicator_layout, DetectStageOptions, StageNotice,
+};
+use crate::error_report::{install_cancel_flag, writeln_tolerant};
+
+struct CliSplitOutput<'a, W1: Write, W2: Write> {
+    out: &'a mut W1,
+    err: &'a mut W2,
+}
+
+impl<W1: Write, W2: Write> SplitOutput for CliSplitOutput<'_, W1, W2> {
+    fn stdout_line(&mut self, line: &str) {
+        let _ = writeln_tolerant(self.out, line);
+    }
+    fn stderr_line(&mut self, line: &str) {
+        let _ = writeln!(self.err, "{line}");
+    }
+}
+
+/// Preserve valid `indicator_layout`, `events`, and `highlights` across `split --from-metadata` (`#1141`).
+pub fn preserve_indicators_from_metadata(
+    source_payload: &Map<String, Value>,
+    target: &mut Map<String, Value>,
+    output: &mut dyn SplitOutput,
+) {
+    if let Some(raw_layout) = source_payload.get("indicator_layout").filter(|v| !v.is_null()) {
+        if let Some(clean_layout) = sanitize_indicator_layout(Some(raw_layout)) {
+            target.insert("indicator_layout".into(), clean_layout);
+        } else {
+            output.warning_log("Dropping malformed indicator_layout from metadata");
+        }
+    }
+    if let Some(raw_events) = source_payload.get("events").filter(|v| !v.is_null()) {
+        if let Some(clean_events) = sanitize_highlight_events(Some(raw_events)) {
+            let raw_len = raw_events.as_array().map(Vec::len);
+            let mut highlights = if raw_len != Some(clean_events.len()) {
+                Vec::new()
+            } else {
+                source_payload
+                    .get("highlights")
+                    .map(|h| sanitize_highlights(h, Some(&clean_events)))
+                    .unwrap_or_default()
+            };
+            if highlights.is_empty() {
+                highlights =
+                    highlight_payloads(&clean_events, DEFAULT_WINDOW_SECONDS).unwrap_or_default();
+            }
+            target.insert("events".into(), Value::Array(clean_events));
+            target.insert("highlights".into(), Value::Array(highlights));
+        } else {
+            output.warning_log("Dropping malformed events from metadata");
+        }
+    }
+}
+
+/// Run `allaganeye split <video>` with integrated KO / ASSIST stage wired via `before_write` hook.
+#[allow(clippy::too_many_arguments)]
+pub fn run_split_cli_with_hooks<W1: Write + Send, W2: Write + Send>(
+    video_path: &Path,
+    config: &SplitConfig,
+    options: &SplitRunOptions,
+    mut hooks: SplitHooks<'_>,
+    indicator_stage_override: Option<&IndicatorStageHook<'_>>,
+    out: &mut W1,
+    err: &mut W2,
+    stop: Option<&AtomicBool>,
+) -> Result<SplitRunResult> {
+    let show = !options.quiet;
+    let metadata_path = config.output_dir.join("metadata.json");
+    let use_gpu = config.use_gpu == Some(true);
+    let iso_now_fn = hooks.iso_now;
+    let mut indicator_lines: Vec<String> = Vec::new();
+
+    // Probe info needed by indicator stage when running fresh inside before_write.
+    let mut before_write_cb = |payload: &mut Map<String, Value>, cache_hit: bool| -> Result<()> {
+        if cache_hit {
+            if let Some(reused) = reuse_indicators(payload, video_path, &metadata_path) {
+                if show {
+                    indicator_lines.push(format!(
+                        "KO / ASSIST: 既存の検出結果を再利用しました ({reused} 件)"
+                    ));
+                }
+                return Ok(());
+            }
+        }
+        if show {
+            indicator_lines.push("\nDetecting KO / ASSIST indicators ...".into());
+        }
+        let duration = payload
+            .get("source_duration")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        let mut stage_opts = DetectStageOptions::new((1920, 1080), duration);
+        stage_opts.gpu = use_gpu;
+        let mut on_notice = |_n: StageNotice| {};
+        let mut on_diag = |_m: &str| {};
+
+        let warn = attach_indicators_with(payload, |p| match indicator_stage_override {
+            Some(f) => f(video_path, p, &stage_opts, &mut on_notice, &mut on_diag, stop),
+            None => detect_indicator_events(
+                video_path,
+                p,
+                &stage_opts,
+                &mut on_notice,
+                &mut on_diag,
+                stop,
+            ),
+        });
+        let completed_now = iso_now_fn.map_or_else(iso_utc_now, |f| f());
+        payload.insert("detection_completed_at".into(), json!(completed_now));
+
+        if show {
+            if let Some(w) = warn {
+                indicator_lines.push(format!(
+                    "  KO / ASSIST detection failed (recorded in warnings[]): {}",
+                    w.get("context").cloned().unwrap_or(Value::Null)
+                ));
+            } else if let Some(events) = payload.get("events").and_then(Value::as_array) {
+                indicator_lines.push(format!("  {}", format_indicator_summary(events)));
+            }
+        }
+        Ok(())
+    };
+
+    let res = {
+        let mut split_out = CliSplitOutput { out, err };
+        if options.indicators && hooks.before_write.is_none() {
+            let mut local_hooks = SplitHooks {
+                probe: hooks.probe,
+                split_video: hooks.split_video,
+                detect_override: hooks.detect_override,
+                detect_hooks: hooks.detect_hooks,
+                gpu_vendors: hooks.gpu_vendors,
+                gpu_info_lines: hooks.gpu_info_lines,
+                disk_free: hooks.disk_free,
+                env_header: hooks.env_header,
+                iso_now: hooks.iso_now,
+                before_write: Some(&mut before_write_cb),
+                preserve_indicators: hooks.preserve_indicators,
+                cpu_count_override: hooks.cpu_count_override,
+            };
+            run_split_with_hooks(video_path, config, options, &mut local_hooks, &mut split_out)
+        } else {
+            run_split_with_hooks(video_path, config, options, &mut hooks, &mut split_out)
+        }
+    };
+
+    for line in indicator_lines {
+        let _ = writeln_tolerant(out, &line);
+    }
+    res
+}
+
+/// Run `allaganeye split --from-metadata <metadata.json>` preserving sanitized indicator fields.
+pub fn run_split_from_metadata_cli_with_hooks<W1: Write + Send, W2: Write + Send>(
+    metadata_path: &Path,
+    config: &SplitConfig,
+    options: &SplitRunOptions,
+    hooks: &mut SplitHooks<'_>,
+    out: &mut W1,
+    err: &mut W2,
+) -> Result<SplitRunResult> {
+    let mut split_out = CliSplitOutput { out, err };
+    if hooks.preserve_indicators.is_none() {
+        hooks.preserve_indicators = Some(&preserve_indicators_from_metadata);
+        let r =
+            run_split_from_metadata_with_hooks(metadata_path, config, options, hooks, &mut split_out);
+        hooks.preserve_indicators = None;
+        r
+    } else {
+        run_split_from_metadata_with_hooks(metadata_path, config, options, hooks, &mut split_out)
+    }
+}
+
+/// Production entry point for `allaganeye split <video>`.
+pub fn run_split_cli(
+    video_path: &Path,
+    config: &SplitConfig,
+    options: &SplitRunOptions,
+    out: &mut (impl Write + Send),
+    err: &mut (impl Write + Send),
+) -> Result<SplitRunResult> {
+    let cancel = install_cancel_flag();
+    run_split_cli_with_hooks(
+        video_path,
+        config,
+        options,
+        SplitHooks::default(),
+        None,
+        out,
+        err,
+        Some(cancel.as_ref()),
+    )
+}
+
+/// Production entry point for `allaganeye split --from-metadata <metadata.json>`.
+pub fn run_split_from_metadata_cli(
+    metadata_path: &Path,
+    config: &SplitConfig,
+    options: &SplitRunOptions,
+    out: &mut (impl Write + Send),
+    err: &mut (impl Write + Send),
+) -> Result<SplitRunResult> {
+    let mut hooks = SplitHooks::default();
+    run_split_from_metadata_cli_with_hooks(metadata_path, config, options, &mut hooks, out, err)
+}

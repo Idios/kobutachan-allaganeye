@@ -7,14 +7,17 @@ use std::path::{Path, PathBuf};
 use allaganeye_core::config::{SplitConfig, SUPPORTED_EXTENSIONS};
 use allaganeye_core::error::{AllaganEyeError, Result};
 use allaganeye_core::integrity::{check_cli, INTEGRITY_SKIP_ENV};
+use allaganeye_core::pipeline::split_matches::SplitRunOptions;
 use clap::{Args, CommandFactory, Parser, Subcommand};
 
 use crate::commands::clips::{run_clips, ClipsOptions, DEFAULT_NAME_PATTERN as CLIPS_DEFAULT_PATTERN};
 use crate::commands::debug_brightness::{run_debug_brightness, DebugBrightnessOptions};
+use crate::commands::detect::{run_detect, DetectRunOptions};
 use crate::commands::encoder_slots::run_encoder_slots;
 use crate::commands::export::{run_export, ExportOptions};
 use crate::commands::indicators::{run_indicators, IndicatorsOptions};
 use crate::commands::minimap::{run_minimap, MinimapOptions};
+use crate::commands::split::{run_split_cli, run_split_from_metadata_cli};
 use crate::error_report::{report_app_error, suggest_long_option_hint, writeln_tolerant};
 
 /// Optional test hook overriding the `integrity-manifest.json` path checked by `--version`.
@@ -65,15 +68,15 @@ pub struct CommonDetectArgs {
     /// Output directory.
     #[arg(short = 'o', long = "output-dir", default_value = "./output")]
     pub output_dir: PathBuf,
-    #[arg(long = "sample-interval", default_value_t = 1.0)]
+    #[arg(long = "sample-interval", default_value_t = 1.0, allow_hyphen_values = true)]
     pub sample_interval: f64,
-    #[arg(long = "blackout-threshold", default_value_t = 15.0)]
+    #[arg(long = "blackout-threshold", default_value_t = 15.0, allow_hyphen_values = true)]
     pub blackout_threshold: f64,
-    #[arg(long = "min-match-duration", default_value_t = 300.0)]
+    #[arg(long = "min-match-duration", default_value_t = 300.0, allow_hyphen_values = true)]
     pub min_match_duration: f64,
-    #[arg(long = "min-blackout-duration", default_value_t = 3.0)]
+    #[arg(long = "min-blackout-duration", default_value_t = 3.0, allow_hyphen_values = true)]
     pub min_blackout_duration: f64,
-    #[arg(long = "workers")]
+    #[arg(long = "workers", allow_hyphen_values = true)]
     pub workers: Option<i32>,
     #[arg(long = "gpu")]
     pub gpu: bool,
@@ -507,10 +510,32 @@ where
             }
         }
         Some(Commands::Split(a)) => match validate_split_args(&a) {
-            Ok(_) => {
-                let e = AllaganEyeError::general("split execution will be wired in PR 3-6e");
-                report_app_error(err, &e, a.common.verbose, a.common.quiet, true);
-                e.exit_code()
+            Ok(cfg) => {
+                let run_res = if let Some(meta_path) = a.from_metadata.as_deref() {
+                    let opts = SplitRunOptions {
+                        verbose: a.common.verbose,
+                        quiet: a.common.quiet,
+                        indicators: false,
+                        cwd_override: None,
+                    };
+                    run_split_from_metadata_cli(meta_path, &cfg, &opts, out, err)
+                } else {
+                    let video_path = a.video_path.as_deref().expect("validated video_path");
+                    let opts = SplitRunOptions {
+                        verbose: a.common.verbose,
+                        quiet: a.common.quiet,
+                        indicators: !a.common.no_indicators,
+                        cwd_override: None,
+                    };
+                    run_split_cli(video_path, &cfg, &opts, out, err)
+                };
+                match run_res {
+                    Ok(_) => 0,
+                    Err(e) => {
+                        report_app_error(err, &e, a.common.verbose, a.common.quiet, true);
+                        e.exit_code()
+                    }
+                }
             }
             Err(e) => {
                 report_app_error(err, &e, a.common.verbose, a.common.quiet, true);
@@ -518,10 +543,21 @@ where
             }
         },
         Some(Commands::Detect(a)) => match validate_detect_args(&a) {
-            Ok(_) => {
-                let e = AllaganEyeError::general("detect execution will be wired in PR 3-6e");
-                report_app_error(err, &e, a.common.verbose, a.common.quiet, true);
-                e.exit_code()
+            Ok(cfg) => {
+                let opts = DetectRunOptions {
+                    verbose: a.common.verbose,
+                    quiet: a.common.quiet,
+                    progress_format: a.progress_format,
+                    indicators: !a.common.no_indicators,
+                    cwd_override: None,
+                };
+                match run_detect(&a.video_path, &cfg, &opts, out, err) {
+                    Ok(_) => 0,
+                    Err(e) => {
+                        report_app_error(err, &e, a.common.verbose, a.common.quiet, true);
+                        e.exit_code()
+                    }
+                }
             }
             Err(e) => {
                 report_app_error(err, &e, a.common.verbose, a.common.quiet, true);
