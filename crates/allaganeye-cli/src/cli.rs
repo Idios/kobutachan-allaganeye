@@ -11,6 +11,7 @@ use clap::{Args, CommandFactory, Parser, Subcommand};
 
 use crate::commands::debug_brightness::{run_debug_brightness, DebugBrightnessOptions};
 use crate::commands::encoder_slots::run_encoder_slots;
+use crate::commands::export::{run_export, ExportOptions};
 use crate::error_report::{report_app_error, suggest_long_option_hint, writeln_tolerant};
 
 /// Optional test hook overriding the `integrity-manifest.json` path checked by `--version`.
@@ -136,23 +137,33 @@ pub struct DebugBrightnessArgs {
 
 #[derive(Debug, Args)]
 pub struct ExportArgs {
+    /// Path to metadata.json. Omit with --stdin.
     pub metadata_path: Option<PathBuf>,
+    /// Read metadata JSON from stdin (GUI subprocess mode).
     #[arg(long = "stdin")]
     pub stdin: bool,
-    #[arg(short = 'o', long = "output-dir", default_value = "./output")]
+    /// Output directory for split MP4 files.
+    #[arg(short = 'o', long = "output-dir")]
     pub output_dir: PathBuf,
+    /// Codec mode: 'copy' (no re-encode) or 'h264'.
     #[arg(long = "codec", default_value = "copy")]
     pub codec: String,
-    #[arg(long = "concurrency")]
-    pub concurrency: Option<usize>,
-    #[arg(long = "name-pattern", default_value = "{source}_match_{index:02d}_{start}.mp4")]
+    /// Cap the number of parallel encoder slots (upper bound only).
+    #[arg(long = "concurrency", allow_hyphen_values = true)]
+    pub concurrency: Option<i32>,
+    /// Output filename pattern. Tokens: {idx} {idx:03} {type} {start} {date}.
+    #[arg(long = "name-pattern", default_value = "{idx:03}_{type}_{start}.mp4")]
     pub name_pattern: String,
+    /// Suppress progress output.
     #[arg(long = "quiet")]
     pub quiet: bool,
+    /// Emit JSON Lines on stdout (GUI subprocess mode).
     #[arg(long = "json")]
     pub json: bool,
+    /// Comma-separated 1-based match indexes to include (matches metadata 'index'; others skipped).
     #[arg(long = "include")]
     pub include: Option<String>,
+    /// Comma-separated 1-based match indexes to skip.
     #[arg(long = "exclude")]
     pub exclude: Option<String>,
 }
@@ -380,7 +391,7 @@ fn run_version_integrity_check() -> Result<()> {
 }
 
 /// Parse `args` (including argv[0]) and execute the requested command, returning the CLI exit code.
-pub fn execute_cli<I, T>(args: I, out: &mut impl Write, err: &mut impl Write) -> u8
+pub fn execute_cli<I, T>(args: I, out: &mut (impl Write + Send), err: &mut (impl Write + Send)) -> u8
 where
     I: IntoIterator<Item = T>,
     T: Into<String>,
@@ -479,10 +490,20 @@ where
                 e.exit_code()
             }
         },
-        Some(Commands::Export(_)) => {
-            let e = AllaganEyeError::general("export execution will be wired in PR 3-6b");
-            report_app_error(err, &e, false, false, false);
-            e.exit_code()
+        Some(Commands::Export(a)) => {
+            let opts = ExportOptions {
+                metadata_path: a.metadata_path,
+                stdin: a.stdin,
+                output_dir: a.output_dir,
+                codec: a.codec,
+                concurrency: a.concurrency,
+                name_pattern: a.name_pattern,
+                quiet: a.quiet,
+                json_mode: a.json,
+                include: a.include,
+                exclude: a.exclude,
+            };
+            run_export(&opts, out, err)
         }
         Some(Commands::Minimap(_)) => {
             let e = AllaganEyeError::general("minimap execution will be wired in PR 3-6c");
