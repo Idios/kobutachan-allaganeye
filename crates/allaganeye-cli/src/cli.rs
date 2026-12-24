@@ -13,6 +13,7 @@ use crate::commands::clips::{run_clips, ClipsOptions, DEFAULT_NAME_PATTERN as CL
 use crate::commands::debug_brightness::{run_debug_brightness, DebugBrightnessOptions};
 use crate::commands::encoder_slots::run_encoder_slots;
 use crate::commands::export::{run_export, ExportOptions};
+use crate::commands::indicators::{run_indicators, IndicatorsOptions};
 use crate::commands::minimap::{run_minimap, MinimapOptions};
 use crate::error_report::{report_app_error, suggest_long_option_hint, writeln_tolerant};
 
@@ -202,23 +203,33 @@ pub struct MinimapArgs {
 
 #[derive(Debug, Args)]
 pub struct IndicatorsArgs {
+    /// Path to metadata.json produced by `allaganeye detect`.
     pub metadata_path: PathBuf,
+    /// Also write the detected events as a JSON document to this path.
     #[arg(short = 'o', long = "output")]
     pub output: Option<PathBuf>,
+    /// Emit JSON Lines on stdout (progress + a final complete line).
     #[arg(long = "json")]
     pub json: bool,
-    #[arg(long = "interval", default_value_t = 0.1)]
+    /// Scan interval in seconds (default 0.1, min 0.05).
+    #[arg(long = "interval", default_value_t = 0.1, allow_hyphen_values = true)]
     pub interval: f64,
+    /// Ignore a cached `indicator_layout` in metadata.json and resolve again.
     #[arg(long = "recalibrate")]
     pub recalibrate: bool,
+    /// Write the resolved layout and events back into metadata.json (default).
     #[arg(long = "write", conflicts_with = "no_write")]
     pub write: bool,
+    /// Do not write back into metadata.json.
     #[arg(long = "no-write")]
     pub no_write: bool,
-    #[arg(long = "expected-mtime")]
+    /// Optimistic-lock guard for --write: exit 6 if metadata.json mtime (ms) differs.
+    #[arg(long = "expected-mtime", allow_hyphen_values = true)]
     pub expected_mtime: Option<i64>,
-    #[arg(long = "region")]
+    /// Skip auto calibration and use this gauge-bar rectangle `X,Y,W,H` (pixels).
+    #[arg(long = "region", allow_hyphen_values = true)]
     pub region: Option<String>,
+    /// Decode with the GPU when available (falls back to CPU on failure).
     #[arg(long = "gpu")]
     pub gpu: bool,
 }
@@ -546,10 +557,19 @@ where
             };
             run_minimap(&opts, out, err)
         }
-        Some(Commands::Indicators(_)) => {
-            let e = AllaganEyeError::general("indicators execution will be wired in PR 3-6d");
-            report_app_error(err, &e, false, false, false);
-            e.exit_code()
+        Some(Commands::Indicators(a)) => {
+            let opts = IndicatorsOptions {
+                metadata_path: a.metadata_path,
+                output: a.output,
+                json_mode: a.json,
+                interval: a.interval,
+                recalibrate: a.recalibrate,
+                write: !a.no_write,
+                expected_mtime: a.expected_mtime,
+                region: a.region,
+                gpu: a.gpu,
+            };
+            run_indicators(&opts, out, err)
         }
         Some(Commands::Clips(a)) => {
             let opts = ClipsOptions {
