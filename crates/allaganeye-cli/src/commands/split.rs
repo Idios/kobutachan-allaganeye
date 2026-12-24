@@ -16,6 +16,7 @@ use allaganeye_core::pipeline::split_matches::{
     run_split_from_metadata_with_hooks, run_split_with_hooks, SplitHooks, SplitOutput,
     SplitRunOptions, SplitRunResult,
 };
+use allaganeye_core::video::probe::ProbeResult;
 use serde_json::{json, Map, Value};
 
 use crate::commands::detect::IndicatorStageHook;
@@ -94,26 +95,27 @@ pub fn run_split_cli_with_hooks<W1: Write + Send, W2: Write + Send>(
     let mut indicator_lines: Vec<String> = Vec::new();
 
     // Probe info needed by indicator stage when running fresh inside before_write.
-    let mut before_write_cb = |payload: &mut Map<String, Value>, cache_hit: bool| -> Result<()> {
-        if cache_hit {
-            if let Some(reused) = reuse_indicators(payload, video_path, &metadata_path) {
-                if show {
-                    indicator_lines.push(format!(
-                        "KO / ASSIST: 既存の検出結果を再利用しました ({reused} 件)"
-                    ));
+    let mut before_write_cb =
+        |payload: &mut Map<String, Value>, cache_hit: bool, probe: &ProbeResult| -> Result<()> {
+            if cache_hit {
+                if let Some(reused) = reuse_indicators(payload, video_path, &metadata_path) {
+                    if show {
+                        indicator_lines.push(format!(
+                            "KO / ASSIST: 既存の検出結果を再利用しました ({reused} 件)"
+                        ));
+                    }
+                    return Ok(());
                 }
-                return Ok(());
             }
-        }
-        if show {
-            indicator_lines.push("\nDetecting KO / ASSIST indicators ...".into());
-        }
-        let duration = payload
-            .get("source_duration")
-            .and_then(Value::as_f64)
-            .unwrap_or(0.0);
-        let mut stage_opts = DetectStageOptions::new((1920, 1080), duration);
-        stage_opts.gpu = use_gpu;
+            if show {
+                indicator_lines.push("\nDetecting KO / ASSIST indicators ...".into());
+            }
+            let mut stage_opts = DetectStageOptions::new(
+                (probe.width as usize, probe.height as usize),
+                probe.duration,
+            );
+            stage_opts.codec = (!probe.codec.is_empty()).then_some(probe.codec.clone());
+            stage_opts.gpu = use_gpu;
         let mut on_notice = |_n: StageNotice| {};
         let mut on_diag = |_m: &str| {};
 

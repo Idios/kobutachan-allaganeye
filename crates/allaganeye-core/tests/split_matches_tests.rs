@@ -17,9 +17,16 @@ use allaganeye_core::pipeline::split_matches::{
     SplitVideoHook, INDICATOR_STATUS_SKIPPED,
 };
 use allaganeye_core::video::capture_region::{CaptureRegion, RegionTimeline};
-use allaganeye_core::video::detector::{DetectHooks, DetectOptions};
+use allaganeye_core::video::detector::{
+    detect_match_boundaries_with_defaults, DetectCallbacks, DetectHooks, DetectOptions,
+};
 use allaganeye_core::video::detector_alg::MatchBoundary;
+use allaganeye_core::video::frame_source::FrameSource;
 use allaganeye_core::video::probe::ProbeResult;
+use allaganeye_core::video::scorebar_eval::{
+    EMBLEM_RELATIVE_POSITIONS, SAMPLE_HEIGHT, SAMPLE_WIDTH, SCOREBAR_V2_PROBE_HEIGHT,
+    SCOREBAR_V2_PROBE_WIDTH,
+};
 use proptest::prelude::*;
 use serde_json::{json, Map, Value};
 use tempfile::TempDir;
@@ -497,7 +504,7 @@ fn run_split_errors_quiet_indicators_and_relative_output_paths() {
     // Tight disk emits warning on stderr, plus indicators=true invokes before_write and updates completed_at.
     let bw_called = Rc::new(RefCell::new(None::<bool>));
     let bw_c = Rc::clone(&bw_called);
-    let mut bw_fn = |payload: &mut Map<String, Value>, cache_hit: bool| -> Result<()> {
+    let mut bw_fn = |payload: &mut Map<String, Value>, cache_hit: bool, _probe: &ProbeResult| -> Result<()> {
         *bw_c.borrow_mut() = Some(cache_hit);
         payload.insert("indicator_status".into(), json!("detected"));
         Ok(())
@@ -877,6 +884,322 @@ fn synthetic_mp4_run_split_cache_hit_and_from_metadata_e2e() {
     let r3 = run_split_from_metadata_with_hooks(&out1.join("metadata.json"), &cfg2, &SplitRunOptions::default(), &mut hooks, &mut sink3).unwrap();
     assert_eq!(r3.output_files.len(), 1);
     assert!(out2.join("metadata.json").is_file());
+}
+
+struct MaskedSynthSource;
+
+impl FrameSource for MaskedSynthSource {
+    fn probe_gray_320x180(&self, timestamp_s: f64) -> Result<Option<Vec<u8>>> {
+        let mut frame = vec![200u8; SAMPLE_HEIGHT * SAMPLE_WIDTH];
+        let dark = (498.0..=505.0).contains(&timestamp_s) || ((timestamp_s as i64).rem_euclid(200) < 20);
+        let inner = if dark { 0u8 } else { 180u8 };
+        for y in 10..150 {
+            let row = y * SAMPLE_WIDTH;
+            for x in 20..220 {
+                frame[row + x] = inner;
+            }
+        }
+        Ok(Some(frame))
+    }
+
+    fn probe_rgb_lowres(&self, _timestamp_s: f64, _height: usize) -> Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+
+    fn probe_rgb_hires(&self, _timestamp_s: f64) -> Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+}
+
+fn synth_scorebar_frame(y_top: usize, x_left: usize, x_right: usize, bg_shift: u8) -> Vec<u8> {
+    let (w, h) = (SCOREBAR_V2_PROBE_WIDTH, SCOREBAR_V2_PROBE_HEIGHT);
+    let mut frame = vec![40u8.saturating_add(bg_shift); h * w * 3];
+    for y in y_top..y_top + 45 {
+        for x in x_left..=x_right {
+            let idx = (y * w + x) * 3;
+            frame[idx..idx + 3].copy_from_slice(&[50, 50, 200]);
+        }
+    }
+    let bar_w = (x_right - x_left) as f64;
+    for &(_name, cx_rel, hw_rel, ey1, ey2) in &EMBLEM_RELATIVE_POSITIONS {
+        let cx = (x_left as f64 + cx_rel * bar_w) as usize;
+        let hw = ((hw_rel * bar_w) as usize).max(2);
+        for y in (y_top + ey1)..(y_top + ey2) {
+            for (col, x) in (cx - hw..cx + hw).enumerate() {
+                let rgb = if (col / 2) % 2 == 0 { [200, 30, 30] } else { [0, 0, 0] };
+                let idx = (y * w + x) * 3;
+                frame[idx..idx + 3].copy_from_slice(&rgb);
+            }
+        }
+    }
+    frame
+}
+
+struct VtuberSynthSource {
+    bar_a: Vec<u8>,
+    bar_b: Vec<u8>,
+    lobby: Vec<u8>,
+}
+
+impl VtuberSynthSource {
+    fn new(y_top: usize) -> Self {
+        Self {
+            bar_a: synth_scorebar_frame(y_top, 580, 1340, 0),
+            bar_b: synth_scorebar_frame(y_top, 580, 1340, 14),
+            lobby: vec![40u8; SCOREBAR_V2_PROBE_HEIGHT * SCOREBAR_V2_PROBE_WIDTH * 3],
+        }
+    }
+}
+
+impl FrameSource for VtuberSynthSource {
+    fn probe_gray_320x180(&self, _timestamp_s: f64) -> Result<Option<Vec<u8>>> {
+        Ok(Some(vec![100u8; SAMPLE_HEIGHT * SAMPLE_WIDTH]))
+    }
+
+    fn probe_rgb_lowres(&self, _timestamp_s: f64, _height: usize) -> Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+
+    fn probe_rgb_hires(&self, timestamp_s: f64) -> Result<Option<Vec<u8>>> {
+        let in_match = (100.0..=500.0).contains(&timestamp_s) || (600.0..=1050.0).contains(&timestamp_s);
+        if !in_match {
+            return Ok(Some(self.lobby.clone()));
+        }
+        if timestamp_s.fract() >= 0.25 {
+            Ok(Some(self.bar_b.clone()))
+        } else {
+            Ok(Some(self.bar_a.clone()))
+        }
+    }
+}
+
+#[test]
+fn run_detection_with_hooks_wires_default_masked_and_vtuber_production_hooks() {
+    // 1. Masked recording with all 4 PR 3-3 hooks left None must run default masked_fallback.
+    let masked_src = MaskedSynthSource;
+    let probe_masked = probe_fixture(1000.0, "h264");
+    let seen_regions: Arc<Mutex<Vec<CaptureRegion>>> = Arc::new(Mutex::new(Vec::new()));
+    let seen_c = Arc::clone(&seen_regions);
+    let masked_cpu = move |opts: &allaganeye_core::video::detector::CpuScanOptions,
+                           _: Option<&mut dyn FnMut(usize, usize, usize)>| {
+        seen_c.lock().unwrap().push(opts.region.clone());
+        if opts.region.is_full_frame() {
+            Ok(vec![(0.0, 120.0), (500.0, 120.0), (990.0, 120.0)])
+        } else {
+            Ok(vec![(0.0, 120.0), (500.0, 5.0), (990.0, 120.0)])
+        }
+    };
+    let masked_cfg = SplitConfig {
+        masked: true,
+        min_match_duration: 300.0,
+        sample_interval: 10.0,
+        ..SplitConfig::default()
+    };
+    let masked_input = RunDetectionInput {
+        video_path: Path::new("masked.mp4"),
+        probe: &probe_masked,
+        effective_interval: 10.0,
+        config: &masked_cfg,
+        quiet: true,
+        use_gpu: false,
+        gpu_vendor: None,
+    };
+    let masked_hooks = DetectHooks {
+        frame_source: Some(&masked_src),
+        cpu_scanner: Some(&masked_cpu),
+        ..DetectHooks::default()
+    };
+    let mut masked_out = BufferedSplitOutput::default();
+    let masked_det =
+        run_detection_with_hooks(&masked_input, None, None, &masked_hooks, &mut masked_out)
+            .unwrap();
+    assert!(masked_det.masked_fallback_used, "default masked_fallback must execute");
+    let m_source = masked_det
+        .capture_regions
+        .as_ref()
+        .and_then(|v| v["coarse"]["source"].as_str())
+        .unwrap_or("");
+    assert_ne!(m_source, "fallback");
+    assert_ne!(m_source, "");
+    assert_eq!(masked_det.boundaries.len(), 2, "expected 2 split matches: {masked_det:?}");
+    assert!(seen_regions.lock().unwrap().iter().any(|r| !r.is_full_frame()));
+
+    // Explicit override takes precedence over default masked_fallback.
+    let override_called = Rc::new(RefCell::new(false));
+    let ov_c = Rc::clone(&override_called);
+    let custom_masked = |_: &DetectOptions, _: &[(f64, f64)], _: Option<&mut allaganeye_core::video::detector_alg::DetectionStats>| {
+        *ov_c.borrow_mut() = true;
+        Some((
+            vec![MatchBoundary {
+                start: 10.0,
+                end: 400.0,
+                match_type: "fl_match".into(),
+                post_match: None,
+            }],
+            CaptureRegion {
+                x: 0.2,
+                y: 0.2,
+                w: 0.5,
+                h: 0.5,
+                confidence: 0.99,
+                source: "override".into(),
+            },
+        ))
+    };
+    let ov_hooks = DetectHooks {
+        frame_source: Some(&masked_src),
+        cpu_scanner: Some(&masked_cpu),
+        masked_fallback: Some(&custom_masked),
+        ..DetectHooks::default()
+    };
+    let ov_det =
+        run_detection_with_hooks(&masked_input, None, None, &ov_hooks, &mut BufferedSplitOutput::default())
+            .unwrap();
+    assert!(*override_called.borrow());
+    assert_eq!(ov_det.capture_regions.unwrap()["coarse"]["source"], "override");
+
+    // 2a. VTuber recording with all 4 PR 3-3 hooks left None must run default vtuber_timeline.
+    let vt_src = VtuberSynthSource::new(100);
+    let probe_vt = probe_fixture(1200.0, "h264");
+    let vt_cfg = SplitConfig {
+        vtuber: true,
+        min_match_duration: 200.0,
+        sample_interval: 10.0,
+        ..SplitConfig::default()
+    };
+    let vt_input = RunDetectionInput {
+        video_path: Path::new("vtuber.mp4"),
+        probe: &probe_vt,
+        effective_interval: 10.0,
+        config: &vt_cfg,
+        quiet: true,
+        use_gpu: false,
+        gpu_vendor: None,
+    };
+    let panic_cpu = |_: &allaganeye_core::video::detector::CpuScanOptions,
+                     _: Option<&mut dyn FnMut(usize, usize, usize)>|
+     -> Result<Vec<(f64, f64)>> {
+        panic!("VTuber timeline path should succeed without invoking Pass 1 CPU scanner");
+    };
+    let vt_hooks = DetectHooks {
+        frame_source: Some(&vt_src),
+        cpu_scanner: Some(&panic_cpu),
+        ..DetectHooks::default()
+    };
+    let vt_det =
+        run_detection_with_hooks(&vt_input, None, None, &vt_hooks, &mut BufferedSplitOutput::default())
+            .unwrap();
+    assert_eq!(
+        vt_det.capture_regions.as_ref().and_then(|v| v["coarse"]["source"].as_str()),
+        Some("band")
+    );
+    assert_eq!(vt_det.boundaries.len(), 2, "expected 2 vtuber timeline matches: {vt_det:?}");
+
+    // 2b. VTuber fallback when timeline returns None must invoke default Stage 0 resolver.
+    let none_tl = |_: &DetectOptions,
+                   _: Option<&mut dyn FnMut(usize, usize, usize)>,
+                   _: Option<&mut allaganeye_core::video::detector_alg::DetectionStats>| None;
+    let vt_seen_reg: Arc<Mutex<Option<CaptureRegion>>> = Arc::new(Mutex::new(None));
+    let vt_sr_c = Arc::clone(&vt_seen_reg);
+    let vt_cpu = move |opts: &allaganeye_core::video::detector::CpuScanOptions,
+                       _: Option<&mut dyn FnMut(usize, usize, usize)>| {
+        *vt_sr_c.lock().unwrap() = Some(opts.region.clone());
+        Ok(vec![(0.0, 120.0), (550.0, 5.0), (1190.0, 120.0)])
+    };
+    let vt_fb_hooks = DetectHooks {
+        frame_source: Some(&vt_src),
+        cpu_scanner: Some(&vt_cpu),
+        vtuber_timeline: Some(&none_tl),
+        ..DetectHooks::default()
+    };
+    let vt_fb_det =
+        run_detection_with_hooks(&vt_input, None, None, &vt_fb_hooks, &mut BufferedSplitOutput::default())
+            .unwrap();
+    let stage0_reg = vt_seen_reg.lock().unwrap().clone().expect("Pass 1 called with Stage 0 region");
+    assert_eq!(stage0_reg.source, "band");
+    assert!(!stage0_reg.is_full_frame());
+    assert_eq!(
+        vt_fb_det.capture_regions.as_ref().and_then(|v| v["coarse"]["source"].as_str()),
+        Some("band")
+    );
+
+    // 2c. Direct detect_match_boundaries_with_defaults forwards gpu_scanner & scorebar_localizer
+    //     into default masked_fallback and propagates duration_hint=None error cleanly.
+    struct MaskedWithBarSource {
+        bar: Vec<u8>,
+    }
+    impl FrameSource for MaskedWithBarSource {
+        fn probe_gray_320x180(&self, timestamp_s: f64) -> Result<Option<Vec<u8>>> {
+            MaskedSynthSource.probe_gray_320x180(timestamp_s)
+        }
+        fn probe_rgb_lowres(&self, _timestamp_s: f64, _height: usize) -> Result<Option<Vec<u8>>> {
+            Ok(None)
+        }
+        fn probe_rgb_hires(&self, _timestamp_s: f64) -> Result<Option<Vec<u8>>> {
+            Ok(Some(self.bar.clone()))
+        }
+    }
+    let bar_src = MaskedWithBarSource {
+        bar: synth_scorebar_frame(100, 580, 1340, 0),
+    };
+    let gpu_masked_hits = Arc::new(Mutex::new(0usize));
+    let gmh_c = Arc::clone(&gpu_masked_hits);
+    let gpu_spy = move |opts: &allaganeye_core::video::gpu_detector::GpuScanOptions,
+                        _: &mut allaganeye_core::video::gpu_detector::GpuScanCallbacks<'_>| {
+        if opts.region.is_full_frame() {
+            Ok(vec![(0.0, 120.0), (500.0, 120.0), (990.0, 120.0)])
+        } else {
+            *gmh_c.lock().unwrap() += 1;
+            Ok(vec![(0.0, 120.0), (500.0, 5.0), (990.0, 120.0)])
+        }
+    };
+    let loc_hits = Arc::new(Mutex::new(0usize));
+    let lh_c = Arc::clone(&loc_hits);
+    let loc_spy = move |raw: &[u8], anchor: Option<&allaganeye_core::video::capture_region::ScorebarLocalization>| {
+        *lh_c.lock().unwrap() += 1;
+        allaganeye_core::video::masked::default_presence_localizer(raw, anchor)
+    };
+    let mut gpu_masked_opts = DetectOptions::new("masked_gpu.mp4");
+    gpu_masked_opts.duration_hint = Some(1000.0);
+    gpu_masked_opts.sample_interval = 10.0;
+    gpu_masked_opts.min_match_duration = 300.0;
+    gpu_masked_opts.use_gpu = true;
+    gpu_masked_opts.masked = true;
+    gpu_masked_opts.src_resolution = Some((1920, 1080));
+    let gpu_overrides = DetectHooks {
+        frame_source: Some(&bar_src),
+        gpu_scanner: Some(&gpu_spy),
+        scorebar_localizer: Some(&loc_spy),
+        ..DetectHooks::default()
+    };
+    let mut mf_fired = false;
+    let mut on_mf = || mf_fired = true;
+    let mut gpu_cbs = DetectCallbacks {
+        masked_fallback: Some(&mut on_mf),
+        ..DetectCallbacks::default()
+    };
+    let gpu_res = detect_match_boundaries_with_defaults(
+        &gpu_masked_opts,
+        None,
+        &mut gpu_cbs,
+        &gpu_overrides,
+    )
+    .unwrap();
+    assert!(mf_fired);
+    assert!(!gpu_res.is_empty());
+    assert!(*gpu_masked_hits.lock().unwrap() >= 1, "gpu_scanner must be forwarded to masked_fallback");
+    assert!(*loc_hits.lock().unwrap() >= 1, "scorebar_localizer must be forwarded to masked_fallback");
+
+    let mut no_dur_opts = DetectOptions::new("missing_dur.mp4");
+    no_dur_opts.duration_hint = None;
+    let err = detect_match_boundaries_with_defaults(
+        &no_dur_opts,
+        None,
+        &mut DetectCallbacks::default(),
+        &DetectHooks::default(),
+    )
+    .unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::VideoProcessing);
 }
 
 proptest! {

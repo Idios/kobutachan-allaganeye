@@ -23,9 +23,11 @@ use allaganeye_core::highlights::selection::highlight_payloads;
 use allaganeye_core::pipeline::cache::CacheHit;
 use allaganeye_core::pipeline::split_matches::{SplitHooks, SplitRunOptions};
 use allaganeye_core::video::capture_region::{CaptureRegion, RegionTimeline};
-use allaganeye_core::video::detector::{DetectCallbacks, DetectOptions};
+use allaganeye_core::video::detector::{DetectCallbacks, DetectHooks, DetectOptions};
 use allaganeye_core::video::detector_alg::{DetectionStats, MatchBoundary};
+use allaganeye_core::video::frame_source::FrameSource;
 use allaganeye_core::video::probe::ProbeResult;
+use allaganeye_core::video::scorebar_eval::{SAMPLE_HEIGHT, SAMPLE_WIDTH};
 use assert_cmd::cargo::cargo_bin_cmd;
 use predicates::prelude::*;
 use serde_json::{json, Map, Value};
@@ -895,7 +897,7 @@ fn detect_and_split_visibility_matrix_and_stage_options_contracts() {
     // split indicators=true with custom hooks.before_write must honor custom hook instead of replacing it
     let mut custom_called = false;
     {
-        let mut custom_bw = |_p: &mut Map<String, Value>, _c: bool| {
+        let mut custom_bw = |_p: &mut Map<String, Value>, _c: bool, _probe: &ProbeResult| {
             custom_called = true;
             Ok(())
         };
@@ -921,4 +923,156 @@ fn detect_and_split_visibility_matrix_and_stage_options_contracts() {
         .unwrap();
     }
     assert!(custom_called);
+}
+
+struct MaskedCliSynthSource;
+
+impl FrameSource for MaskedCliSynthSource {
+    fn probe_gray_320x180(&self, timestamp_s: f64) -> allaganeye_core::error::Result<Option<Vec<u8>>> {
+        let mut frame = vec![200u8; SAMPLE_HEIGHT * SAMPLE_WIDTH];
+        let dark = (498.0..=505.0).contains(&timestamp_s) || ((timestamp_s as i64).rem_euclid(200) < 20);
+        let inner = if dark { 0u8 } else { 180u8 };
+        for y in 10..150 {
+            let row = y * SAMPLE_WIDTH;
+            for x in 20..220 {
+                frame[row + x] = inner;
+            }
+        }
+        Ok(Some(frame))
+    }
+
+    fn probe_rgb_lowres(&self, _timestamp_s: f64, _height: usize) -> allaganeye_core::error::Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+
+    fn probe_rgb_hires(&self, _timestamp_s: f64) -> allaganeye_core::error::Result<Option<Vec<u8>>> {
+        Ok(None)
+    }
+}
+
+#[test]
+fn split_indicators_forwards_probe_resolution_and_codec_and_detect_wires_default_hooks() {
+    let dir = tempfile::tempdir().unwrap();
+    let video = dir.path().join("input.mp4");
+    std::fs::write(&video, b"dummy").unwrap();
+
+    // 1. split --indicators must forward actual probe frame_size and codec (not hardcoded 1920x1080 / None).
+    let probe_1440 = |_: &Path| {
+        Ok(ProbeResult {
+            duration: 1000.0,
+            width: 2560,
+            height: 1440,
+            fps: 60.0,
+            fps_num: 60,
+            fps_den: 1,
+            codec: "hevc".into(),
+            audio_codec: Some("aac".into()),
+        })
+    };
+    let boundaries_one = |_: &DetectOptions,
+                          _: Option<&mut DetectionStats>,
+                          _: &mut DetectCallbacks<'_>| {
+        Ok(vec![MatchBoundary {
+            start: 0.0,
+            end: 500.0,
+            match_type: "fl_match".into(),
+            post_match: None,
+        }])
+    };
+    let split_vid = |_: &Path,
+                     bs: &[MatchBoundary],
+                     out_dir: &Path,
+                     _: Option<&mut dyn FnMut(usize, usize)>| {
+        Ok((1..=bs.len()).map(|i| out_dir.join(format!("m{i}.mp4"))).collect())
+    };
+    let vendors_none = || Vec::<String>::new();
+    let gpu_lines = || Vec::<String>::new();
+    let disk_ok = |_: &Path| Some(10_000_000_000u64);
+    let seen_stage = Cell::new(false);
+    let check_stage: &IndicatorStageHook<'_> = &|s, p, o, n, pr, st| {
+        assert_eq!(o.frame_size, (2560, 1440));
+        assert_eq!(o.codec.as_deref(), Some("hevc"));
+        assert!((o.duration - 1000.0).abs() < 1e-9);
+        seen_stage.set(true);
+        fake_indicator_stage(s, p, o, n, pr, st.unwrap_or(&AtomicBool::new(false)))
+    };
+    let cfg_sp = SplitConfig {
+        output_dir: dir.path().join("sp_1440"),
+        min_match_duration: 60.0,
+        no_cache: true,
+        ..SplitConfig::default()
+    };
+    run_split_cli_with_hooks(
+        &video,
+        &cfg_sp,
+        &SplitRunOptions {
+            quiet: true,
+            indicators: true,
+            ..SplitRunOptions::default()
+        },
+        SplitHooks {
+            probe: Some(&probe_1440),
+            detect_override: Some(&boundaries_one),
+            split_video: Some(&split_vid),
+            gpu_vendors: Some(&vendors_none),
+            gpu_info_lines: Some(&gpu_lines),
+            disk_free: Some(&disk_ok),
+            ..SplitHooks::default()
+        },
+        Some(check_stage),
+        &mut Vec::new(),
+        &mut Vec::new(),
+        None,
+    )
+    .unwrap();
+    assert!(seen_stage.get());
+
+    // 2. run_detect_with_hooks with detect_override=None and all 4 PR 3-3 hooks None must run masked fallback.
+    let masked_src = MaskedCliSynthSource;
+    let masked_cpu = |opts: &allaganeye_core::video::detector::CpuScanOptions,
+                      _: Option<&mut dyn FnMut(usize, usize, usize)>| {
+        if opts.region.is_full_frame() {
+            Ok(vec![(0.0, 120.0), (500.0, 120.0), (990.0, 120.0)])
+        } else {
+            Ok(vec![(0.0, 120.0), (500.0, 5.0), (990.0, 120.0)])
+        }
+    };
+    let out_det = dir.path().join("det_masked");
+    std::fs::create_dir_all(&out_det).unwrap();
+    let cfg_det = SplitConfig {
+        output_dir: out_det.clone(),
+        min_match_duration: 300.0,
+        sample_interval: 10.0,
+        masked: true,
+        no_cache: true,
+        ..SplitConfig::default()
+    };
+    let mut det_hooks = DetectCliHooks {
+        probe: Some(&probe_1440),
+        detect_hooks: DetectHooks {
+            frame_source: Some(&masked_src),
+            cpu_scanner: Some(&masked_cpu),
+            ..DetectHooks::default()
+        },
+        gpu_vendors: Some(&vendors_none),
+        gpu_info_lines: Some(&gpu_lines),
+        ..DetectCliHooks::default()
+    };
+    let det_res = run_detect_with_hooks(
+        &video,
+        &cfg_det,
+        &DetectRunOptions {
+            quiet: true,
+            ..DetectRunOptions::default()
+        },
+        &mut det_hooks,
+        &mut Vec::new(),
+        &mut Vec::new(),
+        None,
+    )
+    .unwrap();
+    assert_eq!(det_res.boundaries.len(), 2);
+    let meta: Value = serde_json::from_str(&std::fs::read_to_string(out_det.join("metadata.json")).unwrap()).unwrap();
+    assert_eq!(meta["detection_params"]["masked_fallback_used"], json!(true));
+    assert_ne!(meta["capture_regions"]["coarse"]["source"], json!("fallback"));
 }
