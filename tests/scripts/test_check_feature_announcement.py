@@ -289,3 +289,55 @@ def test_removing_an_announcement_turns_the_guard_red(tmp_path: Path) -> None:
     )
     assert result.returncode == 1, f"stdout={result.stdout}\nstderr={result.stderr}"
     assert "minimap" in result.stderr
+
+
+# --------------------------------------------------------------------------
+# PR 3-6 切替準備: Rust CLI `--list-commands` 連携 (fail-closed + parity)
+# --------------------------------------------------------------------------
+
+
+def test_collect_shipped_commands_rust_missing_binary_is_structural(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ALLAGANEYE_RUST_CLI_PATH", raising=False)
+    with pytest.raises(guard.GuardStructureError):
+        guard.collect_shipped_commands_rust(repo_root=tmp_path)
+
+
+def test_collect_shipped_commands_rust_invalid_or_empty_output_is_structural(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_bin = tmp_path / "allaganeye"
+    fake_bin.write_text("", encoding="utf-8")
+
+    for rc, stdout, stderr in [
+        (0, "[]", ""),
+        (0, "not-json", ""),
+        (0, "[1, 2]", ""),
+        (1, "", "boom"),
+    ]:
+        monkeypatch.setattr(
+            guard.subprocess,
+            "run",
+            lambda *_a, _rc=rc, _out=stdout, _err=stderr, **_kw: (
+                subprocess.CompletedProcess(
+                    args=[], returncode=_rc, stdout=_out, stderr=_err
+                )
+            ),
+        )
+        with pytest.raises(guard.GuardStructureError):
+            guard.collect_shipped_commands_rust(repo_root=tmp_path, rust_bin=fake_bin)
+
+
+def test_collect_shipped_commands_rust_matches_python_ssot_when_built() -> None:
+    exe = "allaganeye.exe" if sys.platform == "win32" else "allaganeye"
+    candidates = [
+        REPO_ROOT / "target" / "release" / exe,
+        REPO_ROOT / "target" / "debug" / exe,
+    ]
+    built = next((p for p in candidates if p.is_file()), None)
+    if built is None:
+        pytest.skip("Rust CLI binary not built in this environment")
+    assert guard.collect_shipped_commands_rust(repo_root=REPO_ROOT, rust_bin=built) == (
+        guard.collect_shipped_commands()
+    )

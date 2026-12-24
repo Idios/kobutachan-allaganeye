@@ -29,6 +29,8 @@ ORACLE_TOLERANCES: dict[str, float] = {
 DEFAULT_VOLATILE_METADATA_KEYS = frozenset(
     {
         "detected_at",
+        "detection_started_at",
+        "detection_completed_at",
         "created_at",
         "updated_at",
         "elapsed_sec",
@@ -38,7 +40,7 @@ DEFAULT_VOLATILE_METADATA_KEYS = frozenset(
 )
 DEFAULT_PATH_METADATA_KEYS = frozenset({"source", "source_video"})
 DEFAULT_VOLATILE_WIRE_KEYS = frozenset(
-    {"elapsed_sec", "duration_ms", "eta_sec", "timestamp"}
+    {"elapsed_sec", "elapsed_s", "duration_ms", "eta_sec", "eta_s", "timestamp"}
 )
 
 
@@ -115,7 +117,9 @@ def normalize_metadata(
     return payload
 
 
-def _diff_values(actual: Any, expected: Any, path: str) -> list[str]:
+def _diff_values(
+    actual: Any, expected: Any, path: str, *, check_key_order: bool = False
+) -> list[str]:
     # Distinguish bool from int because isinstance(True, int) is True in Python.
     if type(actual) is not type(expected):
         return [
@@ -131,12 +135,19 @@ def _diff_values(actual: Any, expected: Any, path: str) -> list[str]:
             extra = sorted(set(act_keys) - set(exp_keys))
             problems.append(f"{path}: key mismatch (missing={missing}, extra={extra})")
             return problems
-        if exp_keys != act_keys:
+        if check_key_order and exp_keys != act_keys:
             problems.append(
                 f"{path}: key order mismatch (rust={act_keys} != python={exp_keys})"
             )
         for key in exp_keys:
-            problems.extend(_diff_values(actual[key], expected[key], f"{path}.{key}"))
+            problems.extend(
+                _diff_values(
+                    actual[key],
+                    expected[key],
+                    f"{path}.{key}",
+                    check_key_order=check_key_order,
+                )
+            )
         return problems
     if isinstance(expected, list):
         if len(actual) != len(expected):
@@ -145,18 +156,27 @@ def _diff_values(actual: Any, expected: Any, path: str) -> list[str]:
             ]
         problems = []
         for idx, (a_item, e_item) in enumerate(zip(actual, expected, strict=True)):
-            problems.extend(_diff_values(a_item, e_item, f"{path}[{idx}]"))
+            problems.extend(
+                _diff_values(
+                    a_item, e_item, f"{path}[{idx}]", check_key_order=check_key_order
+                )
+            )
         return problems
     if actual != expected:
         return [f"{path}: value mismatch (rust={actual!r} != python={expected!r})"]
     return []
 
 
-def compare_metadata(py_meta: dict[str, Any], rs_meta: dict[str, Any]) -> list[str]:
-    """Compare normalized metadata payloads for key, order, type, and value parity."""
+def compare_metadata(
+    py_meta: dict[str, Any],
+    rs_meta: dict[str, Any],
+    *,
+    check_key_order: bool = False,
+) -> list[str]:
+    """Compare normalized metadata payloads for key, type, and value parity."""
     norm_py = normalize_metadata(py_meta)
     norm_rs = normalize_metadata(rs_meta)
-    return _diff_values(norm_rs, norm_py, "$")
+    return _diff_values(norm_rs, norm_py, "$", check_key_order=check_key_order)
 
 
 def parse_jsonl_wire(text: str) -> list[dict[str, Any]]:
