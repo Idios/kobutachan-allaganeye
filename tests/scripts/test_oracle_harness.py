@@ -249,3 +249,24 @@ def test_layer2_full_parity_suite_when_rust_binary_present() -> None:
     suite = diff_cli.run_full_parity_suite(python_cmd=py_cmd, rust_cmd=rs_cmd)
     assert len(suite.checked) >= 20
     assert suite.ok, "\n".join(suite.failures)
+
+
+def test_pick_synthetic_video_encoder_falls_back_for_lgpl(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import subprocess
+
+    for stdout, expected in [
+        (" V..... libx264  H.264\n V..... mpeg4  MPEG-4\n", "libx264"),
+        (" V..... libopenh264  OpenH264\n V..... mpeg4  MPEG-4\n", "libopenh264"),
+        (" V..... mpeg4  MPEG-4\n", "mpeg4"),
+        ("", "mpeg4"),
+    ]:
+        monkeypatch.setattr(
+            diff_cli.subprocess,
+            "run",
+            lambda *_a, _out=stdout, **_kw: subprocess.CompletedProcess(
+                args=[], returncode=0, stdout=_out, stderr=""
+            ),
+        )
+        assert diff_cli._pick_synthetic_video_encoder("ffmpeg") == expected

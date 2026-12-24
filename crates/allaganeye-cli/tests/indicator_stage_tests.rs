@@ -363,6 +363,9 @@ fn preserve_sanitizers_match_metadata_schema_contracts() {
     let mut huge_support = valid_layout.clone();
     huge_support["support"] = json!(1e20);
     assert!(sanitize_indicator_layout(Some(&huge_support)).is_none());
+    let mut exact_2p63_support = valid_layout.clone();
+    exact_2p63_support["support"] = json!(9_223_372_036_854_775_808.0_f64);
+    assert!(sanitize_indicator_layout(Some(&exact_2p63_support)).is_none());
 
     for bad in [
         Value::Object(no_midx),
@@ -372,6 +375,7 @@ fn preserve_sanitizers_match_metadata_schema_contracts() {
         json!({ "signal_id": "ko", "timestamp": 1, "end": 2, "score": 1.5, "evidence": {}, "match_index": 1 }),
         json!({ "signal_id": "ko", "timestamp": 1, "end": 2, "score": 0.9, "evidence": "x", "match_index": 1 }),
         json!({ "signal_id": "ko", "timestamp": 1, "end": 2, "score": 0.9, "evidence": {}, "match_index": 0 }),
+        json!({ "signal_id": "ko", "timestamp": 1, "end": 2, "score": 0.9, "evidence": {}, "match_index": 9_223_372_036_854_775_808.0_f64 }),
         json!({ "signal_id": "ko", "timestamp": 1, "end": 2, "score": 0.9, "evidence": {}, "match_index": 1, "clip_start": null }),
         json!({ "signal_id": "ko", "timestamp": 1, "end": 2, "score": 0.9, "evidence": {}, "match_index": 1, "clip_end": -1 }),
         json!({}),

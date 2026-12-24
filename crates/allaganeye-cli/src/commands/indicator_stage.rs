@@ -438,7 +438,8 @@ fn integral_number(v: Option<&Value>) -> Option<i64> {
         return i64::try_from(u).ok();
     }
     let f = val.as_f64()?;
-    if !f.is_finite() || f.fract() != 0.0 || f < (i64::MIN as f64) || f > (i64::MAX as f64) {
+    // `i64::MAX as f64` rounds up to 2^63, so strict `>=` rejects values outside `i64`.
+    if !f.is_finite() || f.fract() != 0.0 || f < (i64::MIN as f64) || f >= (i64::MAX as f64) {
         return None;
     }
     Some(f as i64)
@@ -680,4 +681,22 @@ pub fn attach_indicators(
     attach_indicators_with(payload, |p| {
         detect_indicator_events(source, p, opts, notice, progress, stop)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::integral_number;
+    use serde_json::json;
+
+    #[test]
+    fn integral_number_handles_exact_i64_float_bounds() {
+        let min_f64 = json!(i64::MIN as f64);
+        assert_eq!(integral_number(Some(&min_f64)), Some(i64::MIN));
+        let below_min = json!(-1e20_f64);
+        assert_eq!(integral_number(Some(&below_min)), None);
+        let at_2p63 = json!(9_223_372_036_854_775_808.0_f64);
+        assert_eq!(integral_number(Some(&at_2p63)), None);
+        let frac = json!(1.5_f64);
+        assert_eq!(integral_number(Some(&frac)), None);
+    }
 }

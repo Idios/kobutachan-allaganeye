@@ -156,7 +156,8 @@ fn parse_match_index(value: Option<&Value>) -> Option<i64> {
         return i64::try_from(u).ok();
     }
     let f = n.as_f64()?;
-    if f.is_finite() && f.fract() == 0.0 && f >= (i64::MIN as f64) && f <= (i64::MAX as f64) {
+    // `i64::MAX as f64` rounds up to 2^63, so strict `<` rejects values outside `i64`.
+    if f.is_finite() && f.fract() == 0.0 && f >= (i64::MIN as f64) && f < (i64::MAX as f64) {
         Some(f as i64)
     } else {
         None

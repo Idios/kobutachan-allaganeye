@@ -67,7 +67,7 @@
     "gui/src/types/metadata.ts",
     "gui/src/utils/**/*"
   ],
-  "sources_sha256": "352304504ad23e5bc0e3e276352cad4c780114ddfffe2a76cfe03860327af05c",
+  "sources_sha256": "4a626be269e6f52061565eaa3332a0b32afa1d012896c2d95bc7f815a3680c38",
   "notes": {
     "gui/src/types/metadata.generated.ts": "型定義のみの生成物 (scripts/codegen/generate.py)。TS の型は build で消えるため描画結果に影響しない。schema 変更のたびに撮り直しを要求しないよう exclude する。",
     "gui/src/types/tauri-bindings.generated.ts": "tauri-specta が生成する Tauri IPC 型・invoke ラッパー (gui/src-tauri/src 由来)。画面描画に直接影響しないため、metadata.generated.ts と同様に exclude する。",

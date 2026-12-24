@@ -68,6 +68,21 @@ fn connected_components_and_grayscale_detector_edges() {
     let f_static = vec![100u8; 40 * 50];
     assert_eq!(detect_region_variance(&[&f_static, &f_static], 40, 50, VAR_THRESHOLD, MIN_REGION_AREA_FRAC), CaptureRegion::full_frame());
     assert_eq!(detect_region_variance(&[&f_static], 40, 50, VAR_THRESHOLD, MIN_REGION_AREA_FRAC), CaptureRegion::full_frame());
+
+    // High-frame-count f64 variance preserves exact 0.25 variance across 1000 bright frames.
+    let hi_a = vec![254u8; 20 * 20];
+    let mut hi_b = vec![254u8; 20 * 20];
+    for y in 2..12 {
+        for x in 2..12 {
+            hi_b[y * 20 + x] = 255;
+        }
+    }
+    let many_var: Vec<&[u8]> = (0..1000)
+        .map(|k| if k % 2 == 0 { hi_a.as_slice() } else { hi_b.as_slice() })
+        .collect();
+    let reg_hi = detect_region_variance(&many_var, 20, 20, 0.24, 0.08);
+    assert_eq!(reg_hi.source, "tierA");
+    assert_eq!(detect_region_variance(&many_var, 20, 20, 0.26, 0.08), CaptureRegion::full_frame());
     assert_eq!(detect_region_blackout_overlap(&[&f_static], 40, 50, OVERLAP_BRIGHT, OVERLAP_DARK, MIN_REGION_AREA_FRAC), CaptureRegion::full_frame());
     assert_eq!(detect_mask_free_region(&[&f_static], 40, 50, OVERLAP_BRIGHT, OVERLAP_DARK, MIN_REGION_AREA_FRAC), CaptureRegion::full_frame());
 

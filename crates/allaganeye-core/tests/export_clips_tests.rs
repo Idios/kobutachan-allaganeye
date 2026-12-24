@@ -245,6 +245,13 @@ fn clips_mutation_hardening_boundaries() {
     assert!(p_zm.clips.is_empty());
     assert_eq!(p_zm.outside_events, 1);
 
+    // 1b. Float 2^63 (i64::MAX as f64) must NOT saturate to i64::MAX in parse_match_index
+    let overflow_match = vec![json!({"index": 9_223_372_036_854_775_808.0_f64, "start_time": 100.0, "end_time": 300.0})];
+    let overflow_ev = json!({"timestamp": 200.0, "end": 201.5, "signal_id": "ko_indicator", "match_index": 9_223_372_036_854_775_808.0_f64});
+    let p_ov = plan_clips(&[overflow_ev], &overflow_match, 10.0, 10.0, 0.0);
+    assert!(p_ov.clips.is_empty());
+    assert_eq!(p_ov.outside_events, 1);
+
     // 2. Equal manual range (clip_start == clip_end) falls back to automatic pre/post
     let p_eq = plan_clips(&[ev_manual(200.0, 201.5, 200.0, 200.0)], &matches, 10.0, 10.0, 0.0);
     assert_eq!((p_eq.clips[0].start, p_eq.clips[0].end), (190.0, 211.5));

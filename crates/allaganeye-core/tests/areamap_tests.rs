@@ -123,6 +123,16 @@ fn areamap_mutation_hardening_medians_luma_ordering_and_window_timestamps() {
     assert!((med[0] - 30.0).abs() < 1e-4, "med={}", med[0]); // (20 + 40) / 2
     assert!((std_g[0] - 30.82207).abs() < 1e-3, "std={}", std_g[0]);
 
+    // 1b. High-frame-count f64 accumulation preserves exact 0.5 std without f32 drift.
+    let f_lo = vec![254u8; 3];
+    let f_hi = vec![255u8; 3];
+    let many_refs: Vec<&[u8]> = (0..2000)
+        .map(|k| if k % 2 == 0 { f_lo.as_slice() } else { f_hi.as_slice() })
+        .collect();
+    let (many_med, many_std) = temporal_stack(&many_refs, 1, 1);
+    assert!((many_med[0] - 254.5).abs() < 1e-6, "many_med={}", many_med[0]);
+    assert!((many_std[0] - 0.5).abs() < 1e-6, "many_std={}", many_std[0]);
+
     // 2. UI panel ABOVE map box (first in scan order) MUST lose to map box via component_luma_stats.
     let (fh, fw) = (180usize, 320usize);
     let bgs = [[20u8, 30, 40], [200, 190, 180], [25, 35, 45], [195, 185, 175]];

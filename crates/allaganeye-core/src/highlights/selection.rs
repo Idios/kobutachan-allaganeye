@@ -51,7 +51,8 @@ fn int_at_least(value: Option<&Value>, minimum: i64) -> Option<i64> {
         i64::try_from(u).ok()?
     } else {
         let f = n.as_f64()?;
-        if !f.is_finite() || f.fract() != 0.0 || f < (i64::MIN as f64) || f > (i64::MAX as f64) {
+        // `i64::MAX as f64` rounds up to 2^63, so strict `>=` rejects values outside `i64`.
+        if !f.is_finite() || f.fract() != 0.0 || f < (i64::MIN as f64) || f >= (i64::MAX as f64) {
             return None;
         }
         f as i64
@@ -258,4 +259,22 @@ pub fn rank_clips(
         outside_events: plan.outside_events,
         merged_events,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::int_at_least;
+    use serde_json::json;
+
+    #[test]
+    fn int_at_least_handles_exact_i64_float_bounds() {
+        let min_f64 = json!(i64::MIN as f64);
+        assert_eq!(int_at_least(Some(&min_f64), i64::MIN), Some(i64::MIN));
+        let below_min = json!(-1e20_f64);
+        assert_eq!(int_at_least(Some(&below_min), i64::MIN), None);
+        let at_2p63 = json!(9_223_372_036_854_775_808.0_f64);
+        assert_eq!(int_at_least(Some(&at_2p63), 1), None);
+        let frac = json!(1.5_f64);
+        assert_eq!(int_at_least(Some(&frac), 1), None);
+    }
 }

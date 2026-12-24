@@ -426,3 +426,50 @@ fn matcher_mutation_hardening_boundaries() {
     assert!((even_lay.x - 92.0).abs() < 1e-6, "expected median x=92.0, got {}", even_lay.x);
     assert!((even_lay.y - 61.0).abs() < 1e-6, "expected median y=61.0, got {}", even_lay.y);
 }
+
+#[test]
+fn uniform_and_near_uniform_bright_patches_never_exceed_unit_ncc() {
+    // Regression for PR 3-7 Windows real-video bug: in f32, bright uniform patches
+    // (p = 255 -> sum_p2 ~ 6.5e7) suffered catastrophic cancellation in
+    // `sum_p2 - sum_p^2 / m_sum`, yielding score > 1.0 (up to 3.096) and false positives.
+    for constant_val in [255u8, 254, 240, 200] {
+        let uniform = GrayFrame {
+            width: 260,
+            height: 70,
+            data: vec![constant_val; 260 * 70],
+        };
+        let matches = match_text(&uniform, None, 1.0, &[1.0], true);
+        assert_eq!(
+            matches.ko.score, GATED_OUT,
+            "uniform bright ({constant_val}) must gate out KO, got {}",
+            matches.ko.score
+        );
+        assert_eq!(
+            matches.assist.score, GATED_OUT,
+            "uniform bright ({constant_val}) must gate out ASSIST, got {}",
+            matches.assist.score
+        );
+        let (kind, score) = classify_text(&uniform, None, 1.0, &[1.0]);
+        assert_eq!(kind, "other", "uniform bright ({constant_val}) must not classify as KO/ASSIST");
+        assert!(score <= 1.0, "score must never exceed 1.0, got {score}");
+    }
+
+    // Near-uniform bright patch (255 with tiny 1-LSB perturbation) must stay strictly within [-1.0, 1.0].
+    let mut near_uniform = vec![255u8; 260 * 70];
+    for (idx, px) in near_uniform.iter_mut().enumerate() {
+        if idx % 37 == 0 {
+            *px = 254;
+        }
+    }
+    let patch = GrayFrame { width: 260, height: 70, data: near_uniform };
+    let matches = match_text(&patch, None, 1.0, &[1.0], true);
+    for (label, s) in [("ko", matches.ko.score), ("assist", matches.assist.score)] {
+        assert!(
+            (-1.0..=1.0).contains(&s),
+            "near-uniform bright {label} score out of [-1, 1]: {s}"
+        );
+    }
+    let (kind, score) = classify_text(&patch, None, 1.0, &[1.0]);
+    assert_eq!(kind, "other");
+    assert!((-1.0..=1.0).contains(&score));
+}

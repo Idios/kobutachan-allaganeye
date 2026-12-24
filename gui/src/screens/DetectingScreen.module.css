@@ -226,6 +226,7 @@
 }
 
 .actions {
+  flex-shrink: 0;
   display: flex;
   gap: 12px;
 }
@@ -256,6 +257,8 @@
  */
 .errorScreen {
   flex: 1;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   padding: 32px;
@@ -263,6 +266,7 @@
 }
 
 .errorHeading {
+  flex-shrink: 0;
   font-family: var(--ae-font-ui);
   font-size: 16px;
   letter-spacing: 2px;
@@ -278,6 +282,7 @@
 
 /* #944 §D: 検知失敗時の案内 (CLI にしかない --masked / --vtuber を含む)。 */
 .errorAdvice {
+  flex-shrink: 0;
   font-family: var(--ae-font-body);
   font-size: 12px;
   line-height: 1.8;
