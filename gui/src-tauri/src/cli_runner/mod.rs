@@ -619,7 +619,7 @@ mod tests {
         assert!(resolve_from_workspace_target(Some(nested.clone())).is_none());
         assert!(resolve_from_workspace_target(None).is_none());
 
-        let debug_dir = tmp.path().join("target/debug");
+        let debug_dir = tmp.path().join("target").join("debug");
         fs::create_dir_all(&debug_dir).unwrap();
         let debug_bin = debug_dir.join(RUST_CLI_BINARY_NAME);
         fs::write(&debug_bin, b"debug").unwrap();
@@ -627,7 +627,7 @@ mod tests {
             .expect("debug CLI should resolve");
         assert_eq!(cmd_debug.program, debug_bin.to_string_lossy().to_string());
 
-        let release_dir = tmp.path().join("target/release");
+        let release_dir = tmp.path().join("target").join("release");
         fs::create_dir_all(&release_dir).unwrap();
         let release_bin = release_dir.join(RUST_CLI_BINARY_NAME);
         fs::write(&release_bin, b"release").unwrap();
