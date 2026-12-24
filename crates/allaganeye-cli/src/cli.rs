@@ -12,6 +12,7 @@ use clap::{Args, CommandFactory, Parser, Subcommand};
 use crate::commands::debug_brightness::{run_debug_brightness, DebugBrightnessOptions};
 use crate::commands::encoder_slots::run_encoder_slots;
 use crate::commands::export::{run_export, ExportOptions};
+use crate::commands::minimap::{run_minimap, MinimapOptions};
 use crate::error_report::{report_app_error, suggest_long_option_hint, writeln_tolerant};
 
 /// Optional test hook overriding the `integrity-manifest.json` path checked by `--version`.
@@ -170,22 +171,31 @@ pub struct ExportArgs {
 
 #[derive(Debug, Args)]
 pub struct MinimapArgs {
+    /// Path to metadata.json produced by `allaganeye detect`.
     pub metadata_path: PathBuf,
+    /// Output directory for minimap MP4 files (default: <metadata dir>/minimap).
     #[arg(short = 'o', long = "output-dir")]
     pub output_dir: Option<PathBuf>,
-    #[arg(long = "region")]
+    /// Minimap region as pixel coordinates: X,Y,W,H (top-left origin). Omit for proposal mode.
+    #[arg(long = "region", allow_hyphen_values = true)]
     pub region: Option<String>,
+    /// Comma-separated 1-based match indexes to include.
     #[arg(long = "include")]
     pub include: Option<String>,
+    /// Comma-separated 1-based match indexes to skip.
     #[arg(long = "exclude")]
     pub exclude: Option<String>,
-    #[arg(long = "name-pattern", default_value = "{source}_minimap_{index:02d}_{start}.mp4")]
+    /// Output filename pattern. Tokens: {idx} {idx:03} {type} {start} {date}.
+    #[arg(long = "name-pattern", default_value = "{idx:03}_{type}_{start}_minimap.mp4")]
     pub name_pattern: String,
+    /// Suppress progress output.
     #[arg(long = "quiet")]
     pub quiet: bool,
+    /// Emit JSON Lines on stdout (GUI subprocess mode).
     #[arg(long = "json")]
     pub json: bool,
-    #[arg(long = "expected-mtime")]
+    /// Compare-and-swap guard: abort with exit 6 if metadata.json mtime (ms) differs.
+    #[arg(long = "expected-mtime", allow_hyphen_values = true)]
     pub expected_mtime: Option<i64>,
 }
 
@@ -505,10 +515,19 @@ where
             };
             run_export(&opts, out, err)
         }
-        Some(Commands::Minimap(_)) => {
-            let e = AllaganEyeError::general("minimap execution will be wired in PR 3-6c");
-            report_app_error(err, &e, false, false, false);
-            e.exit_code()
+        Some(Commands::Minimap(a)) => {
+            let opts = MinimapOptions {
+                metadata_path: a.metadata_path,
+                output_dir: a.output_dir,
+                region: a.region,
+                include: a.include,
+                exclude: a.exclude,
+                name_pattern: a.name_pattern,
+                quiet: a.quiet,
+                json_mode: a.json,
+                expected_mtime: a.expected_mtime,
+            };
+            run_minimap(&opts, out, err)
         }
         Some(Commands::Indicators(_)) => {
             let e = AllaganEyeError::general("indicators execution will be wired in PR 3-6d");

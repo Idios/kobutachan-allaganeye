@@ -98,7 +98,7 @@ pub fn load_metadata_json(
         .ok_or_else(|| (2, "error: invalid metadata content: expected JSON object".to_string()))
 }
 
-fn json_int(val: Option<&Value>, key: &str) -> std::result::Result<i64, String> {
+pub(crate) fn json_int(val: Option<&Value>, key: &str) -> std::result::Result<i64, String> {
     let Some(v) = val else {
         return Err(format!("missing required key '{key}'"));
     };
@@ -117,7 +117,7 @@ fn json_int(val: Option<&Value>, key: &str) -> std::result::Result<i64, String> 
     Err(format!("invalid integer for '{key}'"))
 }
 
-fn json_float(val: Option<&Value>, key: &str) -> std::result::Result<f64, String> {
+pub(crate) fn json_float(val: Option<&Value>, key: &str) -> std::result::Result<f64, String> {
     let Some(v) = val else {
         return Err(format!("missing required key '{key}'"));
     };
@@ -136,7 +136,7 @@ fn json_float(val: Option<&Value>, key: &str) -> std::result::Result<f64, String
     Ok(parsed)
 }
 
-fn string_list(obj: &Map<String, Value>, key: &str) -> Vec<String> {
+pub(crate) fn string_list(obj: &Map<String, Value>, key: &str) -> Vec<String> {
     obj.get(key)
         .and_then(Value::as_array)
         .map(|arr| {
@@ -288,7 +288,8 @@ where
         let progress_cb = |ev: ProgressEvent| {
             if json_mode {
                 let mut guard = out_mu.lock().unwrap_or_else(|e| e.into_inner());
-                let _ = writeln_tolerant(&mut **guard, &ev.to_json_line());
+                let line = ev.to_json_line();
+                let _ = writeln_tolerant(&mut **guard, line.trim_end_matches('\n'));
                 let _ = guard.flush();
             } else if !quiet {
                 let payload = ev.payload();
