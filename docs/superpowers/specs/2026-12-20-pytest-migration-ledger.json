@@ -902,8 +902,8 @@
       "test_funcs": 28,
       "category": "port-to-rust",
       "target_pr": "PR 3-6",
-      "status": "planned",
-      "rust_target": "crates/allaganeye-cli::detect/split indicators stage",
+      "status": "in-progress",
+      "rust_target": "crates/allaganeye-cli::commands::indicator_stage (indicator_stage_tests.rs; detect/split wiring in PR 3-6e)",
       "decouple_required": false
     },
     {
