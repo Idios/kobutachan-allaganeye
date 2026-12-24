@@ -213,3 +213,39 @@ def test_generate_golden_write_and_check_drift(tmp_path: Path) -> None:
 
 def test_real_oracle_fixtures_are_up_to_date() -> None:
     assert generate_golden.main(["--check"]) == 0
+
+
+def test_compare_metadata_ignores_window_timestamps_and_key_order() -> None:
+    py_meta = {
+        "schema_version": "1",
+        "source": r"E:\録画\sample.mp4",
+        "detected_at": "2026-12-24T00:00:00Z",
+        "detection_started_at": "2026-12-24T00:00:00Z",
+        "detection_completed_at": "2026-12-24T00:00:05Z",
+        "matches": [],
+    }
+    rs_meta = {
+        "matches": [],
+        "detection_completed_at": "2026-12-24T00:01:05Z",
+        "detection_started_at": "2026-12-24T00:01:00Z",
+        "detected_at": "2026-12-24T00:01:00Z",
+        "source": "/videos/録画/sample.mp4",
+        "schema_version": "1",
+    }
+    assert common.compare_metadata(py_meta, rs_meta) == []
+    assert any(
+        "key order mismatch" in p
+        for p in common.compare_metadata(py_meta, rs_meta, check_key_order=True)
+    )
+
+
+def test_layer2_full_parity_suite_when_rust_binary_present() -> None:
+    repo_root = Path(__file__).resolve().parents[2]
+    try:
+        rs_cmd = common.resolve_cli_command("rust", repo_root=repo_root)
+    except FileNotFoundError:
+        pytest.skip("Rust CLI binary not built in this environment")
+    py_cmd = common.resolve_cli_command("python", repo_root=repo_root)
+    suite = diff_cli.run_full_parity_suite(python_cmd=py_cmd, rust_cmd=rs_cmd)
+    assert len(suite.checked) >= 20
+    assert suite.ok, "\n".join(suite.failures)

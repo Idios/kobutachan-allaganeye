@@ -36,6 +36,10 @@ pub struct Cli {
     #[arg(long = "version", short = 'V', short_alias = 'v')]
     pub version: bool,
 
+    /// Print non-hidden shipped subcommand names as a JSON array and exit (internal guard hook).
+    #[arg(long = "list-commands", hide = true)]
+    pub list_commands: bool,
+
     #[command(subcommand)]
     pub command: Option<Commands>,
 }
@@ -463,6 +467,19 @@ where
             return code;
         }
     };
+
+    if cli.list_commands {
+        let mut names: Vec<String> = Cli::command()
+            .get_subcommands()
+            .filter(|cmd| !cmd.is_hide_set() && cmd.get_name() != "help")
+            .map(|cmd| cmd.get_name().to_string())
+            .collect();
+        names.sort_unstable();
+        if let Ok(line) = serde_json::to_string(&names) {
+            let _ = writeln_tolerant(out, &line);
+        }
+        return 0;
+    }
 
     if cli.version {
         if let Err(exc) = run_version_integrity_check() {

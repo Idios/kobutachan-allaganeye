@@ -87,6 +87,8 @@ Refs: https://github.com/Idios/kobutachan-allaganeye/issues/944
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import re
 import shutil
 import subprocess
@@ -169,6 +171,77 @@ def collect_shipped_commands() -> set[str]:
             " typer / click の API 変更で registry の読み方が壊れた可能性がある。"
         )
     return {name for name, cmd in commands.items() if not getattr(cmd, "hidden", False)}
+
+
+def _resolve_rust_cli_binary(*, repo_root: Path, rust_bin: Path | None = None) -> Path:
+    """Resolve the Rust CLI binary path or raise :class:`GuardStructureError` (fail-closed)."""
+    candidates: list[Path] = []
+    if rust_bin is not None:
+        candidates.append(rust_bin)
+    elif env_path := os.environ.get("ALLAGANEYE_RUST_CLI_PATH", "").strip():
+        candidates.append(Path(env_path))
+    else:
+        exe = "allaganeye.exe" if os.name == "nt" else "allaganeye"
+        candidates.extend(
+            [
+                repo_root / "target" / "release" / exe,
+                repo_root / "target" / "debug" / exe,
+            ]
+        )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    searched = ", ".join(str(c) for c in candidates)
+    raise GuardStructureError(
+        f"Rust CLI バイナリが見つからない (探索先: {searched})。"
+        " `cargo build -p allaganeye-cli` を実行するか `--rust-bin` / `ALLAGANEYE_RUST_CLI_PATH` を指定すること。"
+    )
+
+
+def collect_shipped_commands_rust(
+    *, repo_root: Path | None = None, rust_bin: Path | None = None
+) -> set[str]:
+    """Rust CLI の `--list-commands` (clap 実行時 registry) から非 hidden サブコマンド名を集める。"""
+    root = (
+        repo_root.resolve()
+        if repo_root is not None
+        else Path(__file__).resolve().parents[1]
+    )
+    binary = _resolve_rust_cli_binary(repo_root=root, rust_bin=rust_bin)
+    try:
+        result = subprocess.run(
+            [str(binary), "--list-commands"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise GuardStructureError(
+            f"Rust CLI `--list-commands` の実行に失敗した ({binary}): {exc!r}"
+        ) from exc
+
+    if result.returncode != 0:
+        raise GuardStructureError(
+            f"Rust CLI `--list-commands` が非ゼロ終了した (rc={result.returncode}): "
+            f"{result.stderr.strip()}"
+        )
+    try:
+        parsed = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise GuardStructureError(
+            f"Rust CLI `--list-commands` の出力が JSON ではない: {result.stdout!r}"
+        ) from exc
+
+    if (
+        not isinstance(parsed, list)
+        or not parsed
+        or not all(isinstance(item, str) and item.strip() for item in parsed)
+    ):
+        raise GuardStructureError(
+            "Rust CLI `--list-commands` から有効なサブコマンド配列を取得できなかった。"
+        )
+    return set(parsed)
 
 
 # HTML コメントはレンダリング後の読者に見えないので告知面から除く。
@@ -313,6 +386,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=Path(__file__).resolve().parents[1],
         help="検査対象の repo ルート (既定: 本 script の 1 つ上)",
     )
+    parser.add_argument(
+        "--source",
+        choices=("python", "rust"),
+        default="python",
+        help="サブコマンド一覧の取得元 (PR 3-6 移行期間は既定 python、PR 3-8 で rust へ切替)",
+    )
+    parser.add_argument(
+        "--rust-bin",
+        type=Path,
+        default=None,
+        help="--source rust 時に使用する allaganeye Rust バイナリのパス",
+    )
     args = parser.parse_args(argv)
     repo_root: Path = args.repo_root.resolve()
 
@@ -324,7 +409,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             reconfigure(encoding="utf-8")
 
     try:
-        commands = collect_shipped_commands()
+        if args.source == "rust":
+            commands = collect_shipped_commands_rust(
+                repo_root=repo_root, rust_bin=args.rust_bin
+            )
+        else:
+            commands = collect_shipped_commands()
         surfaces = collect_surfaces(repo_root)
         violations = check_announcements(commands, surfaces)
     except GuardStructureError as exc:

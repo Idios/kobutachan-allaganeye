@@ -436,8 +436,8 @@
       "test_funcs": 115,
       "category": "port-to-rust",
       "target_pr": "PR 3-6",
-      "status": "in-progress",
-      "rust_target": "crates/allaganeye-cli (assert_cmd + insta)",
+      "status": "ported",
+      "rust_target": "crates/allaganeye-cli (cli_smoke.rs + path_schema_and_cli_contracts.rs + scripts/oracle/diff_cli.py --suite)",
       "decouple_required": false
     },
     {
@@ -893,8 +893,8 @@
       "test_funcs": 52,
       "category": "port-to-rust",
       "target_pr": "PR 3-1",
-      "status": "in-progress",
-      "rust_target": "crates/allaganeye-core::export::paths + proptest",
+      "status": "ported",
+      "rust_target": "crates/allaganeye-core::export::paths (paths_tests.rs + export_pool_tests.rs) + crates/allaganeye-cli (path_schema_and_cli_contracts.rs)",
       "decouple_required": false
     },
     {
