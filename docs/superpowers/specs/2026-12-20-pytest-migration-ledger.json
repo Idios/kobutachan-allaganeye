@@ -884,8 +884,8 @@
       "test_funcs": 30,
       "category": "port-to-rust",
       "target_pr": "PR 3-6",
-      "status": "planned",
-      "rust_target": "crates/allaganeye-cli::minimap",
+      "status": "ported",
+      "rust_target": "crates/allaganeye-cli::commands::minimap (minimap_cli_tests.rs)",
       "decouple_required": false
     },
     {
