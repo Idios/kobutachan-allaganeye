@@ -838,8 +838,11 @@ fn detect_and_split_visibility_matrix_and_stage_options_contracts() {
     let sp_out_s = String::from_utf8(sp_out).unwrap();
     let sp_err_s = String::from_utf8(sp_err).unwrap();
     assert!(sp_out_s.contains("Probing:"), "CliSplitOutput::stdout_line must write to out");
-    assert!(sp_out_s.contains("Detecting KO / ASSIST indicators ..."));
-    assert!(sp_out_s.contains("KO: 1 / ASSIST: 1"));
+    let banner_pos = sp_out_s.find("Detecting KO / ASSIST indicators ...").unwrap();
+    let summary_pos = sp_out_s.find("KO: 1 / ASSIST: 1").unwrap();
+    let metadata_pos = sp_out_s.find("Metadata:").unwrap();
+    assert!(banner_pos < metadata_pos, "indicator banner must print before Metadata:: {sp_out_s}");
+    assert!(summary_pos < metadata_pos, "indicator summary must print before Metadata:: {sp_out_s}");
     assert!(sp_err_s.contains("Warning:") || sp_err_s.contains("disk"), "CliSplitOutput::stderr_line must write low-disk warning to err: {sp_err_s}");
 
     // split quiet=true + use_gpu=None -> empty stdout and stage_opts.gpu == false
@@ -897,7 +900,10 @@ fn detect_and_split_visibility_matrix_and_stage_options_contracts() {
     // split indicators=true with custom hooks.before_write must honor custom hook instead of replacing it
     let mut custom_called = false;
     {
-        let mut custom_bw = |_p: &mut Map<String, Value>, _c: bool, _probe: &ProbeResult| {
+        let mut custom_bw = |_p: &mut Map<String, Value>,
+                             _c: bool,
+                             _probe: &ProbeResult,
+                             _output: &mut dyn allaganeye_core::pipeline::split_matches::SplitOutput| {
             custom_called = true;
             Ok(())
         };
@@ -1075,4 +1081,276 @@ fn split_indicators_forwards_probe_resolution_and_codec_and_detect_wires_default
     let meta: Value = serde_json::from_str(&std::fs::read_to_string(out_det.join("metadata.json")).unwrap()).unwrap();
     assert_eq!(meta["detection_params"]["masked_fallback_used"], json!(true));
     assert_ne!(meta["capture_regions"]["coarse"]["source"], json!("fallback"));
+}
+
+#[derive(Clone)]
+struct SharedBuf(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for SharedBuf {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn split_streams_verbose_indicator_notices_and_wires_default_hooks_and_detect_streams_json_live() {
+    let dir = tempfile::tempdir().unwrap();
+    let video = dir.path().join("input.mp4");
+    std::fs::write(&video, b"dummy").unwrap();
+    let probe_1080 = |_: &Path| Ok(fake_probe());
+    let boundaries_one = |_: &DetectOptions,
+                          _: Option<&mut DetectionStats>,
+                          _: &mut DetectCallbacks<'_>| {
+        Ok(vec![MatchBoundary {
+            start: 0.0,
+            end: 600.0,
+            match_type: "fl_match".into(),
+            post_match: None,
+        }])
+    };
+    let split_vid = |_: &Path,
+                     bs: &[MatchBoundary],
+                     out_dir: &Path,
+                     _: Option<&mut dyn FnMut(usize, usize)>| {
+        Ok((1..=bs.len()).map(|i| out_dir.join(format!("match_{i:03}.mp4"))).collect())
+    };
+    let vendors_none = || Vec::<String>::new();
+    let gpu_lines = || Vec::<String>::new();
+    let disk_ok = |_: &Path| Some(10_000_000_000u64);
+
+    let emitting_stage: &IndicatorStageHook<'_> = &|_s, _p, _o, notice, diag, _st| {
+        diag("GPU decode enabled");
+        notice(StageNotice::Calibrating);
+        notice(StageNotice::Layout { layout: json!({}) });
+        notice(StageNotice::Progress {
+            processed_s: 120.0,
+            total_s: 600.0,
+            eta_s: Some(65.0),
+        });
+        notice(StageNotice::Progress {
+            processed_s: 300.0,
+            total_s: 600.0,
+            eta_s: None,
+        });
+        Ok(IndicatorRun {
+            layout: json!({
+                "anchor_x": 0.5,
+                "anchor_y": 0.5,
+                "scale": 1.0,
+                "support": 3,
+                "confidence": 0.9,
+                "source": "auto",
+            }),
+            events: Vec::new(),
+            recalibrated: true,
+            interval: 0.1,
+        })
+    };
+
+    // 1. split verbose=true emits calibrating, diag, and ETA/no-ETA progress lines BEFORE Metadata:
+    let mut v_out = Vec::new();
+    run_split_cli_with_hooks(
+        &video,
+        &SplitConfig {
+            output_dir: dir.path().join("sp_verbose"),
+            min_match_duration: 60.0,
+            no_cache: true,
+            ..SplitConfig::default()
+        },
+        &SplitRunOptions {
+            verbose: true,
+            quiet: false,
+            indicators: true,
+            ..SplitRunOptions::default()
+        },
+        SplitHooks {
+            probe: Some(&probe_1080),
+            detect_override: Some(&boundaries_one),
+            split_video: Some(&split_vid),
+            gpu_vendors: Some(&vendors_none),
+            gpu_info_lines: Some(&gpu_lines),
+            disk_free: Some(&disk_ok),
+            ..SplitHooks::default()
+        },
+        Some(emitting_stage),
+        &mut v_out,
+        &mut Vec::new(),
+        None,
+    )
+    .unwrap();
+    let v_str = String::from_utf8(v_out).unwrap();
+    let v_meta_pos = v_str.find("Metadata:").unwrap();
+    for needle in [
+        "  GPU decode enabled",
+        "  resolving indicator layout ...",
+        "  KO / ASSIST: 120s / 600s [ETA 01:05]",
+        "  KO / ASSIST: 300s / 600s",
+    ] {
+        let pos = v_str.find(needle).unwrap_or_else(|| panic!("missing {needle:?} in:\n{v_str}"));
+        assert!(pos < v_meta_pos, "{needle:?} must print before Metadata::\n{v_str}");
+    }
+
+    // 2. split verbose=false suppresses detail lines while keeping banner & summary before Metadata:
+    let mut nv_out = Vec::new();
+    run_split_cli_with_hooks(
+        &video,
+        &SplitConfig {
+            output_dir: dir.path().join("sp_nonverbose"),
+            min_match_duration: 60.0,
+            no_cache: true,
+            ..SplitConfig::default()
+        },
+        &SplitRunOptions {
+            verbose: false,
+            quiet: false,
+            indicators: true,
+            ..SplitRunOptions::default()
+        },
+        SplitHooks {
+            probe: Some(&probe_1080),
+            detect_override: Some(&boundaries_one),
+            split_video: Some(&split_vid),
+            gpu_vendors: Some(&vendors_none),
+            gpu_info_lines: Some(&gpu_lines),
+            disk_free: Some(&disk_ok),
+            ..SplitHooks::default()
+        },
+        Some(emitting_stage),
+        &mut nv_out,
+        &mut Vec::new(),
+        None,
+    )
+    .unwrap();
+    let nv_str = String::from_utf8(nv_out).unwrap();
+    let nv_meta_pos = nv_str.find("Metadata:").unwrap();
+    assert!(nv_str.find("Detecting KO / ASSIST indicators ...").unwrap() < nv_meta_pos);
+    for hidden in [
+        "GPU decode enabled",
+        "resolving indicator layout",
+        "KO / ASSIST: 120s / 600s",
+        "KO / ASSIST: 300s / 600s",
+    ] {
+        assert!(!nv_str.contains(hidden), "unexpected {hidden:?} in non-verbose:\n{nv_str}");
+    }
+
+    // 3. run_split_cli_with_hooks with detect_override=None runs default masked_fallback.
+    let masked_src = MaskedCliSynthSource;
+    let masked_cpu = |opts: &allaganeye_core::video::detector::CpuScanOptions,
+                      _: Option<&mut dyn FnMut(usize, usize, usize)>| {
+        if opts.region.is_full_frame() {
+            Ok(vec![(0.0, 120.0), (500.0, 120.0), (990.0, 120.0)])
+        } else {
+            Ok(vec![(0.0, 120.0), (500.0, 5.0), (990.0, 120.0)])
+        }
+    };
+    let sp_masked_dir = dir.path().join("sp_masked");
+    let sp_masked_res = run_split_cli_with_hooks(
+        &video,
+        &SplitConfig {
+            output_dir: sp_masked_dir.clone(),
+            min_match_duration: 300.0,
+            sample_interval: 10.0,
+            masked: true,
+            no_cache: true,
+            ..SplitConfig::default()
+        },
+        &SplitRunOptions {
+            quiet: true,
+            indicators: false,
+            ..SplitRunOptions::default()
+        },
+        SplitHooks {
+            probe: Some(&|_| {
+                Ok(ProbeResult {
+                    duration: 1000.0,
+                    ..fake_probe()
+                })
+            }),
+            detect_hooks: DetectHooks {
+                frame_source: Some(&masked_src),
+                cpu_scanner: Some(&masked_cpu),
+                ..DetectHooks::default()
+            },
+            split_video: Some(&split_vid),
+            gpu_vendors: Some(&vendors_none),
+            gpu_info_lines: Some(&gpu_lines),
+            disk_free: Some(&disk_ok),
+            ..SplitHooks::default()
+        },
+        None,
+        &mut Vec::new(),
+        &mut Vec::new(),
+        None,
+    )
+    .unwrap();
+    assert_eq!(sp_masked_res.output_files.len(), 2);
+    let sp_meta: Value =
+        serde_json::from_str(&std::fs::read_to_string(sp_masked_dir.join("metadata.json")).unwrap())
+            .unwrap();
+    assert_eq!(sp_meta["detection_params"]["masked_fallback_used"], json!(true));
+    assert_ne!(sp_meta["capture_regions"]["coarse"]["source"], json!("fallback"));
+
+    // 4. run_detect_with_hooks JSON mode streams indicators events live BEFORE stage returns.
+    let shared = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+    let mut live_out = SharedBuf(std::sync::Arc::clone(&shared));
+    let saw_live = Cell::new(false);
+    let live_stage: &IndicatorStageHook<'_> = &|_s, _p, _o, notice, _diag, _st| {
+        notice(StageNotice::Calibrating);
+        notice(StageNotice::Progress {
+            processed_s: 120.0,
+            total_s: 600.0,
+            eta_s: Some(30.0),
+        });
+        let mid_text = String::from_utf8(shared.lock().unwrap().clone()).unwrap();
+        assert!(mid_text.contains("\"phase\":\"indicators\""), "events must stream live: {mid_text}");
+        assert!(mid_text.contains("\"completed\":120"), "progress must stream live: {mid_text}");
+        assert!(mid_text.contains("\"eta_s\":30.0"), "eta must stream live: {mid_text}");
+        saw_live.set(true);
+        Ok(IndicatorRun {
+            layout: json!({
+                "anchor_x": 0.5,
+                "anchor_y": 0.5,
+                "scale": 1.0,
+                "support": 3,
+                "confidence": 0.9,
+                "source": "auto",
+            }),
+            events: Vec::new(),
+            recalibrated: true,
+            interval: 0.1,
+        })
+    };
+    let mut live_hooks = DetectCliHooks {
+        probe: Some(&probe_1080),
+        detect_override: Some(&boundaries_one),
+        gpu_vendors: Some(&vendors_none),
+        gpu_info_lines: Some(&gpu_lines),
+        indicator_stage_override: Some(live_stage),
+        ..DetectCliHooks::default()
+    };
+    run_detect_with_hooks(
+        &video,
+        &SplitConfig {
+            output_dir: dir.path().join("det_live"),
+            min_match_duration: 60.0,
+            no_cache: true,
+            ..SplitConfig::default()
+        },
+        &DetectRunOptions {
+            quiet: false,
+            progress_format: "json".into(),
+            indicators: true,
+            ..DetectRunOptions::default()
+        },
+        &mut live_hooks,
+        &mut live_out,
+        &mut Vec::new(),
+        None,
+    )
+    .unwrap();
+    assert!(saw_live.get());
 }

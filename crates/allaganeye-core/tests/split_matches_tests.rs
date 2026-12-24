@@ -13,8 +13,8 @@ use allaganeye_core::pipeline::split_matches::{
     run_detection_with_emitter, run_detection_with_hooks, run_split_from_metadata_with_hooks,
     run_split_with_hooks, sanitize_indicator_status, BeforeWriteHook, BufferedSplitOutput,
     DetectOverrideHook, DiskFreeHook, EnvHeaderHook, GpuInfoLinesHook, GpuVendorsHook, IsoNowHook,
-    PreserveIndicatorsHook, ProbeHook, RunDetectionInput, SplitHooks, SplitRunOptions,
-    SplitVideoHook, INDICATOR_STATUS_SKIPPED,
+    PreserveIndicatorsHook, ProbeHook, RunDetectionInput, SplitHooks, SplitOutput,
+    SplitRunOptions, SplitVideoHook, INDICATOR_STATUS_SKIPPED,
 };
 use allaganeye_core::video::capture_region::{CaptureRegion, RegionTimeline};
 use allaganeye_core::video::detector::{
@@ -504,7 +504,11 @@ fn run_split_errors_quiet_indicators_and_relative_output_paths() {
     // Tight disk emits warning on stderr, plus indicators=true invokes before_write and updates completed_at.
     let bw_called = Rc::new(RefCell::new(None::<bool>));
     let bw_c = Rc::clone(&bw_called);
-    let mut bw_fn = |payload: &mut Map<String, Value>, cache_hit: bool, _probe: &ProbeResult| -> Result<()> {
+    let mut bw_fn = |payload: &mut Map<String, Value>,
+                     cache_hit: bool,
+                     _probe: &ProbeResult,
+                     _output: &mut dyn SplitOutput|
+     -> Result<()> {
         *bw_c.borrow_mut() = Some(cache_hit);
         payload.insert("indicator_status".into(), json!("detected"));
         Ok(())
@@ -1023,6 +1027,24 @@ fn run_detection_with_hooks_wires_default_masked_and_vtuber_production_hooks() {
     assert_ne!(m_source, "");
     assert_eq!(masked_det.boundaries.len(), 2, "expected 2 split matches: {masked_det:?}");
     assert!(seen_regions.lock().unwrap().iter().any(|r| !r.is_full_frame()));
+
+    // 1b. run_detection_with_emitter (JSON progress path) must also wire default masked_fallback.
+    let em_buf = Arc::new(Mutex::new(Vec::<u8>::new()));
+    let mut emitter =
+        ProgressEmitter::with_writer_and_clock(true, SharedWriter(Arc::clone(&em_buf)), || 1.0);
+    let em_det =
+        run_detection_with_emitter(&masked_input, None, None, &masked_hooks, &mut emitter).unwrap();
+    assert!(em_det.masked_fallback_used);
+    assert_eq!(em_det.boundaries.len(), 2);
+    let em_source = em_det
+        .capture_regions
+        .as_ref()
+        .and_then(|v| v["coarse"]["source"].as_str())
+        .unwrap_or("");
+    assert_ne!(em_source, "fallback");
+    assert_ne!(em_source, "");
+    let em_text = String::from_utf8(em_buf.lock().unwrap().clone()).unwrap();
+    assert!(em_text.contains("\"phase\":\"scan\""), "expected scan event: {em_text}");
 
     // Explicit override takes precedence over default masked_fallback.
     let override_called = Rc::new(RefCell::new(false));

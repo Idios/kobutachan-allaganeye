@@ -236,6 +236,52 @@ def _make_synthetic_video(target: Path) -> None:
     )
 
 
+def _make_synthetic_masked_video(target: Path) -> None:
+    """Create a 5.5s 320x180 MP4 with bright mask border and a 200x140 inner blackout."""
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is None:
+        raise OracleSetupError("ffmpeg not found on PATH for --suite masked video")
+    encoder = _pick_synthetic_video_encoder(ffmpeg)
+    subprocess.run(
+        [
+            ffmpeg,
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=white:s=320x180:d=5.5:r=10",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=white:s=200x140:d=2:r=10",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=black:s=200x140:d=1.5:r=10",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=white:s=200x140:d=2:r=10",
+            "-filter_complex",
+            "[1:v][2:v][3:v]concat=n=3:v=1:a=0[inner];[0:v][inner]overlay=20:10[v]",
+            "-map",
+            "[v]",
+            "-c:v",
+            encoder,
+            "-pix_fmt",
+            "yuv420p",
+            str(target),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
 def _run_pair_args(
     *,
     python_cmd: list[str],
@@ -281,6 +327,8 @@ def run_full_parity_suite(
     try:
         video = root / "録画_sample.mp4"
         _make_synthetic_video(video)
+        masked_video = root / "masked_sample.mp4"
+        _make_synthetic_masked_video(masked_video)
         bad_txt = root / "bad.txt"
         bad_txt.write_text("not a video", encoding="utf-8")
         dummy_meta = root / "dummy_meta.json"
@@ -402,6 +450,76 @@ def run_full_parity_suite(
                 )
             )
         _record("detect_metadata", probs)
+
+        # 3b. detect --vtuber (verifies Stage 0 hook wiring; synthetic video hits consensus_miss)
+        py_vt, rs_vt = root / "py_vt", root / "rs_vt"
+        py_r, rs_r = _run_pair_args(
+            python_cmd=python_cmd,
+            rust_cmd=rust_cmd,
+            py_args=[*det_common, "--vtuber", "-o", str(py_vt)],
+            rs_args=[*det_common, "--vtuber", "-o", str(rs_vt)],
+            cwd=root,
+        )
+        probs = []
+        if rs_r.returncode != py_r.returncode or py_r.returncode != 0:
+            probs.append(
+                f"exit mismatch/failure: rust={rs_r.returncode} python={py_r.returncode}"
+            )
+        else:
+            py_meta = json.loads((py_vt / "metadata.json").read_text(encoding="utf-8"))
+            rs_meta = json.loads((rs_vt / "metadata.json").read_text(encoding="utf-8"))
+            probs.extend(compare_metadata(py_meta, rs_meta))
+            rs_reason = (rs_meta.get("capture_regions") or {}).get("fallback_reason")
+            if rs_reason != "consensus_miss":
+                probs.append(
+                    f"expected Stage 0 fallback_reason='consensus_miss', got {rs_reason!r}"
+                )
+        _record("detect_vtuber_wiring", probs)
+
+        # 3c. detect --masked (verifies masked_fallback hook wiring end-to-end)
+        py_mk, rs_mk = root / "py_mk", root / "rs_mk"
+        mk_common = [
+            "detect",
+            str(masked_video),
+            "--masked",
+            "--no-gpu",
+            "--no-indicators",
+            "--sample-interval",
+            "0.5",
+            "--min-match-duration",
+            "1",
+            "--min-blackout-duration",
+            "0.5",
+            "--no-cache",
+        ]
+        py_r, rs_r = _run_pair_args(
+            python_cmd=python_cmd,
+            rust_cmd=rust_cmd,
+            py_args=[*mk_common, "-o", str(py_mk)],
+            rs_args=[*mk_common, "-o", str(rs_mk)],
+            cwd=root,
+        )
+        probs = []
+        if rs_r.returncode != py_r.returncode or py_r.returncode != 0:
+            probs.append(
+                f"exit mismatch/failure: rust={rs_r.returncode} python={py_r.returncode}"
+            )
+        else:
+            py_meta = json.loads((py_mk / "metadata.json").read_text(encoding="utf-8"))
+            rs_meta = json.loads((rs_mk / "metadata.json").read_text(encoding="utf-8"))
+            probs.extend(compare_metadata(py_meta, rs_meta))
+            if (rs_meta.get("detection_params") or {}).get(
+                "masked_fallback_used"
+            ) is not True:
+                probs.append("expected detection_params.masked_fallback_used is True")
+            rs_src = ((rs_meta.get("capture_regions") or {}).get("coarse") or {}).get(
+                "source"
+            )
+            if not rs_src or rs_src == "fallback":
+                probs.append(
+                    f"expected non-fallback capture_regions.coarse.source, got {rs_src!r}"
+                )
+        _record("detect_masked_wiring", probs)
 
         # 4. detect --progress-format json (phase sequence & wire event parity)
         py_dj, rs_dj = root / "py_dj", root / "rs_dj"

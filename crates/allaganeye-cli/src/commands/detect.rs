@@ -16,6 +16,7 @@ use allaganeye_core::detection::metadata_writer::write_metadata_atomic;
 use allaganeye_core::detection::progress::ProgressEmitter;
 use allaganeye_core::detection::warnings::build_warnings;
 use allaganeye_core::error::{AllaganEyeError, Result};
+use allaganeye_core::export::paths::os_path;
 use allaganeye_core::pipeline::cache::{load_cache_hit, save_cache, CacheHit, SaveCacheInput};
 use allaganeye_core::pipeline::display::{
     format_cache_hit_params_lines, format_detection_stats_lines, format_environment_header_lines,
@@ -431,7 +432,7 @@ pub fn run_detect_with_hooks<W1: Write + Send, W2: Write + Send>(
         }
     }
 
-    fs::create_dir_all(&config.output_dir).map_err(|e| {
+    fs::create_dir_all(os_path(&config.output_dir)).map_err(|e| {
         AllaganEyeError::general(format!(
             "Cannot create output directory {}: {e}",
             config.output_dir.display()
@@ -511,72 +512,69 @@ pub fn run_detect_with_hooks<W1: Write + Send, W2: Write + Send>(
 
             let verbose = options.verbose;
             let duration_int = probe.duration as i64;
-            let mut notice_lines: Vec<String> = Vec::new();
-            let mut em_events: Vec<(&'static str, Vec<(&'static str, Value)>)> = Vec::new();
-
-            let mut on_notice = |notice: StageNotice| match notice {
-                StageNotice::Calibrating => {
-                    if show && verbose {
-                        notice_lines.push("  resolving indicator layout ...".into());
-                    }
-                    if json_mode {
-                        em_events.push((
-                            "indicators",
-                            vec![("completed", json!(0)), ("total", json!(duration_int))],
-                        ));
-                    }
-                }
-                StageNotice::Layout { .. } => {}
-                StageNotice::Progress {
-                    processed_s,
-                    total_s,
-                    eta_s,
-                } => {
-                    if json_mode {
-                        let mut extras = vec![
-                            ("completed", json!(processed_s as i64)),
-                            ("total", json!(total_s as i64)),
-                        ];
-                        if let Some(eta) = eta_s {
-                            extras.push(("eta_s", json!(eta)));
+            {
+                let sink_mu = std::sync::Mutex::new(&mut sink);
+                let mut on_notice = |notice: StageNotice| match notice {
+                    StageNotice::Calibrating => {
+                        if show && verbose {
+                            let mut g = sink_mu.lock().unwrap_or_else(|e| e.into_inner());
+                            g.write_text("  resolving indicator layout ...");
                         }
-                        em_events.push(("indicators", extras));
-                    } else if show && verbose {
-                        let suffix = eta_s
-                            .map(|e| format!(" [ETA {}]", format_timestamp(e)))
-                            .unwrap_or_default();
-                        notice_lines.push(format!(
-                            "  KO / ASSIST: {processed_s:.0}s / {total_s:.0}s{suffix}"
-                        ));
+                        if json_mode {
+                            let mut g = sink_mu.lock().unwrap_or_else(|e| e.into_inner());
+                            g.emit_json(
+                                "indicators",
+                                &[("completed", json!(0)), ("total", json!(duration_int))],
+                            );
+                        }
                     }
-                }
-            };
-            let mut diag_lines: Vec<String> = Vec::new();
-            let mut on_diag = |msg: &str| {
-                if show && verbose {
-                    diag_lines.push(format!("  {msg}"));
-                }
-            };
+                    StageNotice::Layout { .. } => {}
+                    StageNotice::Progress {
+                        processed_s,
+                        total_s,
+                        eta_s,
+                    } => {
+                        if json_mode {
+                            let mut extras = vec![
+                                ("completed", json!(processed_s as i64)),
+                                ("total", json!(total_s as i64)),
+                            ];
+                            if let Some(eta) = eta_s {
+                                extras.push(("eta_s", json!(eta)));
+                            }
+                            let mut g = sink_mu.lock().unwrap_or_else(|e| e.into_inner());
+                            g.emit_json("indicators", &extras);
+                        } else if show && verbose {
+                            let suffix = eta_s
+                                .map(|e| format!(" [ETA {}]", format_timestamp(e)))
+                                .unwrap_or_default();
+                            let mut g = sink_mu.lock().unwrap_or_else(|e| e.into_inner());
+                            g.write_text(&format!(
+                                "  KO / ASSIST: {processed_s:.0}s / {total_s:.0}s{suffix}"
+                            ));
+                        }
+                    }
+                };
+                let mut on_diag = |msg: &str| {
+                    if show && verbose {
+                        let mut g = sink_mu.lock().unwrap_or_else(|e| e.into_inner());
+                        g.write_text(&format!("  {msg}"));
+                    }
+                };
 
-            indicator_warning = attach_indicators_with(&mut payload, |p| {
-                match hooks.indicator_stage_override {
-                    Some(f) => f(video_path, p, &stage_opts, &mut on_notice, &mut on_diag, stop),
-                    None => detect_indicator_events(
-                        video_path,
-                        p,
-                        &stage_opts,
-                        &mut on_notice,
-                        &mut on_diag,
-                        stop,
-                    ),
-                }
-            });
-
-            for (phase, extras) in em_events {
-                sink.emit_json(phase, &extras);
-            }
-            for line in diag_lines.into_iter().chain(notice_lines) {
-                sink.write_text(&line);
+                indicator_warning = attach_indicators_with(&mut payload, |p| {
+                    match hooks.indicator_stage_override {
+                        Some(f) => f(video_path, p, &stage_opts, &mut on_notice, &mut on_diag, stop),
+                        None => detect_indicator_events(
+                            video_path,
+                            p,
+                            &stage_opts,
+                            &mut on_notice,
+                            &mut on_diag,
+                            stop,
+                        ),
+                    }
+                });
             }
             // #1141 / codex P2 #3: include indicator scan duration in detection_completed_at.
             let updated_completed = hooks.iso_now.map_or_else(iso_utc_now, |f| f());
