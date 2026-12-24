@@ -590,16 +590,17 @@ fi
 if (( ! SKIP_BUILD )); then
   printf '[wsl-gui-e2e] build frontend (VITE_E2E_SEAM=1)\n'
   VITE_E2E_SEAM=1 npm run build
-  printf '[wsl-gui-e2e] build Tauri debug binary\n'
+  printf '[wsl-gui-e2e] build Tauri GUI and Rust CLI debug binaries\n'
   (
-    cd "$REPO_ROOT/gui/src-tauri"
+    cd "$REPO_ROOT"
     # Force tauri-build to re-embed the freshly built E2E dist.
-    touch build.rs
-    cargo build
+    touch "$REPO_ROOT/gui/src-tauri/build.rs"
+    cargo build -p allaganeye-gui -p allaganeye-cli
   )
 fi
 
 BUILT_BIN="$REPO_ROOT/target/debug/allaganeye-gui"
+BUILT_CLI_BIN="$REPO_ROOT/target/debug/allaganeye"
 if [[ ! -x "$BUILT_BIN" ]]; then
   printf 'ERROR: built binary not found: %s\n' "$BUILT_BIN" >&2
   exit 1
@@ -620,6 +621,10 @@ chmod 700 "$RUN_DIR/xdg/runtime"
 STAGED_BIN="$RUN_DIR/app/allaganeye-gui"
 cp "$BUILT_BIN" "$STAGED_BIN"
 chmod +x "$STAGED_BIN"
+if [[ -x "$BUILT_CLI_BIN" ]]; then
+  cp "$BUILT_CLI_BIN" "$RUN_DIR/app/allaganeye"
+  chmod +x "$RUN_DIR/app/allaganeye"
+fi
 
 start_xvfb
 

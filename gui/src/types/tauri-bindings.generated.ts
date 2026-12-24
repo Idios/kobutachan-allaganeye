@@ -339,7 +339,6 @@ export type DetectParams_Deserialize = {
 	minBlackoutDuration?: number | null,
 	minMatchDuration?: number | null,
 	workers?: number | null,
-	noAudio?: boolean | null,
 	noCache?: boolean | null,
 	/**  `Some(true)` -> `--gpu`, `Some(false)` -> `--no-gpu`, `None` -> auto. */
 	gpu?: boolean | null,
@@ -378,7 +377,6 @@ export type DetectParams_Serialize = {
 	minBlackoutDuration: number | null,
 	minMatchDuration: number | null,
 	workers: number | null,
-	noAudio: boolean | null,
 	noCache: boolean | null,
 	/**  `Some(true)` -> `--gpu`, `Some(false)` -> `--no-gpu`, `None` -> auto. */
 	gpu: boolean | null,

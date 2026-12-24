@@ -27,7 +27,6 @@ pub struct DetectParams {
     pub min_blackout_duration: Option<f64>,
     pub min_match_duration: Option<f64>,
     pub workers: Option<u32>,
-    pub no_audio: Option<bool>,
     pub no_cache: Option<bool>,
     /// `Some(true)` -> `--gpu`, `Some(false)` -> `--no-gpu`, `None` -> auto.
     pub gpu: Option<bool>,
@@ -219,9 +218,6 @@ fn detect_command_args(video_path: &str, output_dir: &str, params: &DetectParams
     if let Some(v) = params.workers {
         args.push("--workers".to_string());
         args.push(format!("{v}"));
-    }
-    if params.no_audio.unwrap_or(false) {
-        args.push("--no-audio".to_string());
     }
     if params.no_cache.unwrap_or(false) {
         args.push("--no-cache".to_string());
@@ -968,29 +964,6 @@ mod tests {
         // None -> neither flag (CLI auto-selects)
         let args_auto = detect_command_args("in.mkv", "out", &DetectParams::default());
         assert!(!args_auto.iter().any(|a| a == "--gpu" || a == "--no-gpu"));
-    }
-
-    #[test]
-    fn detect_command_args_emits_no_audio_only_when_true() {
-        let args_on = detect_command_args(
-            "in.mkv",
-            "out",
-            &DetectParams {
-                no_audio: Some(true),
-                ..Default::default()
-            },
-        );
-        assert!(args_on.iter().any(|a| a == "--no-audio"));
-
-        let args_off = detect_command_args(
-            "in.mkv",
-            "out",
-            &DetectParams {
-                no_audio: Some(false),
-                ..Default::default()
-            },
-        );
-        assert!(!args_off.iter().any(|a| a == "--no-audio"));
     }
 
     #[test]

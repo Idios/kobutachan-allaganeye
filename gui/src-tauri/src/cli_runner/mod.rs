@@ -42,29 +42,40 @@ pub struct AllaganeyeCommand {
     pub cwd: Option<PathBuf>,
 }
 
-/// #569 / #646 -- resolve how to invoke the `allaganeye` CLI.
+/// Native Rust CLI binary filename (`allaganeye.exe` on Windows, `allaganeye` on Unix).
+#[cfg(target_os = "windows")]
+const RUST_CLI_BINARY_NAME: &str = "allaganeye.exe";
+#[cfg(not(target_os = "windows"))]
+const RUST_CLI_BINARY_NAME: &str = "allaganeye";
+
+/// #569 / #646 / #1277 -- resolve how to invoke the `allaganeye` CLI.
 ///
-/// Resolution order:
+/// Resolution order (PR 3-7: native Rust CLI primary):
 /// 1. `ALLAGANEYE_BIN` env var (override / escape hatch). Single
 ///    executable path, no prefix args, no cwd.
-/// 2. `<bundle_resource_dir>/allaganeye.bat` (Portable ZIP production
-///    path, #615). Resource dir is the directory the Tauri bundle
-///    extracted to; we look for the same `allaganeye.bat` the ZIP
-///    layout ships with.
-/// 3. `python -m allaganeye` fallback so `npm run tauri dev` works
-///    in a fresh worktree without `pip install -e .` and without
-///    setting `ALLAGANEYE_BIN`. `cwd` is the nearest ancestor of
-///    `current_dir()` that contains `pyproject.toml`, ensuring the
-///    worktree's `allaganeye/` package is the first match on
-///    `sys.path[0]` (cwd injected by Python `-m`).
+/// 2. `<exe_dir>/allaganeye(.exe)` — sibling native Rust CLI next to
+///    `allaganeye-gui(.exe)` (Portable ZIP v0.5.0, staged WSL2 E2E dir,
+///    and Cargo `target/{debug,release}/`).
+/// 3. `<bundle_resource_dir>/allaganeye(.exe)` or `<bundle_resource_dir>/allaganeye.bat`
+///    (Tauri bundle / legacy Portable ZIP layout, #615).
+/// 4. `<workspace_root>/target/{release,debug}/allaganeye(.exe)` so
+///    `npm run tauri dev` picks up the workspace Rust CLI build automatically.
+/// 5. `python -m allaganeye` fallback (retained until PR 3-8 Python retirement
+///    so dev environments without a built Rust CLI can still fall back).
 pub(crate) fn resolve_allaganeye_command(app: &tauri::AppHandle) -> AllaganeyeCommand {
     if let Some(cmd) = resolve_from_env(std::env::var("ALLAGANEYE_BIN").ok()) {
+        return cmd;
+    }
+    if let Some(cmd) = resolve_from_exe_dir(std::env::current_exe().ok().as_deref()) {
         return cmd;
     }
     if let Ok(resource_dir) = app.path().resource_dir() {
         if let Some(cmd) = resolve_from_resource_dir(&resource_dir) {
             return cmd;
         }
+    }
+    if let Some(cmd) = resolve_from_workspace_target(std::env::current_dir().ok()) {
+        return cmd;
     }
     resolve_python_fallback(find_worktree_root(std::env::current_dir().ok()))
 }
@@ -84,10 +95,33 @@ fn resolve_from_env(env_value: Option<String>) -> Option<AllaganeyeCommand> {
     })
 }
 
-/// Test helper: resolve from a Tauri bundle resource directory by
-/// looking for `allaganeye.bat`. Returns `None` when the bat is
-/// absent so dev builds fall through to the python fallback.
+/// Test helper: resolve sibling native Rust CLI (`allaganeye(.exe)`) placed
+/// beside the running GUI executable.
+fn resolve_from_exe_dir(exe_path: Option<&Path>) -> Option<AllaganeyeCommand> {
+    let exe_dir = exe_path?.parent()?;
+    let cli = exe_dir.join(RUST_CLI_BINARY_NAME);
+    if cli.is_file() {
+        Some(AllaganeyeCommand {
+            program: cli.to_string_lossy().to_string(),
+            prefix_args: vec![],
+            cwd: None,
+        })
+    } else {
+        None
+    }
+}
+
+/// Test helper: resolve from a Tauri bundle resource directory by checking
+/// `<dir>/allaganeye(.exe)` first, then `<dir>/allaganeye.bat`.
 fn resolve_from_resource_dir(resource_dir: &Path) -> Option<AllaganeyeCommand> {
+    let native = resource_dir.join(RUST_CLI_BINARY_NAME);
+    if native.is_file() {
+        return Some(AllaganeyeCommand {
+            program: native.to_string_lossy().to_string(),
+            prefix_args: vec![],
+            cwd: None,
+        });
+    }
     let bat = resource_dir.join("allaganeye.bat");
     if bat.exists() {
         Some(AllaganeyeCommand {
@@ -98,6 +132,31 @@ fn resolve_from_resource_dir(resource_dir: &Path) -> Option<AllaganeyeCommand> {
     } else {
         None
     }
+}
+
+/// Test helper: walk ancestors of `start` looking for a Cargo workspace root
+/// (`Cargo.toml` + `crates/allaganeye-cli`) and resolve `target/{release,debug}/allaganeye(.exe)`.
+fn resolve_from_workspace_target(start: Option<PathBuf>) -> Option<AllaganeyeCommand> {
+    let start = start?;
+    for ancestor in start.ancestors() {
+        if ancestor.join("Cargo.toml").is_file() && ancestor.join("crates").is_dir() {
+            for profile in ["release", "debug"] {
+                let candidate = ancestor
+                    .join("target")
+                    .join(profile)
+                    .join(RUST_CLI_BINARY_NAME);
+                if candidate.is_file() {
+                    return Some(AllaganeyeCommand {
+                        program: candidate.to_string_lossy().to_string(),
+                        prefix_args: vec![],
+                        cwd: None,
+                    });
+                }
+            }
+            return None;
+        }
+    }
+    None
 }
 
 /// Windows ships `python.exe`; Debian/Ubuntu only provide `python3`.
@@ -512,8 +571,24 @@ mod tests {
         assert!(resolve_from_env(Some(String::new())).is_none());
     }
 
-    /// Bundle resource dir resolves to `<dir>/allaganeye.bat` when the
-    /// bat exists. Mirrors the Portable ZIP layout produced by #615.
+    /// Sibling native Rust CLI binary beside the GUI executable resolves first.
+    #[test]
+    fn resolve_from_exe_dir_picks_sibling_rust_cli_binary() {
+        let tmp = TempDir::new().unwrap();
+        let gui_exe = tmp.path().join("allaganeye-gui");
+        assert!(resolve_from_exe_dir(Some(&gui_exe)).is_none());
+        assert!(resolve_from_exe_dir(None).is_none());
+
+        let cli_bin = tmp.path().join(RUST_CLI_BINARY_NAME);
+        fs::write(&cli_bin, b"binary").unwrap();
+        let cmd = resolve_from_exe_dir(Some(&gui_exe)).expect("sibling CLI should resolve");
+        assert_eq!(cmd.program, cli_bin.to_string_lossy().to_string());
+        assert!(cmd.prefix_args.is_empty());
+        assert!(cmd.cwd.is_none());
+    }
+
+    /// Bundle resource dir prefers native Rust CLI binary over legacy `allaganeye.bat`,
+    /// and falls back to `allaganeye.bat` when only the bat exists (#615 / #1277).
     #[test]
     fn resolve_from_resource_dir_picks_bundled_bat() {
         let tmp = TempDir::new().unwrap();
@@ -524,6 +599,44 @@ mod tests {
         assert_eq!(cmd.program, bat.to_string_lossy().to_string());
         assert!(cmd.prefix_args.is_empty());
         assert!(cmd.cwd.is_none());
+
+        let native = tmp.path().join(RUST_CLI_BINARY_NAME);
+        fs::write(&native, b"binary").unwrap();
+        let cmd_native =
+            resolve_from_resource_dir(tmp.path()).expect("native CLI preferred over bat");
+        assert_eq!(cmd_native.program, native.to_string_lossy().to_string());
+    }
+
+    /// Workspace target resolver prefers release over debug and falls back to debug.
+    #[test]
+    fn resolve_from_workspace_target_prefers_release_then_debug() {
+        let tmp = TempDir::new().unwrap();
+        fs::write(tmp.path().join("Cargo.toml"), b"[workspace]\n").unwrap();
+        fs::create_dir_all(tmp.path().join("crates/allaganeye-cli")).unwrap();
+        let nested = tmp.path().join("gui/src-tauri");
+        fs::create_dir_all(&nested).unwrap();
+
+        assert!(resolve_from_workspace_target(Some(nested.clone())).is_none());
+        assert!(resolve_from_workspace_target(None).is_none());
+
+        let debug_dir = tmp.path().join("target").join("debug");
+        fs::create_dir_all(&debug_dir).unwrap();
+        let debug_bin = debug_dir.join(RUST_CLI_BINARY_NAME);
+        fs::write(&debug_bin, b"debug").unwrap();
+        let cmd_debug = resolve_from_workspace_target(Some(nested.clone()))
+            .expect("debug CLI should resolve");
+        assert_eq!(cmd_debug.program, debug_bin.to_string_lossy().to_string());
+
+        let release_dir = tmp.path().join("target").join("release");
+        fs::create_dir_all(&release_dir).unwrap();
+        let release_bin = release_dir.join(RUST_CLI_BINARY_NAME);
+        fs::write(&release_bin, b"release").unwrap();
+        let cmd_release =
+            resolve_from_workspace_target(Some(nested)).expect("release CLI preferred");
+        assert_eq!(
+            cmd_release.program,
+            release_bin.to_string_lossy().to_string()
+        );
     }
 
     /// Resource dir without the bat returns None (dev / non-bundled
