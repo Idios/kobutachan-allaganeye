@@ -432,6 +432,39 @@ fn highlights_mutation_hardening_boundaries() {
     assert_eq!(ranked.clips[0].score, Some(0.9));
     assert_eq!(ranked.clips[1].event_indexes, vec![2]);
     assert_eq!(ranked.clips[1].score, Some(0.5));
+
+    // Float 2^63 (i64::MAX as f64) must NOT saturate to i64::MAX in scoring or sanitize_highlights.
+    let ov_ev = vec![json!({
+        "signal_id": "ko_indicator",
+        "timestamp": 10.0,
+        "end": 11.5,
+        "match_index": 9_223_372_036_854_775_808.0_f64,
+    })];
+    let parsed_ov = scoring_events_from_metadata(&ov_ev);
+    assert_eq!(parsed_ov.len(), 1);
+    assert_eq!(parsed_ov[0].match_index, None);
+
+    let ov_hl = json!([
+        {
+            "index": 9_223_372_036_854_775_808.0_f64,
+            "match_index": 1,
+            "start": 10.0,
+            "end": 11.5,
+            "score": 0.5,
+            "event_positions": [1],
+            "signal_ids": ["ko_indicator"],
+        },
+        {
+            "index": 1,
+            "match_index": 9_223_372_036_854_775_808.0_f64,
+            "start": 10.0,
+            "end": 11.5,
+            "score": 0.5,
+            "event_positions": [1],
+            "signal_ids": ["ko_indicator"],
+        }
+    ]);
+    assert!(sanitize_highlights(&ov_hl, Some(&ov_ev)).is_empty());
 }
 
 proptest! {

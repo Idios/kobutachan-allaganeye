@@ -247,7 +247,7 @@ pub fn largest_component_region(
     maybe_snap_full_frame(region)
 }
 
-/// S1: Largest 8-connected component of temporal grayscale variance (`ddof=0`, `f32`).
+/// S1: Largest 8-connected component of temporal grayscale variance (`ddof=0`, `f64` accumulation).
 pub fn detect_region_variance(
     frames: &[&[u8]],
     height: usize,
@@ -261,21 +261,20 @@ pub fn detect_region_variance(
     if frames.len() < 2 || len == 0 || frames.iter().any(|f| f.len() < len) {
         return CaptureRegion::full_frame();
     }
-    let n = frames.len() as f32;
-    let thresh = var_threshold as f32;
+    let n = frames.len() as f64;
     let mut mask = vec![0u8; len];
     for (i, slot) in mask.iter_mut().enumerate() {
-        let mut sum = 0.0f32;
+        let mut sum = 0.0f64;
         for f in frames {
-            sum += f32::from(f[i]);
+            sum += f64::from(f[i]);
         }
         let mean = sum / n;
-        let mut sq = 0.0f32;
+        let mut sq = 0.0f64;
         for f in frames {
-            let d = f32::from(f[i]) - mean;
+            let d = f64::from(f[i]) - mean;
             sq += d * d;
         }
-        if (sq / n) > thresh {
+        if (sq / n) > var_threshold {
             *slot = 1;
         }
     }

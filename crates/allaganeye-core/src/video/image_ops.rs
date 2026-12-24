@@ -406,18 +406,25 @@ fn resize_area_f64_core(
     dst_h: usize,
     dst_w: usize,
 ) -> Vec<f64> {
-    if src_h == 0 || src_w == 0 || dst_h == 0 || dst_w == 0 || src.len() < src_h * src_w {
+    let (Some(src_len), Some(dst_len)) = (src_h.checked_mul(src_w), dst_h.checked_mul(dst_w))
+    else {
+        return Vec::new();
+    };
+    if src_h == 0 || src_w == 0 || dst_h == 0 || dst_w == 0 || src.len() < src_len {
         return Vec::new();
     }
     if src_h == dst_h && src_w == dst_w {
-        return src[..src_h * src_w].to_vec();
+        return src[..src_len].to_vec();
     }
     let scale_x = (src_w as f64) / (dst_w as f64);
     let scale_y = (src_h as f64) / (dst_h as f64);
-    let mut out = vec![0.0f64; dst_h * dst_w];
+    let mut out = vec![0.0f64; dst_len];
     if scale_x >= 1.0 && scale_y >= 1.0 {
+        let Some(horiz_len) = src_h.checked_mul(dst_w) else {
+            return Vec::new();
+        };
         // Exact OpenCV INTER_AREA downscale (separable horizontal then vertical area integration).
-        let mut horiz = vec![0.0f64; src_h * dst_w];
+        let mut horiz = vec![0.0f64; horiz_len];
         let inv_sx = 1.0 / scale_x;
         let inv_sy = 1.0 / scale_y;
         for dx in 0..dst_w {
@@ -597,12 +604,16 @@ pub fn match_template_ccorr_f32(
     tpl_h: usize,
     tpl_w: usize,
 ) -> Vec<f32> {
+    let (Some(img_len), Some(tpl_len)) = (img_h.checked_mul(img_w), tpl_h.checked_mul(tpl_w))
+    else {
+        return Vec::new();
+    };
     if tpl_h == 0
         || tpl_w == 0
         || img_h < tpl_h
         || img_w < tpl_w
-        || img.len() < img_h * img_w
-        || tpl.len() < tpl_h * tpl_w
+        || img.len() < img_len
+        || tpl.len() < tpl_len
     {
         return Vec::new();
     }
@@ -613,11 +624,11 @@ pub fn match_template_ccorr_f32(
         .saturating_mul(tpl_h as u64)
         .saturating_mul(tpl_w as u64);
     if ops <= 4_000_000 {
-        let mut out = vec![0.0f32; res_h * res_w];
+        let mut out = vec![0.0f64; res_h * res_w];
         for ky in 0..tpl_h {
             let tpl_row = ky * tpl_w;
             for kx in 0..tpl_w {
-                let w = tpl[tpl_row + kx];
+                let w = f64::from(tpl[tpl_row + kx]);
                 if w == 0.0 {
                     continue;
                 }
@@ -625,12 +636,12 @@ pub fn match_template_ccorr_f32(
                     let src = &img[(y + ky) * img_w + kx..(y + ky) * img_w + kx + res_w];
                     let dst = &mut out[y * res_w..(y + 1) * res_w];
                     for (d, &s) in dst.iter_mut().zip(src) {
-                        *d += s * w;
+                        *d += f64::from(s) * w;
                     }
                 }
             }
         }
-        return out;
+        return out.into_iter().map(|v| v as f32).collect();
     }
 
     // Radix-2 2D FFT correlation: IFFT(FFT(img) * conj(FFT(tpl))).
@@ -680,24 +691,24 @@ pub fn match_template_ccoeff_normed_f32(
     tpl_h: usize,
     tpl_w: usize,
 ) -> Vec<f32> {
+    let (Some(img_len), Some(tpl_len)) = (img_h.checked_mul(img_w), tpl_h.checked_mul(tpl_w))
+    else {
+        return Vec::new();
+    };
     if tpl_h == 0
         || tpl_w == 0
         || img_h < tpl_h
         || img_w < tpl_w
-        || img.len() < img_h * img_w
-        || tpl.len() < tpl_h * tpl_w
+        || img.len() < img_len
+        || tpl.len() < tpl_len
     {
         return Vec::new();
     }
-    let n = (tpl_h * tpl_w) as f64;
-    let t_mean = tpl[..tpl_h * tpl_w]
-        .iter()
-        .map(|&v| f64::from(v))
-        .sum::<f64>()
-        / n;
-    let mut t_zero = Vec::with_capacity(tpl_h * tpl_w);
+    let n = tpl_len as f64;
+    let t_mean = tpl[..tpl_len].iter().map(|&v| f64::from(v)).sum::<f64>() / n;
+    let mut t_zero = Vec::with_capacity(tpl_len);
     let mut t_norm_sq = 0.0f64;
-    for &v in &tpl[..tpl_h * tpl_w] {
+    for &v in &tpl[..tpl_len] {
         let d = f64::from(v) - t_mean;
         t_norm_sq += d * d;
         t_zero.push(d as f32);

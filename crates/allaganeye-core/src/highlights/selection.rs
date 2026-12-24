@@ -51,7 +51,8 @@ fn int_at_least(value: Option<&Value>, minimum: i64) -> Option<i64> {
         i64::try_from(u).ok()?
     } else {
         let f = n.as_f64()?;
-        if !f.is_finite() || f.fract() != 0.0 || f < (i64::MIN as f64) || f > (i64::MAX as f64) {
+        // `i64::MAX as f64` rounds up to 2^63, so strict `>=` rejects values outside `i64`.
+        if !f.is_finite() || f.fract() != 0.0 || f < (i64::MIN as f64) || f >= (i64::MAX as f64) {
             return None;
         }
         f as i64

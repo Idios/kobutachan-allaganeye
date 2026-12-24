@@ -106,24 +106,24 @@ pub fn temporal_stack(frames: &[&[u8]], height: usize, width: usize) -> (Vec<f32
     }
     let grays: Vec<Vec<u8>> = frames.iter().map(|f| cvt_rgb_to_gray_u8(&f[..rgb_len])).collect();
     let n = grays.len();
-    let nf = n as f32;
+    let nf = n as f64;
     let mut med = vec![0.0f32; px_count];
     let mut std_out = vec![0.0f32; px_count];
     let mut col = vec![0.0f32; n];
     for i in 0..px_count {
-        let mut sum = 0.0f32;
+        let mut sum = 0.0f64;
         for (fi, g) in grays.iter().enumerate() {
-            let v = f32::from(g[i]);
-            col[fi] = v;
+            let v = f64::from(g[i]);
+            col[fi] = v as f32;
             sum += v;
         }
         let mean = sum / nf;
-        let mut sq = 0.0f32;
+        let mut sq = 0.0f64;
         for &v in &col {
-            let d = v - mean;
+            let d = f64::from(v) - mean;
             sq += d * d;
         }
-        std_out[i] = (sq / nf).sqrt();
+        std_out[i] = (sq / nf).sqrt() as f32;
         med[i] = median_f32_slice(&mut col);
     }
     (med, std_out)

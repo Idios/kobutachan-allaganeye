@@ -375,6 +375,17 @@ fn image_ops_fft_path_matches_embedded_anchor_and_edge_cases() {
     assert_eq!(resize_area_f32(&[1.0, 2.0, 3.0, 4.0], 2, 2, 2, 2), vec![1.0, 2.0, 3.0, 4.0]);
     assert!(match_template_ccorr_f32(&[1.0; 4], 2, 2, &[1.0; 9], 3, 3).is_empty());
     assert!(match_template_ccoeff_normed_f32(&[1.0; 4], 2, 2, &[1.0; 9], 3, 3).is_empty());
+    // Checked dimension multiplication prevents usize overflow panic on malformed huge dims.
+    assert!(resize_area_u8(&[], usize::MAX, 2, 2, 2).is_empty());
+    assert!(resize_area_f32(&[], 2, 2, usize::MAX, 2).is_empty());
+    assert!(match_template_ccorr_f32(&[], usize::MAX, 2, &[1.0], 1, 1).is_empty());
+    assert!(match_template_ccoeff_normed_f32(&[], usize::MAX, 2, &[1.0], 1, 1).is_empty());
+    // Direct-loop (ops <= 4_000_000) accumulates in f64: 2^24 + 16*1.0 would stall at 2^24 in f32.
+    let mut tpl_hi = vec![1.0f32; 17];
+    tpl_hi[0] = 16_777_216.0;
+    let img_ones = vec![1.0f32; 17];
+    let ccorr_hi = match_template_ccorr_f32(&img_ones, 1, 17, &tpl_hi, 1, 17);
+    assert_eq!(ccorr_hi, vec![16_777_232.0f32]);
     let flat_tpl = match_template_ccoeff_normed_f32(&[1.0, 2.0, 3.0, 4.0], 2, 2, &[5.0], 1, 1);
     assert_eq!(flat_tpl, vec![0.0; 4]);
 }

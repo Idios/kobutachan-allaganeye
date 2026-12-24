@@ -438,7 +438,8 @@ fn integral_number(v: Option<&Value>) -> Option<i64> {
         return i64::try_from(u).ok();
     }
     let f = val.as_f64()?;
-    if !f.is_finite() || f.fract() != 0.0 || f < (i64::MIN as f64) || f > (i64::MAX as f64) {
+    // `i64::MAX as f64` rounds up to 2^63, so strict `>=` rejects values outside `i64`.
+    if !f.is_finite() || f.fract() != 0.0 || f < (i64::MIN as f64) || f >= (i64::MAX as f64) {
         return None;
     }
     Some(f as i64)
