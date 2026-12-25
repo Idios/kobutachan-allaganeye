@@ -247,7 +247,9 @@ def test_layer2_full_parity_suite_when_rust_binary_present() -> None:
         pytest.skip("Rust CLI binary not built in this environment")
     py_cmd = common.resolve_cli_command("python", repo_root=repo_root)
     suite = diff_cli.run_full_parity_suite(python_cmd=py_cmd, rust_cmd=rs_cmd)
-    assert len(suite.checked) >= 20
+    assert len(suite.checked) >= 22
+    assert "detect_vtuber_wiring" in suite.checked
+    assert "detect_masked_wiring" in suite.checked
     assert suite.ok, "\n".join(suite.failures)
 
 

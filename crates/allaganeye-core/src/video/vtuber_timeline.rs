@@ -1169,6 +1169,33 @@ pub fn detect_matches_timeline_with(
     Some((validated, region))
 }
 
+/// V0-V4 entry backed by an explicit [`FrameSource`] and an injected V4 validator.
+pub fn detect_matches_timeline_with_source(
+    source: &dyn FrameSource,
+    options: &DetectTimelineOptions,
+    progress_callback: Option<&mut dyn FnMut(usize, usize, usize)>,
+    stats: Option<&mut DetectionStats>,
+    validate_segments: &VtuberSegmentValidator<'_>,
+) -> Option<(Vec<MatchBoundary>, RegionTimeline)> {
+    let resolve_anchor = |dur: f64| resolve_vtuber_anchor(source, dur);
+    let scan = |dur: f64,
+                anchor: &ScorebarLocalization,
+                workers: Option<usize>,
+                cb: Option<&mut dyn FnMut(usize, usize, usize)>| {
+        scan_timeline(source, dur, anchor, workers, cb)
+    };
+    let gap = |anchor: &ScorebarLocalization, t0: f64, t1: f64, workers: Option<usize>| {
+        Ok(probe_gap(source, anchor, t0, t1, GAP_STRIDE, workers))
+    };
+    let deps = VtuberTimelineDeps {
+        resolve_anchor: &resolve_anchor,
+        scan_timeline: &scan,
+        probe_gap: &gap,
+        validate_segments,
+    };
+    detect_matches_timeline_with(options, progress_callback, stats, &deps)
+}
+
 /// Production V0-V4 entry backed by [`FfmpegFrameSource`] and an injected V4 validator.
 pub fn detect_matches_timeline(
     video_path: &Path,
@@ -1178,21 +1205,5 @@ pub fn detect_matches_timeline(
     validate_segments: &VtuberSegmentValidator<'_>,
 ) -> Option<(Vec<MatchBoundary>, RegionTimeline)> {
     let source = FfmpegFrameSource::new(video_path.to_path_buf());
-    let resolve_anchor = |dur: f64| resolve_vtuber_anchor(&source, dur);
-    let scan = |dur: f64,
-                anchor: &ScorebarLocalization,
-                workers: Option<usize>,
-                cb: Option<&mut dyn FnMut(usize, usize, usize)>| {
-        scan_timeline(&source, dur, anchor, workers, cb)
-    };
-    let gap = |anchor: &ScorebarLocalization, t0: f64, t1: f64, workers: Option<usize>| {
-        Ok(probe_gap(&source, anchor, t0, t1, GAP_STRIDE, workers))
-    };
-    let deps = VtuberTimelineDeps {
-        resolve_anchor: &resolve_anchor,
-        scan_timeline: &scan,
-        probe_gap: &gap,
-        validate_segments,
-    };
-    detect_matches_timeline_with(options, progress_callback, stats, &deps)
+    detect_matches_timeline_with_source(&source, options, progress_callback, stats, validate_segments)
 }

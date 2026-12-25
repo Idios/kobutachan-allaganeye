@@ -36,7 +36,7 @@ use crate::system_info::{
 };
 use crate::video::capture_region::RegionTimeline;
 use crate::video::detector::{
-    detect_match_boundaries_with_hooks, DetectCallbacks, DetectHooks, DetectOptions,
+    detect_match_boundaries_with_defaults, DetectCallbacks, DetectHooks, DetectOptions,
 };
 use crate::video::detector_alg::{DetectionStats, MatchBoundary};
 use crate::video::probe::{probe_video, ProbeResult};
@@ -64,7 +64,7 @@ pub struct SplitRunResult {
     pub metadata_path: Option<PathBuf>,
 }
 
-pub trait SplitOutput {
+pub trait SplitOutput: Send {
     fn stdout_line(&mut self, line: &str);
     fn stderr_line(&mut self, line: &str);
     fn warning_log(&mut self, _msg: &str) {}
@@ -139,7 +139,8 @@ pub type GpuInfoLinesHook<'a> = dyn Fn() -> Vec<String> + 'a;
 pub type DiskFreeHook<'a> = dyn Fn(&Path) -> Option<u64> + 'a;
 pub type EnvHeaderHook<'a> = dyn Fn(&Path) -> Vec<String> + 'a;
 pub type IsoNowHook<'a> = dyn Fn() -> String + 'a;
-pub type BeforeWriteHook<'a> = dyn FnMut(&mut Map<String, Value>, bool) -> Result<()> + 'a;
+pub type BeforeWriteHook<'a> =
+    dyn FnMut(&mut Map<String, Value>, bool, &ProbeResult, &mut dyn SplitOutput) -> Result<()> + 'a;
 pub type PreserveIndicatorsHook<'a> = dyn Fn(&Map<String, Value>, &mut Map<String, Value>, &mut dyn SplitOutput) + 'a;
 
 #[derive(Default)]
@@ -337,7 +338,7 @@ fn invoke_capturing(
         };
         match detect_override {
             Some(f) => f(opts, stats, &mut local)?,
-            None => detect_match_boundaries_with_hooks(opts, stats, &mut local, detect_hooks)?,
+            None => detect_match_boundaries_with_defaults(opts, stats, &mut local, detect_hooks)?,
         }
     };
     Ok(DetectionRunOutput { boundaries, brightness, masked_fallback_used, capture_regions })
@@ -490,7 +491,7 @@ pub fn split_and_write_metadata_with_hooks(
         payload.insert("indicator_status".into(), Value::String(status.to_string()));
     }
     if let Some(bw) = before_write {
-        bw(&mut payload, input.cache_hit_boundaries)?;
+        bw(&mut payload, input.cache_hit_boundaries, input.probe, output)?;
         if !caller_gave_completed {
             payload.insert("detection_completed_at".into(), Value::String(resolve_now(iso_now_hook)));
         }
@@ -710,7 +711,7 @@ pub fn run_split_from_metadata_with_hooks(
     let sys_info = build_system_info_with(vendors, None, gpu_lines);
     let split_start = Instant::now();
     let mut hook_warnings = Vec::new();
-    let mut preserve_wrapper = |target: &mut Map<String, Value>, _cache_hit: bool| -> Result<()> {
+    let mut preserve_wrapper = |target: &mut Map<String, Value>, _cache_hit: bool, _probe: &ProbeResult, _output: &mut dyn SplitOutput| -> Result<()> {
         if let Some(preserver) = hooks.preserve_indicators {
             let mut sink = BufferedSplitOutput::default();
             preserver(&payload, target, &mut sink);

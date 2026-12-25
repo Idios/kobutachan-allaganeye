@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
 use allaganeye_core::config::SplitConfig;
-use allaganeye_core::detection::format::{format_indicator_summary, iso_utc_now};
+use allaganeye_core::detection::format::{format_indicator_summary, format_timestamp};
 use allaganeye_core::error::Result;
 use allaganeye_core::highlights::scoring::DEFAULT_WINDOW_SECONDS;
 use allaganeye_core::highlights::selection::{highlight_payloads, sanitize_highlights};
@@ -16,7 +16,8 @@ use allaganeye_core::pipeline::split_matches::{
     run_split_from_metadata_with_hooks, run_split_with_hooks, SplitHooks, SplitOutput,
     SplitRunOptions, SplitRunResult,
 };
-use serde_json::{json, Map, Value};
+use allaganeye_core::video::probe::ProbeResult;
+use serde_json::{Map, Value};
 
 use crate::commands::detect::IndicatorStageHook;
 use crate::commands::indicator_stage::{
@@ -30,7 +31,7 @@ struct CliSplitOutput<'a, W1: Write, W2: Write> {
     err: &'a mut W2,
 }
 
-impl<W1: Write, W2: Write> SplitOutput for CliSplitOutput<'_, W1, W2> {
+impl<W1: Write + Send, W2: Write + Send> SplitOutput for CliSplitOutput<'_, W1, W2> {
     fn stdout_line(&mut self, line: &str) {
         let _ = writeln_tolerant(self.out, line);
     }
@@ -68,7 +69,9 @@ pub fn preserve_indicators_from_metadata(
                     highlight_payloads(&clean_events, DEFAULT_WINDOW_SECONDS).unwrap_or_default();
             }
             target.insert("events".into(), Value::Array(clean_events));
-            target.insert("highlights".into(), Value::Array(highlights));
+            if !highlights.is_empty() {
+                target.insert("highlights".into(), Value::Array(highlights));
+            }
         } else {
             output.warning_log("Dropping malformed events from metadata");
         }
@@ -88,17 +91,20 @@ pub fn run_split_cli_with_hooks<W1: Write + Send, W2: Write + Send>(
     stop: Option<&AtomicBool>,
 ) -> Result<SplitRunResult> {
     let show = !options.quiet;
+    let verbose = options.verbose;
     let metadata_path = config.output_dir.join("metadata.json");
     let use_gpu = config.use_gpu == Some(true);
-    let iso_now_fn = hooks.iso_now;
-    let mut indicator_lines: Vec<String> = Vec::new();
 
     // Probe info needed by indicator stage when running fresh inside before_write.
-    let mut before_write_cb = |payload: &mut Map<String, Value>, cache_hit: bool| -> Result<()> {
+    let mut before_write_cb = |payload: &mut Map<String, Value>,
+                               cache_hit: bool,
+                               probe: &ProbeResult,
+                               output: &mut dyn SplitOutput|
+     -> Result<()> {
         if cache_hit {
             if let Some(reused) = reuse_indicators(payload, video_path, &metadata_path) {
                 if show {
-                    indicator_lines.push(format!(
+                    output.stdout_line(&format!(
                         "KO / ASSIST: 既存の検出結果を再利用しました ({reused} 件)"
                     ));
                 }
@@ -106,16 +112,46 @@ pub fn run_split_cli_with_hooks<W1: Write + Send, W2: Write + Send>(
             }
         }
         if show {
-            indicator_lines.push("\nDetecting KO / ASSIST indicators ...".into());
+            output.stdout_line("\nDetecting KO / ASSIST indicators ...");
         }
-        let duration = payload
-            .get("source_duration")
-            .and_then(Value::as_f64)
-            .unwrap_or(0.0);
-        let mut stage_opts = DetectStageOptions::new((1920, 1080), duration);
+        let mut stage_opts = DetectStageOptions::new(
+            (probe.width as usize, probe.height as usize),
+            probe.duration,
+        );
+        stage_opts.codec = (!probe.codec.is_empty()).then_some(probe.codec.clone());
         stage_opts.gpu = use_gpu;
-        let mut on_notice = |_n: StageNotice| {};
-        let mut on_diag = |_m: &str| {};
+
+        let out_mu = std::sync::Mutex::new(output);
+        let mut on_notice = |notice: StageNotice| match notice {
+            StageNotice::Calibrating => {
+                if show && verbose {
+                    let mut g = out_mu.lock().unwrap_or_else(|e| e.into_inner());
+                    g.stdout_line("  resolving indicator layout ...");
+                }
+            }
+            StageNotice::Layout { .. } => {}
+            StageNotice::Progress {
+                processed_s,
+                total_s,
+                eta_s,
+            } => {
+                if show && verbose {
+                    let suffix = eta_s
+                        .map(|e| format!(" [ETA {}]", format_timestamp(e)))
+                        .unwrap_or_default();
+                    let mut g = out_mu.lock().unwrap_or_else(|e| e.into_inner());
+                    g.stdout_line(&format!(
+                        "  KO / ASSIST: {processed_s:.0}s / {total_s:.0}s{suffix}"
+                    ));
+                }
+            }
+        };
+        let mut on_diag = |msg: &str| {
+            if show && verbose {
+                let mut g = out_mu.lock().unwrap_or_else(|e| e.into_inner());
+                g.stdout_line(&format!("  {msg}"));
+            }
+        };
 
         let warn = attach_indicators_with(payload, |p| match indicator_stage_override {
             Some(f) => f(video_path, p, &stage_opts, &mut on_notice, &mut on_diag, stop),
@@ -128,49 +164,41 @@ pub fn run_split_cli_with_hooks<W1: Write + Send, W2: Write + Send>(
                 stop,
             ),
         });
-        let completed_now = iso_now_fn.map_or_else(iso_utc_now, |f| f());
-        payload.insert("detection_completed_at".into(), json!(completed_now));
+        let output = out_mu.into_inner().unwrap_or_else(|e| e.into_inner());
 
         if show {
             if let Some(w) = warn {
-                indicator_lines.push(format!(
+                output.stdout_line(&format!(
                     "  KO / ASSIST detection failed (recorded in warnings[]): {}",
                     w.get("context").cloned().unwrap_or(Value::Null)
                 ));
             } else if let Some(events) = payload.get("events").and_then(Value::as_array) {
-                indicator_lines.push(format!("  {}", format_indicator_summary(events)));
+                output.stdout_line(&format!("  {}", format_indicator_summary(events)));
             }
         }
         Ok(())
     };
 
-    let res = {
-        let mut split_out = CliSplitOutput { out, err };
-        if options.indicators && hooks.before_write.is_none() {
-            let mut local_hooks = SplitHooks {
-                probe: hooks.probe,
-                split_video: hooks.split_video,
-                detect_override: hooks.detect_override,
-                detect_hooks: hooks.detect_hooks,
-                gpu_vendors: hooks.gpu_vendors,
-                gpu_info_lines: hooks.gpu_info_lines,
-                disk_free: hooks.disk_free,
-                env_header: hooks.env_header,
-                iso_now: hooks.iso_now,
-                before_write: Some(&mut before_write_cb),
-                preserve_indicators: hooks.preserve_indicators,
-                cpu_count_override: hooks.cpu_count_override,
-            };
-            run_split_with_hooks(video_path, config, options, &mut local_hooks, &mut split_out)
-        } else {
-            run_split_with_hooks(video_path, config, options, &mut hooks, &mut split_out)
-        }
-    };
-
-    for line in indicator_lines {
-        let _ = writeln_tolerant(out, &line);
+    let mut split_out = CliSplitOutput { out, err };
+    if options.indicators && hooks.before_write.is_none() {
+        let mut local_hooks = SplitHooks {
+            probe: hooks.probe,
+            split_video: hooks.split_video,
+            detect_override: hooks.detect_override,
+            detect_hooks: hooks.detect_hooks,
+            gpu_vendors: hooks.gpu_vendors,
+            gpu_info_lines: hooks.gpu_info_lines,
+            disk_free: hooks.disk_free,
+            env_header: hooks.env_header,
+            iso_now: hooks.iso_now,
+            before_write: Some(&mut before_write_cb),
+            preserve_indicators: hooks.preserve_indicators,
+            cpu_count_override: hooks.cpu_count_override,
+        };
+        run_split_with_hooks(video_path, config, options, &mut local_hooks, &mut split_out)
+    } else {
+        run_split_with_hooks(video_path, config, options, &mut hooks, &mut split_out)
     }
-    res
 }
 
 /// Run `allaganeye split --from-metadata <metadata.json>` preserving sanitized indicator fields.
