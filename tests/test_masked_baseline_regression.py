@@ -78,12 +78,15 @@ def test_masked_detect_matches_pinned_baseline(
         pytest.skip(f"video not found: {video}")
 
     out_meta = tmp_output_dir / "metadata.json"
+    # compare-baseline.py compares matches + gaps only (v0.3.0 baseline);
+    # default --indicators (#1141) pushed 7.1h masked-20260529 over timeout=7200.
     cmd = build_cli_cmd(
         "detect",
         str(video),
         "-o",
         str(tmp_output_dir),
         "--no-cache",
+        "--no-indicators",
     )
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=7200)
     assert result.returncode == 0, f"detect failed: {result.stderr}"

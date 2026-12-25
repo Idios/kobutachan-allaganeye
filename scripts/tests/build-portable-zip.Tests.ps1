@@ -115,6 +115,11 @@ Describe 'Get-FFmpegSourceRef' {
     $ref | Should -Be '7f5c90f77e'
   }
 
+  It 'extracts the upstream commit from the pinned n8.1.3 BtbN asset name' {
+    $ref = Get-FFmpegSourceRef -AssetName 'ffmpeg-n8.1.3-1018-g945159fc5b-win64-lgpl-shared-8.1'
+    $ref | Should -Be '945159fc5b'
+  }
+
   It 'extracts the release tag from a valid BtbN asset name (new format: bare patch release)' {
     # New BtbN naming (since ca. 2026-05-06): ffmpeg-n<version>-<target>-<variant>.
     # Function returns the release tag (n<version>) since the commit hash is

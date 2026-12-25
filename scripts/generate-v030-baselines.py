@@ -180,50 +180,77 @@ def _baselines_dir() -> Path:
     return Path(__file__).resolve().parents[1] / "tests" / "baselines" / "v0.3.0"
 
 
-def _generate_one(baseline: dict[str, Any], sample_dir: Path, out_dir: Path) -> None:
+def _cli_prefix(cli_bin: Path | None) -> list[str]:
+    if cli_bin is not None:
+        return [str(cli_bin)]
+    return [sys.executable, "-m", "allaganeye"]
+
+
+def _generate_one(
+    baseline: dict[str, Any],
+    sample_dir: Path,
+    out_dir: Path,
+    *,
+    split_only: bool = False,
+    cli_bin: Path | None = None,
+) -> None:
     label = baseline["label"]
     source = sample_dir / baseline["source_relpath"]
     if not source.is_file():
         raise FileNotFoundError(f"source video not found: {source}")
 
     source_size = source.stat().st_size
+    cli_prefix = _cli_prefix(cli_bin)
     print(f"[{label}] source = {source.name} ({source_size / 1e9:.2f} GB)")
 
     with tempfile.TemporaryDirectory(prefix=f"v030-baseline-{label}-") as tmp:
         tmp_path = Path(tmp)
-
-        print(f"[{label}] running allaganeye detect ...")
-        # ``--gpu`` so the committed baseline records ``use_gpu: true`` /
-        # ``gpu_vendor_used`` from the actual accelerated run (matching the
-        # established baseline format); without it the auto path records
-        # ``null`` (#797 round-4 review).
-        subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "allaganeye",
-                "detect",
-                "--gpu",
-                "--no-cache",
-                "-o",
-                str(tmp_path),
-                str(source),
-            ],
-            check=True,
-        )
-
         metadata_src = tmp_path / "metadata.json"
-        if not metadata_src.is_file():
-            raise RuntimeError(
-                f"[{label}] detect did not produce metadata.json in {tmp_path}"
+        metadata_dst = out_dir / f"{label}.metadata.json"
+
+        if split_only:
+            if not metadata_dst.is_file():
+                raise FileNotFoundError(
+                    f"[{label}] existing metadata baseline not found: {metadata_dst}"
+                )
+            metadata_payload = json.loads(metadata_dst.read_text(encoding="utf-8"))
+            tmp_meta_payload = dict(metadata_payload)
+            tmp_meta_payload["source"] = str(source.resolve())
+            metadata_src.write_text(
+                json.dumps(tmp_meta_payload, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            print(f"[{label}] --split-only: reusing {metadata_dst.name}")
+        else:
+            print(f"[{label}] running allaganeye detect ...")
+            # ``--gpu`` so the committed baseline records ``use_gpu: true`` /
+            # ``gpu_vendor_used`` from the actual accelerated run (matching the
+            # established baseline format); without it the auto path records
+            # ``null`` (#797 round-4 review).
+            subprocess.run(
+                [
+                    *cli_prefix,
+                    "detect",
+                    "--gpu",
+                    "--no-cache",
+                    "-o",
+                    str(tmp_path),
+                    str(source),
+                ],
+                check=True,
             )
 
-        # Capture detect's metadata (relative ``output_file`` placeholders such
-        # as ``match_001.mp4``) BEFORE running split: ``split --from-metadata -o
-        # <tmp>`` rewrites ``output_file`` to absolute tmp paths (see
-        # split_matches "updated output_file entries"), which must not leak into
-        # the committed, environment-portable baseline (#797 round-4 review).
-        metadata_payload = json.loads(metadata_src.read_text(encoding="utf-8"))
+            if not metadata_src.is_file():
+                raise RuntimeError(
+                    f"[{label}] detect did not produce metadata.json in {tmp_path}"
+                )
+
+            # Capture detect's metadata (relative ``output_file`` placeholders such
+            # as ``match_001.mp4``) BEFORE running split: ``split --from-metadata -o
+            # <tmp>`` rewrites ``output_file`` to absolute tmp paths (see
+            # split_matches "updated output_file entries"), which must not leak into
+            # the committed, environment-portable baseline (#797 round-4 review).
+            metadata_payload = json.loads(metadata_src.read_text(encoding="utf-8"))
 
         # Split needs the absolute ``source`` path that ``detect`` wrote.
         # We run split off the tmp copy, then write the committed baseline
@@ -232,9 +259,7 @@ def _generate_one(baseline: dict[str, Any], sample_dir: Path, out_dir: Path) -> 
         print(f"[{label}] running allaganeye split --from-metadata ...")
         subprocess.run(
             [
-                sys.executable,
-                "-m",
-                "allaganeye",
+                *cli_prefix,
                 "split",
                 "--from-metadata",
                 str(metadata_src),
@@ -244,13 +269,13 @@ def _generate_one(baseline: dict[str, Any], sample_dir: Path, out_dir: Path) -> 
             check=True,
         )
 
-        metadata_payload["source"] = baseline["source_relpath"]
-        metadata_dst = out_dir / f"{label}.metadata.json"
-        metadata_dst.write_text(
-            json.dumps(metadata_payload, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
-        print(f"[{label}] wrote {metadata_dst.name} (source normalised)")
+        if not split_only:
+            metadata_payload["source"] = baseline["source_relpath"]
+            metadata_dst.write_text(
+                json.dumps(metadata_payload, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            print(f"[{label}] wrote {metadata_dst.name} (source normalised)")
 
         mp4_files = sorted(tmp_path.glob("match_*.mp4"))
         if not mp4_files:
@@ -300,7 +325,30 @@ def main(argv: list[str] | None = None) -> int:
             "Default: all selected baselines."
         ),
     )
+    parser.add_argument(
+        "--split-only",
+        action="store_true",
+        help=(
+            "Skip detect and regenerate only <label>.split.json from the "
+            "existing committed <label>.metadata.json."
+        ),
+    )
+    parser.add_argument(
+        "--cli-bin",
+        type=Path,
+        help=(
+            "Optional path to a compiled allaganeye executable (e.g. "
+            "target/release/allaganeye.exe) instead of `python -m allaganeye`."
+        ),
+    )
     args = parser.parse_args(argv)
+
+    cli_bin: Path | None = None
+    if args.cli_bin is not None:
+        cli_bin = args.cli_bin.resolve()
+        if not cli_bin.is_file():
+            print(f"ERROR: --cli-bin is not a file: {args.cli_bin}", file=sys.stderr)
+            return 2
 
     sample_dir_env = os.environ.get("ALLAGANEYE_SAMPLE_VIDEO_DIR", "")
     sample_dir = Path(sample_dir_env) if sample_dir_env else _DEFAULT_SAMPLE_DIR
@@ -320,7 +368,13 @@ def main(argv: list[str] | None = None) -> int:
         targets = _BASELINES
 
     for baseline in targets:
-        _generate_one(baseline, sample_dir, out_dir)
+        _generate_one(
+            baseline,
+            sample_dir,
+            out_dir,
+            split_only=args.split_only,
+            cli_bin=cli_bin,
+        )
 
     return 0
 

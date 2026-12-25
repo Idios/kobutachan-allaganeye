@@ -21,10 +21,9 @@ use allaganeye_core::video::indicators::layout::{
     layout_from_payload, layout_to_payload, validate_layout_for_frame, IndicatorLayout,
 };
 use allaganeye_core::video::indicators::matcher::{
-    calibrate_layout, detect_indicator_patch, DEFAULT_SCALES, MIN_CONFIDENCE, MIN_SUPPORT,
-    SCAN_SCALE_FACTORS,
+    bundled_prepared_templates, calibrate_layout, detect_indicator_patch_prepared, DEFAULT_SCALES,
+    MIN_CONFIDENCE, MIN_SUPPORT, SCAN_SCALE_FACTORS,
 };
-use allaganeye_core::video::indicators::bundled_templates;
 use serde_json::{json, Map, Value};
 
 /// Default scan interval in seconds (note 4-9: <= 0.1s catches consecutive KO updates).
@@ -383,7 +382,7 @@ pub fn detect_indicator_events(
     progress: &mut dyn FnMut(&str),
     stop: Option<&AtomicBool>,
 ) -> Result<IndicatorRun> {
-    let templates = bundled_templates();
+    let prepared = bundled_prepared_templates();
     let workers = resolve_scan_workers();
     detect_indicator_events_with(
         payload,
@@ -401,8 +400,12 @@ pub fn detect_indicator_events(
                 Some(crop),
                 workers,
                 |frame| {
-                    let hit =
-                        detect_indicator_patch(frame, layout, Some(&templates), &SCAN_SCALE_FACTORS);
+                    let hit = detect_indicator_patch_prepared(
+                        frame,
+                        layout,
+                        prepared,
+                        &SCAN_SCALE_FACTORS,
+                    );
                     Ok(match hit {
                         Some(h) => (Some(h.kind), h.score),
                         None => (None, 0.0),
