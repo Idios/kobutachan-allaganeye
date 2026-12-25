@@ -69,7 +69,9 @@ pub fn preserve_indicators_from_metadata(
                     highlight_payloads(&clean_events, DEFAULT_WINDOW_SECONDS).unwrap_or_default();
             }
             target.insert("events".into(), Value::Array(clean_events));
-            target.insert("highlights".into(), Value::Array(highlights));
+            if !highlights.is_empty() {
+                target.insert("highlights".into(), Value::Array(highlights));
+            }
         } else {
             output.warning_log("Dropping malformed events from metadata");
         }

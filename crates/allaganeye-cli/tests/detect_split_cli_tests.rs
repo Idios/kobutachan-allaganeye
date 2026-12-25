@@ -531,6 +531,29 @@ fn detect_and_split_indicator_pipeline_integration_and_from_metadata_preserve() 
         fm_written["highlights"],
         Value::Array(highlight_payloads(&sample_events(), DEFAULT_WINDOW_SECONDS).unwrap())
     );
+
+    // Valid non-scorable events[] producing empty highlights[] must omit highlights[] matching Python split_matches.py:742.
+    let mut non_scorable_src = Map::new();
+    non_scorable_src.insert(
+        "events".into(),
+        json!([{
+            "signal_id": "unknown_custom",
+            "timestamp": 10.0,
+            "end": 11.0,
+            "score": 0.9,
+            "evidence": {},
+            "match_index": 1,
+        }]),
+    );
+    let mut non_scorable_target = Map::new();
+    let mut sink_ns = allaganeye_core::pipeline::split_matches::BufferedSplitOutput::default();
+    allaganeye_cli::commands::split::preserve_indicators_from_metadata(
+        &non_scorable_src,
+        &mut non_scorable_target,
+        &mut sink_ns,
+    );
+    assert_eq!(non_scorable_target["events"].as_array().map(Vec::len), Some(1));
+    assert!(non_scorable_target.get("highlights").is_none());
 }
 
 #[test]
