@@ -39,7 +39,7 @@
     "@vitejs/plugin-react": "6.3.1",
     "ajv": "8.18.0",
     "ajv-formats": "3.0.1",
-    "fast-uri": "^3.1.2",
+    "fast-uri": "^4.2.4",
     "jest-axe": "11.0.0",
     "jsdom": "29.0.2",
     "json-schema-to-typescript": "15.0.4",
