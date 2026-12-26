@@ -452,7 +452,7 @@ function fileChangedLines(f) {
 
 const OVERVIEW_DOC_LINES_THRESHOLD = 50;
 
-// check_scope.py の _SIZE_EXCLUDED_PATTERNS / MAX_PHASE_FILES / MAX_PHASE_LINES と同一基準 (declaration-catalog: phase-split-thresholds / fast-track-pr-criteria)。
+// check-scope.mjs の SIZE_EXCLUDED_PATTERNS / MAX_PHASE_FILES / MAX_PHASE_LINES と同一基準 (declaration-catalog: phase-split-thresholds / fast-track-pr-criteria)。
 const MAX_PHASE_FILES = 30;
 const MAX_PHASE_LINES = 1000;
 const MAX_FAST_TRACK_LINES = 150;
@@ -498,7 +498,7 @@ function computeEffectiveSize(files) {
   return { effectiveFiles, effectiveAddedLines };
 }
 
-const SCOPE_CHECK_ROW_RE = /^(?:[-*+]|\d+[.)])[ \t]+\[[xX\s]\][ \t]+.*check_scope\.py/;
+const SCOPE_CHECK_ROW_RE = /^(?:[-*+]|\d+[.)])[ \t]+\[[xX\s]\][ \t]+.*(?:check-scope\.mjs|check_scope\.py)/;
 const SCOPE_PLACEHOLDER_RE =
   /origin\/<[^>\r\n]+>|<理由>|(?:理由|reason)[ \t]*[:：][ \t]*(?:\.\.\.|…|<[^>\r\n]*>)/i;
 const ALLOW_LARGE_FLAG_RE = /(?:^|[\s`])--allow-large(?=[\s`]|$)/;
@@ -506,13 +506,13 @@ const ALLOW_LARGE_EXPLICIT_REASON_RE =
   /(?:理由|reason)[ \t]*[:：][ \t]*([^\r\n)`]{3,})/i;
 
 /**
- * 規模・スコープ検査 (Fast-Track 実質追加行数上限・俯瞰レビュー非該当 / Phase 分割閾値 + `--allow-large` 理由記録 / check_scope.py 行の未記入防止)。
+ * 規模・スコープ検査 (Fast-Track 実質追加行数上限・俯瞰レビュー非該当 / Phase 分割閾値 + `--allow-large` 理由記録 / check-scope.mjs 行の未記入防止)。
  *
  * - Fast-Track (`## 概要 (Fast-Track)`) を可視の ATX 見出しとして宣言しているのに、実質追加行数が 150 行以上あるか、
  *   または俯瞰レビュー起動条件に該当している場合は fail-closed。
  * - 実質対象ファイル数 > 30 または実質追加行数 > 1,000 の大規模 PR では、Self-Test Report 内に
- *   `check_scope.py` 行を置き、`--allow-large` と明示的な `理由: <承認理由>` を記載していなければ fail-closed。
- * - Self-Test Report に `check_scope.py` 行がある場合、テンプレートの placeholder (`origin/<base>`, `<理由>`, `理由: ...`) が
+ *   `check-scope.mjs` 行（移行期互換で旧 `check_scope.py` 行も受理）を置き、`--allow-large` と明示的な `理由: <承認理由>` を記載していなければ fail-closed。
+ * - Self-Test Report に `check-scope.mjs` 行がある場合、テンプレートの placeholder (`origin/<base>`, `<理由>`, `理由: ...`) が
  *   残っていれば fail-closed (`origin/develop-0.4.0...HEAD` のような Git 差分記法は弾かない)。
  *
  * @returns {{ ok: true } | { ok: false, reason: string }}
@@ -524,15 +524,15 @@ function validateScopeAndSizeGate(hasFastTrackSection, selfTestRows, files) {
   if (scopeRows.length > 1) {
     return {
       ok: false,
-      reason: `Self-Test Report 節に \`check_scope.py\` の行が ${scopeRows.length} 本あります。1 本にしてください。`,
+      reason: `Self-Test Report 節に \`check-scope.mjs\` の行が ${scopeRows.length} 本あります。1 本にしてください。`,
     };
   }
   if (scopeRows.length === 1 && SCOPE_PLACEHOLDER_RE.test(scopeRows[0])) {
     return {
       ok: false,
       reason:
-        '`check_scope.py` 行が未記入です (テンプレートの placeholder が残っています)。' +
-        '実際に `python3 scripts/check_scope.py --base origin/<実ブランチ>` を実行し、出力および `--allow-multi-scope` / `--allow-large` 使用時は `理由: <具体理由>` を記入してください。',
+        '`check-scope.mjs` 行が未記入です (テンプレートの placeholder が残っています)。' +
+        '実際に `node scripts/check-scope.mjs --base origin/<実ブランチ>` を実行し、出力および `--allow-multi-scope` / `--allow-large` 使用時は `理由: <具体理由>` を記入してください。',
     };
   }
 
@@ -569,8 +569,8 @@ function validateScopeAndSizeGate(hasFastTrackSection, selfTestRows, files) {
       return {
         ok: false,
         reason:
-          `Phase 分割基準 (${exceeded}) を超えていますが、Self-Test Report 節に \`check_scope.py\` の記録行がありません。` +
-          'Phase 分割を行うか、ユーザー承認済みの場合は `--allow-large` と `理由: <承認理由>` を Self-Test Report の `check_scope.py` 行に記載してください。',
+          `Phase 分割基準 (${exceeded}) を超えていますが、Self-Test Report 節に \`check-scope.mjs\` の記録行がありません。` +
+          'Phase 分割を行うか、ユーザー承認済みの場合は `--allow-large` と `理由: <承認理由>` を Self-Test Report の `check-scope.mjs` 行に記載してください。',
       };
     }
     const row = scopeRows[0];
@@ -580,7 +580,7 @@ function validateScopeAndSizeGate(hasFastTrackSection, selfTestRows, files) {
       return {
         ok: false,
         reason:
-          `Phase 分割基準 (${exceeded}) を超えていますが、\`check_scope.py\` 行に \`--allow-large\` と \`理由: <ユーザー承認内容>\` が記載されていません。` +
+          `Phase 分割基準 (${exceeded}) を超えていますが、\`check-scope.mjs\` 行に \`--allow-large\` と \`理由: <ユーザー承認内容>\` が記載されていません。` +
           'Phase 分割を行うか、`--allow-large (理由: <承認理由>)` を明記してください。',
       };
     }

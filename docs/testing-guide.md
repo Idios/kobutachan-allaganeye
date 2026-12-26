@@ -7,96 +7,44 @@
 ## テスト実行コマンド
 
 ```bash
-# 全テスト（slow マーカー除外）
-pytest
+# Rust コア・CLI の単体・統合テスト（実動画 --ignored を除く）
+cargo nextest run -p allaganeye-core -p allaganeye-cli
 
-# slow マーカー付きテストのみ（実動画が必要）
-pytest -m slow
+# Tauri GUI バックエンド (Linux でビルド可能な単体テスト)
+cargo nextest run --lib --no-default-features -p allaganeye-gui
 
-# slow を含む全テスト
-pytest -m ""
+# Repo guard / スクリプトテスト (Node.js 22+)
+node --test scripts/tests/*.test.mjs
 
-# 特定のテストファイル
-pytest tests/test_detector.py
+# GUI フロントエンドテスト
+cd gui && npm test
 
-# 特定のテスト関数
-pytest tests/test_detector.py::test_function_name
-
-# 詳細出力
-pytest -v
+# Windows 実動画ゲート G1〜G6 (test-data/ が必要)
+cargo test -p allaganeye-cli --test gate_g1_obs_and_masked_baseline -- --ignored
+cargo test -p allaganeye-core --test gate_g2_areamap -- --ignored
+cargo test -p allaganeye-cli --test gate_g3_vtuber_gt -- --ignored
+cargo test -p allaganeye-core --test gate_g4_indicators_gt -- --ignored
+cargo test -p allaganeye-core --test gate_g5_highlight_scoring_gt -- --ignored
+cargo test -p allaganeye-cli --test gate_g6_clips -- --ignored
 ```
 
-### マーカー
+### KO / ASSIST の GT 突合テスト (`crates/allaganeye-core/tests/gate_g4_indicators_gt.rs`)
 
-| マーカー | 用途 | デフォルト |
-| --- | --- | --- |
-| `slow` | 実動画ファイルが必要なテスト全体（下記サブマーカーのスーパーセット） | 除外 |
-| `slow_probe` | `probe_video()` のみ使用するテスト | 除外 |
-| `slow_detect` | `detect_match_boundaries()` を実行するテスト | 除外 |
-| `slow_pipeline` | `run_split()` 全パイプラインを実行するテスト | 除外 |
-| `slow_gpu` | GPU アクセラレーション必須テスト | 除外 |
-| `baseline_regen` | ベースライン再生成時のみ必要なテスト | 除外 |
-
-`slow` および `baseline_regen` マーカーは `addopts = "-m 'not slow and not baseline_regen'"` で除外される。「slow はサブマーカーのスーパーセット」契約は `tests/conftest.py` の collection hook が機械的に強制しており、`slow_*` サブマーカーを単独付与すると、違反 item を collect する pytest 実行 (bare / `-m` 指定 / CI を含む) が `UsageError` (exit 4) で fail する (#812)。未登録マーカーの typo (例: `slow_detec`) は ini option `strict_markers = true` (pyproject.toml) が collection エラーで弾く (#812。addopts 内の `--strict-markers` は pytest 9.x で no-op のため不可)。
-
-### マーカーの使い分け
-
-```bash
-# 高速サニティチェック（probe のみ、~30秒）
-pytest -m slow_probe
-
-# 検出テストのみ（~15-30分/録画）
-pytest -m slow_detect
-
-# 全パイプラインテスト（~20-40分/録画）
-pytest -m slow_pipeline
-
-# GPU テストのみ
-pytest -m slow_gpu
-
-# slow テスト全体（サブマーカー全含む。baseline_regen 付きテストも slow を
-# 併せ持つため、現状は下の "slow or baseline_regen" と同一集合になる、#812）
-pytest -m slow
-
-# baseline_regen 含む全テスト（ベースライン再生成時の明示形）
-pytest -m "slow or baseline_regen"
-```
-
-### KO / ASSIST の GT 突合ハーネス (`tests/test_indicators_gt.py`)
-
-`allaganeye indicators` の検出精度を **recall / precision** で評価する (`slow` マーカー)。
-GT は `tests/fixtures/indicators_gt/*.json` に人間が裁定した表示の一覧として置いてある。
-
-```bash
-# 全ケース (2 本は全区間 0.1 秒走査、他 HUD 1 本は窓のみ) = 約 8 分
-# 環境変数は未設定でよい (既定の test-data/ を使う)
-pytest -m slow tests/test_indicators_gt.py
-# 実測値 (recall / precision / missed / extra) を表示する
-pytest -m slow tests/test_indicators_gt.py -s
-```
+`allaganeye indicators` の検出精度を **recall / precision** で評価する（`--ignored`）。GT は `tests/fixtures/indicators_gt/*.json` に人間が裁定した表示の一覧として置いてある。
 
 - 評価は**切り抜き単位**（区間の開始が ±0.5 秒以内）。近接表示の分割 / 併合は問わない
-- しきい値は KO / ASSIST 別に recall >= 0.8 / precision >= 0.8（元 issue の初期案）
-- 全区間走査は CI では実行しない（サンプル動画が無い）。**検出ロジックを変えた PR では
-  ローカルでこのハーネスを回し、数値を PR 本文に載せる**
+- しきい値は KO / ASSIST 別に recall >= 0.8 / precision >= 0.8
+- 全区間走査は CI では実行しない（サンプル動画が無い）。検出ロジックを変えた PR ではローカルでこのテストを回し、数値を PR 本文に載せる
 - 実測値の正は [`docs/superpowers/specs/2026-11-12-l4-ko-assist-indicator-appearance.md`](superpowers/specs/2026-11-12-l4-ko-assist-indicator-appearance.md) §7.9
 
-### エリアマップ GT の被覆ガード (`tests/test_areamap_slow.py`、#997)
+### エリアマップ GT の被覆ガード (`crates/allaganeye-core/tests/gate_g2_areamap.rs`、#997)
 
-エリアマップ提案の slow テストは GT manifest `tests/baselines/v0.3.0/areamap-gt.json` の case を検証する。`tests/test_areamap_slow.py` は全体が `slow` のため CI では走らない。そこで、CI で常時走る `tests/test_areamap.py` が次を検査する。
-
-- manifest の全 `(video_id, t)` が `_EXPECTED_GT_CASES` と一致する
-- pin 済みの全 case が、per-case テストで assert されるか、`_EXCLUDED_GT_CASES` に理由付きで記録されるかのどちらか一方に入る。assert 済みの集合は per-case テストの `("video_id", "t")` parametrize から読み出す
-- positive case は `visible=true` かつ bbox あり、negative case は `visible=false` である
-
-GT に case を足すときは、同じ変更で `_OBS_POSITIVE_GT_CASES` / `_MASKED_POSITIVE_GT_CASES` / `_NEGATIVE_GT_CASES` / `_EXCLUDED_GT_CASES`（理由必須）のどれかに入れる。入れ忘れると `test_areamap_gt_coverage_is_complete` が失敗する。
+エリアマップ提案の回帰テストは GT manifest `tests/baselines/v0.3.0/areamap-gt.json` の case を検証する。実動画テスト（9 件の `#[ignore]` ケース）は CI では走らないが、`gate_g2_areamap.rs` 自身が非 `#[ignore]` の単体テスト（manifest 形状・被覆・role・availability drift 検証）を含み、通常の `cargo nextest run -p allaganeye-core` で常時走る。
 
 ### 開発時の推奨テスト実行パターン
 
-1. **コード変更後**: `pytest`（ユニットテストのみ、数秒）
-2. **PR 作成前**: `pytest -m slow`（全 slow テスト。baseline_regen 付き class も含む、#812）
-3. **検出アルゴリズム変更時**: `pytest -m "slow or baseline_regen"`（ベースライン検証含む）
-4. **probe 周りの変更確認**: `pytest -m slow_probe`（高速確認）
+1. **コード変更後**: `cargo nextest run -p allaganeye-core -p allaganeye-cli` / `node --test scripts/tests/*.test.mjs` / `cd gui && npm test`
+2. **PR 作成前（実動画変更時）**: Windows 側で該当する `gate_g1`〜`gate_g6` の `--ignored` テストを実行する
 
 ## サンプル動画データの設定
 
@@ -134,7 +82,7 @@ export ALLAGANEYE_SAMPLE_VIDEO_DIR=test-data
 
 `test-data/` は **Windows 側の clone にのみ存在する**（`E:\projects\kobutachan-tools\kobutachan-allaganeye\test-data\`）。WSL2 側 clone は ext4 にあり、`test-data/` を git で取得できない（gitignore 済み）。
 
-- WSL2 のエージェントは `test-data/` を探したり作成したりせず、`pytest -m slow` 系のテストをスキップさせる（`test-data/` が無いので fixture が自動 skip する）
+- WSL2 のエージェントは `test-data/` を探したり作成したりせず、`--ignored` の実動画テストを実行しない
 - 数 100 GB の動画を WSL2 ext4 にコピーしない。実動画テストが必要なら Windows 側で実行する（[`docs/l2-workflow.md`](l2-workflow.md#二拠点並列開発-wsl2--windows)）
 - WSL2 から中身を確認したい場合だけ `/mnt/e/projects/kobutachan-tools/kobutachan-allaganeye/test-data/` を read-only で参照する（そこをビルド・テストの作業ディレクトリにしない）
 
@@ -147,23 +95,9 @@ L3 の VTuber/masked 系 slow テスト（`tests/test_l3_phase2_parity.py` / `te
 - `tests/test_vtuber_gt_regression.py` は release gate **G3** ([`docs/release-process.md`](release-process.md) §レイヤーリリース受け入れゲート) の実体 (#895 P3 / PR #915)。6 source GT のうち gyawa のみ別 root を使い、`ALLAGANEYE_SAMPLE_VIDEO_DIR_GYAWA`（既定 `test-data/`）で解決する (#915 F18 で絶対 path 直書きを廃止)
 - `ALLAGANEYE_VTUBER_GT_REQUIRE_ALL=1` を設定すると、VOD 不在による skip を fail に格上げできる。「6 source gate が silent に 5 source へ縮退」する事故の検出用 (#915 F18)
 
-### 音声統合テスト primary 録画 (`ALLAGANEYE_AUDIO_TEST_VIDEO`)
+### 音声保全対象録画 (`test-data/audio-20260408.mkv`)
 
-`tests/test_audio_integration.py::test_primary_recording_fanfare_coverage` は、`audio/refs/fanfare.npz` を生成する際に使用した**そのままの**録画を必要とする。`ALLAGANEYE_SAMPLE_VIDEO_DIR` とは別名（`audio-20260408.mkv`）で `test-data/` に置く。
-
-- **指定変数**: `ALLAGANEYE_AUDIO_TEST_VIDEO`（未設定時の既定: `test-data/audio-20260408.mkv`）
-- **対象ファイル**: `test-data/audio-20260408.mkv` (39 GB、full OBS 録画、8 fanfare starts を含む。元は `E:\videos\2026-04-08 21-14-05.mkv`)
-- **理由**: `fanfare.npz::metadata.source_filename` が指す特定ファイル。OBS baseline とは別の録画のため、専用名で置く
-
-実行例:
-
-```bash
-ALLAGANEYE_AUDIO_TEST_VIDEO="test-data/audio-20260408.mkv" \
-ALLAGANEYE_SAMPLE_VIDEO_DIR="test-data" \
-python -m pytest -m slow tests/test_audio_integration.py -v
-```
-
-primary 8/8 で ~30s。cumulative sample-dir tests (~90s) と合わせて音声統合の baseline をカバーする。
+音声昇格は期限を定めない凍結方針 (`#865`) のため、現行 Rust CLI では音声スキャンを実行しない。`test-data/audio-20260408.mkv` (39 GB) は原本保全台帳 (`tests/baselines/source-videos.sha256.json`) の対象としてのみ管理する。
 
 ## サンプル動画/GT データの保全 ([#869](https://github.com/Idios/kobutachan-allaganeye/issues/869))
 
@@ -212,7 +146,7 @@ primary 8/8 で ~30s。cumulative sample-dir tests (~90s) と合わせて音声�
 | `vtuber-vod` / `vtuber-mask` | 元 `E:\allaganeye-samples` 直下 → `test-data/vtuber-*.mp4` | 配信者 VOD 5 本 (mp4) + mask PNG 3 枚。**Twitch archive 消滅後は再入手不能** | L3 位置独立検証 (multi-source) |
 | `vtuber-primary` | 元 `E:\videos\gyawa_vatos\` → `test-data/vtuber-gyawa.mp4`（`ALLAGANEYE_SAMPLE_VIDEO_DIR_GYAWA` の既定は `test-data/`） | primary GT の source VOD (gyawa 提供 2026-05-18、7.5 GB) | `vtuber-primary-ground-truth.json` (±10s 突合) / VTuber timeline GT gate G3 の gyawa source (#915) |
 | `game-dvr-4k` | `E:\videos\M1wa_zeromus\` 直下（`test-data/` 対象外） | 4K Game DVR source 5 本 (mp4)。`split_*/` 配下は allaganeye 出力 = 再生成可能なため対象外 | scorebar V2 Rescue path (#522) の HUD スケール差異検証 |
-| `audio-primary` | 元 `E:\videos\2026-04-08 21-14-05.mkv` → `test-data/audio-20260408.mkv` | `fanfare.npz` source (§音声統合テスト primary 録画) | 音声統合 baseline (`ALLAGANEYE_AUDIO_TEST_VIDEO`) |
+| `audio-primary` | 元 `E:\videos\2026-04-08 21-14-05.mkv` → `test-data/audio-20260408.mkv` | 過去の音声参照元録画（音声機能は `#865` で凍結） | 原本保全台帳のみ |
 
 対象外 (バックアップ不要):
 
@@ -272,18 +206,10 @@ ffmpeg を連続して呼び出すテスト（特に `--gpu` モード）で、N
 
 ### 対策
 
-`tests/conftest.py` に autouse fixture `_ffmpeg_interval` を実装し、`slow` マーカー付きテストの実行後に 1 秒のクールダウンを挿入する。
+GPU テストを連続実行する際は、テスト終了後に 1 秒のクールダウンを挿入して GPU メモリの解放と再利用を待つ。
 
-```python
-@pytest.fixture(autouse=True)
-def _ffmpeg_interval(request: pytest.FixtureRequest) -> None:
-    yield
-    if request.node.get_closest_marker("slow"):
-        time.sleep(1)
-```
-
-- **対象**: `slow` マーカー付きテストのみ。通常のユニットテストにはインターバルを入れない（CI が不必要に遅くなるため）
-- **タイミング**: テスト実行後（`yield` の後）にスリープする。テスト前にスリープすると最初のテストに不要な遅延が入る
+- **対象**: 実動画を使う GPU テストのみ。通常の単体テストにはインターバルを入れない（CI が不必要に遅くなるため）
+- **タイミング**: テスト実行後にスリープする。テスト前にスリープすると最初のテストに不要な遅延が入る
 - **1 秒の根拠**: GPU メモリの解放と再利用に十分な間隔。0.5 秒では不安定、2 秒以上はテスト全体の実行時間に影響が大きい
 
 ### 症状と診断
@@ -923,18 +849,18 @@ skill 本文は upstream のまま（`--dir` の 1 文だけ修正）なので�
 ## README スクリーンショットの鮮度 (#944)
 
 README のギャラリー画像 (`image/NN-*.png`) が現行の GUI source から撮られていることを
-`scripts/check_screenshot_freshness.py` が内容ハッシュで検査する（CI job `screenshot-freshness`）。
-契約の SSoT は `image/screenshot-manifest.json` と checker の docstring、撮影手順の SSoT は
-`scripts/capture-readme-screens.mjs` の docstring。
+`scripts/check-screenshot-freshness.mjs` が内容ハッシュで検査する（CI job `screenshot-freshness`）。
+契約の SSoT は `image/screenshot-manifest.json` と checker のコメント、撮影手順の SSoT は
+`scripts/capture-readme-screens.mjs` のコメント。
 
 - **再撮影は PR マージ直前の最終コミット前に 1 回だけ行う**。実装・修正の途中では
-  `python3 scripts/check_screenshot_freshness.py` で drift の有無だけを確認し、画像と
+  `node scripts/check-screenshot-freshness.mjs` で drift の有無だけを確認し、画像と
   `sources_sha256` は確定させない。
 - `source_exclude` は描画に直接影響しない source（テスト、型定義のみ、`gui/src/utils/**`、
   `gui/src/test-setup.ts`）だけを外す。画面・コンポーネント・CSS とそれらが読む状態・データは
   対象に残す。除外を変えたときは画像が変わっていないことを確認し、`--update` を 1 回実行して
   再 baseline する（記録済み PNG の sha256 は変わらない）。
-- 撮影手順と `--update` の順序は `scripts/capture-readme-screens.mjs` の docstring が正。
+- 撮影手順と `--update` の順序は `scripts/capture-readme-screens.mjs` のコメントが正。
 
 ## baseline drift の判定
 
@@ -950,7 +876,7 @@ README のギャラリー画像 (`image/NN-*.png`) が現行の GUI source か�
 2. baseline 乖離が発生した timestamp 周辺で、極短 (< 1s) blackout (brightness < `blackout_threshold=15`) が存在するか確認
 3. `_scan_cpu` の chunked fps filter 経路と比較する。`ffmpeg -vf "fps=N,showinfo" ...` で output PTS と実フレーム内容を `mean:[Y ...]` から確認できる
 4. **per-frame probe で blackout を捕捉するが fps filter で捕捉しない場合** → (B) ffmpeg version 依存差異
-   - `pytest -m "slow or baseline_regen"` で baseline を再生成し、現環境の正しい結果に固定する
+   - `node scripts/generate-v030-baselines.mjs` で baseline を再生成し、現環境の正しい結果に固定する
    - 検知ロジック自体は安定しているため、他の baseline (`20260116` / `20260119` 等) は引き続き pass することを確認
 5. **per-frame probe でも blackout を捕捉しない場合** → (A) 検知ロジック退行
    - 該当コミットを `git bisect` または review で特定
@@ -1013,7 +939,7 @@ tests/baselines/v0.3.0/
 ### 比較スクリプト
 
 ```powershell
-python scripts/compare-baseline.py tests/baselines/v0.3.0/<video>.metadata.json output/<video>/metadata.json
+node scripts/compare-baseline.mjs tests/baselines/v0.3.0/<video>.metadata.json output/<video>/metadata.json
 # exit 0 = match, exit 1 = diff detected
 ```
 
@@ -1025,14 +951,14 @@ python scripts/compare-baseline.py tests/baselines/v0.3.0/<video>.metadata.json 
 
 ### Windows（重量級実動画テスト・Windows 固有確認の担当拠点）
 
-- 重い実動画テスト（`pytest -m slow` / `slow_detect` / `slow_pipeline` / `slow_gpu` / `tests/test_indicators_gt.py` / `tests/test_vtuber_gt_regression.py` / `tests/test_masked_baseline_regression.py` / `tests/test_audio_integration.py` / baseline 再生成）、テスト動画 (`test-data/`、Windows 側 clone) の保全・checksum 照合、`scripts/build-portable-zip.ps1` の Pester テストおよび実ビルドは Windows 側で実施する
+- 重い実動画テスト（Rust `gate_g1`〜`gate_g6` の `--ignored` テスト / baseline 再生成）、テスト動画 (`test-data/`、Windows 側 clone) の保全・checksum 照合、`scripts/build-portable-zip.ps1` の Pester テストおよび実ビルドは Windows 側で実施する
 - ffmpeg のパス自動検索: `ALLAGANEYE_FFMPEG` 環境変数で BtbN LGPLv3 shared (配布物と同一、libdav1d 入り) を指定する運用を推奨 (#508)。既存 winget (`Gyan.FFmpeg`, GPL) のインストール先も後方互換で自動検索される
 - GPU テスト: NVIDIA GPU + 最新ドライバが必要。GPU がない環境では自動的に CPU モードにフォールバックする
 
 ### Linux / WSL2（日常開発・GUI E2E・mutation testing の担当拠点）
 
-- 日常の Python unit test (`pytest`、slow 除外)・`ruff`・`ty`・Linux `pwsh` による `tests/scripts/test_check_feature_announcement.py`・GUI unit test / mutation testing・`shellcheck`・docs ガードは WSL2 で完結させる（`win32` / `os.name == "nt"` 専用の non-slow テストは Windows CI `python-windows-path-sandbox` で補完する。範囲は下の「クロスプラットフォームテストの実行範囲」を参照）
-- GitHub Actions の `python` / `gui-frontend` に加え、`gui-rust-linux` が Linux の WebKitGTK 依存を入れて `cargo test --lib --no-default-features` を実行する
+- 日常の Rust unit test (`cargo nextest run -p allaganeye-core -p allaganeye-cli`)・`cargo fmt` / `cargo clippy`・repo guard テスト (`node --test scripts/tests/*.test.mjs`、`pwsh` による `check-feature-announcement.test.mjs` 含む)・GUI unit test / mutation testing・`shellcheck`・docs ガードは WSL2 で完結させる
+- GitHub Actions の `repo-guards` / `gui-frontend` に加え、`repo-guards-windows` が Windows パス・hook 検証、`gui-rust-linux` が Linux の WebKitGTK 依存を入れて `cargo nextest run -p allaganeye-core -p allaganeye-cli` と `cargo nextest run --lib --no-default-features -p allaganeye-gui` を実行する
 - WSL2 (Ubuntu 24.04) + Xvfb + WebKitWebDriver で実 Tauri バイナリの GUI E2E（スモーク / `--workflow`）を回せる。これは GUI 評価の標準機構であり、手順・ルール・クリーンアップは [`docs/wsl-gui-test.md`](wsl-gui-test.md) と skill [`gui-eval`](../.agents/skills/gui-eval/SKILL.md) を参照
 - 実動画での長時間処理・GPU テストは Windows 側担当（CI は GPU なし、WSL はソフトウェア描画）
 
@@ -1043,15 +969,13 @@ python scripts/compare-baseline.py tests/baselines/v0.3.0/<video>.metadata.json 
 
 ### クロスプラットフォームテストの実行範囲（#32）
 
-- **Windows 専用の non-slow テスト**（`sys.platform != "win32"` または `os.name != "nt"` で Linux では skip されるテスト）は、CI job `python-windows-path-sandbox`（`windows-latest`）が全件実行する。選択元は `.github/workflows/ci.yml` にある 2 行の pytest で、対象は次のとおりである: `tests/test_export_pool.py`・`tests/test_export_ffmpeg_runner.py`・`tests/test_clips_cli.py`・`tests/test_path_schema_contracts.py`・`tests/scripts/test_check_doc_code_refs.py` の 5 ファイルに含まれる Windows 専用テスト、および `tests/test_export_cli.py::test_export_rejects_case_only_identity_collision`・`tests/test_minimap_command.py::test_minimap_rejects_case_only_identity_collision`・`tests/test_ffmpeg_path.py::TestErrorMessage::test_windows_recommends_btbn_lgpl_and_keeps_winget_fallback`・`tests/hooks/test_scaffold.py::test_resolver_derives_git_bash_from_git_exe` の 4 nodeid
-- 第 1 行の `-k "not export_cli"` は、`tests/test_path_schema_contracts.py` の `export_cli` 名の 4 nodeid が encoder 列挙で ffmpeg を要求するための除外である。この 4 件は Windows 専用テストではない（ubuntu-latest の `python` job が実行する）
-- **対象外**: macOS（`sys.platform == "darwin"` 専用テストと macOS ランナー）、Windows での ffmpeg / GPU を要するテスト（この job は ffmpeg を入れない）、`slow` マーカー付きテスト（Windows 実機で手動実行する）
+- **Windows 専用のパス・hook ガードテスト**は、CI job `repo-guards-windows`（`windows-latest`）が `node --test scripts/tests/check-doc-code-refs.test.mjs scripts/tests/check-scope.test.mjs scripts/tests/cleanup-claude-branches.test.mjs` を実行する。
+- **対象外**: macOS ランナー、Windows での ffmpeg / GPU を要する実動画テスト（Windows 実機で手動実行する）。
 
-## Rust テスト基盤・Oracle・移行台帳
+## Rust テスト基盤
 
-`v0.5.0` の Rust コア・ネイティブ CLI 一本化（`#1277`）に向けたテスト基盤と無退行検証コマンドは次のとおりである。
+`v0.5.0` の Rust コア・ネイティブ CLI 一本化（`#1277`）後のテスト基盤は次のとおりである。
 
 - **Rust テスト基盤**: ルート `Cargo.toml` の `[workspace.dependencies]` で `proptest =1.12.0`・`assert_cmd =2.2.2`・`predicates =3.1.4`・`insta =1.49.0` を固定している。実行には `cargo-nextest 0.9.154`（`cargo nextest run -p allaganeye-core -p allaganeye-cli` / `cargo nextest run --lib --no-default-features -p allaganeye-gui`）と差分 mutation testing（`cargo mutants -p <crate> --no-shuffle` または `--in-diff`）を使用する。
-- **Layer 1 / Layer 2 Oracle ハーネス（`scripts/oracle/`）**: 許容誤差は `scripts/oracle/common.py` の `ORACLE_TOLERANCES`（設計 spec §3.2 と同値）で定義する。`python3 scripts/oracle/generate_golden.py --list` / `--domain <name> [--check]` で Layer 1 黄金フィクスチャ（`tests/fixtures/oracle/`）を生成・検査し、`python3 scripts/oracle/diff_cli.py --version-smoke` または `-- <cli-args...>` で Python CLI と Rust CLI の終了コード・stdout・`metadata.json`・JSONL wire・出力ファイル集合を比較する。`--no-audio` オプションは PR 1-1 spec §7.1 に従い対照対象から除外される。
-- **Layer 3 `G1〜G7` バイナリ切替（`tests/cli_harness.py`）**: `ALLAGANEYE_CLI_BIN=python|rust` で `test_v030_baseline_regression.py`・`test_masked_baseline_regression.py`・`test_vtuber_gt_regression.py` の呼び出し先を切り替える。`rust` 指定時は `ALLAGANEYE_RUST_CLI_PATH` またはワークスペースの `target/{release,debug}/allaganeye[.exe]` を参照し、バイナリ不在時は Python へフォールバックせず失敗する。
-- **Layer 4 移行台帳ゲート（`scripts/check_test_migration_ledger.py`）**: `docs/superpowers/specs/2026-12-20-pytest-migration-ledger.json` と実 `tests/**/*.py` ツリーの整合（未登録・理由なし削除・件数ずれ・`retired` 残存）を CI `python` ジョブで検査する。`PR 3-8` では `--strict-retirement` を付与して未移行 0 件および `keep-*` の `allaganeye` import 残存 0 件を検証する。
+- **実動画回帰ゲート (`G1〜G6`)**: `crates/allaganeye-cli/tests/gate_g1_obs_and_masked_baseline.rs`・`gate_g3_vtuber_gt.rs`・`gate_g6_clips.rs`、`crates/allaganeye-core/tests/gate_g2_areamap.rs`・`gate_g4_indicators_gt.rs`・`gate_g5_highlight_scoring_gt.rs` を `--ignored` で実行する。
+- **baseline 比較・再生成**: `node scripts/compare-baseline.mjs` と `node scripts/generate-v030-baselines.mjs` を使う。

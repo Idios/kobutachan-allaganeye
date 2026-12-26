@@ -321,7 +321,7 @@ jobs:
         shell: bash
         run: |
           if ! git diff --exit-code gui/src/types/metadata.generated.ts; then
-            echo "::error::gui/src/types/metadata.generated.ts is stale relative to schemas/metadata.schema.json. Run 'python scripts/codegen/generate.py --ts' (or 'cd gui && npm run generate-types') locally and commit the result."
+            echo "::error::gui/src/types/metadata.generated.ts is stale relative to schemas/metadata.schema.json. Run 'cd gui && npm run generate-types' locally and commit the result."
             exit 1
           fi
 
@@ -571,21 +571,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-node@v7
         with:
-          python-version: "3.11.18"
-          cache: "pip"
-          cache-dependency-path: |
-            pyproject.toml
-            constraints.txt
+          node-version: "22"
 
-      # SSoT は typer runtime registry (`typer.main.get_command(app).commands`)
-      # なので、`doc-code-refs` と違い CLI を import できる状態が要る。
-      # `allaganeye/cli.py` の `@app.command` を静的走査する実装だと、
-      # #944 で実際に漏れた `minimap` / `export` (どちらも `register(app)` 経由)
-      # がちょうど検査対象外になる。
-      - name: Install allaganeye (CLI registry を読むため)
-        run: pip install -e . -c constraints.txt
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "repo-guards-cli"
+
+      # SSoT は Rust CLI の `--list-commands` 実行時レジストリ (`clap` command 一覧)。
+      # `cargo build -p allaganeye-cli` で実バイナリを構築して照合する。
+      - name: Build Rust CLI binary (for command registry check)
+        shell: bash
+        run: cargo build -p allaganeye-cli
 
       # 同梱 README.txt は source を grep せず pwsh で実際に描画して検査する
       # (here-string / 関数境界の取り違えによる false-green を避けるため)。
@@ -593,7 +593,7 @@ jobs:
       # exit 1 = 告知漏れ / exit 2 = 検査自体が壊れている (#944)。
       - name: Check shipped CLI subcommands are announced in entry docs
         shell: bash
-        run: python scripts/check_feature_announcement.py
+        run: node scripts/check-feature-announcement.mjs
 
   screenshot-freshness:
     runs-on: ubuntu-latest

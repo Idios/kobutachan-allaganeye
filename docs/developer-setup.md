@@ -2,7 +2,7 @@
 
 このドキュメントは **開発者向け** の手順書です。ソースコードから allaganeye を動かしたい場合、または動作確認やパッケージ変更を行いたい場合のみ参照してください。
 
-一般ユーザーは [Quick Start Guide](quickstart.md) の Portable ZIP 配布物を利用してください（Git/Python/ffmpeg の個別インストールは不要です）。
+一般ユーザーは [Quick Start Guide](quickstart.md) の Portable ZIP 配布物を利用してください（Git / Rust / Node.js / ffmpeg の個別インストールは不要です）。
 
 ## 1. 前提条件の確認
 
@@ -11,13 +11,13 @@
 基本の開発セットアップには以下のソフトウェアが必要です:
 
 - **Git**: ソースコードの取得・更新に使います
-- **Python 3.11 (3.11.18)**: 実行環境です（Portable ZIP 同梱の Python とは別に必要です）。CI と Portable ZIP 同梱物は **3.11.18** で揃えています（Windows は setup-python に 3.11.18 のアセットが無いため uv 経由で入れる。理由は [`ci.yml` 冒頭](../.github/workflows/ci.yml) と #1119 を参照）。WSL2 (Ubuntu 24.04) も既定の apt Python が 3.12 のため `uv` で 3.11.18 に揃えると CI との挙動差を避けられます
-- **ffmpeg / ffprobe 8.1 LGPLv3 推奨**: 動画の解析・分割エンジンです。最低 4.1 で動作しますが、CI / Portable ZIP は BtbN の LGPLv3 8.1 shared（Windows は `win64-lgpl-shared`、WSL2/Linux は `linux64-lgpl-shared`）に固定しているので同系列を推奨します
+- **Rust 安定版 (`rustup`)**: ネイティブ CLI (`allaganeye`)・コア (`allaganeye-core`)・Tauri バックエンド (`allaganeye-gui`) のビルドとテストに使います（必要に応じて `cargo-nextest` と `cargo-mutants` を導入します）
+- **Node.js 24+ / npm**: `gui/` ビルド・テスト、GUI mutation testing（`@mizchi/mutator` が Node 24+ 必須、`docs/testing-guide.md` 参照）、および `scripts/*.mjs` / `scripts/tests/*.test.mjs` の repo guard テスト実行に使います。Markdown lint は `scripts/check-markdownlint.sh` が SHA256 検証済みの `rumdl` バイナリを自動でキャッシュします
+- **ffmpeg / ffprobe 8.1 LGPLv3 推奨**: 動画の解析・分割エンジンです。最低 4.1 で動作しますが、CI / Portable ZIP は BtbN の LGPLv3 `n8.1.3` shared（Windows は `win64-lgpl-shared`、WSL2/Linux は `linux64-lgpl-shared`）に固定しているので同系列を推奨します
 - **WSL2 日常開発の追加ツール**:
-  - **Node.js 24+ / npm**: `gui/` ビルド・テスト、GUI mutation testing（`@mizchi/mutator` が Node 24+ 必須、`docs/testing-guide.md` 参照）に使用。Markdown lint は `scripts/check-markdownlint.sh` が SHA256 検証済みの `rumdl` バイナリを自動でキャッシュするため Node.js は不要
-  - **`pwsh` (PowerShell 7 Linux 版)**: `scripts/check_feature_announcement.py` と `pytest tests/scripts/test_check_feature_announcement.py` を CI (`ubuntu-latest`) と同じ条件で WSL2 上で pass させるために導入する
-  - **`shellcheck`**: `scripts/*.sh` / `tests/scripts/*.sh` の静的検査（CI `shellcheck` と同じ検証をローカルで事前実行するため）
-  - **Rust / WebKitGTK / Xvfb / `tauri-driver`**: GUI 開発およびヘッドレス GUI E2E (`scripts/wsl-gui-e2e.sh`) 用。導入コマンドは [`docs/wsl-gui-test.md`](wsl-gui-test.md) §1 を参照
+  - **`pwsh` (PowerShell 7 Linux 版)**: `node scripts/check-feature-announcement.mjs` と `scripts/tests/check-feature-announcement.test.mjs` を CI (`ubuntu-latest`) と同じ条件で WSL2 上で pass させるために導入する
+  - **`shellcheck`**: `scripts/*.sh` の静的検査（CI `shellcheck` と同じ検証をローカルで事前実行するため）
+  - **WebKitGTK / Xvfb / `tauri-driver`**: GUI ビルドおよびヘッドレス GUI E2E (`scripts/wsl-gui-e2e.sh`) 用。導入コマンドは [`docs/wsl-gui-test.md`](wsl-gui-test.md) §1 を参照
 
 ### Git
 
@@ -59,66 +59,18 @@ sudo apt update && sudo apt install git
 git --version   # "git version 2.x" 以上が表示されること
 ```
 
-### Python 3.11+
+### Rust ツールチェーン
 
 ```bash
-python --version
+rustc --version
+cargo --version
 ```
 
-#### インストール方法
-
-**Windows**（いずれか 1 つ）:
+[rustup](https://rustup.rs/) で安定版を導入し、テスト用に `cargo-nextest`（必要に応じて差分 mutation 用の `cargo-mutants`）を入れます。
 
 ```bash
-# python.org からインストーラをダウンロード（推奨）
-# https://www.python.org/downloads/ → 「Add python.exe to PATH」にチェックを入れてインストール
-
-# winget
-winget install Python.Python.3.11
-
-# Microsoft Store
-# Microsoft Store で「Python 3.11」を検索してインストール
+cargo install cargo-nextest --locked
 ```
-
-**macOS**:
-
-```bash
-# python.org からインストーラをダウンロード（推奨）
-# https://www.python.org/downloads/
-
-# Homebrew
-brew install python@3.11
-```
-
-**WSL2 / Linux (Ubuntu 24.04 — `uv` で 3.11.18 を導入、推奨)**:
-
-```bash
-# uv をインストール (未導入の場合)
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# CI / Portable ZIP と同一の 3.11.18 を取得
-uv python install 3.11.18
-```
-
-apt の `python3` (Ubuntu 24.04 では 3.12) でも補助スクリプトは動きますが、Python unit test・`ty`・依存 pin の再現性のため `.venv` は `uv` 経由の 3.11.18 で作成してください。
-
-```bash
-# 補助パッケージが必要な場合のみ
-sudo apt update && sudo apt install python3-venv python3-pip
-```
-
-#### インストール確認
-
-```bash
-# WSL2 / Linux (uv で導入した場合)
-uv python list --only-installed   # cpython-3.11.18 が含まれること
-
-# Windows (または §2 で .venv を有効化した後)
-python --version   # "Python 3.11.18" (CI / Portable ZIP と同一) が表示されること
-pip --version      # pip が利用可能であること
-```
-
-> **注意**: WSL2 (Ubuntu 24.04) で `uv python install 3.11.18` だけを実行した直後は `python` / `pip` は PATH に配置されません。[§2](#2-インストール) で `uv venv --python 3.11.18 --seed .venv` を作成して有効化した後に `python --version` / `pip --version` を確認してください。Windows では `python` の代わりに `py` コマンドが必要な場合があります（`py --version` で確認）。
 
 ### ffmpeg / ffprobe (4.1 以上)
 
@@ -153,7 +105,7 @@ scoop install ffmpeg
 choco install ffmpeg
 ```
 
-`winget` のインストール先は自動検索されるため、`Gyan.FFmpeg` を使う場合 PATH 設定は通常不要です (後方互換、`allaganeye/ffmpeg_path.py`)。
+`winget` のインストール先は自動検索されるため、`Gyan.FFmpeg` を使う場合 PATH 設定は通常不要です (後方互換、`crates/allaganeye-core/src/ffmpeg_path.rs`)。
 
 **macOS**:
 
@@ -168,7 +120,7 @@ brew install ffmpeg
 sudo apt update && sudo apt install ffmpeg
 ```
 
-CI と同一の BtbN LGPLv3 8.1 系列で揃える場合（検出・クリップ出力の比較時推奨）は、[BtbN/FFmpeg-Builds/releases](https://github.com/BtbN/FFmpeg-Builds/releases) の monthly snapshot から `ffmpeg-n8.1-*-linux64-lgpl-shared-8.1.tar.xz` を展開し、`ALLAGANEYE_FFMPEG` にその `bin/` を指定します（現行の固定タグ・SHA256 は [§9](#9-python--ffmpeg-バージョン更新チェックリスト) および `.github/workflows/ci.yml` を参照）。
+CI と同一の BtbN LGPLv3 8.1 系列で揃える場合（検出・クリップ出力の比較時推奨）は、[BtbN/FFmpeg-Builds/releases](https://github.com/BtbN/FFmpeg-Builds/releases) の monthly snapshot から `ffmpeg-n8.1-*-linux64-lgpl-shared-8.1.tar.xz` を展開し、`ALLAGANEYE_FFMPEG` にその `bin/` を指定します（現行の固定タグ・SHA256 は [§9](#9-依存ツールffmpeg-バージョン更新チェックリスト) および `.github/workflows/ci.yml` を参照）。
 
 #### インストール確認
 
@@ -202,7 +154,7 @@ echo 'export ALLAGANEYE_FFMPEG=/path/to/ffmpeg/bin' >> ~/.zshrc
 
 ### WSL2 追加ツール (`pwsh` / `shellcheck` / Node.js 24+)
 
-WSL2 で `pytest` 全件（`tests/scripts/test_check_feature_announcement.py` 含む）・`shellcheck`・GUI mutation testing をローカルで完結させるため、以下を導入します:
+WSL2 で repo guard テスト全件（`scripts/tests/check-feature-announcement.test.mjs` 含む）・`shellcheck`・GUI mutation testing をローカルで完結させるため、以下を導入します:
 
 ```bash
 # PowerShell 7 (pwsh) — Ubuntu 24.04 公式 Microsoft apt リポジトリ
@@ -242,125 +194,14 @@ GUI ビルド・ヘッドレス GUI E2E に必要な Rust / WebKitGTK / Xvfb / `
 git clone https://github.com/Idios/kobutachan-allaganeye.git
 cd kobutachan-allaganeye
 
-# WSL2 / Linux (uv で 3.11.18 の .venv を作成 — --seed で pip 同梱、推奨)
-uv venv --python 3.11.18 --seed .venv
+# Rust CLI / core のビルド
+cargo build -p allaganeye-cli
 
-# Windows (または python 3.11.18 が PATH にある場合)
-python -m venv .venv
+# GUI / guard 依存のインストール
+cd gui && npm ci && cd ..
 ```
-
-仮想環境を有効化する:
-
-```bash
-# Windows (コマンドプロンプト)
-.venv\Scripts\activate.bat
-
-# Windows (PowerShell)
-.venv\Scripts\Activate.ps1
-
-# Windows (Git Bash / MSYS2)
-source .venv/Scripts/activate
-
-# Linux / macOS
-source .venv/bin/activate
-```
-
-パッケージをインストールする:
-
-```bash
-pip install -e ".[dev]" -c constraints.txt
-```
-
-**`-c constraints.txt` を省略しないでください。** `pyproject.toml` の範囲指定は「範囲内の最新」に解決されるため、それだけでは CI・他の開発者・配布物と同じ版になりません (#916)。省略すると `pytest tests/test_dependency_pins.py` が赤くなります。
 
 > SSH を使う場合: `git clone git@github.com:Idios/kobutachan-allaganeye.git`
->
-> **注意**: 仮想環境を使わずに `pip install -e .` すると、`allaganeye` コマンドが PATH の通らないディレクトリにインストールされることがあります（特に Microsoft Store 版 Python）。仮想環境の使用を推奨します。
-
-### lint ツールの版を CI と揃える (#907)
-
-`ruff` と `ty` は `pyproject.toml` の dev extras で **exact pin** しています (`ruff==0.17.8` / `ty==1.5.0`)。
-
-CI では毎回新規環境へ `pip install -e ".[dev]" -c constraints.txt` が実行されるため、範囲指定にすると上流のリリース直後に CI だけが先に上がってローカルと版がずれます。pin を更新した後は必ず再インストールしてください。
-
-```bash
-pip install -e ".[dev]" -c constraints.txt --upgrade
-```
-
-現在の版は CLI で確認します。
-
-```bash
-ruff --version
-ty --version
-```
-
-`ty` は単一の Rust ネイティブバイナリで配布されるため、旧 `pyright` で起きていた Node wrapper の版ズレ（`PYRIGHT_PYTHON_FORCE_VERSION`）や大量の typeshed stub による Windows MAX_PATH 障害は発生しません。
-
-### 仮想環境を抜ける
-
-作業が終わって仮想環境から抜けるときは、どのシェル・OS でも共通で `deactivate` と入力します。
-
-```bash
-deactivate
-```
-
-### venv 作成が `Permission denied` で失敗するとき (Windows)
-
-`python -m venv .venv` 実行時に以下のようなエラーが出ることがあります。
-
-```text
-Error: [Errno 13] Permission denied: 'E:\tmp\...\.venv\Scripts\python.exe'
-```
-
-Windows は使用中ファイルのロックで上書き・削除を拒否するため、既存 `.venv` 内の `python.exe` を別プロセスが掴んでいると再作成が失敗します。
-
-**典型的な原因**:
-
-- 別ターミナルで同じ `.venv` を activate したまま残っている
-- VSCode / PyCharm 等の IDE が Python extension 経由で `.venv` を参照している
-- Antivirus / Windows Defender が一時的にファイルをスキャン中
-
-**解決手順** (上から順に試す):
-
-1. Python プロセスの確認と終了
-
-    ```powershell
-    Get-Process python -ErrorAction SilentlyContinue
-    ```
-
-    該当プロセスが見つかったら、他のターミナル / IDE を閉じるか `Stop-Process` で終了させる。
-
-1. VSCode / 他 IDE を完全に閉じてから再実行
-
-    IDE の Python extension が裏で `.venv\Scripts\python.exe` を開いていることがある。ウィンドウを閉じるだけでは解消しない場合、タスクマネージャで該当プロセスが残っていないか確認する。
-
-1. 既存 `.venv` を完全削除して再作成
-
-    ```powershell
-    # PowerShell
-    Remove-Item -Recurse -Force .venv
-    python -m venv .venv
-    ```
-
-    ```cmd
-    rem コマンドプロンプト
-    rmdir /s /q .venv
-    python -m venv .venv
-    ```
-
-    ```bash
-    # Git Bash / MSYS2
-    rm -rf .venv
-    python -m venv .venv
-    ```
-
-1. 別パスで切り分け
-
-    ```bash
-    python -m venv C:\temp\test_venv
-    ```
-
-    これが成功するなら原因はリポジトリ配下の `.venv` ロックに特定される。失敗するなら Antivirus / 権限周り (書き込み禁止フォルダ等) を疑う。
 
 ### 外部基盤スキル（OpenCode ユーザー環境、#1236）
 
@@ -380,41 +221,31 @@ Windows は使用中ファイルのロックで上書き・削除を拒否する
 cd kobutachan-allaganeye
 ```
 
-仮想環境を有効化し（[§2](#2-インストール) と同じコマンド）、最新版を取得する:
+最新版を取得します。`Cargo.lock` や `gui/package-lock.json` が変わった場合は `cd gui && npm ci` や再ビルドを行います。
 
 ```bash
 git pull
+cargo build -p allaganeye-cli
 ```
-
-editable install (`pip install -e .`) のため、通常は `git pull` だけで更新が反映されます。
-依存パッケージが追加・変更された場合のみ `pip install -e ".[dev]" -c constraints.txt` の再実行が必要です。
 
 ## 4. 開発用コマンド
 
 ```bash
-# テスト（slow マーカー除外）
-pytest
+# Rust 整形・Lint・テスト
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo nextest run -p allaganeye-core -p allaganeye-cli
+cargo nextest run --lib --no-default-features -p allaganeye-gui
 
-# slow マーカー付きテスト（動画ファイル必要）
-pytest -m slow
+# Repo guard / スクリプトテスト (Node.js 22+)
+node --test scripts/tests/*.test.mjs
+node scripts/check-doc-code-refs.mjs
+node scripts/check-agent-migration-sweep.mjs
+bash scripts/check-markdownlint.sh
 
-# 単体テスト
-pytest tests/test_detector.py
-
-# Lint (touched file だけでなく repo 全体を対象にする。`.` を省略しない)
-ruff check .
-ruff format --check .
-
-# 型チェック (--python で解析対象の .venv を明示する)
-# リポジトリ直下 (.venv 自動検出) では `ty check` 単独でも可
-ty check --python "$(dirname "$(git rev-parse --git-common-dir)")/.venv"
+# Windows 実動画テスト (test-data/ 配置済み環境のみ)
+cargo test -p allaganeye-cli --test gate_g1_obs_and_masked_baseline -- --ignored
 ```
-
-> **`ruff format --check` は必ず `.` を付けて repo 全体で回す (#907)**: 触ったファイルだけを指定すると、subagent や別 PR が入れた変更を取りこぼして CI の Format check だけが赤になります。CI (`.github/workflows/ci.yml`) も `ruff format --check .` で全 repo を見ます。
->
-> **版がずれていると同じコマンドでも結果が変わります。** `ruff` と `ty` は `pyproject.toml` の dev extras で exact pin しているため、pin を更新したら `pip install -e ".[dev]" -c constraints.txt --upgrade` を実行してから回してください。
->
-> **linked worktree から実行する場合は `--python` を省略しないでください**: linked worktree 直下には `.venv` が置かれないため、リポジトリ共通の `.venv` を `git rev-parse --git-common-dir` で指定します。リポジトリ直下（`.venv` 自動検出）と CI（`.github/workflows/ci.yml`）では `ty check` 単独で動作します。
 
 ### Windows: Pester v5 (scripts/ 用 PowerShell ユニットテスト)
 
@@ -434,7 +265,7 @@ Invoke-Pester -Path scripts/tests/ -Output Detailed
 
 ## 5. サンプル動画データ
 
-`slow` マーカー付きテストや実動画での動作確認は **Windows 側担当** です（[`docs/l2-workflow.md` §二拠点並列開発](l2-workflow.md#二拠点並列開発-wsl2--windows)）。使用する動画は Windows 側 clone のリポジトリ直下 `test-data/` に集約してあり（`.gitignore` 済み）、テストは未設定でも `test-data/` を既定のルートとして使います。環境変数 `ALLAGANEYE_SAMPLE_VIDEO_DIR` で上書きできます（WSL2 側から `/mnt/e` 経由で長時間動画テストを回さないでください）。
+実動画テスト（`--ignored`）や実動画での動作確認は **Windows 側担当** です（[`docs/l2-workflow.md` §二拠点並列開発](l2-workflow.md#二拠点並列開発-wsl2--windows)）。使用する動画は Windows 側 clone のリポジトリ直下 `test-data/` に集約してあり（`.gitignore` 済み）、テストは未設定でも `test-data/` を既定のルートとして使います。環境変数 `ALLAGANEYE_SAMPLE_VIDEO_DIR` で上書きできます（WSL2 側から `/mnt/e` 経由で長時間動画テストを回さないでください）。
 
 ```bash
 # Windows（既定のまま test-data/ を使うなら設定不要）
@@ -444,9 +275,8 @@ set ALLAGANEYE_SAMPLE_VIDEO_DIR=test-data
 export ALLAGANEYE_SAMPLE_VIDEO_DIR=test-data
 ```
 
-- `test-data/` は Windows 側 clone にのみ置きます（WSL2 側 clone には無いため、WSL2 エージェントは slow テストをスキップさせます）
+- `test-data/` は Windows 側 clone にのみ置きます（WSL2 側 clone には無いため、WSL2 では `--ignored` の実動画テストを実行しません）
 - ファイル名: `obs-YYYYMMDD.mkv`（OBS 長時間録画）/ `obs-YYYYMMDD_N.mp4`（手動で試合分割済み）/ `vtuber-*.mp4` / `masked-*.mkv` / `audio-20260408.mkv`
-- 未配置の場合、`sample_video_dir` fixture を使うテスト（`slow` マーカー）は自動スキップ
 - ファイル名と元の録画の対応は [`docs/testing-guide.md`](testing-guide.md) §サンプル動画データの設定 を参照
 
 ## 6. CLI コマンドリファレンス
@@ -461,7 +291,6 @@ allaganeye split <video_path> --dry-run       # 検知のみ、分割しない
 allaganeye split <video_path> --gpu           # GPU アクセラレーション検知
 allaganeye split <video_path> --workers 8     # ワーカー数指定
 allaganeye split <video_path> --no-cache      # キャッシュ無視で再検知
-allaganeye split <video_path> --no-audio      # 音声昇格の無効化フラグ（#327 で凍結、#865 で期限なし凍結が正式方針。常にスキップ）
 allaganeye split <video_path> -v              # verbose 出力
 allaganeye split <video_path> -q              # 進捗抑制
 
@@ -481,8 +310,8 @@ allaganeye debug-brightness <video_path> --start 100 --end 200 --interval 0.5
 | 区分 | OS / 環境 | 状態 | 役割・備考 |
 | --- | --- | --- | --- |
 | ユーザー配布ターゲット | **Windows** | **対応済み（唯一の配布対象）** | Portable ZIP 配布・実動画 / GPU / WebView2 動作確認済み |
-| 開発拠点 (日常) | **WSL2 (Ubuntu 24.04 / ext4)** | **稼働中** | Python / GUI 日常開発・unit test・lint/typecheck・GUI E2E (`wsl-gui-e2e.sh`)・GUI mutation testing・docs/CI 改修 |
-| 開発拠点 (重量級 / Windows 固有) | **Windows (NTFS)** | **稼働中** | `pytest -m slow*` / 実動画 GT・baseline・L5 OBS プラグイン・Windows 実機確認・Portable ZIP ビルド / Pester |
+| 開発拠点 (日常) | **WSL2 (Ubuntu 24.04 / ext4)** | **稼働中** | Rust / GUI 日常開発・unit test・lint/typecheck・GUI E2E (`wsl-gui-e2e.sh`)・GUI mutation testing・docs/CI 改修 |
+| 開発拠点 (重量級 / Windows 固有) | **Windows (NTFS)** | **稼働中** | Rust `--ignored` 実動画 GT・baseline・L5 OBS プラグイン・Windows 実機確認・Portable ZIP ビルド / Pester |
 | その他 | macOS | 未検証 | Homebrew パス自動検索のコードはあるが動作確認・CI なし |
 
 ## 8. 関連ドキュメント
@@ -495,30 +324,9 @@ allaganeye debug-brightness <video_path> --start 100 --end 200 --interval 0.5
 - [リリース戦略・手順](release-process.md)
 - [コーディング規約](coding-conventions.md)
 
-## 9. Python / FFmpeg バージョン更新チェックリスト
+## 9. 依存ツール・FFmpeg バージョン更新チェックリスト
 
-CI / Portable ZIP / 開発環境の 3 環境で Python と FFmpeg のバージョンを揃えるため、bump 時は以下を**同時に**更新する (#510 で 2026-04-23 に統一)。
-
-### Python (3.11.18 に固定。Windows は uv 経由)
-
-| 場所 | キー |
-| --- | --- |
-| `.github/workflows/ci.yml` (ubuntu ジョブ) | `python-version: "3.11.18"` |
-| `.github/workflows/ci.yml` (windows ジョブ) | `setup-uv` + `uv python install 3.11.18` + PATH 先頭 |
-| `.github/workflows/release-build.yml` | ubuntu ジョブ `'3.11.18'` / windows ビルド `uv python install 3.11.18` |
-| `.github/workflows/release-publish.yml` | `python-version: '3.11.18'` |
-| `.github/workflows/security-audit.yml` (OS matrix) | `setup-uv` + `uv python install 3.11.18` |
-| `scripts/build-portable-zip.ps1` | `python --version` sanity check (line ~491) で `^Python 3\.11\.` を期待 |
-| `docs/developer-setup.md` §1・§2 | 「Python 3.11 (3.11.18)」・`uv python install 3.11.18`・`uv venv --python 3.11.18 --seed .venv` の記載 |
-| `docs/wsl-gui-test.md` §1 | `uv venv --python 3.11.18 --seed .venv` の記載 |
-| `.agents/skills/gui-eval/SKILL.md` Step 2 | `uv venv --python 3.11.18 --seed .venv` の記載 |
-
-> **Windows だけ uv を使う理由**: `actions/setup-python` は「OS イメージ×版」の
-> ビルド済みアーカイブを取る。2026-11-14 の `ubuntu-latest` → Ubuntu 26.04 ロールで
-> 3.11.9 の linux-26.04 アセットが無いことが判明し、3.11.18 は逆に **win32 アセットを
-> 持たない**（両方をカバーする版は現時点で無い）。そこで Windows は
-> python-build-standalone を配る uv で 3.11.18 を入れる。版を bump する時は
-> **両 OS のアセット有無**を確かめ、`build-windows` job の smoke test を必回す (#1119)。
+CI / Portable ZIP / 開発環境で FFmpeg や依存パッケージのバージョンを揃えるため、更新時は該当箇所を同時に更新する。
 
 ### FFmpeg (現在 BtbN LGPLv3 n8.1.3 shared / `autobuild-2026-11-30-12-45` monthly snapshot に固定)
 
@@ -534,7 +342,7 @@ CI / Portable ZIP / 開発環境の 3 環境で Python と FFmpeg のバージ�
 
    2 行出力 = 各 asset の SHA256 + ファイル名。BtbN naming は monthly snapshot のタイミングで OLD format (`ffmpeg-n<ver>-<count>-g<commit>-...`) と NEW format (`ffmpeg-n<ver>-...`) のどちらにもなりうる。`Get-FFmpegSourceRef` は両対応済 (`scripts/tests/build-portable-zip.Tests.ps1` の `Describe 'Get-FFmpegSourceRef'` 参照)。
 1. 以下の場所を**同一タグ・同一 SHA256 系列で**更新する (下表、常時更新の 3 行 + 条件付き 2 行 = 計 5 行)。major version 系列変更 (例: 8.x → 9.x) 時は docs の major version 記述 (下表 4-5 行目) も揃える。cache key に SHA256 が埋め込まれているので、SHA256 を変更すれば CI / release 両方のキャッシュが自動で invalidate される。
-1. **Windows 側で** ローカルの Portable ZIP build が緑になることを確認 (`pwsh ./scripts/build-portable-zip.ps1 -Version <version> -SkipArchive`) し、PR で CI の `build / build-windows` と `python` と `installer-pester` ジョブが全て通ることを確認する
+1. **Windows 側で** ローカルの Portable ZIP build が緑になることを確認 (`pwsh ./scripts/build-portable-zip.ps1 -Version <version> -SkipArchive`) し、PR で CI の `build / build-windows` と `repo-guards` と `installer-pester` ジョブが全て通ることを確認する
 
 | 場所 | キー |
 | --- | --- |
@@ -544,47 +352,7 @@ CI / Portable ZIP / 開発環境の 3 環境で Python と FFmpeg のバージ�
 | `docs/developer-setup.md` §1 | 「ffmpeg / ffprobe 8.1 LGPLv3 推奨」「推奨: ffmpeg 8.1 LGPLv3」の major version 記述 (系列変更時のみ) |
 | `docs/quickstart.md` §10 | 対応 FFmpeg ソース ref (commit hash の場合は `g<commit>`、release tag の場合は `n<version>`) の記述 (upstream ref 変更時) |
 
-### PyInstaller フローでの version pin (#752 以降)
+### Rust / Node.js 依存の更新
 
-v0.3.0 で Portable ZIP の build フローを Python 3.11 embed + `pip install --target lib` から **PyInstaller `--onedir`** に切り替えた (`docs/superpowers/specs/2026-05-18-issue-752-portable-zip-file-count-reduction-design.md`)。これに伴い旧 `$PythonVersion` / `$PythonEmbedUrl` / `$PythonEmbedSha256` / `$GetPipUrl` / `$GetPipSha256` 定数は `scripts/build-portable-zip.ps1` から削除。
-
-bump 手順:
-
-1. `scripts/installer/requirements-pyinstaller.txt` の 2 行 (`pyinstaller==<ver>` + `pyinstaller-hooks-contrib==<ver>`) を更新
-2. Idios の手元で `pwsh -File scripts/build-portable-zip.ps1 -Version <test-ver> -SkipArchive` を実行、frozen output が生成されることを確認
-3. CI smoke-test (Lv A `--version` / Lv B `detect` 3s / integrity exit 7 fall-through) が PASS することを確認
-4. 実機 split (1:25 動画 1 本) で video detection (+ audio module の frozen build での import 健全性) + GUI export が動作することを Idios 実機検証
-
-bump 頻度: 4-6 か月毎を目安、PyInstaller 公式 release notes を確認して numpy / scipy / cv2 hook の互換性を事前確認する。
-
-Python interpreter 自体は CI 上 uv で 3.11.18 に pin される (`.github/workflows/release-build.yml` の `build-windows`)。local build では `python --version` (PATH 上の `python` コマンド) を build script 冒頭で sanity check する（`^Python 3\.11\.`）。
-
-> **履歴**: 旧 Python 3.11 embed + get-pip.py SHA pin フローは [#649](https://github.com/Idios/kobutachan-allaganeye/issues/649) (PR [#651](https://github.com/Idios/kobutachan-allaganeye/pull/651)) → [PR #675](https://github.com/Idios/kobutachan-allaganeye/pull/675) Round 2 #7 → [#681](https://github.com/Idios/kobutachan-allaganeye/issues/681) / PR [#703](https://github.com/Idios/kobutachan-allaganeye/pull/703) の versioned tag 化を経て [#752](https://github.com/Idios/kobutachan-allaganeye/issues/752) で PyInstaller `--onedir` に移行した。
-
-### 依存 constraints の bump 手順 (#916)
-
-Python 依存は 2 層で管理します。
-
-| ファイル | 役割 | 書き方 |
-| --- | --- | --- |
-| `pyproject.toml` | **外部への互換範囲の宣言** (公開契約)。PyPI から install する第三者が満たすべき範囲 | 上限付きの範囲 (`>=X,<Y`)。直接 import するものだけを宣言する |
-| `constraints.txt` | **この repo 自身の再現環境**。CI / ローカル / Portable ZIP build を同一版に揃える | `name==version` の exact pin のみ |
-
-**範囲指定は再現環境になりません。** `opencv-python-headless>=4.8,<5` は実測で 4.14.0.94 に解決します (bit-exact baseline を取得した 4.13.0.92 とは別実装)。再現は `constraints.txt` の `==` が担います。
-
-bump 手順:
-
-1. `constraints.txt` の該当行を更新する。値は必ず `pyproject.toml` の範囲内にすること (矛盾すると pip が `ResolutionImpossible` で落ちる)
-2. `pip install -e ".[dev]" -c constraints.txt --upgrade` で再インストールする
-3. `pytest tests/test_dependency_pins.py` が緑になることを確認する。**pip は constraints file の未使用行を無言で無視する**ため、この test が「pin が実際に効いているか」の唯一の検査です
-4. 影響範囲に応じて追加検証する (下表)
-
-| bump するもの | 追加で必要な検証 |
-| --- | --- |
-| `opencv-python-headless` / `numpy` / `scipy` | **bit-exact baseline の再取得** (`pytest -m slow_detect`、実機 GPU で数時間規模)。検出出力が変わりうるため必須。`cv2` の場合は `tests/test_dependency_pins.py` の `getBuildInformation` の `GUI:` 行 assert も実出力に合わせて再確認する |
-| `datamodel-code-generator` / `black` / `isort` | `python scripts/codegen/generate.py --py` を実行し `git diff --exit-code allaganeye/metadata_types.py` が緑であること (CI の codegen gate と同じ検査) |
-| `rich` | `pytest tests/test_cli.py` (help 出力の整形に影響する) |
-
-同時に触る場所: `constraints.txt` / `pyproject.toml` (範囲を外れる場合) / `.github/workflows/ci.yml` (install 行を増やした場合は `-c` を付ける) / `scripts/build-portable-zip.ps1` (同上。Pester の `Dependency constraints wiring (#916)` が statement 数と call-form を pin している)。
-
-**`-c` の射程外**: `[build-system] requires` の `setuptools` は PEP 517 の分離ビルド環境で解決されるため constraints では固定できません。`pip` 自身の版も固定していません。第三者の `pip install kobutachan-allaganeye` にも効きません (そちらは `pyproject.toml` の範囲だけが効く)。
+- **Rust**: `Cargo.toml` / `crates/*/Cargo.toml` / `gui/src-tauri/Cargo.toml` と `Cargo.lock` を更新し、`cargo audit`・`osv-scanner`・`cargo nextest run` を通す。
+- **Node.js / GUI**: `gui/package.json` と `gui/package-lock.json` を更新し、`cd gui && npm ci && npm audit --audit-level=moderate && npm run lint && npm run typecheck && npm test && npm run build` を通す。

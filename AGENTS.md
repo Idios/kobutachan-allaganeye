@@ -23,12 +23,12 @@
    - 曖昧と認識している判断点は独断で prescribe せず AskUserQuestion で多肢選択
    - 「Recommended 付き 2-4 択」が標準
 6. **NO PR CREATION WITHOUT VERIFIED CHECKS**
-   - PR 作成前に変更ファイル path に応じた自動チェック (Python: `ruff check .` / `ruff format --check .` / `ty check` / `pytest`、GUI: `npm run lint` / `typecheck` / `test` / `build` / `cargo check` / **`npm run test:mutation:status`**) を全 pass させる。「軽微だから skip」「Python のみだから GUI 側不要」は Red Flag
+   - PR 作成前に変更ファイル path に応じた自動チェック (Rust: `cargo fmt --all -- --check` / `cargo clippy --workspace --all-targets -- -D warnings` / `cargo nextest run -p allaganeye-core -p allaganeye-cli`、Repo guard: `node --test scripts/tests/*.test.mjs`、GUI: `npm run lint` / `typecheck` / `test` / `build` / `cargo nextest run --lib --no-default-features -p allaganeye-gui` / **`npm run test:mutation:status`**) を全 pass させる。「軽微だから skip」「CLI のみだから GUI 側不要」は Red Flag
    - **`gui/src/**` / `mutator.config.ts` 変更時の mutation 手順**は `docs/testing-guide.md` §「GUI mutation testing」が正（差分 2 pass、survivor の 1 件ずつトリアージ、台帳更新は PR マージ直前の最終コミット前に 1 回、accept `reason` に行番号を書かない）。ゲート条件と `--since` の解決は `gui/scripts/mutation.mjs` が正（`docs/declaration-catalog.md` の `mutation-gate-scope` / `gui-artifact-finalize-once` / `mutation-accept-reason-no-line-refs`）
-   - README スクリーンショットの再撮影も PR マージ直前の最終コミット前に 1 回だけ行い、`python3 scripts/check_screenshot_freshness.py --update` を実行する
-   - ロジック変更 (`gpu_detector.py` / `audio/*.py` / `video/detector.py` / `gui/src-tauri/**` 等) を含む場合は、ユーザー (Idios) に実機検証 (GPU / audio / 長時間動画 / GUI Tauri 起動) を `AskUserQuestion` で依頼する。「mock テスト pass = 実機検証不要」は Red Flag
+   - README スクリーンショットの再撮影も PR マージ直前の最終コミット前に 1 回だけ行い、`node scripts/check-screenshot-freshness.mjs --update` を実行する
+   - ロジック変更 (`crates/allaganeye-core/src/video/` / `crates/allaganeye-core/src/export/` / `gui/src-tauri/**` 等) を含む場合は、ユーザー (Idios) に実機検証 (GPU / 長時間動画 / GUI Tauri 起動) を `AskUserQuestion` で依頼する。「mock テスト pass = 実機検証不要」は Red Flag
    - **GUI 評価は WSL headless GUI E2E を使う (Iron Law 6 GUI 条)**: `gui/src/**` / `gui/src-tauri/**` / `scripts/e2e/**` / `scripts/wsl-gui-e2e.sh` の変更評価では、mock / unit test や `npm run tauri dev` の目視だけで済ませず、実 Tauri バイナリを WebDriver で操作する `scripts/wsl-gui-e2e.sh`（実操作は `--workflow`）を使う。変更した操作が既存 workflow に無ければシナリオを同 PR で拡張する。手順は `docs/wsl-gui-test.md`、運用は skill `gui-eval`。WSL 環境等で実行できない場合は 1 行で未実施理由を記録し、`AskUserQuestion` でユーザー (Idios) の実機検証へフォールバックする。「mock テスト pass = GUI 評価完了」は Red Flag
-   - **PR 作成 Pre-flight (Step 1-4)**: **Step 1** base 同期と取り込み未済 commit の変更ファイル交差確認 → **Step 2** 規模・スコープ事前検査 (`scripts/check_scope.py --base origin/<base>`、超過時は Phase 分割を検討し承認済み大規模変更のみ `--allow-large` と理由を Self-Test Report に記録) → **Step 3** 変更 path 別のローカル自動チェック全 pass → **Step 4** Codex adversarial-review（focus は本 PR の diff から求め、新設・変更した外部入力境界と不可逆操作の対応ペアを必ず含める。ゼロならゼロと明記）。詳細は `docs/l2-workflow.md` §「PR 作成 Pre-flight」
+   - **PR 作成 Pre-flight (Step 1-4)**: **Step 1** base 同期と取り込み未済 commit の変更ファイル交差確認 → **Step 2** 規模・スコープ事前検査 (`node scripts/check-scope.mjs --base origin/<base>`、超過時は Phase 分割を検討し承認済み大規模変更のみ `--allow-large` と理由を Self-Test Report に記録) → **Step 3** 変更 path 別のローカル自動チェック全 pass → **Step 4** Codex adversarial-review（focus は本 PR の diff から求め、新設・変更した外部入力境界と不可逆操作の対応ペアを必ず含める。ゼロならゼロと明記）。詳細は `docs/l2-workflow.md` §「PR 作成 Pre-flight」
    - **PR 本文の規模別 2 段階規約**: 実質追加行数（テスト・生成物・台帳・計画/アーカイブ文書および削除行を除く）が **150 行未満**で、外部入力境界・metadata スキーマ・CLI オプションの追加・変更を含まず、俯瞰レビュー起動条件に該当しない小規模変更（50 行未満の軽微 doc 修正を含む）は **Fast-Track 定型本文（10〜15 行）**で提出できる（`docs/l2-workflow.md` §「PR body 規約」が正）
 
 ## Red Flags (この思考が浮かんだら STOP)
@@ -41,10 +41,10 @@
 | 「ユーザー確認は冗長だろう」「受け入れ条件は大体満たしてる」 | Iron Law 2 / 5 違反、Iron Law 1 違反（大体は NG・逐条検証必須） |
 | 「Closes を付ければ自動で閉じて便利」 | Iron Law 4 違反。手動クローズ厳守 |
 | 「観察 (修正不要) とコメントしておこう」 | #399 B 違反。別 issue 起票 or escalate |
-| 「ローカル lint 通ったから PR 出して大丈夫」 | Iron Law 6 違反。変更 path から必要 job を判定 (Python / GUI / installer / docs) |
-| 「mock テスト pass = 実機検証不要」「mock テスト pass = GUI 評価完了」 | Iron Law 6 違反。GPU / audio / 長時間動画 / GUI Tauri は mock 不可。GUI は `scripts/wsl-gui-e2e.sh`（実操作は `--workflow`、skill `gui-eval`）で行う |
+| 「ローカル lint 通ったから PR 出して大丈夫」 | Iron Law 6 違反。変更 path から必要 job を判定 (Rust / repo-guards / GUI / installer / docs) |
+| 「mock テスト pass = 実機検証不要」「mock テスト pass = GUI 評価完了」 | Iron Law 6 違反。GPU / 長時間動画 / GUI Tauri は mock 不可。GUI は `scripts/wsl-gui-e2e.sh`（実操作は `--workflow`、skill `gui-eval`）で行う |
 | 「コンフリクト出ないから base 取り込み確認は不要」 | Iron Law 6 Pre-flight 違反。merge 可否と機能 regression は別軸 |
-| 「30 ファイル / 1,000 行を超えたが 1 本の PR で出してしまおう」 | Iron Law 3 / Pre-flight 違反。`scripts/check_scope.py --base` で検知し Phase 分割を検討する |
+| 「30 ファイル / 1,000 行を超えたが 1 本の PR で出してしまおう」 | Iron Law 3 / Pre-flight 違反。`node scripts/check-scope.mjs --base` で検知し Phase 分割を検討する |
 | 「(A) PR 内修正は PR が大きくなるから別 issue にしよう」 | レビュー摘出問題は原則 (A) PR 内追加修正 (`docs/l2-workflow.md` §「(A) PR 内修正優先 規約」) |
 
 詳細は `docs/l2-workflow.md` を参照。過去の失敗事例の経緯は `docs/knowledge/process-incident-notes.md` に置く。
@@ -62,10 +62,10 @@ FF14 PvPコンテンツ「フロントライン」の長時間録画動画（OBS
 | L1: 試合分割 | 暗転検知で試合単位に分割 | FFmpeg（検知+分割） | **リリース済み** (v0.1.0-preview / v0.1.1) |
 | L2: 配布・統合 | GUI + ゼロ環境構築配布 | Tauri 2.x + React 19 + TS | **リリース済み** (v0.2.0 / v0.2.1) |
 | L3: 配信形式対応 + 性能改善 | minimap 切抜き / masked 品質 / export 並列・ZIP size・detect 高速化 | OpenCV / template matching / NVENC・QSV・AMF / Tauri | **リリース済み** (v0.3.0) |
-| L4 (former L3): メタデータ化 | 自プレイヤーの KO / ASSIST 発生のタイムスタンプ化＋前後秒数指定の切り抜き | masked NCC + numpy / FFmpeg（`clips`） | 実装済み（0.4.0） |
+| L4 (former L3): メタデータ化 | 自プレイヤーの KO / ASSIST 発生のタイムスタンプ化＋前後秒数指定の切り抜き | masked NCC (Rust) / FFmpeg（`clips`） | 実装済み（0.4.0） |
 | L5: OBS プラグイン統合 | Rust 一本化（#1277）先行のうえ OBS 上で作業を完結（GUI / CLI は継続） | Rust コア設計確定（#1277 spec）、OBS 方式未確定（#1107） | 設計中（0.5.0） |
-| L6 (former L4): 価値評価 | 抽出イベントを rule-based でスコアリング | Python 純関数（`allaganeye/highlights/scoring.py`、#1049） | 実装済み（0.4.0、ML は精度検証後） |
-| L7 (former L5): 自動編集 | L6 の評価で価値の高いシーンを切り抜く | FFmpeg + `highlights/selection.py`（#135） | 実装済み（0.4.0。`clips --rank/--top` + GUI 上位 N 件） |
+| L6 (former L4): 価値評価 | 抽出イベントを rule-based でスコアリング | Rust 純関数（`crates/allaganeye-core/src/highlights/scoring.rs`、#1049） | 実装済み（0.4.0、ML は精度検証後） |
+| L7 (former L5): 自動編集 | L6 の評価で価値の高いシーンを切り抜く | FFmpeg + `crates/allaganeye-core/src/highlights/selection.rs`（#135） | 実装済み（0.4.0。`clips --rank/--top` + GUI 上位 N 件） |
 
 **拡張レイヤー（L8、暫定）**: プライバシー・精密分割（プレイヤー名ぼかし、再エンコード分割）— 計画中。
 
@@ -80,9 +80,9 @@ FF14 PvPコンテンツ「フロントライン」の長時間録画動画（OBS
 > **配布物の起動経路**: Portable ZIP の `allaganeye.bat` 引数なしダブルクリック = GUI (`allaganeye-gui.exe`) 起動 / `allaganeye.bat <args>` = CLI 起動 / `allaganeye-gui.exe` 直接 = GUI 起動（別 exe 方式）。
 
 ```bash
-pytest / pytest -m slow / pytest tests/test_detector.py
-ruff check . && ruff format --check .
-ty check --python "$(dirname "$(git rev-parse --git-common-dir)")/.venv"   # リポジトリ直下 (.venv 自動検出) では ty check 単独可
+cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings
+cargo nextest run -p allaganeye-core -p allaganeye-cli
+node --test scripts/tests/*.test.mjs
 bash scripts/check-markdownlint.sh   # --fix で自動修正、規約は docs/markdownlint-guide.md
 allaganeye detect <video_path> / split --from-metadata <metadata.json> / split <video_path> [-o DIR] [--gpu] [--workers N] [--no-cache] [--quiet] [-v]
 allaganeye --version / debug-brightness <video_path>
@@ -91,7 +91,7 @@ allaganeye export <metadata.json> -o <dir> [--codec h264] / indicators <metadata
 allaganeye clips <metadata.json> [-o DIR] [--pre SEC] [--post SEC] [--gap SEC] [--rank] [--top N] [--window SEC]
 cd gui && npm install / npm run tauri dev / npm test / npm run lint / npm run typecheck / npm run build
 cd gui && npm run test:mutation / npm run test:mutation:status   # GUI mutation testing（詳細は docs/testing-guide.md）
-cd gui/src-tauri && cargo check
+cargo nextest run --lib --no-default-features -p allaganeye-gui
 ```
 
 ## 文章の書き方
@@ -111,9 +111,9 @@ cd gui/src-tauri && cargo check
 ### データフロー（L1）
 
 ```text
-MP4/MKV入力 → probe.py（ffprobe でメタデータ取得）
-           → detector.py（チャンク分割デコードで暗転検知 → 試合境界タイムスタンプ）
-           → splitter.py（FFmpeg -c copy で無劣化分割）
+MP4/MKV入力 → video/probe.rs（ffprobe でメタデータ取得）
+           → video/detector.rs（チャンク分割デコードで暗転検知 → 試合境界タイムスタンプ）
+           → video/splitter.rs（FFmpeg -c copy で無劣化分割）
            → 出力: 試合ごとのMP4 + metadata.json
 ```
 
@@ -121,40 +121,31 @@ MP4/MKV入力 → probe.py（ffprobe でメタデータ取得）
 
 | モジュール | 責務 |
 | --- | --- |
-| `cli.py` / `config.py` / `exceptions.py` / `ffmpeg_path.py` | Typer CLI エントリ・設定管理・エラー/exit code マッピング・ffmpeg パス自動検索 |
-| `system_info.py` / `integrity.py` | ハード情報 + GPU vendor probe（public helper は失敗時に型別既定値を返す）/ Portable ZIP 整合性検査（exit 7、Rust `gui/src-tauri/src/integrity.rs` がミラー） |
-| `metadata_types.py` | **自動生成**（`python scripts/codegen/generate.py`）。`schemas/metadata.schema.json` から TypedDict を生成。手編集禁止 |
-| `commands/split_matches.py` / `detect.py` / `debug_brightness.py` | split / detect のオーケストレーション・フレーム輝度 CSV 出力 |
-| `commands/minimap.py` / `export.py` / `encoder_slots.py` | minimap 提案・crop / 並列 export（JSON Lines 進捗）/ 隠しコマンド `encoder-slots` |
-| `commands/indicators.py` / `clips.py` | KO / ASSIST 検出と write-back / L4 イベント由来クリップの計画と書き出し |
-| `video/probe.py` / `splitter.py` / `detector.py` / `gpu_detector.py` | probe・無劣化分割・暗転検知（CPU / GPU チャンク並列） |
-| `video/capture_region.py` / `presence.py` / `probe_state.py` | ROI・scorebar anchor の consensus 解決と縮退 / presence ベース試合検出 / probe 失敗縮退の契約型（[docs/detection-map.md](docs/detection-map.md)） |
-| `video/vtuber_timeline.py` / `scorebar.py` / `areamap.py` | VTuber timeline 検出 V0-V4 / スコアバーフィルタリング + 音声昇格 / エリアマップ seed 検出（cv2 は lazy import） |
-| `video/indicators.py` / `frames.py` | KO / ASSIST 検出（masked NCC、レイアウト解決、`layout_*` / `event_to_payload`）/ 逐次グレースケールフレーム読み出し |
-| `export/encoder.py` / `nvenc_probe.py` / `pool.py` / `ffmpeg_runner.py` | エンコーダ選択（CLI/GUI 共通）・NVENC 推定 / 並列 export と libx264 fallback・NVDEC/NVENC 失敗検知 |
-| `export/paths.py` / `schema.py` / `wire.py` / `clips.py` | パスヘルパ（`\\?\` 変換・注釈）/ stdout JSON Lines protocol と emitter / クリップ計画の純関数 |
-| `highlights/scoring.py` / `selection.py` | L6 rule-based スコアリング / L7 スコア駆動選択・`rank_clips`（I/O なし） |
-| `audio/extract.py` / `features.py` / `matcher.py` / `scan.py` / `refs/` | 音声 PCM 抽出・log-mel・相互相関・全域スキャン・同梱参照特徴量（`fanfare.npz` / `war_room.npz`） |
-| `detection/` / `tools/regen_audio_refs.py` | 検知パイプライン共有ヘルパ（`format.py` / `metadata_writer.py` / `migrations.py` / `progress_emitter.py` / `warnings.py`）/ 参照特徴量の再生成 |
+| `crates/allaganeye-cli/src/` | `clap` CLI エントリ（`cli.rs` / `commands/*.rs` / `error_report.rs`） |
+| `crates/allaganeye-core/src/{config,error,ffmpeg_path,integrity,system_info}.rs` | 設定・exit code 対応・ffmpeg パス自動検索・Portable ZIP 整合性検査（exit 7）・GPU vendor probe |
+| `crates/allaganeye-core/src/pipeline/` | split / detect オーケストレーション・キャッシュ・`metadata.json` 構築（`split_matches.rs` / `metadata.rs` / `cache.rs`） |
+| `crates/allaganeye-core/src/detection/` | 検知共有ヘルパ（`format.rs` / `metadata_writer.rs` / `migrations.rs` / `progress.rs` / `warnings.rs`） |
+| `crates/allaganeye-core/src/video/` | probe・分割・暗転検知（CPU / GPU）・capture region・presence・scorebar・VTuber V0-V4・areamap・indicators（[docs/detection-map.md](docs/detection-map.md)） |
+| `crates/allaganeye-core/src/export/` | エンコーダ選択・NVENC 推定・並列 export・libx264 fallback・JSON Lines wire・クリップ計画 |
+| `crates/allaganeye-core/src/highlights/` | L6 rule-based スコアリング / L7 スコア駆動選択・`rank_clips` |
 | `gui/` | Tauri GUI（React 19 + TS + Vite + Zustand + zod）。詳細は [docs/gui-development.md](docs/gui-development.md) / [docs/ui-architecture.md](docs/ui-architecture.md) / [docs/ui-interaction-spec.md](docs/ui-interaction-spec.md) / [docs/a11y-policy.md](docs/a11y-policy.md) |
 | `gui/src/screens/` / `components/` / `state/` / `utils/path.ts` | 8 画面 + phase reducer / 共通部品 / Zustand store（`appStateStore` / `metadataStore` / `indicatorsStore` / `clipsStore` / `recentStore`）/ path 操作 |
 | `gui/src-tauri/` | Tauri 2 Rust バックエンド。**command 一覧の正は [`docs/tauri-commands.md`](docs/tauri-commands.md)**。GUI → CLI 呼び出し口と argv の正は [`docs/system-architecture.md`](docs/system-architecture.md) §2.3 |
-| `gui/src-tauri/` | Tauri 2 Rust バックエンド。**command 一覧の正は [`docs/tauri-commands.md`](docs/tauri-commands.md)**。GUI → CLI 呼び出し口と argv の正は [`docs/system-architecture.md`](docs/system-architecture.md) §2.3 |
 
-### 検知アルゴリズム（detector.py）
+### 検知アルゴリズム（`video/detector.rs`）
 
-- **Pass 1（粗いスキャン）**: `duration_hint` から `sample_interval` 秒間隔のタイムスタンプを生成し、動画をチャンク分割して各チャンクを ffmpeg の dual seek + `select='not(mod(n,N))'` で 320x180 grayscale デコードする（`ThreadPoolExecutor` 並列）。平均輝度が `blackout_threshold` 以下のフレームを暗転と判定して `_group_blackout_regions()` でマージし、前後 brightness < 55 の連続区間を transition expansion で含める
+- **Pass 1（粗いスキャン）**: `duration_hint` から `sample_interval` 秒間隔のタイムスタンプを生成し、動画をチャンク分割して各チャンクを ffmpeg の dual seek + `select='not(mod(n,N))'` で 320x180 grayscale デコードする（スレッド並列）。平均輝度が `blackout_threshold` 以下のフレームを暗転と判定してマージし、前後 brightness < 55 の連続区間を transition expansion で含める
 - **Pass 2（精密計測）**: 各暗転候補の ±5s を 0.25s 間隔で再プローブして持続時間を計測する
-- **スコアバーフィルタリング**（`src_resolution` 提供時）: `filter_blackouts_with_scorebar()` が暗転を `match_boundary` / `in_match` / `non_fl` に分類する（V2 は 1920x1080 で two-path OR の紋章 3 点 AND、opencv 未導入時は V1）。`non_fl` と短い `in_match` を除外し、隣接 `match_boundary` 間の短いギャップをマージする
-- **音声昇格**（#288、#865 で**期限を定めない凍結が正式方針**）: `AUDIO_FROZEN=True` のため `--no-audio` の値に関わらずスキャンは常にスキップされ、verbose 表示のみ `audio=frozen` となる。解凍時の検討材料は `allaganeye/audio/__init__.py` を参照
-- **フィルタリング・抽出**: 短い暗転を除外し、blackout region 間の非暗転区間を試合セグメントとして抽出する。post-match trailing は `_flag_post_match_trailing` が `post_match: true` を付与するだけで削除せず、default split の MP4 から除外しつつ metadata に保持する
+- **スコアバーフィルタリング**（`src_resolution` 提供時）: 暗転を `match_boundary` / `in_match` / `non_fl` に分類し（V2 は 1920x1080 で two-path OR の紋章 3 点 AND）、`non_fl` と短い `in_match` を除外して隣接 `match_boundary` 間の短いギャップをマージする
+- **音声昇格**（#288、#865 で**期限を定めない凍結が正式方針**）: Rust CLI では音声スキャンを廃止し、`detection_params.no_audio` は pre-0.5.0 後方互換用の任意項目としてのみ扱う
+- **フィルタリング・抽出**: 短い暗転を除外し、blackout region 間の非暗転区間を試合セグメントとして抽出する。post-match trailing は `post_match: true` を付与するだけで削除せず、default split の MP4 から除外しつつ metadata に保持する
 - **既知の制限**: UI 要素を含むローディング画面では brightness が 15-55 で変動して暗転が分断され、境界を検出できないことがある。その他の既知制約・解消済み制限の経緯は `docs/knowledge/process-incident-notes.md` を参照
 
-**GPU モード（`--gpu`）**: CPU モードの Pass 1 を GPU チャンク並列デコード（`gpu_detector.py`）で代替し、vendor 別 hwaccel + dual seek + `select` フィルタで起動する（正: [`docs/video-processing.md`](docs/video-processing.md) §GPU アクセラレーション）。並列上限は `min(cpu_count, 16)`、長動画は wave 実行、GPU 利用不可時は自動で CPU へフォールバックする。Pass 1 以降は CPU/GPU 共通
+**GPU モード（`--gpu`）**: CPU モードの Pass 1 を GPU チャンク並列デコード（`crates/allaganeye-core/src/video/gpu_detector.rs`）で代替し、vendor 別 hwaccel + dual seek + `select` フィルタで起動する（正: [`docs/video-processing.md`](docs/video-processing.md) §GPU アクセラレーション）。並列上限は `min(cpu_count, 16)`、長動画は wave 実行、GPU 利用不可時は自動で CPU へフォールバックする。Pass 1 以降は CPU/GPU 共通
 
 - vendor 自動選択: `probe_gpu_vendors()` の結果から NVIDIA (cuvid) > AMD (d3d11va) > Intel (QSV) の順で選ぶ。Windows の GPU 列挙は `wmic`、非搭載環境では PowerShell の `Get-CimInstance Win32_VideoController` にフォールバックする
 - probe 結果は metadata.json `system_info` に記録され、GUI export の H.264 エンコーダ選択に使う。`--no-gpu` でも probe は実行し `gpu_vendors_available` を埋める
-- GUI export は `start_export` 単発 invoke → Python subprocess が `enumerate_h264_encoders` の決定スロット数で pool 並列 spawn する。GPU 初期化失敗・NVDEC decode-stage 失敗は libx264 で 1 回 retry し `stage="fallback"` を emit する（失敗パターンと `-vf crop` 併用時の 3-tier fallback は `allaganeye/export/ffmpeg_runner.py` が正）
+- GUI export は `start_export` 単発 invoke → ネイティブ `allaganeye.exe` が `enumerate_h264_encoders` の決定スロット数で pool 並列 spawn する。GPU 初期化失敗・NVDEC decode-stage 失敗はソフトエンコーダで 1 回 retry し `stage="fallback"` を emit する（失敗パターンと `-vf crop` 併用時の 3-tier fallback は `crates/allaganeye-core/src/export/ffmpeg_runner.rs` が正）
 
 ### Exit Codes
 
@@ -174,13 +165,13 @@ MP4/MKV入力 → probe.py（ffprobe でメタデータ取得）
 
 ### 外部依存
 
-- **ffmpeg / ffprobe**: 4.1 以上。PATH、`ALLAGANEYE_FFMPEG`、OS 別既知パスから自動検索（`allaganeye/ffmpeg_path.py`）。配布版・開発環境ともに LGPLv3 版（BtbN の `win64-lgpl-shared`）を推奨する
-- **Python パッケージ**: numpy, typer, click, scipy, opencv-python-headless（click は直接 import するため明示依存とし `typer<0.25` / `click<8.4` に pin）
+- **ffmpeg / ffprobe**: 4.1 以上。PATH、`ALLAGANEYE_FFMPEG`、OS 別既知パスから自動検索（`crates/allaganeye-core/src/ffmpeg_path.rs`）。配布版・開発環境ともに LGPLv3 版（BtbN `n8.1.3` の `win64-lgpl-shared`）を推奨する
+- **開発ツール**: Rust 安定版（`cargo-nextest` / `cargo-mutants`）、Node.js 22+（guard スクリプト・GUI ビルド。GUI mutation testing は 24+）、`pwsh`（`check-feature-announcement.mjs` / Pester）
 - **配布・対応プラットフォーム**: エンドユーザー向け配布・サポートは **Windows のみ**（macOS 未検証）。開発は **WSL2（日常開発・GUI E2E・mutation testing）+ Windows（重い実動画テスト・L5 OBS プラグイン・Windows 固有実機検証）** の二拠点並列（責務分担の正: [`docs/l2-workflow.md` §二拠点並列開発](docs/l2-workflow.md#二拠点並列開発-wsl2--windows)）
 
 ### 動画サンプルデータ
 
-テスト用動画（`slow` マーカー付きテスト、40 ファイル・約 622 GB）は **Windows 側 clone のリポジトリ直下 `test-data/`** に集約する（`.gitignore` 済み、`ALLAGANEYE_SAMPLE_VIDEO_DIR` で上書き可）。WSL2 では unit test のみ実行し、`/mnt/e` 経由の slow テストは行わない。OBS 録画 `test-data/obs-YYYYMMDD.mkv` / 分割済み `test-data/obs-YYYYMMDD_N.mp4` / VTuber・masked 系 `test-data/vtuber-*.mp4`・`test-data/masked-*.mkv` / 音声 primary `test-data/audio-20260408.mkv` を使う。`test-data/` が無い場合（WSL2 / CI）は `test-data/` 既定 fixture の `slow` テストがスキップされる。詳細は [`docs/testing-guide.md`](docs/testing-guide.md) §サンプル動画データの設定。
+テスト用動画（Rust `--ignored` 実動画テスト、40 ファイル・約 622 GB）は **Windows 側 clone のリポジトリ直下 `test-data/`** に集約する（`.gitignore` 済み、`ALLAGANEYE_SAMPLE_VIDEO_DIR` で上書き可）。WSL2 では unit test のみ実行し、`/mnt/e` 経由の長時間動画テストは行わない。OBS 録画 `test-data/obs-YYYYMMDD.mkv` / 分割済み `test-data/obs-YYYYMMDD_N.mp4` / VTuber・masked 系 `test-data/vtuber-*.mp4`・`test-data/masked-*.mkv` / 保全対象 `test-data/audio-20260408.mkv` を使う。詳細は [`docs/testing-guide.md`](docs/testing-guide.md) §サンプル動画データの設定。
 
 ## Portable ZIP 哲学
 
@@ -188,7 +179,7 @@ MP4/MKV入力 → probe.py（ffprobe でメタデータ取得）
 
 ## 外部依存の版固定規約
 
-§アーキテクチャ §外部依存 (runtime deps) とは別に、**版を固定するルール** を定める。外部依存 (Python / npm / cargo / OS binary tarball 等) は版を固定する。(a) DL コードは **immutable URL** で pin する (b) 依存 manifest は**上限を付ける** (c) 再現が要る版は **exact pin** する。詳細・受け入れ可能ソース・禁止パターン・検証手順は [`docs/l2-workflow.md` §外部依存規約](docs/l2-workflow.md#外部依存規約-649651703721-教訓) を参照する。Python 依存は `pyproject.toml`（互換範囲の宣言、上限必須）と `constraints.txt`（repo 内の再現環境の exact pin）の 2 層構成。`pip install` を足すときは `-c constraints.txt` を必ず付ける。
+§アーキテクチャ §外部依存 (runtime deps) とは別に、**版を固定するルール** を定める。外部依存 (npm / cargo / OS binary tarball 等) は版を固定する。(a) DL コードは **immutable URL** で pin する (b) 依存 manifest は**上限を付ける** (c) 再現が要る版は **exact pin** する。詳細・受け入れ可能ソース・禁止パターン・検証手順は [`docs/l2-workflow.md` §外部依存規約](docs/l2-workflow.md#外部依存規約-649651703721-教訓) を参照する。
 
 ## セキュリティ検査（allaganeye-guard 運用連携）
 
@@ -203,11 +194,11 @@ MP4/MKV入力 → probe.py（ffprobe でメタデータ取得）
 **WSL2 + Windows の二拠点並列開発 + skill ベースディスパッチ**を採用する。拠点別の責務分担・運用ルールの正は [`docs/l2-workflow.md` §二拠点並列開発](docs/l2-workflow.md#二拠点並列開発-wsl2--windows) を参照する。
 
 - 既存 skill（repo 内 `.agents/skills/`）: `impact-converge`, `review-pr`, `enforce-acceptance-criteria`, `scope-guard`, `create-task`, `close-issue`, `release`, `gui-eval`, `mutator`, `mutation-test-loop`（利用環境の skill tool または手動追従で実行）。外部基盤 5 スキル（`obra/superpowers` v7.1.0, MIT: `systematic-debugging`, `writing-plans`, `executing-plans`, `test-driven-development`, `verification-before-completion`）は repo に同梱せず、ユーザー環境の `~/.config/opencode/skills/` に配置して利用する（配置案内: `docs/developer-setup.md`）
-- **変更収束ワークフロー（基本プロセス、#1236）**: すべてのコード変更・設定変更・バグ修正で「**影響確認 → 文書化 → 実装・テスト → 波及立ち戻り → 収束**」を標準プロセスとする（詳細 SSoT: [`docs/l2-workflow.md` §変更収束ワークフロー](docs/l2-workflow.md#変更収束ワークフロー-1236)）。小規模変更も**最小 5 行の軽量変更メモ**を必須とし、**純粋な誤字修正のみ** 1 行確認で省略可。発火点は `impact-converge`（`R-W1`〜`R-W4`）・`scope-guard`・`review-pr` Step 5.2（`R-P1`）、pin test は `tests/scripts/test_skill_record_verification.py`。収束時は PR 本文へ `計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 0 件)` を 1 行記録し、未収束・中間報告時は作業報告に `(未処理 <M> 件: <項目と理由>)` として完了主張・PR 作成を禁止する（ユーザー承認済みの実機検証フォールバックは §実機検証 trigger 表の 1 行記録で閉じる）
+- **変更収束ワークフロー（基本プロセス、#1236）**: すべてのコード変更・設定変更・バグ修正で「**影響確認 → 文書化 → 実装・テスト → 波及立ち戻り → 収束**」を標準プロセスとする（詳細 SSoT: [`docs/l2-workflow.md` §変更収束ワークフロー](docs/l2-workflow.md#変更収束ワークフロー-1236)）。小規模変更も**最小 5 行の軽量変更メモ**を必須とし、**純粋な誤字修正のみ** 1 行確認で省略可。発火点は `impact-converge`（`R-W1`〜`R-W4`）・`scope-guard`・`review-pr` Step 5.2（`R-P1`）、pin test は `scripts/tests/skill-record-verification.test.mjs`。収束時は PR 本文へ `計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 0 件)` を 1 行記録し、未収束・中間報告時は作業報告に `(未処理 <M> 件: <項目と理由>)` として完了主張・PR 作成を禁止する（ユーザー承認済みの実機検証フォールバックは §実機検証 trigger 表の 1 行記録で閉じる）
 - ユーザー (Idios) が戦略・方針を判断し、主エージェントは選択肢提示と実装を担う
 - skill (`.agents/skills/*/SKILL.md`) の新規作成や複雑な構造変更時は、任意で mizchi `empirical-prompt-tuning` protocol を参照できる（必須ゲートではない）
 - 規約 / ガード / チェックを**新設**する PR は **3 点セット**（①発火点をファイルと行で指定 ②非実施時の 1 行記録義務 ③発火側の red 実証）を必ず揃える（詳細は [`docs/l2-workflow.md` §規約・ガード導入の 3 点セット](docs/l2-workflow.md)）
-- 同じ事実を 2 spot 以上に書く場合は [`docs/declaration-catalog.md`](docs/declaration-catalog.md) に登録する。自己整合は `scripts/check_declarations.py`、id 集合の消失は `tests/scripts/test_check_declarations.py` が検出する
+- 同じ事実を 2 spot 以上に書く場合は [`docs/declaration-catalog.md`](docs/declaration-catalog.md) に登録する。自己整合は `scripts/check_declarations.py`（`PR 3-8f` で `scripts/check-declarations.mjs` へ切替予定）、id 集合の消失は `scripts/tests/check-declarations.test.mjs` が検出する
 
 ### レビュー指摘のトリアージと (A) 必須修正 5 種
 
@@ -235,9 +226,9 @@ PR 作成後のレビューは単発の `review-pr` で行う。摘出した課�
 5. **最終差分の Codex adversarial-review**: 修正群の後、最終 diff に `codex review --base <base>` を回す（差分が大きく複数ファイルに跨る場合は省略しない）。
 6. **最終 HEAD の証拠**: PR 本文の数値・チェックは**最終 HEAD で再計測**する。未実施に `[x]` を付けない。deferred は issue # 必須。全指摘 ID（P3 含む）の対応表を置く。
 
-- **発火点**: `.agents/skills/review-pr/SKILL.md` §Step 5.2「変更の差分検証」（要求 ID `R-P1`、`tests/scripts/test_skill_record_verification.py` が発火行を pin。living doc の行番号は `check_declarations.py` の line-refs 規約で書けないため Step 名 + pin test で特定する） / ユーザーに見える挙動変更を含む PR の Pre-flight Step 4 後
+- **発火点**: `.agents/skills/review-pr/SKILL.md` §Step 5.2「変更の差分検証」（要求 ID `R-P1`、`scripts/tests/skill-record-verification.test.mjs` が発火行を pin。living doc の行番号は `check-declarations.mjs` の line-refs 規約で書けないため Step 名 + pin test で特定する） / ユーザーに見える挙動変更を含む PR の Pre-flight Step 4 後
 - **非実施時の記録義務**: PR 本文に 1 行 `収束ゲート: 再現 <実測> / 差分検証 <旧vs新・層間一致・OS境界> / docs <更新先> / ID トリアージ <fixed|deferred(#)|won't-fix(理由)>` を置く（空欄・無記載は未実施扱い）
-- **red 実証**: `tests/scripts/test_skill_record_verification.py` が `R-P1` の発火行を要求し、AGENTS.md と skill の両方から発火行を外すと red になる。宣言台帳は `docs/declaration-catalog.md` の `convergence-gate` 行。
+- **red 実証**: `scripts/tests/skill-record-verification.test.mjs` が `R-P1` の発火行を要求し、AGENTS.md と skill の両方から発火行を外すと red になる。宣言台帳は `docs/declaration-catalog.md` の `convergence-gate` 行。
 
 #### Red Flags（収束の誤認）
 
@@ -286,11 +277,11 @@ subprocess / IPC / OS API を介した encoding fix を行うときは、**以�
 
 repo 全域の用語 sweep（slash command の skill 名化、旧 path / 旧 filename の置換、主エージェント表記の反転、Codex invocation 契約の一本化、Claude Code plugin 旧表記の置換）を含む PR は、「まとめて置換」だけでは漏れる。
 
-sweep の完全性は [`scripts/check_agent_migration_sweep.py`](scripts/check_agent_migration_sweep.py) が living doc (`.md` / `.sh` の doc / skill / shell script) の旧用語残存を検出し、CI job `doc-agent-migration-sweep` が gate する。本 checklist の対象は、この check が検出する **5 class** — slash command / 旧 path・旧 filename / 主エージェント=Claude 表記 / Codex 旧 invocation 契約 / Claude Code plugin 旧表記 — である。sweep は **「旧用語リスト更新 → sweep 前の実 tree で red を確認 → sweep → CI green で完全性を実証」** の順で行う。検出 class を追加する際は positive / negative 両 fixture を必須とし、list への語追加と同時に fixture を更新する（詳細は [`tests/scripts/test_check_agent_migration_sweep.py`](tests/scripts/test_check_agent_migration_sweep.py)、`docs/declaration-catalog.md` の `sweep-classes`）。
+sweep の完全性は [`scripts/check-agent-migration-sweep.mjs`](scripts/check-agent-migration-sweep.mjs) が living doc (`.md` / `.sh` の doc / skill / shell script) の旧用語残存を検出し、CI job `doc-agent-migration-sweep` が gate する。本 checklist の対象は、この check が検出する **5 class** — slash command / 旧 path・旧 filename / 主エージェント=Claude 表記 / Codex 旧 invocation 契約 / Claude Code plugin 旧表記 — である。sweep は **「旧用語リスト更新 → sweep 前の実 tree で red を確認 → sweep → CI green で完全性を実証」** の順で行う。検出 class を追加する際は positive / negative 両 fixture を必須とし、list への語追加と同時に fixture を更新する（詳細は [`scripts/tests/check-agent-migration-sweep.test.mjs`](scripts/tests/check-agent-migration-sweep.test.mjs)、`docs/declaration-catalog.md` の `sweep-classes`）。
 
 ### 検査対象外 (SSoT は実装)
 
-除外の正は `scripts/check_agent_migration_sweep.py` の `_SCAN_EXTS` / `_EXCLUDED_GLOBS` / `_SKIP_DIRS` であり、本節はその要約である。逸脱時は実装を正とする。
+除外の正は `scripts/check-agent-migration-sweep.mjs` の `SCAN_EXTS` / `EXCLUDED_GLOBS` / `SKIP_DIRS` であり、本節はその要約である。逸脱時は実装を正とする。
 
 - **コードファイル** (`.py` / `.js` / `.ts` / `.tsx` / `.rs` / `.ps1` / `.yml` 等): 対象外。コードコメントの旧参照は #1076 で棚卸済み（2026-10 実測で残置 0 件。棚卸 #1044 は未参照ファイル削除が範囲でコードコメント修正を含まない）
 - **履歴記録 / eval fixture**: `CHANGELOG.md` / `docs/superpowers/**` / `docs/archive/**` / `docs/audits/**` は当時の記録として対象外。`.agents/skills/**/eval/**` も遡及置換せず、skill の契約変更時のみ期待値を更新し、未更新の残置は追跡しない（#1044 で確定）

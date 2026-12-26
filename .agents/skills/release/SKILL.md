@@ -60,7 +60,7 @@ Step 0a の全件達成 (Track 構造の patch release では Step 0a 項目 4 �
 - **`CHANGELOG.md` の `## [Unreleased]` セクションの内容** — [`docs/release-process.md` §CHANGELOG entry の記述規約](../../../docs/release-process.md) を満たしているか。読者 (FF14 プレイヤー) の語彙で書けているか、内部語彙が混入していないか
 - **Step 0a の受け入れゲート達成状況** — 「達成」と付けた項目が実際に達成の実質を持つか
 
-> **release notes を別途渡す必要はない。** [`scripts/extract_release_notes.py`](../../../scripts/extract_release_notes.py) が CHANGELOG の当該セクションを**丸ごと抽出して GitHub Release 本文にする**ので、**CHANGELOG を見ることが release notes を見ることと等しい**。
+> **release notes を別途渡す必要はない。** [`scripts/extract-release-notes.mjs`](../../../scripts/extract-release-notes.mjs) が CHANGELOG の当該セクションを**丸ごと抽出して GitHub Release 本文にする**ので、**CHANGELOG を見ることが release notes を見ることと等しい**。
 >
 > **この時点で存在しないものを対象に挙げない。** 見出しの `## [Unreleased]` → `## [<版>] - YYYY-MM-DD` へのリネームも、リリース PR 本文も **Step 3** で作られる。本 step は Step 0a 直後 (Step 0b より前) に置かれているため、それらはまだ無い。無いものを対象に書くと、実行者が代替物を発明して渡すことになる (#945 Phase 2 の EPT で実際に発生した)。
 
@@ -169,7 +169,7 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
   PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "HEAD~50")
 
   # リリース区間の diff から issue 参照マーカーを抽出
-  git log "$PREV_TAG"..HEAD -p -- '*.py' '*.md' '*.rs' '*.ts' | grep -oE '(wired in|Refs|TODO\() ?#[0-9]+'
+  git log "$PREV_TAG"..HEAD -p -- '*.rs' '*.ts' '*.tsx' '*.mjs' '*.md' | grep -oE '(wired in|Refs|TODO\() ?#[0-9]+'
   # 抽出した各 #N の close 理由を確認 (not_planned を検出)
   gh issue view <N> --json state,stateReason --jq '"\(.state) \(.stateReason)"'
   ```
@@ -197,7 +197,7 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
 
 ### Step 2: リリース準備
 
-1. 現在のバージョンを `pyproject.toml` から取得
+1. 現在のバージョンを `Cargo.toml`（`[workspace.package]`）から取得
 2. 前回リリースタグ以降のコミットを分析:
 
    ```bash
@@ -266,7 +266,7 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
 > checkout 失敗・pull の merge 中断・編集の巻き戻しのいずれかを踏む。
 > 順序は **branch 作成 → 編集 → 検証 → commit → push → PR** で固定する。
 
-1. **分岐元ブランチに居ることを確定させてから事前品質チェックを回す** ([`docs/l2-workflow.md`](../../../docs/l2-workflow.md) §「PR 作成 path 別自動チェック」)。**在ブランチを先に確定する**のは、3-1 の修正を「分岐元ブランチ上で commit」するために、その時点で既に分岐元に居る必要があるため (別ブランチから移ろうとすると、まさに 3-2 が防いでいる dirty checkout になる):
+1. **分岐元ブランチに居ることを確定させてから事前品質チェックを回す** ([`docs/l2-workflow.md`](../../../docs/l2-workflow.md) §「PR 作成 path 別自動チェック」)。**在ブランチを先に確定する**のは、3-1 の修正を「分岐元ブランチ上で commit」するために、その時点で既に分岐元に居る必要があるため (別ブランチから移ろうとすると、まさに 3-2 が防いでいる未コミット変更を残したチェックアウトになる):
 
    ```bash
    git checkout <分岐元ブランチ>   # 既に居るなら no-op
@@ -274,14 +274,14 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
    ```
 
    ```bash
-   ruff check .
-   ruff format --check .
-   pytest
-   # リポジトリ直下 (.venv 自動検出) では ty check 単独で実行できます。linked worktree では共通 .venv を指定します。
-   ty check --python "$(dirname "$(git rev-parse --git-common-dir)")/.venv"
+   cargo fmt --all -- --check
+   cargo clippy --workspace --all-targets -- -D warnings
+   cargo nextest run -p allaganeye-core -p allaganeye-cli
+   cargo nextest run --lib --no-default-features -p allaganeye-gui
+   node --test scripts/tests/*.test.mjs
    ```
 
-   いずれか失敗したら修正する。**修正した場合は分岐元ブランチ上で commit し、上の 4 コマンドだけを回し直して (`git checkout` / `git pull` は再実行しない — ローカル commit で ahead になった状態で pull すると余計な merge を踏む) 緑を確認してから 3-2 へ進む。** commit message は `fix: <要約> [<session-id>]` とし、**push はしない** (この commit は 3-2 で切る `<hop1 head>` に含まれて hop 1 PR に乗る)。 `git stash` で退避する形は採らない — 退避すると修正が作業ツリーから消えて 3-1 が再び赤に戻り、「緑を確認してから進む」が成立しない (退避を選択肢に置くなら退避 → 復帰 → 再検証の 3 段を書き切る必要があるので、ここではその複雑さを持ち込まない)。**「3-1 が全部緑で、作業ツリーが clean」になって初めて 3-2 へ進む。**
+   いずれか失敗したら修正する。**修正した場合は分岐元ブランチ上で commit し、上の 5 コマンドだけを回し直して (`git checkout` / `git pull` は再実行しない — ローカル commit で ahead になった状態で pull すると余計な merge を踏む) 緑を確認してから 3-2 へ進む。** commit message は `fix: <要約> [<session-id>]` とし、**push はしない** (この commit は 3-2 で切る `<hop1 head>` に含まれて hop 1 PR に乗る)。 `git stash` で退避する形は採らない — 退避すると修正が作業ツリーから消えて 3-1 が再び赤に戻り、「緑を確認してから進む」が成立しない (退避を選択肢に置くなら退避 → 復帰 → 再検証の 3 段を書き切る必要があるので、ここではその複雑さを持ち込まない)。**「3-1 が全部緑で、作業ツリーが clean」になって初めて 3-2 へ進む。**
 
 2. **hop 1 の head ブランチ (`<hop1 head>`、Step 2-5 で決めた変数) を作成する**（3-1 で分岐元に居ることは確定済み。PR の `--base` とは**別物**なので取り違えない）。**バージョン編集より前**に行う:
 
@@ -301,9 +301,9 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
    >
    > **裁定で `release/vX.Y.Z` を作らない場合も本手順は飛ばさない。** `<hop1 head>` が `claude/<slug>` に解決されるだけで、コマンド列は同一である。どちらの形でも「**編集前にブランチを確定させる**」という本 step の目的は変わらない。
 
-3. [`docs/versioning.md`](../../../docs/versioning.md) §バージョン管理場所 に挙がっている**全フィールド**の version を新バージョンへ更新する（フィールド一覧の機械可読な正は [`scripts/check_version_consistency.py`](../../../scripts/check_version_consistency.py) の `VERSION_LOCATIONS`、#911）。1 ファイルが複数フィールドを持つことがある（ファイル数 < フィールド数）ので、ファイル単位で数えて満足しないこと。lockfile (`gui/package-lock.json` / `Cargo.lock`) は **該当フィールドの直接編集を既定**とする（バンプでは version 以外を動かさないため。依存そのものを更新したい場合はパッケージマネージャを使い、バンプとは別コミットに分ける）。このとき**旧バージョン文字列の一括置換はしない** — lockfile には依存由来の部分一致（`0.3.0` に対する `30.3.0` 等）が多数あり誤爆する。該当フィールドの行だけをピンポイントで直す。更新できたら必ず検証する:
+3. [`docs/versioning.md`](../../../docs/versioning.md) §バージョン管理場所 に挙がっている**全フィールド**の version を新バージョンへ更新する（フィールド一覧の機械可読な正は [`scripts/check-version-consistency.mjs`](../../../scripts/check-version-consistency.mjs) の `VERSION_LOCATIONS`、#911）。1 ファイルが複数フィールドを持つことがある（ファイル数 < フィールド数）ので、ファイル単位で数えて満足しないこと。lockfile (`gui/package-lock.json` / `Cargo.lock`) は **該当フィールドの直接編集を既定**とする（バンプでは version 以外を動かさないため。依存そのものを更新したい場合はパッケージマネージャを使い、バンプとは別コミットに分ける）。このとき**旧バージョン文字列の一括置換はしない** — lockfile には依存由来の部分一致（`0.3.0` に対する `30.3.0` 等）が多数あり誤爆する。該当フィールドの行だけをピンポイントで直す。更新できたら必ず検証する:
 
-   - **あわせて `CHANGELOG.md` の節見出しを改名する**（#952）。開発中の節は `## [Unreleased]` で、リリース時に `## [<新バージョン>] - YYYY-MM-DD` へ改名する。**日付はこの時点では暫定**でよく、タグを打つ当日に Step 4 で確定させる。**この改名を飛ばすと直後の検証コマンドが失敗する** — `check_version_consistency.py --tag` は「バージョン `<新バージョン>` の節がありません」を返す（`check_changelog_heading` は該当版の節の存在を必須にしている）。既にリリース済みのバージョン節は触らない（裁定 D7）
+   - **あわせて `CHANGELOG.md` の節見出しを改名する**（#952）。開発中の節は `## [Unreleased]` で、リリース時に `## [<新バージョン>] - YYYY-MM-DD` へ改名する。**日付はこの時点では暫定**でよく、タグを打つ当日に Step 4 で確定させる。**この改名を飛ばすと直後の検証コマンドが失敗する** — `check-version-consistency.mjs --tag` は「バージョン `<新バージョン>` の節がありません」を返す（`checkChangelogHeading` は該当版の節の存在を必須にしている）。既にリリース済みのバージョン節は触らない（裁定 D7）
    - **entry の内容**は [`docs/release-process.md`](../../../docs/release-process.md) §CHANGELOG entry の記述規約 に従う。3 部構成（太字機能名 + issue 番号 / 使い方 2-3 行 / 詳細リンク）で書き、内部用語は spec 側へ寄せる。利用者から見た振る舞いが変わらない変更（CI ガード / 開発 doc / skill / テスト / 版 pin）に entry は不要
    - **entry が 1 件も無い（節が空の）場合は、それが判断の結果であることを 1 行記録する**（3 点セット②）。リリース PR 本文へ次の形で書く。無記載では「判断して不要と決めた」と「書き忘れた」が区別できない:
 
@@ -314,14 +314,14 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
      entry が 1 件以上ある場合は、**entry を持たない PR の一覧**を同じ形で記録する。各 PR 本文の `CHANGELOG entry: 不要 (内部専用 — ...)` の 1 行が根拠になる（`.github/pull_request_template.md` §実機検証・補足記録 または `## 概要 (Fast-Track)`）
 
    ```bash
-   python scripts/check_version_consistency.py --tag v<新バージョン>
+   node scripts/check-version-consistency.mjs --tag v<新バージョン>
 
    # entry の書き方 (内部用語 / ### Internal 節) を検査する。CI の
    # changelog-style job と同じ判定 (exit 1 = 規約違反 / exit 2 = 構造エラー)。
-   python scripts/check_changelog_style.py
+   node scripts/check-changelog-style.mjs
    ```
 
-   exit 0 でなければ先に進まない（exit 1 = フィールド間 or tag との不一致 / exit 2 = 検査自体の構造エラー）。`release.yml` の `version-check` job が tag push 時に同じスクリプトで同じ判定を行うため、ここを飛ばすとリリース当日に fail する。`--tag` は**期待値の文字列**を渡すだけで、git tag が既に存在する必要はない（タグ打ちは本スキル範囲外の後工程）
+   exit 0 でなければ先に進まない（exit 1 = フィールド間 or tag との不一致 / exit 2 = 検査自体の構造エラー）。`release-build.yml`（`release-publish.yml` 経由）の `version-check` job が tag push 時に同じスクリプトで同じ判定を行うため、ここを飛ばすとリリース当日に fail する。`--tag` は**期待値の文字列**を渡すだけで、git tag が既に存在する必要はない（タグ打ちは本スキル範囲外の後工程）
 
    > **ここが Step 0a の [§Track 構造の patch release における再評価点](#track-構造の-patch-release-における再評価点-962-項目-4) で予告した再評価点である** (#962 項目 4)。Track 構造の patch release で「Track D で達成予定」として通した §共通項目 3 件 (全 PR マージ済み / バージョン保持箇所 / CHANGELOG 対象セクション) を、この 2 コマンドの exit 0 と、**hop ごとの open PR 照会**の結果で**今ここで**再確認する。`<base>` のような未定義のプレースホルダを使わず、Step 2-4 / 2-5 で決めた値をそのまま渡す:
    >
@@ -335,7 +335,7 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
    >
    > **本 release のスコープに属する PR** が 1 件でも open なら「全 PR マージ済み」は未達である。1 件でも未達ならリリース PR を作らない。
    >
-   > 更新対象を `grep -r '<旧バージョン>' --include='*.py' --include='*.toml' --include='*.json'` で拾う旧手順は使わない。`Cargo.lock` のように上記 glob のどれにも載らない保持ファイルがあり、取りこぼす（#817 / audit P2-33 の手順を #911 で置換）
+   > 更新対象を `grep -r '<旧バージョン>' --include='*.rs' --include='*.toml' --include='*.json'` で拾う旧手順は使わない。`Cargo.lock` のように上記 glob のどれにも載らない保持ファイルがあり、取りこぼす（#817 / audit P2-33 の手順を #911 で置換）
 
 4. 変更をコミット（session-id を含める、[`docs/l2-workflow.md`](../../../docs/l2-workflow.md) §「PR 規約」 §「コミットメッセージ session-id」）:
 
@@ -344,16 +344,15 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
    # --list-paths から得る (VERSION_LOCATIONS が正なので、保持先が増えても
    # 取りこぼさない)。--list-paths は path を重複なしで返すので、出力行数は
    # フィールド数ではなくファイル数になる (1 ファイル 2 フィールドの箇所がある)。
-   # pyproject.toml だけを stage して他を置き去りにすると
-   # release.yml の version-check job が fail する (#911)。
+   # `Cargo.toml` だけを stage して他を置き去りにすると
+   # release-build.yml の version-check job が fail する (#911)。
    # git add は cwd 側の repo に効くので、Step 3-3 でバンプしたのと同じツリーを
    # cwd にすること (worktree 作業中なら worktree root)。--list-paths の出力自体は
    # repo root 相対の固定文字列で cwd には依存しない
-   # **`--list-paths` に CHANGELOG.md は含まれない** (実測: pyproject.toml / tauri.conf.json /
-   # Cargo.toml / package.json / package-lock.json / Cargo.lock の 6 ファイルのみ)。
+   # **`--list-paths` に CHANGELOG.md は含まれない**。
    # 3-3 で改名した CHANGELOG.md を明示的に足さないと、節見出しが unstaged のまま残り、
-   # CHANGELOG 抜きの PR が出来て release.yml の version-check がタグ push 時に落ちる。
-   git add -- $(python scripts/check_version_consistency.py --list-paths) CHANGELOG.md
+   # CHANGELOG 抜きの PR が出来て version-check がタグ push 時に落ちる。
+   git add -- $(node scripts/check-version-consistency.mjs --list-paths) CHANGELOG.md
    git commit -m "chore: bump version to <新バージョン> [<session-id>]"
 
    # commit 後に stage 漏れを検出する。合格条件 = 出力に **3-3 で編集したファイル
@@ -396,9 +395,9 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
     - PR 作成時の base HEAD: <git rev-parse origin/<リリース PR の宛先> 出力>
 
     #### Self-Test Report (machine-verified — 全件 \`[x]\` で validate-checklist 通過)
-    - [x] \`python3 scripts/check_scope.py --base origin/<リリース PR の宛先> --allow-multi-scope --allow-large\` (理由: リリース統合および版数バンプによる横断変更)
-    - [x] バージョン保持フィールドが全て一致 (\`python3 scripts/check_version_consistency.py --tag v<新バージョン>\` が exit 0)
-    - [x] 全テスト通過 (\`pytest\`, \`ruff check .\`, \`ruff format --check .\`, \`ty check --python <repo root の .venv>\`)
+    - [x] \`node scripts/check-scope.mjs --base origin/<リリース PR の宛先> --allow-multi-scope --allow-large\` (理由: リリース統合および版数バンプによる横断変更)
+    - [x] バージョン保持フィールドが全て一致 (\`node scripts/check-version-consistency.mjs --tag v<新バージョン>\` が exit 0)
+    - [x] 全テスト通過 (\`cargo fmt --all -- --check\`, \`cargo clippy --workspace --all-targets -- -D warnings\`, \`cargo nextest run -p allaganeye-core -p allaganeye-cli\`, \`cargo nextest run --lib --no-default-features -p allaganeye-gui\`, \`node --test scripts/tests/*.test.mjs\`)
     - [x] deferred issue を全件レビュー済み
     - [x] AGENTS.md の更新が必要な変更はない（または更新済み）
     - [x] 俯瞰レビュー (#945): 実施 (手段/モデル: <使用した手段・モデル> / finding <実数> 件 / 消化 <実数> 件 / 残 <実数> 件)
@@ -448,8 +447,8 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
 
    ```bash
    # 基準日はローカル時刻を offset 付き ISO8601 で渡す（スクリプトが Asia/Tokyo へ変換する）。
-   python scripts/check_version_consistency.py --tag v<新バージョン> \
-     --changelog-date-from "$(python -c 'import datetime; print(datetime.datetime.now().astimezone().isoformat())')"
+   node scripts/check-version-consistency.mjs --tag v<新バージョン> \
+     --changelog-date-from "$(node -e 'console.log(new Date().toISOString())')"
 
    git add -- CHANGELOG.md
    git commit -m "docs: set CHANGELOG date for v<新バージョン> [<session-id>]"
@@ -499,7 +498,7 @@ gh pr create --base release/v<新バージョン> --title "docs: set CHANGELOG d
 
 > **実行順序の制約** (hop 数 = 1 の構成、= minor / major と `develop-<新バージョン>` を持たない patch): Step 4 は**リリース PR をマージする前**に実行する。**hop 数 = 2 の構成では本文は hop 2 の PR に読み替える** — hop 1 は既にマージされていてよく、その場合の手順は上記 §「hop 1 マージ後・hop 2 前に日付ドリフトを見つけた場合」が正である。`main` は保護ブランチ（`release/vX.Y.Z → main` のマージのみ受け付ける、[`docs/release-process.md`](../../../docs/release-process.md) §ルール 1）なので、マージ後に日付だけ直そうとしても直接 commit できない。**Step 4 → リリース PR マージ → タグ打ちを同じ JST 日のうちに終える**のが正しい順序で、v0.3.0 もこの順で確定させている。
 >
-> なお基準日を省いた `python scripts/check_version_consistency.py --tag v<新バージョン>` は、日付欄の**存在**しか見ない（値は比較しない）。Step 3 のバンプ時点ではタグを打つ日が未確定なので、そちらでは省略形で構わない。
+> なお基準日を省いた `node scripts/check-version-consistency.mjs --tag v<新バージョン>` は、日付欄の**存在**しか見ない（値は比較しない）。Step 3 のバンプ時点ではタグを打つ日が未確定なので、そちらでは省略形で構わない。
 
 ### Step 5: security 再チェック（タグ打ちの直前、必須）
 
@@ -516,7 +515,7 @@ v0.3.0 では advisory 公開からタグ打ちまで **約 7 時間**の窓が�
    gh run list --workflow security-audit.yml --limit 1
    ```
 
-   `cargo audit` / `pip audit` / `npm audit` の 3 job が緑であること。`dependency review` は `pull_request` 以外では skip されるので、この経路では走らない（それが正しい）。
+   `cargo audit` / `npm audit` / `osv-scanner`（および `PR 3-8f` までは旧 Python 依存監査）の各ジョブが緑であること。`dependency review` は `pull_request` 以外では skip されるので、この経路では走らない（それが正しい）。
 
 2. Dependabot alert の open 分を直接確認する:
 
@@ -546,18 +545,18 @@ security 再チェック: 非実施 (理由: …)
 ### タグ打ち・GitHub Release 作成
 
 リリース PR マージ後の手順。**タグを打つ操作そのものは本スキルの範囲外** (`docs/release-process.md` §タグ運用 が正) だが、
-**タグ push 後の `release.yml` 完了確認は本スキルの gate である** — Step 2-6 が「`develop-<次バージョン>` を切ってよいか」の
+**タグ push 後の `release-publish.yml` 完了確認は本スキルの gate である** — Step 2-6 が「`develop-<次バージョン>` を切ってよいか」の
 判定にこの確認結果を使うため。「範囲外」を全体に掛けて完了確認まで user 任せにしない:
 
 - patch リリース: マージされたブランチで `git tag -a v<新バージョン> -m "Release v<新バージョン>: <概要>"` → `git push origin v<新バージョン>`
 - minor/major リリース: `develop-<新バージョン>` を `main` にマージしてから `main` でタグ打ち
 - **annotated tag（`-a`）で打つ**。`version-check` job は CHANGELOG 見出し日付の基準日として annotated tag の `taggerdate` を**唯一の基準**として読む (取れなければ fail。commit 日時への fallback は無い)
-- **GitHub Release は `git push origin v<新バージョン>` で [`release.yml`](../../../.github/workflows/release.yml) が自動作成する**。本文は [`scripts/extract_release_notes.py`](../../../scripts/extract_release_notes.py) が CHANGELOG.md の該当セクションから抽出し、Portable ZIP も自動添付される
-  - **`git push` はトリガであって完了ではない (#962 項目 7)。** `release.yml` はタグ push を trigger に**非同期**で走り、Windows ビルド + PyInstaller + FFmpeg DL を含むため十数分かかる。push した時点を「Release 作成済み」と扱うと、`develop-<次バージョン>` を切る判断 (Step 2-6) が実際の完了より先に出る。**次の 2 つがどちらも通ってから**先へ進む:
+- **GitHub Release は `git push origin v<新バージョン>` で [`release-publish.yml`](../../../.github/workflows/release-publish.yml) が自動作成する**。本文は [`scripts/extract-release-notes.mjs`](../../../scripts/extract-release-notes.mjs) が CHANGELOG.md の該当セクションから抽出し、Portable ZIP も自動添付される
+  - **`git push` はトリガであって完了ではない (#962 項目 7)。** `release-publish.yml` はタグ push を trigger に**非同期**で走り、Windows ビルド（ネイティブ `allaganeye.exe` + `allaganeye-gui.exe` + FFmpeg DL）を含むため十数分かかる。push した時点を「Release 作成済み」と扱うと、`develop-<次バージョン>` を切る判断 (Step 2-6) が実際の完了より先に出る。**次の 2 つがどちらも通ってから**先へ進む:
 
     ```bash
     # 1. workflow の完了を待つ (失敗したらここで非ゼロ exit する)
-    gh run watch "$(gh run list --workflow release.yml --event push --limit 1 --json databaseId -q '.[0].databaseId')" --exit-status
+    gh run watch "$(gh run list --workflow release-publish.yml --event push --limit 1 --json databaseId -q '.[0].databaseId')" --exit-status
 
     # 2. Release 実体と成果物の添付を確認する (assets が空なら ZIP が付いていない)
     gh release view "v<新バージョン>" --json name,isDraft,assets \

@@ -337,7 +337,7 @@ const CONVERGENCE_WORKFLOW_SECTIONS = [
     '4. **波及立ち戻り・収束 (`impact-converge` / `verification-before-completion`)**',
   ]],
   ['scope-guard:step2-and-allowance', SCOPE_GUARD, '### Step 2: 変更範囲の確認', '## 参考', [
-    'python3 scripts/check_scope.py',
+    'node scripts/check-scope.mjs',
     '| (ファイル 2) |',
     '- **コード・テスト・同種バグの波及**',
     '- **同 PR で波及収束する目安**',

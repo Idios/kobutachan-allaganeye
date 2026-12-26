@@ -22,7 +22,7 @@
 - [x] `<実行した自動チェックコマンド>`
 
 【Standard (通常変更)】
-上記以外の変更は以下のテンプレートを使用してください（実質対象ファイル数 > 30 または実質追加行数 > 1,000 に達する場合は Pre-flight Step 2 で Phase 分割を検討し、ユーザー承認済みの大規模変更は `Self-Test Report` の `check_scope.py` 行に `--allow-large (理由: ...)` を明記すること）。
+上記以外の変更は以下のテンプレートを使用してください（実質対象ファイル数 > 30 または実質追加行数 > 1,000 に達する場合は Pre-flight Step 2 で Phase 分割を検討し、ユーザー承認済みの大規模変更は `Self-Test Report` の `check-scope.mjs` 行に `--allow-large (理由: ...)` を明記すること）。
 -->
 
 ## 期待値 (あるべき姿)
@@ -65,25 +65,25 @@ heading 名は `pr-checklist.yml` の regex と完全一致させるため変更
   (d) CHANGELOG.md を除く doc 変更行数が 50 行以上かつ全変更行数の 50% 以上
 -->
 
-- [ ] `python3 scripts/check_scope.py --base origin/<base>` <!-- Pre-flight Step 2: 横断変更は --allow-multi-scope (理由: ...)、大規模変更は --allow-large (理由: ...) を追記 -->
-- [ ] `ruff check .` (python-core 変更時)
-- [ ] `ruff format --check .` (python-core 変更時)
-- [ ] `ty check --python "$(dirname "$(git rev-parse --git-common-dir)")/.venv"` (リポジトリ直下の `.venv` 自動検出環境では `ty check` 単独可、python-core 変更時)
-- [ ] `pytest` + `python3 scripts/check_test_migration_ledger.py` (python-core / `tests/` 変更時、slow 除外。非該当は `[x]` + `N/A: <理由>`)
+- [ ] `node scripts/check-scope.mjs --base origin/<base>` <!-- Pre-flight Step 2: 横断変更は --allow-multi-scope (理由: ...)、大規模変更は --allow-large (理由: ...) を追記 -->
+- [ ] `cargo fmt --all -- --check` (Rust 変更時)
+- [ ] `cargo clippy --workspace --all-targets -- -D warnings` (Rust 変更時)
+- [ ] `node --test scripts/tests/*.test.mjs` (repo guard / スクリプト変更時)
+- [ ] `bash scripts/check-markdownlint.sh` + `node scripts/check-doc-code-refs.mjs` (docs 変更時。非該当は `[x]` + `N/A: <理由>`)
 - [ ] `cd gui && npm run lint` (gui-frontend 変更時)
 - [ ] `cd gui && npm run typecheck` (gui-frontend 変更時)
 - [ ] `cd gui && npm test` (gui-frontend 変更時)
 - [ ] `cd gui && npm run build` (gui-frontend 変更時)
 - [ ] `cargo nextest run -p allaganeye-core -p allaganeye-cli` / `cargo nextest run --lib --no-default-features -p allaganeye-gui` (gui-rust / `crates/` 変更時)
 - [ ] `cd gui && npm run test:mutation:status` (gui mutation — WSL2 Node 24+ で差分の計測と台帳更新を済ませて `FRESH` にする。台帳更新は PR 最終コミット前に 1 回だけ、修正中は `--reporter` で差分確認のみ。CI job `mutation-baseline` と同じ判定)
-- [ ] `python3 scripts/check_screenshot_freshness.py` (README スクショ — GUI source 変更時。再撮影は PR 最終コミット前に 1 回だけ行い `--update` で digest を書き戻す)
+- [ ] `node scripts/check-screenshot-freshness.mjs` (README スクショ — GUI source 変更時。再撮影は PR 最終コミット前に 1 回だけ行い `--update` で digest を書き戻す)
 - [ ] `Invoke-Pester -Path scripts/tests/` (installer-pester 変更時)
 - [ ] CLI オプションの追加・変更・削除時: `docs/ui-interaction-spec.md` §「CLI オプションと GUI 到達性の対応表」を更新 (該当なしは `[x]` + `N/A: CLI オプションの追加・変更・削除なし`)
 - [ ] 俯瞰レビュー (#945): <起動条件該当時は「実施 (手段/モデル: ... / finding N 件 / 消化 M 件 / 残 K 件)」、非該当時は「非実施 (理由: ...)」>
 
 #### 実機検証・補足記録 (machine-unverifiable — plain bullet で書く)
 
-- 該当なし (gpu_detector.py / audio/ / video/detector.py / gui/ 変更なし) または `bash scripts/wsl-gui-e2e.sh --workflow` / Windows 実機確認結果
+- 該当なし (crates/allaganeye-core/src/video/ / crates/allaganeye-core/src/export/ / gui/ 変更なし) または `bash scripts/wsl-gui-e2e.sh --workflow` / Windows 実機確認結果
 - 計画・波及収束: `<計画文書パス または 軽量変更メモ>` / 波及 `<N>` 件 (未処理 0 件)
 - 収束ゲート: `再現条件=<...> / 副作用=<...> / docs 同期=<...> / ID トリアージ=<...>`
 - CHANGELOG entry: `## [Unreleased]` 追記済み または `不要 (内部専用 — <理由>)`
