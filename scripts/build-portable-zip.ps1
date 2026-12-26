@@ -3,15 +3,14 @@
 Build the allaganeye Portable ZIP for Windows.
 
 .DESCRIPTION
-Creates a build venv, installs allaganeye + PyInstaller into it, freezes
-allaganeye via PyInstaller --onedir (scripts/installer/allaganeye.spec) and
-copies the result into the payload. Downloads FFmpeg LGPLv3 shared (BtbN),
-adds a .bat launcher, and compresses everything into
+Copies the pre-built native Rust CLI (target/release/allaganeye.exe) and
+optional Tauri GUI (target/release/allaganeye-gui.exe) into the payload,
+downloads FFmpeg LGPLv3 shared (BtbN), adds a .bat launcher, README.txt, and
+integrity-manifest.json, and compresses everything into
 dist/allaganeye-v<version>-windows.zip.
 
 The FFmpeg zip is pinned by URL and verified against a hard-coded SHA256
-digest; a mismatch aborts the build. PyInstaller + hooks-contrib versions are
-pinned in scripts/installer/requirements-pyinstaller.txt.
+digest; a mismatch aborts the build.
 
 The FFmpeg zip is cached in $env:ALLAGANEYE_BUILD_CACHE_DIR when that variable
 is set. CI populates that directory with actions/cache so the ~85MB BtbN zip
@@ -49,9 +48,8 @@ Set-StrictMode -Version Latest
 $ProgressPreference = 'SilentlyContinue'
 
 # Pinned versions - referenced from both the main build path and Pester tests.
-# Python 3.11 embed + get-pip pin は #752 で PyInstaller 化に伴い削除。
-# 代わりに scripts/installer/requirements-pyinstaller.txt が build venv の
-# pyinstaller + hooks-contrib version を pin する。
+# Python embed / PyInstaller は #1277 でネイティブ Rust CLI (allaganeye.exe) へ
+# 移行したため、Portable ZIP ビルドは Python を同梱・使用しない。
 # FFmpeg は引き続き同梱 (LGPLv3 別ディレクトリ、#508)。
 
 # FFmpeg is pinned to a BtbN MONTHLY snapshot (the end-of-month daily that
@@ -225,7 +223,7 @@ NOTE: GUI は Microsoft Edge WebView2 Runtime を必要とします (Windows 11 
   return @"
 # allaganeye v$Version (Windows 向け Portable ZIP)
 
-allaganeye 本体 (PyInstaller frozen application) と FFmpeg LGPL バイナリが同梱されています。
+allaganeye 本体 (ネイティブ Rust バイナリ) と FFmpeg LGPL バイナリが同梱されています。
 
 ## 使い方
 $guiSection
@@ -305,11 +303,8 @@ KO / ASSIST の検出は、画面下の **戦意値ゲージ** が見えてい�
 
 ## ライセンス
 
-- allaganeye: MIT (リポジトリの LICENSE ファイル参照)
-$guiLicenseLine- Python: PSF License
-    PyInstaller frozen bundle 内 ``allaganeye\_internal\`` に同梱。
-    License 全文: https://docs.python.org/3/license.html
-- FFmpeg: LGPLv3 (全文は ffmpeg\LICENSE.txt)
+- allaganeye (``allaganeye.exe``): MIT (リポジトリの LICENSE ファイル参照)
+$guiLicenseLine- FFmpeg: LGPLv3 (全文は ffmpeg\LICENSE.txt)
     Build:         ffmpeg n$FFmpegVersion win64-lgpl-shared build (BtbN/FFmpeg-Builds)
     Build tag:     $FFmpegBuildTag
     Source:        https://git.ffmpeg.org/ffmpeg.git (ref $FFmpegSourceRef)
@@ -343,8 +338,8 @@ function Get-LauncherTemplate {
     1. --help / -h / /?               -> :show_help (explicit help flags always reach help)
     2. no args + GUI exe exists       -> start "" "%PAYLOAD%allaganeye-gui.exe" + exit /b 0
     3. no args + GUI exe absent       -> :show_help (CLI-only ZIP fallback)
-    4. video file extension           -> allaganeye\allaganeye.exe split %*  (#752: PyInstaller frozen)
-    5. other args                     -> allaganeye\allaganeye.exe %*        (#752: PyInstaller frozen)
+    4. video file extension           -> allaganeye.exe split %*             (#1277: native Rust CLI)
+    5. other args                     -> allaganeye.exe %*                   (#1277: native Rust CLI)
 
   The runtime `if exist "%PAYLOAD%allaganeye-gui.exe"` check is a defensive
   fallback that handles the (rare) case where a user manually deletes the GUI
@@ -400,9 +395,9 @@ if /i "%EXT%"==".avi" set IS_VIDEO=1
 if /i "%EXT%"==".mov" set IS_VIDEO=1
 
 if defined IS_VIDEO (
-  "%PAYLOAD%allaganeye\allaganeye.exe" split %*
+  "%PAYLOAD%allaganeye.exe" split %*
 ) else (
-  "%PAYLOAD%allaganeye\allaganeye.exe" %*
+  "%PAYLOAD%allaganeye.exe" %*
 )
 set EXIT_CODE=%ERRORLEVEL%
 
@@ -504,56 +499,19 @@ foreach ($dir in @($BuildDir, $DistDir)) {
 }
 New-Item -ItemType Directory -Force -Path $PayloadDir | Out-Null
 
-# #752 -- Python version sanity check (CI pins via actions/setup-python, but
-# local builds depend on whatever `python` is on PATH). PyInstaller frozen
-# output is tied to the Python version used at build time; pin to 3.11.x for
-# reproducibility parity with CI.
-$PythonVersionOutput = & python --version 2>&1
-if ($PythonVersionOutput -notmatch '^Python 3\.11\.') {
-  throw "Expected Python 3.11.x on PATH for reproducible build, got: $PythonVersionOutput"
+# 1. Native Rust CLI binary (#1277)
+# Caller (CI release-build.yml or local developer) builds the CLI beforehand:
+#   cargo build --release -p allaganeye-cli
+# The resulting binary lands at target/release/allaganeye.exe and is placed
+# at the payload root alongside allaganeye-gui.exe and allaganeye.bat.
+$CliExe = Join-Path $RepoRoot 'target\release\allaganeye.exe'
+if (-not (Test-Path $CliExe)) {
+  throw "Rust CLI binary not found at $CliExe. Run 'cargo build --release -p allaganeye-cli' first."
 }
-Write-Host "Using Python: $PythonVersionOutput"
+Copy-Item -Path $CliExe -Destination (Join-Path $PayloadDir 'allaganeye.exe')
+Write-Host "Bundled CLI: $CliExe -> $PayloadDir\allaganeye.exe"
 
-# 1. Create build venv inside the build artifact dir (clean reproducible env).
-# Putting the venv inside $BuildDir means it gets cleaned along with the rest
-# of the build artifact, avoiding stale state between runs. CI clean build
-# 前提のため artifact 外への venv 共有は不要 (Idios 決定 2026-05-18、#752).
-$VenvDir = Join-Path $BuildDir 'venv'
-& python -m venv $VenvDir
-$VenvPython = Join-Path $VenvDir 'Scripts\python.exe'
-
-# 2. Install allaganeye + PyInstaller into venv
-# 依存版は constraints.txt で CI / ローカルと揃える (#916)。効かせないと build した
-# 日の PyPI 最新が ZIP に入り、CI が検証した版と別物になる。相対パス不可 (build venv
-# の cwd が repo root とは限らない) なので Join-Path で絶対パス化する。
-# pip 自身の self-upgrade だけは constraints の対象外 (既知の残余)。
-& $VenvPython -m pip install --upgrade pip --no-cache-dir
-& $VenvPython -m pip install `
-    -r (Join-Path $RepoRoot 'scripts\installer\requirements-pyinstaller.txt') `
-    -c (Join-Path $RepoRoot 'constraints.txt') `
-    --no-cache-dir
-& $VenvPython -m pip install $RepoRoot -c (Join-Path $RepoRoot 'constraints.txt') --no-cache-dir
-
-# 3. Run PyInstaller (frozen --onedir) and copy the frozen app into the payload.
-# PyInstaller output: $BuildDir/pyinstaller-dist/allaganeye/ (allaganeye.exe +
-# _internal/). We then copy that directory into $PayloadDir/allaganeye/.
-$PyInstallerDist = Join-Path $BuildDir 'pyinstaller-dist'
-$PyInstallerWork = Join-Path $BuildDir 'pyinstaller-work'
-Push-Location $RepoRoot
-try {
-  & $VenvPython -m PyInstaller `
-    'scripts/installer/allaganeye.spec' `
-    --noconfirm `
-    --clean `
-    --distpath $PyInstallerDist `
-    --workpath $PyInstallerWork
-} finally {
-  Pop-Location
-}
-# Result: $PayloadDir/allaganeye/allaganeye.exe + $PayloadDir/allaganeye/_internal/
-Copy-Item -Recurse -Path (Join-Path $PyInstallerDist 'allaganeye') -Destination $PayloadDir
-
-# 4. FFmpeg LGPLv3 shared, BtbN/FFmpeg-Builds (version-pinned)
+# 2. FFmpeg LGPLv3 shared, BtbN/FFmpeg-Builds (version-pinned)
 # LGPLv3 redistribution requires shipping the license text alongside the binary
 # and making the corresponding source available. We copy LICENSE.txt into the
 # payload and point README at the upstream source repo.
@@ -596,8 +554,8 @@ Copy-Item -Path (Join-Path $FFmpegLayout.Bin 'ffprobe.exe') -Destination $FFmpeg
 Get-ChildItem -Path $FFmpegLayout.Bin -Filter '*.dll' | Copy-Item -Destination $FFmpegDest
 Copy-Item -Path $FFmpegLayout.License -Destination (Join-Path $FFmpegDest 'LICENSE.txt')
 
-# 5. Tauri GUI bundle (optional, auto-detect)
-# This block runs BEFORE the launcher (step 6, #617) so $TauriIncluded is
+# 3. Tauri GUI bundle (optional, auto-detect)
+# This block runs BEFORE the launcher (step 4, #617) so $TauriIncluded is
 # available to Get-LauncherTemplate -IncludeGui and Format-ReadmeContent -IncludeGui.
 #
 # Copy the Tauri-built GUI binary (allaganeye-gui.exe) into the payload root
@@ -622,14 +580,14 @@ if (Test-Path $TauriExe) {
   Write-Warning "Tauri GUI build not found at $TauriExe - Portable ZIP will be built without the GUI binary. Run 'cd gui && npm install && npm run tauri build' first to include the GUI."
 }
 
-# 6. Launcher (after Tauri detection so the .bat help text and runtime branch
+# 4. Launcher (after Tauri detection so the .bat help text and runtime branch
 # can reflect whether allaganeye-gui.exe is bundled, #617).
 # Template is defined as Get-LauncherTemplate (#583) so Pester can verify the
 # exit code propagation idiom (#580) without dot-sourcing the full build path.
 $Launcher = Get-LauncherTemplate -IncludeGui:$TauriIncluded
 Set-Content -Path (Join-Path $PayloadDir 'allaganeye.bat') -Value $Launcher -Encoding ASCII
 
-# 7. README (after Tauri detection so the GUI section is conditional)
+# 5. README (after Tauri detection so the GUI section is conditional)
 $Readme = Format-ReadmeContent `
   -Version $Version `
   -FFmpegVersion $FFmpegVersion `
@@ -645,15 +603,15 @@ $Readme = Format-ReadmeContent `
     [System.Text.UTF8Encoding]::new($false)
 )
 
-# 7.5 Integrity manifest (#668)
+# 5.5 Integrity manifest (#668)
 # Generated after all payload steps complete so it reflects the actual files
-# Tauri build / pip install / FFmpeg copy / launcher / README produced.
+# Rust CLI build / Tauri build / FFmpeg copy / launcher / README produced.
 #
 # #729: Set-Content -Encoding UTF8 is PS-version-dependent for BOM emission:
 #   - Windows PowerShell 5.1 (powershell.exe): emits UTF-8 with BOM (EF BB BF)
 #   - PowerShell 6.0+ (pwsh): emits BOM-less UTF-8 (default changed in 6.0)
 # Both Rust serde_json::from_str and Python json.loads reject the leading BOM
-# as invalid JSON. CI release.yml uses pwsh 7 so smoke tests masked this bug
+# as invalid JSON. CI release-build.yml uses pwsh 7 so smoke tests masked this bug
 # for any user invoking the build script with powershell.exe. Write the
 # manifest via the .NET API with explicit BOM-less UTF8Encoding to remove
 # the PS-version dependency entirely. Tests.ps1 already uses [IO.File]
@@ -667,7 +625,7 @@ $ManifestJson = New-IntegrityManifest -PayloadDir $PayloadDir
 )
 Write-Host "Generated $ManifestPath"
 
-# 8. Compress (skipped with -SkipArchive so CI can hand the payload folder
+# 6. Compress (skipped with -SkipArchive so CI can hand the payload folder
 # directly to actions/upload-artifact; upload-artifact zips it once instead of
 # producing a nested zip).
 if ($SkipArchive) {

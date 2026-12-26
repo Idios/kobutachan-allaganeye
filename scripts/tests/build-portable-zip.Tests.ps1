@@ -15,7 +15,7 @@ Scope (#528 / #551 / #583):
      unexpected names.
   4. Format-ReadmeContent includes the LGPLv3 attribution + BtbN /
      win64-lgpl-shared pointers required by Portable ZIP license compliance.
-  5. Get-LauncherTemplate preserves the python exit code propagation idiom
+  5. Get-LauncherTemplate preserves the CLI exit code propagation idiom
      (#580: `set EXIT_CODE=%ERRORLEVEL%` + `endlocal & exit /b %EXIT_CODE%`).
   6. Script parameters: -SkipArchive switch / -Version optional for dot-source.
 
@@ -249,31 +249,33 @@ Describe 'Format-ReadmeContent' {
     $idxDragDrop | Should -BeLessThan $idxCommandPrompt
   }
 
-  It 'README documents PyInstaller frozen distribution (#752, regression guard)' {
-    # #752 で Python embed が PyInstaller --onedir に置き換わったため、README から
-    # "Python 3.11 と FFmpeg LGPL バイナリが同梱" / "python\LICENSE.txt" の旧 wording が
-    # 消えていることを assert する。frozen bundle path (`allaganeye\_internal\`) と
-    # canonical PSF license URL が新 wording で参照されていることも併せて確認。
+  It 'README documents native Rust distribution without PyInstaller (#1277, regression guard)' {
+    # #1277 で Portable ZIP が PyInstaller --onedir からネイティブ Rust バイナリ
+    # (`allaganeye.exe`) に置き換わったため、Python / PyInstaller / PSF ライセンス表記が
+    # 消え、ネイティブ Rust 表記と `allaganeye.exe` が含まれることを assert する。
     $readme = Format-ReadmeContent `
-      -Version '0.3.0' `
+      -Version '0.5.0' `
       -FFmpegVersion '8.1' `
-      -FFmpegBuildTag 'autobuild-2026-04-30-13-44' `
-      -FFmpegSourceRef 'n8.1.1'
+      -FFmpegBuildTag 'autobuild-2026-11-30-12-45' `
+      -FFmpegSourceRef '945159fc5b'
     # 旧 wording は完全に消えている
     $readme | Should -Not -Match 'Python 3\.11 と FFmpeg'
     $readme | Should -Not -Match 'python\\LICENSE\.txt'
+    $readme | Should -Not -Match 'PyInstaller'
+    $readme | Should -Not -Match 'allaganeye\\_internal\\'
+    $readme | Should -Not -Match 'PSF License'
+    $readme | Should -Not -Match 'docs\.python\.org/3/license\.html'
     # 新 wording が含まれる
-    $readme | Should -Match 'PyInstaller frozen application'
-    $readme | Should -Match 'allaganeye\\_internal\\'
-    $readme | Should -Match 'docs\.python\.org/3/license\.html'
+    $readme | Should -Match 'ネイティブ Rust バイナリ'
+    $readme | Should -Match 'allaganeye\.exe'
   }
 }
 
 Describe 'Get-LauncherTemplate' {
-  It 'preserves python exit code via EXIT_CODE save and endlocal & exit /b idiom (#580)' {
-    # Launcher must propagate python exit code so callers can chain
+  It 'preserves CLI exit code via EXIT_CODE save and endlocal & exit /b idiom (#580)' {
+    # Launcher must propagate CLI exit code so callers can chain
     # `allaganeye.bat detect file.mp4 && next-step` and CI smoke (Level B in
-    # release.yml) can observe non-zero exit codes. CI smoke is the de-facto
+    # release-build.yml) can observe non-zero exit codes. CI smoke is the de-facto
     # regression test; this unit test is the unit-level safety net (#583).
     $template = Get-LauncherTemplate
     $template | Should -Match 'set EXIT_CODE=%ERRORLEVEL%'
@@ -311,26 +313,27 @@ Describe 'Get-LauncherTemplate' {
     $template | Should -Match 'if "%~1"=="/\?"'
   }
 
-  It 'dispatches video drag-drop to PyInstaller frozen allaganeye.exe split (#752)' {
-    # The video drag-drop branch must invoke the PyInstaller-frozen entry
-    # point `allaganeye\allaganeye.exe split %*` so all args are forwarded.
-    # Pre-#752 used `python\python.exe -m allaganeye split %*`; that path
-    # is removed because the embed Python interpreter is no longer shipped.
+  It 'dispatches video drag-drop to native Rust allaganeye.exe split (#1277)' {
+    # The video drag-drop branch must invoke the native Rust CLI at the payload
+    # root (`allaganeye.exe split %*`) so all args are forwarded.
+    # Pre-#1277 used `allaganeye\allaganeye.exe split %*` (PyInstaller --onedir)
+    # and pre-#752 used `python\python.exe -m allaganeye split %*`; both are gone.
     $template = Get-LauncherTemplate
     $template | Should -Match 'if /i "%EXT%"==".mp4"'
     $template | Should -Match 'if /i "%EXT%"==".mkv"'
     $template | Should -Match 'if /i "%EXT%"==".avi"'
     $template | Should -Match 'if /i "%EXT%"==".mov"'
-    $template | Should -Match '"%PAYLOAD%allaganeye\\allaganeye\.exe" split %\*'
-    # Pre-#752 path must not linger in the template.
+    $template | Should -Match '"%PAYLOAD%allaganeye\.exe" split %\*'
+    $template | Should -Not -Match 'allaganeye\\allaganeye\.exe'
     $template | Should -Not -Match 'python\\python\.exe'
   }
 
-  It 'dispatches non-video args to PyInstaller frozen allaganeye.exe (#752)' {
+  It 'dispatches non-video args to native Rust allaganeye.exe (#1277)' {
     # Non-video args (e.g. allaganeye.bat detect <file>, --version) must
-    # also be dispatched to `allaganeye\allaganeye.exe %*` (PyInstaller frozen).
+    # also be dispatched to `%PAYLOAD%allaganeye.exe %*` (native Rust CLI).
     $template = Get-LauncherTemplate
-    $template | Should -Match '"%PAYLOAD%allaganeye\\allaganeye\.exe" %\*'
+    $template | Should -Match '"%PAYLOAD%allaganeye\.exe" %\*'
+    $template | Should -Not -Match 'allaganeye\\allaganeye\.exe'
     $template | Should -Not -Match 'python\\python\.exe'
   }
 
@@ -388,15 +391,18 @@ Describe 'New-IntegrityManifest' {
     $f1 = Join-Path $script:ManifestTmpDir 'allaganeye.bat'
     Set-Content -Path $f1 -Value 'fake' -Encoding ASCII
 
+    $fExe = Join-Path $script:ManifestTmpDir 'allaganeye.exe'
+    Set-Content -Path $fExe -Value 'fake cli' -Encoding ASCII
+
     $ffDir = Join-Path $script:ManifestTmpDir 'ffmpeg'
     New-Item -ItemType Directory -Force -Path $ffDir | Out-Null
     $f2 = Join-Path $ffDir 'ffmpeg.exe'
     Set-Content -Path $f2 -Value 'fake binary' -Encoding ASCII
 
-    $libDir = Join-Path $script:ManifestTmpDir 'lib\allaganeye\audio\refs'
-    New-Item -ItemType Directory -Force -Path $libDir | Out-Null
-    $f3 = Join-Path $libDir 'fanfare.npz'
-    Set-Content -Path $f3 -Value 'fake npz' -Encoding ASCII
+    $nestedDir = Join-Path $ffDir 'licenses'
+    New-Item -ItemType Directory -Force -Path $nestedDir | Out-Null
+    $f3 = Join-Path $nestedDir 'third-party.txt'
+    Set-Content -Path $f3 -Value 'fake license' -Encoding ASCII
 
     # Act
     $json = New-IntegrityManifest -PayloadDir $script:ManifestTmpDir
@@ -418,8 +424,9 @@ Describe 'New-IntegrityManifest' {
     # POSIX-style separators in path field
     $paths = @($manifest.files | ForEach-Object { $_.path })
     $paths | Should -Contain 'allaganeye.bat'
+    $paths | Should -Contain 'allaganeye.exe'
     $paths | Should -Contain 'ffmpeg/ffmpeg.exe'
-    $paths | Should -Contain 'lib/allaganeye/audio/refs/fanfare.npz'
+    $paths | Should -Contain 'ffmpeg/licenses/third-party.txt'
 
     # Each entry has size > 0 and tolerance_bytes = 0
     foreach ($entry in $manifest.files) {
@@ -694,20 +701,17 @@ Describe 'Measure-PortableZipBaseline (#752)' {
       # で local PyInstaller build を走らせられなかったため (Python 3.12 のみ available)。
       # CI build-windows job の baseline.json artifact が真値の根拠となる。
       $script:OLD_BASELINE_FILE_COUNT = 2000
-      # PyInstaller --onedir output の上限。conservative estimate (実測 + buffer)。
-      # PyInstaller 6.x + numpy/scipy/cv2 の onedir output は 300-400 file 規模が想定
-      # (binary + Python stdlib + 3rd party shared libs のみ、site-packages の純 Python
-      # source ファイル群は frozen された)。conservative に 400 を ceiling とする。
-      # 実測値が 300 程度に収束した場合は本 const を 350 程度に絞ることで regression
-      # を sharp に検出できるが、bump 時 false positive を避けるため余裕を持たせる。
-      $script:NEW_AFTER_FILE_COUNT_CEILING = 400
+      # ネイティブ Rust 化 (#1277) 後の上限。allaganeye.exe + allaganeye-gui.exe +
+      # FFmpeg LGPLv3 shared (exe/DLL/LICENSE) + .bat / README / manifest で
+      # 15〜25 ファイル程度の想定。Python / PyInstaller の再混入を即検知するため 50 を上限とする。
+      $script:NEW_AFTER_FILE_COUNT_CEILING = 50
       $script:RecentBaseline = Join-Path $script:RepoRoot 'build\portable\baseline.json'
     }
 
     It 'frozen output file count is at most NEW_AFTER_FILE_COUNT_CEILING' {
       if (-not (Test-Path $script:RecentBaseline)) {
         # ローカル build せずに Pester を回す場合 (CI lint job 等) は assertion を skip
-        Set-ItResult -Skipped -Because 'build/portable/baseline.json not present (no local build); CI smoke covers this in release.yml'
+        Set-ItResult -Skipped -Because 'build/portable/baseline.json not present (no local build); CI smoke covers this in release-build.yml'
         return
       }
       $obj = Get-Content $script:RecentBaseline -Raw | ConvertFrom-Json
@@ -716,101 +720,46 @@ Describe 'Measure-PortableZipBaseline (#752)' {
 
     It 'reduction from OLD_BASELINE_FILE_COUNT is at least 80%' {
       if (-not (Test-Path $script:RecentBaseline)) {
-        Set-ItResult -Skipped -Because 'build/portable/baseline.json not present (no local build); CI smoke covers this in release.yml'
+        Set-ItResult -Skipped -Because 'build/portable/baseline.json not present (no local build); CI smoke covers this in release-build.yml'
         return
       }
       $obj = Get-Content $script:RecentBaseline -Raw | ConvertFrom-Json
       $reductionRatio = 1.0 - ($obj.total_file_count / $script:OLD_BASELINE_FILE_COUNT)
       $reductionRatio | Should -BeGreaterThan 0.8
     }
+
+    It 'contains zero .py and .pyd files in baseline.json (#1277)' {
+      if (-not (Test-Path $script:RecentBaseline)) {
+        Set-ItResult -Skipped -Because 'build/portable/baseline.json not present (no local build); CI smoke covers this in release-build.yml'
+        return
+      }
+      $obj = Get-Content $script:RecentBaseline -Raw | ConvertFrom-Json
+      $obj.by_extension.'.py'.count | Should -Be 0
+      $obj.by_extension.'.pyd'.count | Should -Be 0
+    }
   }
 }
 
 
-Describe 'PyInstaller artifacts (#752)' {
-  BeforeAll {
-    $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-    $script:SpecFile = Join-Path $script:RepoRoot 'scripts\installer\allaganeye.spec'
-    $script:ReqFile = Join-Path $script:RepoRoot 'scripts\installer\requirements-pyinstaller.txt'
-  }
-
-  It 'allaganeye.spec exists at scripts/installer/' {
-    Test-Path $script:SpecFile | Should -BeTrue
-  }
-
-  It 'requirements-pyinstaller.txt exists and pins pyinstaller + hooks-contrib at exact versions' {
-    Test-Path $script:ReqFile | Should -BeTrue
-    $content = Get-Content $script:ReqFile -Raw
-    $content | Should -Match 'pyinstaller==6\.20\.0'
-    $content | Should -Match 'pyinstaller-hooks-contrib==2026\.5'
-  }
-
-  It 'allaganeye.spec references allaganeye/__main__.py as entry script (relative to spec)' {
-    $spec = Get-Content $script:SpecFile -Raw
-    # Relative path from scripts/installer/ to allaganeye/__main__.py is ../../allaganeye/__main__.py
-    $spec | Should -Match "Analysis\(\s*\[\s*'\.\./\.\./allaganeye/__main__\.py'\s*\]"
-  }
-
-  It 'allaganeye.spec collect_data_files allaganeye.audio.refs (fanfare.npz)' {
-    $spec = Get-Content $script:SpecFile -Raw
-    $spec | Should -Match "collect_data_files\(\s*'allaganeye\.audio\.refs'\s*\)"
-  }
-
-  It 'allaganeye.spec disables UPX compression (Idios 2026-05-18 決定)' {
-    $spec = Get-Content $script:SpecFile -Raw
-    $spec | Should -Match 'upx\s*=\s*False'
-    $spec | Should -Not -Match 'upx\s*=\s*True'
-  }
-
-  It 'allaganeye.spec excludes obvious unused stdlib (#752)' {
-    # Size reduction: tkinter / PIL / matplotlib / pytest / sphinx は allaganeye
-    # 本体および依存からは import されない。明示 exclude で frozen bundle size を
-    # 削減する。bump 時に excludes リストの妥当性を再評価する trigger として
-    # 本 test を用意。
-    $spec = Get-Content $script:SpecFile -Raw
-    $spec | Should -Match "'tkinter'"
-    $spec | Should -Match "'PIL'"
-    $spec | Should -Match "'matplotlib'"
-    $spec | Should -Match "'pytest'"
-    $spec | Should -Match "'sphinx'"
-  }
-}
-
-Describe 'Dependency constraints wiring (#916)' {
-  # 出荷物の依存版を CI と揃えるための配線を pin する。効かせないと build した日の
-  # PyPI 最新 4.x が ZIP に入り、CI が検証した版と別物になる (#916 と同型の穴が
-  # 配布側に残る)。
+Describe 'Native Rust packaging guard (#1277)' {
+  # build-portable-zip.ps1 に pip / python / PyInstaller 呼び出しが再混入しないことと、
+  # target\release\allaganeye.exe の必須同梱 (不在時は throw) を PowerShell AST で pin する。
   #
-  # bare-name の全文 scan は production comment や無関係な statement を拾って
-  # false-green になるため、**statement 単位に scope してから call-form まで**
-  # assert する (memory: source-scan guard は statement に scope + call-form assert)。
+  # Note: scripts/installer/{allaganeye.spec,requirements-pyinstaller.txt} の削除は
+  # security-audit.yml 整合のため PR 3-8e で行うため、ここではファイル不在を assert しない。
   BeforeAll {
-    $script:ConstraintsRepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-    $script:ConstraintsBuildScript = Join-Path $script:ConstraintsRepoRoot 'scripts\build-portable-zip.ps1'
-    $script:ConstraintsFile = Join-Path $script:ConstraintsRepoRoot 'constraints.txt'
+    $script:NativeRepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+    $script:NativeBuildScript = Join-Path $script:NativeRepoRoot 'scripts\build-portable-zip.ps1'
 
-    # **正規表現によるテキスト走査ではなく PowerShell の AST を使う。**
-    # 行ベースの scan は次のすべてを取り違える:
-    #   - 行末コメント (`# TODO: -c ...` と書いただけで配線済みに見える)
-    #   - ブロックコメント `<# ... #>` / here-string の中身 (コードではないのに拾う)
-    #   - バッククォート継続の畳み方の差
-    # AST はパーサ本体の結果なので、コメントも here-string も CommandAst にならない。
     $tokens = $null
     $parseErrors = $null
-    $scriptAst = [System.Management.Automation.Language.Parser]::ParseFile(
-      $script:ConstraintsBuildScript, [ref]$tokens, [ref]$parseErrors)
+    $script:NativeBuildAst = [System.Management.Automation.Language.Parser]::ParseFile(
+      $script:NativeBuildScript, [ref]$tokens, [ref]$parseErrors)
     if ($parseErrors -and $parseErrors.Count -gt 0) {
       throw "build-portable-zip.ps1 の parse に失敗した: $($parseErrors[0].Message)"
     }
-    # **`install` の literal を条件にしない。** テキストに `install` が出る形だけを
-    # 拾うと、次のような通常の PowerShell 表記で pip を呼びながら検査を素通りできる:
-    #   $pipArgs = @('install', $RepoRoot); & $VenvPython -m pip @pipArgs
-    #   Start-Process $VenvPython -ArgumentList '-m','pip','install',...
-    # いずれも `pip` は現れるので、**pip に触るコマンドをすべて拾ってから**
-    # self-upgrade だけを除外する。結果、上記の形は「constraints 未指定」として
-    # 赤くなり、書いた人に配線を明示させられる。
-    # (Codex adversarial-review round 2 の指摘)
-    $script:FindPipCommands = {
+
+    $script:FindPythonToolchainCommands = {
       param([string]$Path)
       $t = $null
       $e = $null
@@ -820,40 +769,25 @@ Describe 'Dependency constraints wiring (#916)' {
           param($node)
           $node -is [System.Management.Automation.Language.CommandAst]
         }, $true)
-      return @($found | ForEach-Object { $_.Extent.Text } | Where-Object { $_ -match '\bpip\b' })
+      return @($found | ForEach-Object { $_.Extent.Text } | Where-Object { $_ -match '\b(pip|python|pyinstaller)\b' })
     }
-
-    $script:PipInstallStatements = @(& $script:FindPipCommands $script:ConstraintsBuildScript)
-    # pip 自身の self-upgrade は constraints の対象外 (pip の版は固定していない。
-    # 既知の残余として docs/l2-workflow.md §外部依存規約 に記載)。
-    $script:PackageInstallStatements = @(
-      $script:PipInstallStatements | Where-Object { $_ -notmatch 'install\s+--upgrade\s+pip\b' }
-    )
   }
 
-  It 'constraints.txt exists at repo root' {
-    Test-Path $script:ConstraintsFile | Should -BeTrue
+  It 'contains zero pip / python / PyInstaller commands in build-portable-zip.ps1' {
+    $hits = @(& $script:FindPythonToolchainCommands $script:NativeBuildScript)
+    $hits.Count | Should -Be 0 -Because "Python / PyInstaller 呼び出しが残っている: $($hits -join '; ')"
   }
 
-  It 'finds exactly 2 package-installing pip statements (new unguarded install fails here)' {
-    # 本数を pin することで、`-c` を付け忘れた 3 本目が静かに増えるのを防ぐ。
-    # 増減させた場合は下の call-form assert も併せて見直すこと。
-    $script:PackageInstallStatements.Count | Should -Be 2
-  }
-
-  It 'every package-installing pip statement passes -c with an absolute constraints path' {
-    # 相対パス不可: build venv の cwd が repo root とは限らないため、
-    # `Join-Path $RepoRoot` で絶対パス化されていることまで assert する。
-    foreach ($stmt in $script:PackageInstallStatements) {
-      $stmt | Should -Match '-c\s+\(Join-Path\s+\$RepoRoot\s+''constraints\.txt''\)'
-    }
+  It 'bundles target\release\allaganeye.exe and fails loudly if missing' {
+    $text = Get-Content -Path $script:NativeBuildScript -Raw
+    $text | Should -Match "Join-Path\s+\`$RepoRoot\s+'target\\release\\allaganeye\.exe'"
+    $text | Should -Match "Copy-Item\s+-Path\s+\`$CliExe\s+-Destination\s+\(Join-Path\s+\`$PayloadDir\s+'allaganeye\.exe'\)"
+    $text | Should -Match 'throw\s+"Rust CLI binary not found'
   }
 
   Context 'negative fixtures (guard 自身が何も見ていない状態を防ぐ)' {
-    # 「走っているが検出していない」guard を防ぐため、回避されがちな PowerShell
-    # 表記を実際に parse させて拾えることを確認する。Codex round 2 の要求。
     BeforeAll {
-      $script:FixtureDir = Join-Path ([System.IO.Path]::GetTempPath()) "ae-pip-fixtures-$PID"
+      $script:FixtureDir = Join-Path ([System.IO.Path]::GetTempPath()) "ae-py-guard-fixtures-$PID"
       New-Item -ItemType Directory -Force -Path $script:FixtureDir | Out-Null
 
       $script:Fixtures = @{
@@ -864,6 +798,7 @@ Describe 'Dependency constraints wiring (#916)' {
         'continuation' = '& $VenvPython -m pip `
     install $RepoRoot `
     --no-cache-dir'
+        'pyinstaller'  = '& $VenvPython -m PyInstaller ''scripts/installer/allaganeye.spec'''
       }
       foreach ($k in $script:Fixtures.Keys) {
         $p = Join-Path $script:FixtureDir "$k.ps1"
@@ -877,14 +812,10 @@ Describe 'Dependency constraints wiring (#916)' {
       }
     }
 
-    It 'detects an unconstrained pip install written as <_>' -ForEach @('direct', 'splatted', 'startprocess', 'continuation') {
+    It 'detects a Python/PyInstaller command written as <_>' -ForEach @('direct', 'splatted', 'startprocess', 'continuation', 'pyinstaller') {
       $path = Join-Path $script:FixtureDir "$_.ps1"
-      $found = @(& $script:FindPipCommands $path)
-      $found.Count | Should -BeGreaterThan 0 -Because "$_ 形の pip 呼び出しを検出できていない (guard が素通りする)"
-      # いずれの fixture も constraints を渡していないので、call-form assert は
-      # 通ってはいけない。
-      $constrained = @($found | Where-Object { $_ -match '-c\s+\(Join-Path\s+\$RepoRoot\s+''constraints\.txt''\)' })
-      $constrained.Count | Should -Be 0
+      $found = @(& $script:FindPythonToolchainCommands $path)
+      $found.Count | Should -BeGreaterThan 0 -Because "$_ 形の Python/PyInstaller 呼び出しを検出できていない (guard が素通りする)"
     }
   }
 }
