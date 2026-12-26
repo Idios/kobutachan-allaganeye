@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-26T05:43:31.173Z",
-  "head": "de3e81fc56602b8ffea76142fdeb498ac6acec6d",
+  "completedAt": "2026-12-26T10:02:28.352Z",
+  "head": "623fe7272c1972df6a49bfe8d2c39b4bff128e0a",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 154,
-    "hash": "86931424f6ee3d3ab56a0de91e2b0ec4961378d449be6bcc4a209fcbe7987cc1"
+    "hash": "d84490f0350898134dd1209182541f3916adf549b6cb7d9354c31cf18e12e80b"
   },
   "config": {
     "hash": "2a404f265567f7fe2c93ac442d2ed53ffdbd24536e98452ce121137bab21cb2e"
@@ -438,7 +438,7 @@
     },
     {
       "path": "src/screens/DetectionParamsPanel.test.tsx",
-      "sha256": "9b97568ad5e2e7d6a5342bdfa3497121ff6805433dc795f04f4c1c49910c1844"
+      "sha256": "e8676791a22fde7bf9279acde2176875d0f2bf27c1b63bb666787475244a2b4c"
     },
     {
       "path": "src/screens/DetectionParamsPanel.tsx",
@@ -810,10 +810,10 @@
     "Timeout": 12,
     "NoCoverage": 93
   },
-  "carriedFrom": "2026-12-26T04:44:54.230Z",
+  "carriedFrom": "2026-12-26T05:43:31.173Z",
   "gate": {
     "applied": true,
-    "base": "bfced48f30fac0034319f37dc67471017a182226",
+    "base": "3cce96acdb6b319dafe6087c7266ef79415b8c04",
     "source": "diff",
     "notice": null,
     "skippedReason": null
