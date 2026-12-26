@@ -515,7 +515,7 @@ v0.3.0 では advisory 公開からタグ打ちまで **約 7 時間**の窓が�
    gh run list --workflow security-audit.yml --limit 1
    ```
 
-   `cargo audit` / `npm audit` / `osv-scanner`（および `PR 3-8f` までは旧 Python 依存監査）の各ジョブが緑であること。`dependency review` は `pull_request` 以外では skip されるので、この経路では走らない（それが正しい）。
+   `cargo audit` / `npm audit` / `osv-scanner` の各ジョブが緑であること。`dependency review` は `pull_request` 以外では skip されるので、この経路では走らない（それが正しい）。
 
 2. Dependabot alert の open 分を直接確認する:
 

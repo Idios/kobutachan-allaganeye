@@ -6,7 +6,7 @@
 # MD013 (line-length): permanent disable (Japanese prose without auto-wrap, #474 Phase 4).
 # MD036 (no-emphasis-as-heading): permanent disable (used for step labels / captions).
 # MD041 (first-line-h1): permanent disable (SKILL.md frontmatter and PR template start with H2).
-# MD057 (existing-relative-links): living-doc link validation is owned by scripts/check_doc_code_refs.py;
+# MD057 (existing-relative-links): living-doc link validation is owned by scripts/check-doc-code-refs.mjs;
 #   historical docs/superpowers/ and .agents/skills/*/eval/ contain intentional legacy relative paths.
 # MD076 / MD077: rumdl-only rules outside the #474 markdownlint-cli2 baseline.
 disable = ["MD013", "MD036", "MD041", "MD057", "MD076", "MD077"]
@@ -14,12 +14,8 @@ extend-enable = ["MD060"]
 exclude = [
   "node_modules",
   "**/node_modules/**",
-  ".venv",
   ".git",
-  ".pytest_cache",
-  ".ruff_cache",
   ".rumdl_cache",
-  "**/kobutachan_allaganeye.egg-info/**",
   "build",
   "build-cache",
   "output",

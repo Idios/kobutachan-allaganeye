@@ -22,7 +22,7 @@ const EXPECTED_IDS = new Set([
   'change-convergence-workflow', 'overview-review-launch-condition', 'source-issue-extraction',
   'root-dotfiles-guard', 'win-test-ci-scope', 'fast-track-pr-criteria', 'phase-split-thresholds',
   'review-triage-policy', 'gui-artifact-finalize-once', 'mutation-accept-reason-no-line-refs',
-  'cli-gui-parity', 'test-migration-ledger',
+  'cli-gui-parity', 'python-retirement-sweep',
 ]);
 
 function makeTempDir(prefix) { return fs.mkdtempSync(path.join(os.tmpdir(), prefix)); }
@@ -40,7 +40,7 @@ function findBuiltRustCli() {
 function rowLine(overrides = {}) {
   const row = {
     id: 'sample', '事実': 'sample fact', SSoT: 'crates/allaganeye-core/src/error.rs',
-    '複製 spot': 'docs/cli-spec.md', mode: 'checked', gate: 'ci:python', status: 'active',
+    '複製 spot': 'docs/cli-spec.md', mode: 'checked', gate: 'ci:repo-guards', status: 'active',
     ...overrides,
   };
   return `| ${cd.COLUMNS.map((c) => row[c].replaceAll('|', '/')).join(' | ')} |`;
@@ -74,17 +74,17 @@ test('catalog validation rejects structural and semantic errors', () => {
     assert.ok(checkRows(tmp, [rowLine({ SSoT: 'allaganeye/does_not_exist.py' })]).some((p) => p.includes('SSoT path missing')));
     assert.ok(checkRows(tmp, [rowLine({ '複製 spot': 'docs/no_such_doc.md' })]).some((p) => p.includes('mirror missing')));
     assert.ok(checkRows(tmp, [rowLine({ gate: 'ci:no-such-job' })]).some((p) => p.includes('job not found')));
-    assert.ok(checkRows(tmp, [rowLine({ gate: 'ci:python:No such step name' })]).some((p) => p.includes('step not found')));
-    assert.ok(checkRows(tmp, [rowLine({ gate: 'ci:python:Verify generated metadata.generated.ts is up to date' })]).some((p) => p.includes('step not found in job python')));
+    assert.ok(checkRows(tmp, [rowLine({ gate: 'ci:repo-guards:No such step name' })]).some((p) => p.includes('step not found')));
+    assert.ok(checkRows(tmp, [rowLine({ gate: 'ci:repo-guards:Verify generated metadata.generated.ts is up to date' })]).some((p) => p.includes('step not found in job repo-guards')));
     assert.deepEqual(checkRows(tmp, [rowLine({ gate: 'ci:gui-frontend:Verify generated metadata.generated.ts is up to date' })]), []);
     assert.ok(checkRows(tmp, [rowLine({ id: 'dup' }), rowLine({ id: 'dup' })]).some((p) => p.includes('duplicate id')));
     assert.ok(checkRows(tmp, [rowLine({ id: 'Not_Kebab' })]).some((p) => p.includes('not kebab-case')));
-    assert.ok(checkRows(tmp, [rowLine({ mode: 'prose-only', gate: 'ci:python' })]).some((p) => p.includes('prose-only must use gate none')));
+    assert.ok(checkRows(tmp, [rowLine({ mode: 'prose-only', gate: 'ci:repo-guards' })]).some((p) => p.includes('prose-only must use gate none')));
     assert.ok(checkRows(tmp, [rowLine({ mode: 'checked', gate: 'none' })]).some((p) => p.includes('must declare a gate')));
     assert.ok(checkRows(tmp, [rowLine({ gate: 'script:scripts/check-declarations.mjs::not_implemented_gate', status: 'active' })]).some((p) => p.includes('active gate function not implemented')));
     assert.deepEqual(checkRows(tmp, [rowLine({ gate: 'script:scripts/check-declarations.mjs::not_implemented_gate', status: 'planned:2' })]), []);
     assert.ok(checkRows(tmp, [rowLine({ mode: 'mystery' })]).some((p) => p.includes('unknown mode')));
-    assert.ok(checkRows(tmp, [rowLine({ gate: 'ci:python + ci:no-such-job' })]).some((p) => p.includes('job not found')));
+    assert.ok(checkRows(tmp, [rowLine({ gate: 'ci:repo-guards + ci:no-such-job' })]).some((p) => p.includes('job not found')));
 
     assert.throws(() => cd.parseCatalog(writeCatalog(tmp, [rowLine()], false)), cd.StructureError);
     assert.throws(() => cd.parseCatalog(writeCatalog(tmp, [])), cd.StructureError);
@@ -115,7 +115,7 @@ test('check_exit_codes reads Rust error.rs and detects drift and missing file', 
   }
 });
 
-test('check_cli_options matches built Rust CLI (sans pre-3-8e --no-audio) and fails closed', () => {
+test('check_cli_options matches built Rust CLI and fails closed', () => {
   assert.ok(cd.compareCliOptions(new Set(['--kept', '--undoc']), new Set(['--kept', '--ghost'])).length === 2);
   assert.ok(cd.compareCliOptionsPerCommand(
     { detect: new Set(['--gpu', '--workers']), split: new Set(['--gpu']) },
@@ -127,21 +127,23 @@ test('check_cli_options matches built Rust CLI (sans pre-3-8e --no-audio) and fa
 
   const built = findBuiltRustCli();
   assert.ok(built, 'expected built Rust CLI binary');
+  assert.deepEqual(cd.check_cli_options(REPO_ROOT, { rustBin: built }), []);
   const tmp = makeTempDir('allaganeye-decl-cli-');
   try {
     fs.mkdirSync(path.join(tmp, 'docs'), { recursive: true });
-    const spec = fs.readFileSync(path.join(REPO_ROOT, 'docs', 'cli-spec.md'), 'utf8')
-      .split('\n')
-      .filter((ln) => !/^\| `--no-audio`/.test(ln.trimStart()))
-      .join('\n');
-    fs.writeFileSync(path.join(tmp, 'docs', 'cli-spec.md'), spec, 'utf8');
-    assert.deepEqual(cd.check_cli_options(tmp, { rustBin: built }), []);
+    fs.writeFileSync(path.join(tmp, 'docs', 'cli-spec.md'), fs.readFileSync(path.join(REPO_ROOT, 'docs', 'cli-spec.md'), 'utf8'), 'utf8');
     assert.ok(cd.check_cli_options(tmp, { env: {} }).some((p) => p.includes('Rust CLI バイナリが見つからない')));
     assert.ok(cd.check_cli_options(tmp, { rustBin: built, runner: () => ({ status: 0, stdout: 'not-json', stderr: '' }) }).some((p) => p.includes('JSON ではない')));
     assert.ok(cd.check_cli_options(tmp, { rustBin: built, runner: () => ({ status: 0, stdout: '{"commands":{},"global":[]}', stderr: '' }) }).some((p) => p.includes('不正')));
   } finally {
     cleanupDir(tmp);
   }
+});
+
+test('real declaration catalog passes full check against repository', () => {
+  const built = findBuiltRustCli();
+  assert.ok(built, 'expected built Rust CLI binary');
+  assert.deepEqual(cd.check(REPO_ROOT, cd.parseCatalog(CATALOG_PATH), REPO_ROOT, { rustBin: built }), []);
 });
 
 test('line-refs, bulk-threshold, required-checks, path-refs, indicator-events, and phase-split-thresholds gates', () => {
@@ -165,6 +167,7 @@ test('line-refs, bulk-threshold, required-checks, path-refs, indicator-events, a
     const lineProbs = cd.check_line_refs(tmp);
     assert.equal(lineProbs.length, 2);
 
+    fs.writeFileSync(path.join(tmp, 'docs', 'v030-baseline-audit.md'), '`scripts/audit-compare.py`\n');
     fs.writeFileSync(path.join(tmp, 'AGENTS.md'), '- 3 件以上の issue 編集\n`docs/no_such_doc.md` `crates/no_such.rs` `output/x.json`\n');
     fs.writeFileSync(path.join(tmp, 'docs', 'l2-workflow.md'), 'bulk 閾値 (3 件)\nbulk 閾値 (5 件)\n');
     assert.ok(cd.check_bulk_threshold(tmp).some((p) => p.includes('5 件') && p.includes('3 件')));
@@ -172,9 +175,10 @@ test('line-refs, bulk-threshold, required-checks, path-refs, indicator-events, a
     assert.ok(pathProbs.some((p) => p.includes('docs/no_such_doc.md')));
     assert.ok(pathProbs.some((p) => p.includes('crates/no_such.rs')));
     assert.ok(!pathProbs.some((p) => p.includes('output/x.json')));
+    assert.ok(!pathProbs.some((p) => p.includes('v030-baseline-audit.md')));
 
-    fs.writeFileSync(path.join(tmp, 'docs', 'release-process.md'), '## ブランチ保護と required status checks (#947)\n| `python` | a | b |\n| `ghost-job` | a | b |\n');
-    fs.writeFileSync(path.join(tmp, '.github', 'workflows', 'ci.yml'), 'jobs:\n  python:\n    runs-on: ubuntu\n');
+    fs.writeFileSync(path.join(tmp, 'docs', 'release-process.md'), '## ブランチ保護と required status checks (#947)\n| `repo-guards` | a | b |\n| `ghost-job` | a | b |\n');
+    fs.writeFileSync(path.join(tmp, '.github', 'workflows', 'ci.yml'), 'jobs:\n  repo-guards:\n    runs-on: ubuntu\n');
     assert.ok(cd.check_required_checks(tmp).some((p) => p.includes('ghost-job')));
 
     fs.writeFileSync(path.join(tmp, 'schemas', 'metadata.schema.json'), JSON.stringify({ $defs: { HighlightEvent: { properties: { signal_id: {}, source: {} } } } }));

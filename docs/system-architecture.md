@@ -104,7 +104,7 @@ Portable ZIP 内の `integrity-manifest.json` を起動時に読み、同梱物
 - **build 時**: `scripts/build-portable-zip.ps1` の `New-IntegrityManifest`
   関数が payload 全 file を `Get-ChildItem -Recurse -File` で自動 enum
   し、relative path / size / `tolerance_bytes=0` の JSON を生成。
-  除外対象: manifest 自身 / `*.pyc`（旧同梱構成互換のため `scripts/build-portable-zip.ps1` に残存、PR 3-8f で整理予定） / dotfile / dotdir セグメント (`actions/upload-artifact@v4`
+  除外対象: manifest 自身 / `*.pyc`（安全側の既定除外として `scripts/build-portable-zip.ps1` で維持） / dotfile / dotdir セグメント (`actions/upload-artifact@v4`
   の default `include-hidden-files: false` で ZIP 化時に strip されるため、
   users が手にする artifact には存在しない)。
   PR [#702](https://github.com/Idios/kobutachan-allaganeye/pull/702) Round 3

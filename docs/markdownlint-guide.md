@@ -41,11 +41,7 @@ CI: `.github/workflows/markdownlint.yml`（全 PR で実行、`rumdl check .`。
 | パターン | 由来 PR / 理由 |
 | --- | --- |
 | `node_modules/**` / `**/node_modules/**` | 依存物。nested `gui/node_modules` も除外 (#700 PR #717) |
-| `.venv/**` | Python venv |
 | `.git/**` | Git 管理情報 |
-| `.pytest_cache/**` | 旧テスト実行キャッシュ（PR 3-8f で整理予定） |
-| `.ruff_cache/**` | 旧リンターキャッシュ（PR 3-8f で整理予定） |
-| `**/kobutachan_allaganeye.egg-info/**` | 旧パッケージメタデータ（PR 3-8f で整理予定） |
 | `build/**` / `build-cache/**` | Portable ZIP build dry-run 出力 / Portable ZIP build キャッシュ (#723 PR #724) |
 | `output/**` | detect output / temp PR body draft 等の local 生成物 (#793) |
 | `gui/.mutator/**` | mutation testing の作業ファイル置き場 (計測ログ・PR 本文の下書き等、`.gitignore` 済み、#1190) |

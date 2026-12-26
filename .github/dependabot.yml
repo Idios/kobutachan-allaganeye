@@ -18,13 +18,6 @@
 #   #836 で Idios が却下)。そういう PR は **close して、必要な分だけ手で当てる**。
 #   Dependabot の提案は「上流に更新が出た」という通知として読み、diff をそのまま
 #   採用する義務はない。詳細は docs/ci-security-audit.md を参照。
-#
-# pip ecosystem の限界 (実測 2026-08-20、docs/ci-security-audit.md に詳細):
-#   GitHub の dependency graph は `constraints.txt` を**まったく解析しない**
-#   (black / isort / rich は graph に存在しない)。`pyproject.toml` の依存も
-#   名前だけで resolved version を持たない。したがって pip 側の追従は本ファイル
-#   だけでは完結せず、`security-audit.yml` の pip-audit job が実環境を監査する
-#   ことで補う。
 version: 2
 
 # `target-branch` を全 ecosystem で開発ブランチに固定している理由 (2026-10-30):
@@ -36,7 +29,7 @@ version: 2
 updates:
   # GitHub Actions の version pin は「外部依存の版固定規約」で手動 bump が原則
   # だが、追従忘れが起きやすい (dependency-review-action@v5.0.0 のように moving
-  # major tag を持たない action は特に気づけない)。4 ecosystem のうち最も
+  # major tag を持たない action は特に気づけない)。3 ecosystem のうち最も
   # 費用対効果が高い。
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -55,19 +48,6 @@ updates:
     open-pull-requests-limit: 3
     commit-message:
       prefix: "chore(gui-deps)"
-
-  # pyproject.toml の上限 (typer<0.25 / click<8.4 / opencv-python-headless<5) は
-  # **遅れではなく確定済みの方針** (#863 / #916 裁定 D8)。Dependabot がこれを
-  # 超える PR を出してきても採用しない。constraints.txt の exact pin は
-  # bit-exact baseline の provenance なので、動かすと baseline 再取得が要る。
-  - package-ecosystem: "pip"
-    directory: "/"
-    target-branch: "develop-0.5.0"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 3
-    commit-message:
-      prefix: "chore(py-deps)"
 
   # ルート統合 Cargo Workspace (`gui/src-tauri`, `crates/allaganeye-core`,
   # `crates/allaganeye-cli`) の依存を追従する。

@@ -251,7 +251,7 @@ Metadata: <metadata.json path>
 | --- | --- |
 | ①発火点 | [`review-pr`](../.agents/skills/review-pr/SKILL.md) Step 5.1「パス契約」 |
 | ②非実施記録 | 同 step。非該当なら `パス契約: 非該当 (理由: パスの生成点・表示点に変更なし)` を Step 6 に 1 行 |
-| ③red 実証 | `tests/test_export_schema.py::test_progress_event_result_reports_absolute_path` (相対 `-o` を渡して絶対パスが返ることを assert。`os.path.abspath` を外すと red になることを PR #930 が実測済み) |
+| ③red 実証 | `crates/allaganeye-core/tests/export_core_tests.rs::schema_relative_result_path_utf8_and_error_display` (相対 `output_path` を渡した `ProgressEvent::result_with_cwd` が `lexical_abspath_with_cwd` 経由で絶対パスを返すことを単体検証する。CLI `-o` 経路の E2E ではない) |
 
 `--json` の絶対化のみ ③ が存在する。**完了行のネイティブ区切りと GUI 側には pin test が無い**ため、この 2 つは現状 ③ 未達である (#934 で機械検査化する範囲に含める)。
 

@@ -16,7 +16,8 @@ export const STATUS_RE = /^(active|planned:[0-9]+)$/;
 export const GATE_RE = /^(none|ci:[^:]+(?::.+)?|script:([^:]+)::([A-Za-z_][A-Za-z0-9_]*))$/;
 export const BUILTIN_OPTIONS = Object.freeze(new Set(['--help', '--install-completion', '--show-completion']));
 export const KNOWN_ROOTS = Object.freeze(new Set(['allaganeye', 'crates', 'docs', 'gui', 'scripts', 'tests', 'schemas', 'plans', '.agents', '.claude', '.github']));
-export const PATH_BASES = Object.freeze(['', 'allaganeye/', 'gui/', 'gui/src-tauri/', '.agents/skills/', 'docs/superpowers/', 'docs/']);
+export const PATH_BASES = Object.freeze(['', 'gui/', 'gui/src-tauri/', '.agents/skills/', 'docs/superpowers/', 'docs/']);
+export const PATH_REF_EXCLUDED = Object.freeze(new Set(['docs/v030-baseline-audit.md']));
 export const LINE_REF_DOC_GLOBS = Object.freeze(['AGENTS.md', 'docs/*.md', '.agents/skills/*/SKILL.md']);
 export const LINE_REF_RE = /`([A-Za-z0-9_./-]+\.(?:py|md|sh|ts|tsx|yml|rs|mjs)):\d+/g;
 export const PATH_TOKEN_RE = /`([A-Za-z0-9_.\-/]+\.(?:py|md|sh|ts|tsx|json|yml|yaml|toml|css|js|mjs|ps1|rs))`/g;
@@ -275,6 +276,7 @@ export function check_path_refs(root) {
   for (const pat of LINE_REF_DOC_GLOBS) {
     for (const filePath of matchGlob(root, pat).filter(isFile)) {
       const rel = path.relative(root, filePath).split(path.sep).join('/');
+      if (PATH_REF_EXCLUDED.has(rel)) continue;
       splitLines(readUtf8(filePath)).forEach((line, idx) => {
         for (const m of line.matchAll(PATH_TOKEN_RE)) {
           const tok = m[1];

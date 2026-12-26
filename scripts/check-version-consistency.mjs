@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Check version consistency across all version-bearing files (#911, #948, #918).
- * Node.js stdlib port of `scripts/check_version_consistency.py`.
+ * Node.js stdlib checker (canonical script; formerly ported from `scripts/check_version_consistency.py`).
  * Exit codes: 0 = consistent, 1 = mismatch / invalid CHANGELOG / bad bump, 2 = structural error.
  */
 
@@ -15,7 +15,6 @@ export class VersionProbeError extends Error {
 }
 
 export const VERSION_LOCATIONS = Object.freeze([
-  { path: 'pyproject.toml', fmt: 'toml', keys: [['project', 'version']], consumer: 'CLI `allaganeye --version`' },
   { path: 'gui/src-tauri/tauri.conf.json', fmt: 'json', keys: [['version']], consumer: 'Tauri bundle metadata / exe ファイルバージョン' },
   { path: 'Cargo.toml', fmt: 'toml', keys: [['workspace', 'package', 'version']], consumer: '[workspace.package].version -> allaganeye-gui / allaganeye-core / allaganeye-cli' },
   { path: 'gui/package.json', fmt: 'json', keys: [['version']], consumer: 'npm package metadata' },

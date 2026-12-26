@@ -105,6 +105,8 @@ test('isExcludedFromSizeCount stays synced with check-pr-checklist.js', () => {
   for (const p of samples) {
     assert.equal(scope.isExcludedFromSizeCount(p), prChecklist.isExcludedFromSizeCount(p), p);
   }
+  assert.equal(scope.isExcludedFromSizeCount('allaganeye/metadata_types.py'), false);
+  assert.equal(prChecklist.isExcludedFromSizeCount('allaganeye/metadata_types.py'), false);
 });
 
 test('parseNumstatZ handles normal, binary, rename, deletion, and excluded entries', () => {
