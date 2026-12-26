@@ -2,9 +2,9 @@
   "_comment": [
     "README のスクショ (image/NN-*.png) の鮮度を管理する SSoT (#944)。",
     "scripts/capture-readme-screens.mjs が screenshots[] を読んで撮影し、",
-    "scripts/check_screenshot_freshness.py が sources の内容ハッシュを検査する。",
-    "git 履歴を使わない理由と、この gate が見ていない集合は checker の docstring を参照。",
-    "撮り直したら必ず `python scripts/check_screenshot_freshness.py --update` を実行すること。",
+    "scripts/check-screenshot-freshness.mjs が sources の内容ハッシュを検査する。",
+    "git 履歴を使わない理由と、この gate が見ていない集合は checker のヘッダコメントを参照。",
+    "撮り直したら必ず `node scripts/check-screenshot-freshness.mjs --update` を実行すること。",
     "image/capture-frame.jpg は README に貼る素材ではなく **撮影専用の入力**。sample mode の mock は動画を読めないため、minimap 画面の <video> に敷く 1 フレームとして使う。"
   ],
   "screenshots": [
@@ -69,14 +69,14 @@
   ],
   "sources_sha256": "e13d1ff3abb19610de8e0c8df5913b2c9c0b686717afc43255e02ee21895aa6b",
   "notes": {
-    "gui/src/types/metadata.generated.ts": "型定義のみの生成物 (scripts/codegen/generate.py)。TS の型は build で消えるため描画結果に影響しない。schema 変更のたびに撮り直しを要求しないよう exclude する。",
+    "gui/src/types/metadata.generated.ts": "型定義のみの生成物 (gui/scripts/generate-ts.mjs)。TS の型は build で消えるため描画結果に影響しない。schema 変更のたびに撮り直しを要求しないよう exclude する。",
     "gui/src/types/tauri-bindings.generated.ts": "tauri-specta が生成する Tauri IPC 型・invoke ラッパー (gui/src-tauri/src 由来)。画面描画に直接影響しないため、metadata.generated.ts と同様に exclude する。",
     "gui/src/types/metadata.schema.ts": "zod の検証定義のみ (画面を描画しない)。フィールド集合の追加/変更は表示に影響せず、JSON Schema との整合は zod-schema-integrity.test.ts が見る。schema 変更のたびに撮り直しを要求しないよう exclude する。",
     "gui/src/types/metadata.ts": "型定義の re-export shim のみ (実行時コードを持たない)。描画結果に影響しないため exclude する。",
     "gui/src/**/*.d.ts": "型宣言のみ (vite-env.d.ts / vitest-axe.d.ts)。build で消えるため描画結果に影響しない。",
     "gui/src/test-setup.ts": "vitest のセットアップのみ (アプリのバンドルにも画面にも入らない)。",
     "gui/src/utils/**/*": "描画に直接影響しない純ロジック (文字列・時刻・パス・クリップ範囲の計算等)。ここを変えるたびに撮り直しを要求しない。表示文字列を通じた見た目への波及はこの gate では追わない (撮影は非決定的なため)。",
-    "_rebaseline": "source_exclude を変えると対象集合が変わり sources_sha256 が変わる。画像が変わっていないことを確認したうえで `python3 scripts/check_screenshot_freshness.py --update` を 1 回実行して再 baseline する。",
+    "_rebaseline": "source_exclude を変えると対象集合が変わり sources_sha256 が変わる。画像が変わっていないことを確認したうえで `node scripts/check-screenshot-freshness.mjs --update` を 1 回実行して再 baseline する。",
     "_capture_env_2026-12-18": "WSL2 (Ubuntu) の Noto CJK フォント環境で 8 枚を一括再撮影した (#1145)。従来の Windows (Meiryo / Yu Gothic UI) 撮影とは日本語フォントの描画が異なる。設定項目の help 展開 (#1137) の後も同じ WSL2 + Noto CJK 環境で 8 枚を一括再撮影した。"
   }
 }

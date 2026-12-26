@@ -108,7 +108,7 @@ CI は単体テスト中心であり、実際の Windows カーネルによる�
 
 - 実装: `gui/src-tauri/src/process_util/job_object.rs`・`gui/src-tauri/src/process_util/mod.rs`・`gui/src-tauri/src/process_tracker.rs`（`TrackedChild` / `track_child`）・`gui/src-tauri/src/cli_runner/`（全 6 tracked CLI サイト）
 - 整合性テスト: `gui/src-tauri/src/process_util/mod.rs` の `all_tauri_sources_apply_no_window_at_all_spawn_sites`・`all_tauri_sources_apply_process_group_at_all_tracked_spawn_sites`（全 `gui/src-tauri/src/**/*.rs` 横断検査、新規 spawn site 追加時の自動検出テストを含む）
-- CLI 呼び出し SSoT: [docs/system-architecture.md](system-architecture.md) §2.3（`scripts/check_doc_code_refs.py` が CLI 7 サイトを CI で照合）
+- CLI 呼び出し SSoT: [docs/system-architecture.md](system-architecture.md) §2.3（`scripts/check-doc-code-refs.mjs` が CLI 7 サイトを CI で照合）
 - 結合テスト: `gui/src/__tests__/flow.integration.test.tsx` の `flow N: window close (CloseRequested) while detecting reaps the run (#756)`（window-close 経路）、`flow G` + `DetectingScreen.test.tsx`（[中断] 経路）
 - 元 issue: `#743`（audit task）、`#756`（orphan bug fix）、`#742`（`tauri-plugin-shell` 移行中止・未使用プラグイン撤去・監査穴修正）
 - 関連: `#523`（CloseRequested → ConfirmExitModal 初期実装）、`#466` / `#761`（export）、`#893`（minimap）、`#1106`（indicators）、`#1131`（clips）

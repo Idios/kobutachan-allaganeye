@@ -341,7 +341,7 @@ L2 (v0.2.0) の 2 スコープ (`l2a-gui` / `l2b-installer`) が合流したリ�
 - `vitest` は UI ロジック・コンポーネント・store の高速な単体検証を担い、実 Tauri バイナリ操作の代替にはしない（分界: UI 単体は `vitest`、実画面操作と CLI / ffmpeg / ファイル出力は `scripts/wsl-gui-e2e.sh --workflow`）
 - fixture は大容量録画を使わない:
   - smoke: `tests/fixtures/smoke_3s.mp4`（3 秒）
-  - `--workflow`: `scripts/e2e/prepare_workflow.py` が ffmpeg の `testsrc2` で合成動画（既定 60 秒 / 320×180 / 10fps）を生成し、検知キャッシュと bootstrap `metadata.json` を置く。実試合の動画は不要
+  - `--workflow`: `scripts/e2e/prepare-workflow.mjs` が ffmpeg の `testsrc2` で合成動画（既定 60 秒 / 320×180 / 10fps）を生成し、検知キャッシュと bootstrap `metadata.json` を置く。実試合の動画は不要
 - E2E 本体は `AE_E2E_TIMEOUT`（既定 180 秒）で timeout される。別途 frontend build と Rust debug build が先行し、build 時間は環境依存（`--skip-build` で再利用可能）
 
 ### 採用しなかった候補と理由
@@ -358,7 +358,7 @@ L2 (v0.2.0) の 2 スコープ (`l2a-gui` / `l2b-installer`) が合流したリ�
 | Windows runner の増設 | 不要 | GUI の CI job は既存の `gui-rust` (windows-latest) と `gui-rust-linux` (ubuntu-latest) のままで、WSL E2E は CI に載せない |
 | Linux CI (`gui-rust-linux`) | 既存 job の範囲内 | Linux WebKitGTK 依存を入れて `cargo test --lib --no-default-features` を実行する。Xvfb / WebDriver / 実バイナリ起動は行わない |
 | WSL E2E の実行コスト | 開発者ローカルのみ | `scripts/wsl-gui-e2e.sh` はローカル実行前提。CI の runner 時間・分課金は増えない |
-| fixture の配布・取得コスト | なし | 合成動画を実行時に生成する（`scripts/e2e/prepare_workflow.py`）。試合動画 fixture を repo / CI に置かない |
+| fixture の配布・取得コスト | なし | 合成動画を実行時に生成する（`scripts/e2e/prepare-workflow.mjs`）。試合動画 fixture を repo / CI に置かない |
 | E2E 本体の実行上限 | 180 秒（既定） | `scripts/wsl-gui-e2e.sh` が `AE_E2E_TIMEOUT`（既定 180）で `scripts/e2e/gui-smoke.mjs` を timeout する。build 時間は別途（環境依存） |
 
 ### #671 確認項目との対応

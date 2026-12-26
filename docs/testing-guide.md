@@ -88,11 +88,11 @@ export ALLAGANEYE_SAMPLE_VIDEO_DIR=test-data
 
 ### VTuber 検証用 VOD (`ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER`)
 
-L3 の VTuber/masked 系 slow テスト（`tests/test_l3_phase2_parity.py` / `tests/test_vtuber_region_e2e.py` / `tests/test_vtuber_gt_regression.py` / `tests/test_areamap_slow.py` の masked ケース）は、`ALLAGANEYE_SAMPLE_VIDEO_DIR` とは別の VOD 置き場を `ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER` で参照する（未設定時の既定: `test-data/`）。
+L3 の VTuber/masked 系実動画テスト（`crates/allaganeye-cli/tests/gate_g1_obs_and_masked_baseline.rs` / `crates/allaganeye-cli/tests/gate_g3_vtuber_gt.rs` / `crates/allaganeye-core/tests/gate_g2_areamap.rs` の masked ケース）は、`ALLAGANEYE_SAMPLE_VIDEO_DIR` とは別の VOD 置き場を `ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER` で参照する（未設定時の既定: `test-data/`）。
 
 - 配置: `test-data/vtuber-*.mp4`（配信者別の FF14 FL VOD）と `test-data/masked-*.mkv`（masked 録画）。未配置の場合、該当テストは skip される
 - 空文字で設定した場合も未設定と同様に既定 path (`test-data/`) へフォールバックする（`os.environ.get(...) or` 規約で統一）
-- `tests/test_vtuber_gt_regression.py` は release gate **G3** ([`docs/release-process.md`](release-process.md) §レイヤーリリース受け入れゲート) の実体 (#895 P3 / PR #915)。6 source GT のうち gyawa のみ別 root を使い、`ALLAGANEYE_SAMPLE_VIDEO_DIR_GYAWA`（既定 `test-data/`）で解決する (#915 F18 で絶対 path 直書きを廃止)
+- `crates/allaganeye-cli/tests/gate_g3_vtuber_gt.rs` は release gate **G3** ([`docs/release-process.md`](release-process.md) §レイヤーリリース受け入れゲート) の実体 (#895 P3 / PR #915)。6 source GT のうち gyawa のみ別 root を使い、`ALLAGANEYE_SAMPLE_VIDEO_DIR_GYAWA`（既定 `test-data/`）で解決する (#915 F18 で絶対 path 直書きを廃止)
 - `ALLAGANEYE_VTUBER_GT_REQUIRE_ALL=1` を設定すると、VOD 不在による skip を fail に格上げできる。「6 source gate が silent に 5 source へ縮退」する事故の検出用 (#915 F18)
 
 ### 音声保全対象録画 (`test-data/audio-20260408.mkv`)
@@ -226,7 +226,7 @@ GPU テストを連続実行する際は、テスト終了後に 1 秒のクー�
 
 `allaganeye indicators` の走査は **チャンク並列 + ffmpeg 側 crop** になっている。
 速度の正は本節の実測値で、しきい値 (ワーカー上限 / 最小チャンク長) の SSoT は
-`allaganeye/video/indicator_scan.py` の docstring。
+`crates/allaganeye-core/src/video/indicator_scan.rs` のモジュールコメント。
 
 ### 測定条件 (2026-11-18)
 
@@ -246,7 +246,7 @@ GPU テストを連続実行する際は、テスト終了後に 1 秒のクー�
 
 **検出結果は完全一致** (9441 フレームの `(時刻, 種類, スコア)` が同一、
 イベント 30 件 / 30 件)。crop 導入後も一致するのは、切り出し座標を
-`band_crop_rect` 1 か所から取っているため (`tests/test_indicators.py` が pin)。
+`band_crop_rect`（`crates/allaganeye-core/src/video/indicators/layout.rs`）1 か所から取っているため (`crates/allaganeye-core/tests/indicators_layout_ops_tests.rs` の `band_crop_rect_and_validate_layout_for_frame_enforce_exact_endpoint_rounding` が pin)。
 
 ### ワーカー数のスケーリング (300 秒スライス)
 
@@ -264,7 +264,7 @@ GPU テストを連続実行する際は、テスト終了後に 1 秒のクー�
 ### スケール探索の絞り込み (#1147)
 
 走査のスケール倍率は ±5% の 3 段 (`0.95 / 1.00 / 1.05`) を既定にしている
-(SSoT は `allaganeye/video/indicators.py` の `_SCAN_SCALE_FACTORS`)。
+(SSoT は `crates/allaganeye-core/src/video/indicators/matcher.rs` の `SCAN_SCALE_FACTORS`)。
 ±20% の 7 段 (`_DEFAULT_SCALE_FACTORS`) は `match_text` の診断用に残している。
 
 #### GT 3 本での比較 (2026-11-18、GT ハーネスと同じ校正・同しきい値)
@@ -296,8 +296,8 @@ GPU テストを連続実行する際は、テスト終了後に 1 秒のクー�
 
 既知の弱点: キャリブレーション誤差が ±5% を超える録画では取り逃しうる。
 その場合は `--region` で手動指定するか、GT を追加して `_SCAN_SCALE_FACTORS` を
-再検討する (`tests/test_indicators.py` の
-`test_scan_scale_factors_reject_far_off_scales` が現在の許容幅を pin している)。
+再検討する (`crates/allaganeye-core/tests/indicators_vision_tests.rs` の
+`brightness_gating_precedes_location_and_scale_selection` が現在の許容幅 `[0.95, 1.00, 1.05]` を pin している)。
 
 ### 明度プリフィルタ (#1149)
 
@@ -306,7 +306,7 @@ GPU テストを連続実行する際は、テスト終了後に 1 秒のクー�
 `bright_fraction >= 0.45` は窓の中の割合を見ているので、バンド全体で足りなければ
 どの位置でも合格しえない (**判定を変えない**ことが保証される)。しきい値は
 **実際に照合するテンプレート**から毎回導出する (カスタムテンプレートでも同じ保証を保つ。
-SSoT は `allaganeye/video/indicators.py` の `_prefilter_threshold_for()`)。
+SSoT は `crates/allaganeye-core/src/video/indicators/matcher.rs` の `prefilter_threshold_for()`)。
 
 #### 実測 (2026-11-18、`obs-20260116_1.mp4`、8 ワーカー + ±5% 3 段)
 
@@ -586,7 +586,7 @@ full pass を回す（`gateSource=merge-base-fallback`）。それすら解決�
 前提は通常の差分モードと同じで、この worktree の `.mutator/full-run.json`（marker）が有効で、設定が
 一致すること（fresh clone / 設定変更 / 他 PR の設定変更で初回 full。基準が決まればゲート付き）。
 
-結合テストは [`tests/scripts/test_mutation_wrapper_base_fallback.py`](../tests/scripts/test_mutation_wrapper_base_fallback.py)。
+結合テストは [`scripts/tests/mutation-wrapper-base-fallback.test.mjs`](../scripts/tests/mutation-wrapper-base-fallback.test.mjs)。
 
 > **削除だけの差分は 0 件になる**: mutator の `--since` は「新しい側の行」に立つ mutant を選ぶ。
 > デッドコード削除だけの PR では 1 pass 目（ゲート）が `0 in the diff` になり、ゲートは実質空振りする
@@ -694,7 +694,7 @@ full run は **1 時間規模**（2026-11-26 に `--concurrency 32` で typechec
 
 **`reason` にはソース行番号を書かない** (#1199): 行番号は行の増減で必ずずれる。関数名・条件式・
 シンボル名で書く（`where` は mutator が自動生成する位置情報なので対象外）。
-`tests/scripts/test_mutator_accepted_reasons.py` が `gui/mutator.accepted.json` の `reason` に
+`scripts/tests/mutator-accepted-reasons.test.mjs` が `gui/mutator.accepted.json` の `reason` に
 ソース行番号が無いことを検査する。
 
 **accept を外す前に確認する** (#1167 の後始末 / #1185 の教訓): 台帳を書く計測が

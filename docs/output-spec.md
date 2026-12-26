@@ -12,15 +12,15 @@
 
 ### detect コマンドの適用境界
 
-マトリクスは元々 `split` を対象に作成されたため、`detect` を対象に加えるにあたり **全 19 行を `allaganeye/commands/detect.py` の実行経路に対して突合した** (#862)。以下の 5 点を除き、残る行は split と同一のヘルパ (`_print_environment_header` / `_display_cache_hit_params` / `_resolve_gpu_mode_with_probe` / `_run_detection` / `_print_detection_stats` / `_display_results` / `_display_gaps` / `_emit_total_time`) を detect も呼ぶため、**表の値がそのまま detect にも適用される**。
+マトリクスは元々 `split` を対象に作成されたため、`detect` を対象に加えるにあたり **全 19 行を `crates/allaganeye-cli/src/commands/detect.rs` の実行経路に対して突合した** (#862)。以下の 5 点を除き、残る行は split と同一のヘルパ群（`crates/allaganeye-core/src/pipeline/{display,helpers,split_matches}.rs`）を detect も呼ぶため、**表の値がそのまま detect にも適用される**。
 
 detect に該当しない行 (この 4 点で網羅):
 
-- **行 6 (`Dry-run 通知`)**: `detect` に `--dry-run` オプションは存在しない (`allaganeye/cli.py` 参照)。`--dry-run` 系列の列 (3 列) は detect では意味を持たない
-- **行 11 のうち `Splitting` elapsed**: `Splitting: N matches, Xs` (2 space indent 付き) は `_emit_splitting_elapsed` (`allaganeye/commands/split_matches.py` で定義) が出力し、その呼び出し元は `run_split` (cache hit / cache miss の 2 経路) と `run_split_from_metadata` (`split --from-metadata`) の計 3 箇所、すなわち**分割フェーズを実行する split 側の経路のみ**。detect (`allaganeye/commands/detect.py` の `run_detect`) は `_print_detection_stats` のみを呼び `_emit_splitting_elapsed` を一切呼ばないため、`Pass 1` / `Pass 2` / `Scorebar` / Filter drop 内訳は出力されるが `Splitting` elapsed は出力されない
+- **行 6 (`Dry-run 通知`)**: `detect` に `--dry-run` オプションは存在しない (`crates/allaganeye-cli/src/cli.rs` 参照)。`--dry-run` 系列の列 (3 列) は detect では意味を持たない
+- **行 11 のうち `Splitting` elapsed**: `Splitting: N matches, Xs` (2 space indent 付き) は split 側の実行経路（`crates/allaganeye-core/src/pipeline/split_matches.rs` の `run_split_with_hooks` / `run_split_from_metadata_with_hooks` が呼ぶ `emit_elapsed`。呼び出し元は `crates/allaganeye-cli/src/commands/split.rs`）のみが出力する。detect (`crates/allaganeye-cli/src/commands/detect.rs` の `run_detect`) は検知統計のみを出力するため、`Pass 1` / `Pass 2` / `Scorebar` / Filter drop 内訳は出力されるが `Splitting` elapsed は出力されない
 - **行 16 (`Splitting` 進捗バー)**: 分割フェーズが存在しないため detect では常に非出力
 - **行 17 のうち `Output: <dir>` + ファイル一覧**: 分割フェーズが存在しないため detect では出力されない。`Metadata: <path>` のみ detect も出力するが、`show` が真のとき (= `-q` でも `--progress-format json` でもないとき) に限る (`run_detect` 末尾の `if show:` ガード)
-- **行 15a (ディスク空き容量 warning)**: 出力ファイルを書かないため detect では容量検査そのものを行わない。`_check_disk_space` の呼び出しは `allaganeye/commands/split_matches.py` の 3 箇所 (`run_split` の cache hit / cache miss と `run_split_from_metadata`) だけで、`allaganeye/commands/detect.py` には**関数の参照が 1 つも無い** (#933)
+- **行 15a (ディスク空き容量 warning)**: 出力ファイルを書かないため detect では容量検査そのものを行わない。`check_disk_space_with_free` (`crates/allaganeye-core/src/pipeline/helpers.rs`) を呼ぶ `check_disk_budget` の呼び出しは `crates/allaganeye-core/src/pipeline/split_matches.rs`（`run_split_with_hooks` / `run_split_from_metadata_with_hooks`）だけで、`crates/allaganeye-cli/src/commands/detect.rs` には**関数の参照が 1 つも無い** (#933)
 
 行 12a (`Region:`) は #908 で後から追加した行のため上記 #862 突合には含まれないが、split (`run_split`) / detect (`run_detect`) が同一のガード条件 (`if captured_region is not None:`) で出力するため、**表の値がそのまま detect にも適用される**。この行だけは `_print_detection_stats` の内側ではなく呼び出し元に置かれており (行 11 / 行 12 は同ヘルパ内)、それが #862 PR-A の突合をすり抜けた原因。
 
@@ -32,7 +32,7 @@ detect に該当しない行 (この 4 点で網羅):
 
 ### `split --from-metadata` の適用境界
 
-`split --from-metadata <metadata.json>` (#463) は検知フェーズを skip する第 3 の実行経路 (`allaganeye/commands/split_matches.py` の `run_split_from_metadata`) で、`run_split` とは別の出力プロファイルを持つ。
+`split --from-metadata <metadata.json>` (#463) は検知フェーズを skip する第 3 の実行経路 (`crates/allaganeye-core/src/pipeline/split_matches.rs` の `run_split_from_metadata`) で、`run_split` とは別の出力プロファイルを持つ。
 
 - **非出力**: 行 1-10 (環境ヘッダ / HW info / `Probing:` / Metadata 詳細 / `Auto-adjusted` / Dry-run 通知 / Cache hit params / GPU mode / 検知パラメータ summary / 検知進捗バー)、行 11 のうち検知統計部分 (`Pass 1` / `Pass 2` / `Scorebar`)、行 12 (Filter drop 内訳) / 行 12a (`Region:`) / **行 12b-12e (masked / vtuber の検知統計)** / 行 13 (`Detected N match(es)`) / 行 14 (Match 一覧) / 行 15 (Gap 一覧)。いずれも検知を行わないため (`run_split_from_metadata` は `_print_detection_stats` を呼ばない)
 - **出力**: 行 16 (`Splitting` 進捗バー) / 行 17 (`Output:` + ファイル一覧 + `Metadata:`) / 行 11 のうち `Splitting` elapsed (`_emit_splitting_elapsed`) / **行 15a (ディスク空き容量 warning)** / 行 18 (`Total:`) / 行 19 系エラー表示
@@ -69,7 +69,7 @@ Error: --quiet and --verbose are mutually exclusive
 
 | 直交フラグ | マトリクスへの影響 |
 | --- | --- |
-| `--gpu` / `--no-gpu` | **明示指定時は行 8 (`Auto-selected ... mode`) が非出力**になる (`crates/allaganeye-core/src/pipeline/helpers.rs` の `resolve_gpu_mode_with_probe` が auto 判定に入る前に early return するため)。`--gpu` かつ vendor 解決時は行 8a (`GPU vendor: <vendor>`) のみ出力、`--no-gpu` では行 8 / 8a とも非出力。他行は影響なし。`--gpu` と `--no-gpu` は相互排他 (#419) |
+| `--gpu` / `--no-gpu` | **明示指定時は行 8 (`Auto-selected ... mode`) が非出力**になる (`crates/allaganeye-core/src/pipeline/helpers.rs` の `resolve_gpu_mode_with_available` が auto 判定に入る前に early return し、呼び出し元の `split_matches.rs` / `detect.rs` が戻り値を見て出力するため。公開ラッパーは `resolve_gpu_mode_with_probe`)。`--gpu` かつ vendor 解決時は行 8a (`GPU vendor: <vendor>`) のみ出力、`--no-gpu` では行 8 / 8a とも非出力。他行は影響なし。`--gpu` と `--no-gpu` は相互排他 (#419) |
 | `--gpu-vendor` | 行 8a の `<vendor>` 値のみ変化。未実装 / probe 未検出の vendor 指定は exit 5 (#546 / #553 / #550 / #582) |
 | `--no-cache` | 行 7 (Cache hit params) と行 13 の `(cached)` サフィックスが常に非出力。他行は影響なし |
 | `--vtuber` | 行 9 の `vtuber=on` トークンに反映。`--vtuber` 採用 run の verbose 検知統計に **行 12d / 12e** が追加される (#895)。`--vtuber` が縮退 (V0 失敗等) した場合は timeline 統計行は出力されず通常 pass 1/2 統計に戻る。cache ヒット時 (行 7) は `vtuber_algo=N` トークンが `masked_fallback` 直後に挿入される (vtuber 影響 run のみ) |
@@ -130,10 +130,10 @@ Error: --quiet and --verbose are mutually exclusive
   - **cache hit 時**: `captured_region` は cache 記録値から復元される (split は `_split_and_write_metadata` へ `capture_regions=hit.capture_regions` を渡し、detect は `captured_region = hit.capture_regions` を代入する) が、cache-hit 分岐は `Region:` 行に到達する前に return / スキップするため **表示されない**。split は cache-hit 分岐 (`run_split` の `if hit is not None:`) がブロック末尾の `return` で抜けるため `Region:` のガードに到達しない。detect は `Region:` 出力ガードが cache-miss ブロック (`run_detect` の `if boundaries is None:`) の**内側**にあるため、cache hit ではブロックごとスキップされる。`--no-cache` を付ければ cache miss 扱いになり出力される
 - **行 12b-12e が「cache miss 時のみ」なのは行 12a と同じ理由**による。4 行はいずれも `_print_detection_stats` が出力し、その呼び出しガードは `if verbose and show and detect_stats is not None:` で、`detect_stats` は `verbose` のときだけ dict になる (`detect_stats = {} if verbose else None`)。cache hit 分岐はこのガードに到達する前に return / スキップするため表示されない
 - **行 12b-12e が「採用時のみ」なのは、統計 key が経路ごとに書き分けられているため**。表の凡例より強い条件が付くので個別に記す:
-  - **行 12b / 12c (masked)**: `masked_segments_dropped` / `masked_l2_zero_gap_merges` を書くのは masked fallback の経路 (`allaganeye/video/detector.py`) だけで、かつ**カウンタが 0 なら行を出さない** (健全な run で 0 行のノイズを出さないため)。**vtuber 経路では出力されない** — `allaganeye/video/vtuber_timeline.py` の V4 検証は専用の local stats を使って呼ばれ、main stats への key 混入と verbose 二重表示を避けている。V4 の drop 数は行 12e の `V4: N dropped` 側へ translate される
+  - **行 12b / 12c (masked)**: `masked_segments_dropped` / `masked_l2_zero_gap_merges` を書くのは masked fallback の経路 (`crates/allaganeye-core/src/video/masked.rs`) だけで、かつ**カウンタが 0 なら行を出さない** (健全な run で 0 行のノイズを出さないため)。**vtuber 経路では出力されない** — `crates/allaganeye-core/src/video/vtuber_timeline.rs` の V4 検証は専用の local stats を使って呼ばれ、main stats への key 混入と verbose 二重表示を避けている。V4 の drop 数は行 12e の `V4: N dropped` 側へ translate される
   - **行 12d / 12e (vtuber)**: `if "vtuber_timeline_probes" in stats:` の**単一ガード配下**にあるので 2 行は常に同時に出る。key を書くのは V2 が非空を保証した後で、**縮退時 (V4 が全 segment を drop) は書いた key を pop する**ため、band-crop path へ fall back した run の verbose に放棄した統計は残らない
 - **行 15a が stderr かつ `-v` 非依存なのは**、`_check_disk_space` の warning ガードが `if estimated > free * _DISK_SPACE_WARNING_RATIO and show:` (`show` = `not quiet`) であり verbose を見ないため。`--dry-run` 系列が `-` なのは、cache hit / cache miss どちらの経路でも **dry-run の early return が `_check_disk_space` の呼び出しより前**にあり、容量検査そのものに到達しないため (行 16-17 と同じ理由)。推定サイズが空き容量を**超える**場合は warning ではなく exit 1 のエラーになるので、本行は「超えないが 80% を超えた」場合だけの行である
-- 行 8 / 行 8a は `allaganeye/commands/split_matches.py` の `_resolve_gpu_mode_with_probe` が出力する。行 8 は **`--gpu` / `--no-gpu` いずれも未指定 (auto 判定) のときだけ**出力される。行 8a は「GPU 経路が採用され (auto 判定で GPU 選択、または `--gpu` 明示)」かつ「vendor が解決できた (`_select_gpu_vendor` が非 `None`)」の AND 条件でのみ出力される。vendor 未解決時は `-hwaccel auto` に縮退し行 8a は出ない
+- 行 8 / 行 8a の判定は `crates/allaganeye-core/src/pipeline/helpers.rs` の `resolve_gpu_mode_with_available`（公開ラッパーは `resolve_gpu_mode_with_probe`）が行い、戻り値を受けた呼び出し元（`split_matches.rs` の `run_split_with_hooks` / `detect.rs` の `run_detect_with_hooks`）が出力する。行 8 は **`--gpu` / `--no-gpu` いずれも未指定 (auto 判定) のときだけ**出力される。行 8a は「GPU 経路が採用され (auto 判定で GPU 選択、または `--gpu` 明示)」かつ「vendor が解決できた (`crates/allaganeye-core/src/video/gpu_detector.rs` の `select_gpu_vendor` が非 `None`)」の AND 条件でのみ出力される。vendor 未解決時は `-hwaccel auto` に縮退し行 8a は出ない
 - 行 6 (`Dry-run 通知`) で default / `-v` / `-q` 列が `-` なのは、これらの組合せでは `--dry-run` 自体が指定されていないため「通知する場面が存在しない」という意味
 - 行 16-17 で `--dry-run` 系列が `-` なのは、dry-run は分割処理を skip するため split 出力・Splitting バーが発生しない
 - 行 19 の `stderr` は「該当モードで該当フォーマットのエラーメッセージが stderr に出る」を意味し、エラーが発生した場合にのみ到達する条件行
@@ -223,8 +223,8 @@ Metadata: <metadata.json path>
 
 | 提示先 | 形式 | 実装 |
 | --- | --- | --- |
-| `--json` の `output_path` | **絶対パス + POSIX 区切り** (`/`) | `Path(os.path.abspath(output_path)).as_posix()` (`allaganeye/export/schema.py` の `ProgressEvent.result`) |
-| 完了行 `[OK] match NNN -> <path>` | **絶対パス + プラットフォーム固有の区切り** (Windows は `\`) | 上記 payload を `Path(str(...))` で再構成 (`allaganeye/commands/export.py` / `allaganeye/commands/minimap.py`) |
+| `--json` の `output_path` | **絶対パス + POSIX 区切り** (`/`) | `crates/allaganeye-core/src/export/schema.rs` の `ProgressEvent::result` |
+| 完了行 `[OK] match NNN -> <path>` | **絶対パス**（現行 Rust CLI は `PathBuf::from` でそのまま `display()` するため、Windows でも `/` が残りうる） | 上記 payload の `output_path` を `PathBuf::from` へ渡して表示 (`crates/allaganeye-cli/src/commands/export.rs` / `crates/allaganeye-cli/src/commands/minimap.rs`) |
 | GUI | **パスを受け取らない (本契約の適用外)** | Rust 側は wire event の `output_path` を deserialize するが、フロントへ転送する `ExportProgress` (`gui/src-tauri/src/cli_runner/mod.rs`) に**パス field が無い**ため破棄される。GUI が画面に出す出力先はユーザーが指定した値そのもので、本契約の絶対化は**効いていない** (追跡: #968) |
 
 **規約の要点**:
@@ -239,7 +239,7 @@ Metadata: <metadata.json path>
 
 **name-pattern sandbox 検証の層構造 (#930 + #937)**: CLI の出力パス検証は preflight の文字列・解決パス検査だけでは塞げない経路 (hardlink / 8.3 短縮名 / 予約デバイス名) があるため、**判定の置き場所**を 3 層に分けている。
 
-1. **preflight (書き込み前・文字列/解決パス)**: `resolve_output_paths` が ①出力ディレクトリ外への脱出 ②source video への上書き ③同一ファイルへの衝突 (大文字小文字・`..`・末尾 dot/space は `_identity_key` で fold) ④Windows 不正名 (`:` = NTFS ADS、`#930`) ⑤`--name-pattern` の展開結果で成分が末尾のドット / 空白で終わる名前 (Windows が開くと取り除かれ別名と衝突するため、ae-eval5 runner-05) ⑥予約デバイス名 (`NUL`/`CON`/`PRN`/`AUX`/`COM1-9`/`LPT1-9`、`#937` (a))、⑦一時ファイルの命名規則 `.allaganeye-part.<名前>.<12桁hex>.part<suffix>` に一致する最終名 (書き出し中の一時ファイル用の予約名) を exit 5 で拒否。`allaganeye/export/pool.py` の `_render_and_sandbox` / `resolve_output_paths`
+1. **preflight (書き込み前・文字列/解決パス)**: `resolve_output_paths` が ①出力ディレクトリ外への脱出 ②source video への上書き ③同一ファイルへの衝突 (大文字小文字・`..`・末尾 dot/space は `identity_key` で fold) ④Windows 不正名 (`:` = NTFS ADS、`#930`) ⑤`--name-pattern` の展開結果で成分が末尾のドット / 空白で終わる名前 (Windows が開くと取り除かれ別名と衝突するため、ae-eval5 runner-05) ⑥予約デバイス名 (`NUL`/`CON`/`PRN`/`AUX`/`COM1-9`/`LPT1-9`、`#937` (a))、⑦一時ファイルの命名規則 `.allaganeye-part.<名前>.<12桁hex>.part<suffix>` に一致する最終名 (書き出し中の一時ファイル用の予約名) を exit 5 で拒否。`crates/allaganeye-core/src/export/pool.rs` の `resolve_output_paths` / `identity_key`
 2. **worker 再検証 + source hardlink ガード (書き込み直前)**: `export_matches` が per-match で層 1 を再検証 (preflight を通らない caller = GUI / in-process の最終防壁) し、さらに書き込み対象が **source video の hardlink alias** (`st_dev`/`st_ino` 一致) なら書き込み前に拒否 (#937 (b))。path 比較では見えない「出力名 = source の別名」による入力 truncate を防ぐ
 3. **post-write identity 検証 (書き込み後)**: `_verify_written_identity` が成功出力の実ファイルを (st_dev, st_ino) で突合し、**hardlink pair / NTFS 8.3 短縮名 alias** を exit 5 で報告 (#937 (b))。preflight は出力ファイルが未作成のため原理的に見えない経路の事後検出 (事前拒否ではなく「成功と誤報告しない」)
 
@@ -339,7 +339,7 @@ metadata write-back より後に公開するので、CAS 衝突 (exit 6) のと�
 
 ### `--json` モード出力行 (crop モード)
 
-`--json` フラグ指定時、stdout の各行は JSON オブジェクト 1 件（JSON Lines 形式）。GUI subprocess が parse する。crop モードの wire protocol は `export` コマンドと同一実装 (`allaganeye/export/pool.py` / `allaganeye/export/schema.py`) を共有するため、イベント種別を増減する変更は本節と [`docs/cli-spec.md` §「Wire protocol (`--json` モード)」](cli-spec.md) の両方を同 PR で更新する:
+`--json` フラグ指定時、stdout の各行は JSON オブジェクト 1 件（JSON Lines 形式）。GUI subprocess が parse する。crop モードの wire protocol は `export` コマンドと同一実装 (`crates/allaganeye-core/src/export/pool.rs` / `crates/allaganeye-core/src/export/schema.rs`) を共有するため、イベント種別を増減する変更は本節と [`docs/cli-spec.md` §「Wire protocol (`--json` モード)」](cli-spec.md) の両方を同 PR で更新する:
 
 - `{"type":"progress","match_index":N,"percent":P,"stage":"encoding"|"done"}` — encode 進捗。1 match につき複数行 emit される (`stage` は encode 中が `"encoding"`、完了時に `percent=100.0` で `"done"`)
 - `{"type":"result","match_index":N,"output_path":"...","duration_ms":N,"encoder_used":"h264_nvenc"|"libx264"|...}` — 1 match 成功

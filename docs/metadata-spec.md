@@ -121,7 +121,7 @@ GUI export 画面は `system_info.gpu_vendors_available` / `vendor_preference` /
 
 #### `system_info` の GPU field のみ (OS/CPU/Memory は対象外)
 
-`metadata.json` の `system_info` は **GPU field のみ** (`gpu_vendors_available` / `gpu_vendor_used` / `vendor_preference` / `gpu`) を保持する。Python 側の `allaganeye/system_info.py` には他にも CPU info / OS info / memory / disk 等を取得する helpers があるが、それらは **CLI `-v` verbose header 用**で、`metadata.json` には書き込まれない。
+`metadata.json` の `system_info` は **GPU field のみ** (`gpu_vendors_available` / `gpu_vendor_used` / `vendor_preference` / `gpu`) を保持する。Rust 側の `crates/allaganeye-core/src/system_info.rs` には他にも CPU info / memory / disk 等を取得する helpers があるが、それらは **CLI `-v` verbose header 用**で、`metadata.json` には書き込まれない。
 
 GUI 側で OS/CPU/Memory/Disk 等の環境情報が必要な場合 (例: bug_report.yml `environment` placeholder format) は metadata から取らずに **Tauri 側で別途 probe** する (例: `probe_environment_info` + `sysinfo` crate、#669 PR #726 で実装)。metadata.system_info を OS/CPU 等で拡張するのは schema 互換性を切る big change のため避ける。
 
@@ -460,24 +460,24 @@ GUI による初回 `[適用]` 時のみ作成。
 
 ### migration policy
 
-- **Python 側** (`allaganeye/detection/migrations.py`):
+- **Rust CLI 側** (`crates/allaganeye-core/src/detection/migrations.rs`):
   - `CURRENT_SCHEMA_VERSION` が現在の版 (`"1"`)
-  - `MIGRATIONS: dict[str, Callable]` に `from_version -> fn` を登録
-  - `check_schema_version(payload, source)` が read_metadata から呼ばれ、未知の version を `InputFileError` で拒否 / 既知 legacy は accept
-  - `apply_migrations(payload)` で登録済みチェーンを辿って現行版に昇格 (現状 v1 のみなので no-op)
+  - migration レジストリに `from_version -> fn` を登録
+  - `check_schema_version` が読み込み時に呼ばれ、未知の version を拒否 / 既知 legacy を accept
+  - `apply_migrations` で登録済みチェーンを辿って現行版に昇格 (現状 v1 のみなので no-op)
 - **GUI 側** (`gui/src/types/metadata.schema.ts`):
   - zod: `schema_version: z.literal(SCHEMA_VERSION).optional()` — 欠落 or `"1"` のみ accept、それ以外は reject
   - 新規書き込み時 (GUI 単体では行わないが、CLI の apply 後に自動付与)
-- **読み込み挙動の一致**: Python `read_metadata` と GUI zod は両方とも「欠落 ok、`"1"` ok、他は error」で統一
+- **読み込み挙動の一致**: Rust CLI と GUI zod は「欠落 ok、`"1"` ok、他は error」を基本とする（なお `check_schema_version_with_registry` は `null` を許容し、`apply_migrations_with_registry` と GUI zod は `null` を拒否する）
 
 ### 新しい版を追加する手順
 
-1. `CURRENT_SCHEMA_VERSION` を `"2"` に更新 (`allaganeye/detection/migrations.py`)
-2. `MIGRATIONS["1"] = migrate_v1_to_v2` を追加 (v1 payload を v2 に変換する関数)
-3. `_build_metadata_payload` の `"schema_version": "1"` を `"2"` に更新 (`allaganeye/commands/split_matches.py`)
+1. `CURRENT_SCHEMA_VERSION` を `"2"` に更新 (`crates/allaganeye-core/src/detection/migrations.rs`)
+2. v1 payload を v2 に変換する migration 関数を同ファイルへ登録
+3. `build_metadata_payload` の `"schema_version": "1"` を `"2"` に更新 (`crates/allaganeye-core/src/pipeline/metadata.rs`)
 4. zod の `SCHEMA_VERSION` を `"2"` に更新 (`gui/src/types/metadata.schema.ts`)
 5. 本 doc の版数の表を更新
-6. テスト: `tests/test_migrations.py` に migration 関数単体 + end-to-end 読み込みテスト
+6. テスト: `crates/allaganeye-core/tests/detection_tests.rs`（`check_schema_version_cases` / `apply_migrations_cases_and_guards` 等の単体テスト）および `crates/allaganeye-core/tests/oracle_detection_3_1b.rs`（parity 検証）へ追加する
 
 ## 排他管理 (mtime 検知、#514)
 
@@ -649,4 +649,4 @@ malformed な entry (dict でない / `match_index` 欠落) も黙って捨て�
 - [docs/design/README.md](design/README.md) — GUI 設計仕様
 - [gui/src/types/metadata.ts](../gui/src/types/metadata.ts) — GUI 側 TS 型定義
 - [gui/src/types/metadata.schema.ts](../gui/src/types/metadata.schema.ts) — zod schema
-- [allaganeye/detection/metadata_writer.py](../allaganeye/detection/metadata_writer.py) — Python 側 read/write
+- [crates/allaganeye-core/src/detection/metadata_writer.rs](../crates/allaganeye-core/src/detection/metadata_writer.rs) — Rust CLI 側 read/write

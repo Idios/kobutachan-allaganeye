@@ -171,7 +171,7 @@ allaganeye split your_recording.mkv --sample-interval 2.0
 allaganeye split your_recording.mkv --workers 16
 ```
 
-デフォルトでは CPU コア数に応じたワーカー数が自動設定されます（上限は実装側の cap に従います。正は `allaganeye/video/detector.py` の `_resolve_workers` docstring）。通常は変更不要ですが、他のプロセスとリソースを共有する場合は下げることも検討してください。
+デフォルトでは CPU コア数に応じたワーカー数が自動設定されます（上限は実装側の cap に従います。正は `crates/allaganeye-core/src/video/scorebar.rs` の `resolve_workers`）。通常は変更不要ですが、他のプロセスとリソースを共有する場合は下げることも検討してください。
 
 **対処 3: `--gpu` で GPU アクセラレーションを使う**
 

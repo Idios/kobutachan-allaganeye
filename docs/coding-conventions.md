@@ -90,8 +90,8 @@ Conventional Commits 形式:
 
 - 各行は `SSoT` / `複製 spot` / `mode` / `gate` / `status` を宣言する
 - `mode` は `generated` / `checked` / `runtime-extract` / `prose-only` のいずれか。**機械検証しない選択は `prose-only` として理由付きで明示する** (「検査してゼロ」と「検査しなかった」を区別するため)
-- `status` が `active` の行は gate が実装済みでなければならない。未実装のまま `active` と書くと宣言カタログ検査（`scripts/check-declarations.mjs`。移行完了までは `scripts/check_declarations.py` と共存）が落ちる (守られていないのに守られているように見える状態を作らない)
-- 行を削除しても checker は 0 を返す (行の削除は drift ではなく「未登録クラス」である)。**id 集合は `scripts/tests/check-declarations.test.mjs`（移行完了までは `tests/scripts/test_check_declarations.py` と共存）が pin する**ため、消失はそちらで検出される
+- `status` が `active` の行は gate が実装済みでなければならない。未実装のまま `active` と書くと宣言カタログ検査（`scripts/check-declarations.mjs`、`PR 3-8f2` までは旧 Python 検査も共存）が落ちる (守られていないのに守られているように見える状態を作らない)
+- 行を削除しても checker は 0 を返す (行の削除は drift ではなく「未登録クラス」である)。**id 集合は `scripts/tests/check-declarations.test.mjs`（`PR 3-8f2` までは旧 Python テストも共存）が pin する**ため、消失はそちらで検出される
 - 新しい規約・宣言を足す PR は、台帳に行を足すか `prose-only` の理由を書く
 - **行番号参照の禁止**: living doc で `path:行番号` 形式の参照を書かない。行番号は必ず腐る (実測: `docs/axum-video-server.md` の 43 件がすべて同一 commit 内で 2 行以上ずれていた)。symbol 名で参照し、rename は `scripts/check-doc-code-refs.mjs` の symbol 検査に任せる。履歴記録 (`docs/superpowers/**` 等) は当時の記録なので対象外 (`line-refs` gate)
 

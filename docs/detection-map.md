@@ -188,6 +188,6 @@ cache key は `vtuber_algo` (`VTUBER_ALGO_VERSION`) で管理し、検出出力�
 
 ### 5.6 `presence.rs` 資産 (spec §10)
 
-- `compare_segments` (`tests/presence_harness.py`) / GT 突合ハーネス → 検証インフラとして存続。
+- VTuber GT 突合ハーネス → Rust 統合テスト `crates/allaganeye-cli/tests/gate_g3_vtuber_gt.rs` として存続。
 - `localize_present_at` → Stage 2 分類で再利用。
 - `scan_presence_with` / `segment_presence` / `detect_matches_by_presence` → VTuber + 診断専用に降格 (OBS production 経路では使わない)。
