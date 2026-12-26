@@ -29,7 +29,7 @@ description: "PR レビュー時に元 issue の受け入れ条件を一件ず�
 ### 抽出コマンド（標準）
 
 ```bash
-gh pr view <PR番号> --json closingIssuesReferences,body | python3 -c 'import json,re,sys; d=json.load(sys.stdin); nums={int(x["number"]) for x in (d.get("closingIssuesReferences") or []) if "number" in x}; body=(d.get("body") or "").replace("\r\n","\n").replace("\r","\n"); body=re.sub(r"(?m)^ {0,3}(`{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1`*[ \t]*$|\Z)","",body); body=re.sub(r"(?m)^ {0,3}(~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1~*[ \t]*$|\Z)","",body); body=re.sub(r"<!--.*?-->","",body,flags=re.S); [nums.add(int(n)) for ln in body.splitlines() if (m:=re.match(r"^ {0,3}(?:[-*+][ \t]+)?Refs?\b[: \t]*((?:#\d+(?:[ \t,/\u30fb]+#\d+)*))",ln,re.I)) for n in re.findall(r"#(\d+)",m.group(1))]; [print(n) for n in sorted(nums)]'
+gh pr view <PR番号> --json closingIssuesReferences,body | node -e 'const d=JSON.parse(require("fs").readFileSync(0,"utf8"));const nums=new Set((d.closingIssuesReferences||[]).filter(x=>x&&Number.isInteger(x.number)&&x.number>0).map(x=>x.number));let b=(d.body||"").replace(/\r\n|\r/g,"\n");b=b.replace(/^ {0,3}(`{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1`*[ \t]*$|(?![\s\S]))/gm,"");b=b.replace(/^ {0,3}(~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1~*[ \t]*$|(?![\s\S]))/gm,"");b=b.replace(/<!--[\s\S]*?-->/g,"");for(const ln of b.split(/\n|\u2028|\u2029/)){const m=ln.match(/^ {0,3}(?:[-*+][ \t]+)?Refs?\b[: \t]*((?:#\d+(?:[ \t,/\u30fb]+#\d+)*))/i);if(m)for(const n of m[1].matchAll(/#(\d+)/g))nums.add(Number(n[1]));}for(const n of [...nums].sort((a,c)=>a-c))console.log(n);'
 ```
 
 ### 元 issue が 0 件の PR の扱い（統一文言）
@@ -59,7 +59,7 @@ gh pr view <PR番号> --json closingIssuesReferences,body | python3 -c 'import j
 3. 1 件以上なら、各 issue について `## 受け入れ条件` 節を取得する:
 
 ```bash
-gh issue view <ISSUE番号> --json body | python3 -c 'import json,sys; b=(json.load(sys.stdin).get("body") or "").replace("\r\n","\n"); print(b.split("## 受け入れ条件")[1].split("\n## ")[0].strip() if "## 受け入れ条件" in b else "NO ACCEPTANCE CRITERIA FOUND")'
+gh issue view <ISSUE番号> --json body | node -e 'const b=(JSON.parse(require("fs").readFileSync(0,"utf8")).body||"").replace(/\r\n|\r/g,"\n");const m=b.match(/^## 受け入れ条件[ \t]*$/m);console.log(m?b.slice(m.index+m[0].length).split(/\n## /)[0].trim():"NO ACCEPTANCE CRITERIA FOUND");'
 ```
 
 - 複数 issue を束ねている PR は、各 issue の受け入れ条件を独立に扱う（`1137-AC1` のように issue 番号プレフィックス付きで採番し、単一の 4 列表へ並べる。standalone の報告では issue ごとの見出し分けも可）。
@@ -71,7 +71,7 @@ gh issue view <ISSUE番号> --json body | python3 -c 'import json,sys; b=(json.l
 
 | ID | 条件 | 実証 (diff / test / log) | 判定 |
 | --- | --- | --- | --- |
-| AC1 | (受け入れ条件をそのまま引用) | `<ファイル:範囲>` / `<test_*.py::test_*>` / 実行ログ | `○ / × / partial / n-a` |
+| AC1 | (受け入れ条件をそのまま引用) | `<ファイル:範囲>` / `<test_name>` / 実行ログ | `○ / × / partial / n-a` |
 
 **1 項目でも対応 diff / テストが示せない場合は `×` または `partial` とし、LGTM にしない。**
 

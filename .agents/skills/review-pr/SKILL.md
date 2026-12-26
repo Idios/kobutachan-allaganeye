@@ -22,7 +22,7 @@ description: "PR をレビュー（base 同期確認・受け入れ条件ゲー�
 
 ## 0. 要求 (contract、#1188 と同型)
 
-本 skill が PR レビューの終了条件として**保証する**収束ゲートの要求。発火点の機械検査は `tests/scripts/test_skill_record_verification.py` が本表を読んで行う。
+本 skill が PR レビューの終了条件として**保証する**収束ゲートの要求。発火点の機械検査は `scripts/tests/skill-record-verification.test.mjs` が本表を読んで行う。
 
 | ID | 要求 | 発火行に含む語 |
 | --- | --- | --- |
@@ -71,7 +71,7 @@ gh pr diff <PR番号>
 2. 補助チェック:
    - 差分と PR 本文の記述が一致している（無関係な変更の混入なし。実質追加行数 < 150 行かつ外部入力境界・metadata スキーマ・CLI オプションの追加・変更を含まず俯瞰レビュー非該当の小規模変更では `docs/l2-workflow.md` §「PR body 規約」の **Fast-Track** 定型本文を認める）
    - 変更に対応するテストがある（新規関数・バグ修正の再現テスト・UI/出力変更の実サンプル）
-   - 複数 issue 束ね時の合理性・Phase 分割時の子 issue リンクが親 issue と PR 本文の両方にある（実質対象ファイル数 `> 30` または実質追加行数 `> 1,000` の場合は `scripts/check_scope.py --base` の Phase 分割検討または `--allow-large` 承認理由の記載を確認）
+   - 複数 issue 束ね時の合理性・Phase 分割時の子 issue リンクが親 issue と PR 本文の両方にある（実質対象ファイル数 `> 30` または実質追加行数 `> 1,000` の場合は `scripts/check-scope.mjs --base` の Phase 分割検討または `--allow-large` 承認理由の記載を確認）
    - `Closes` / `Fixes` / `Resolves` キーワードが含まれていない（Iron Law 4）
 
 ### 4. CI ステータス確認
@@ -150,18 +150,8 @@ Step 6「1 行記録」に必ずどちらか 1 行を書く（CI `validate-check
 
 | glob | 含まれる理由 |
 | --- | --- |
-| `allaganeye/video/detector.py` | 暗転検知 Pass 1 / 2 本体 |
-| `allaganeye/video/gpu_detector.py` | GPU チャンク並列デコード |
-| `allaganeye/video/capture_region.py` | 検出 ROI 解決 |
-| `allaganeye/video/presence.py` | presence 検出エンジン |
-| `allaganeye/video/scorebar.py` | 暗転分類 + 音声昇格 |
-| `allaganeye/video/vtuber_timeline.py` | VTuber timeline 検出 V0-V4 |
-| `allaganeye/video/probe_state.py` | probe 失敗縮退の契約型 |
-| `allaganeye/video/splitter.py` | 無劣化分割（出力の不可逆性） |
-| `allaganeye/audio/**/*.py` | 音声信号処理（サブディレクトリ含む） |
-| `allaganeye/export/**/*.py` | 並列 export / GPU encoder fallback / ffmpeg 起動（サブディレクトリ含む） |
-| `gui/src-tauri/src/**/*.rs` | Tauri command 境界（IPC write 境界、サブディレクトリ含む） |
 | `crates/**/*.rs` | Rust コア・CLI 実装（サブディレクトリ含む） |
+| `gui/src-tauri/src/**/*.rs` | Tauri command 境界（IPC write 境界、サブディレクトリ含む） |
 
 ##### Codex 起動・出力読み取り・fallback 記録
 
@@ -185,7 +175,7 @@ Step 3〜5a で洗い出した全課題をトリアージ表へ **必ず `F1`, `
   2. **5 分以内の即時吸収**: 5 種外の指摘のうち、削除または SSoT へのポインタ化を中心に 5 分以内で副作用なく直せるもの（根拠列に「5 分以内の即時吸収」と書く）
 - **(C) スコープ別の常設メンテナンス親 Issue へ集約**: 上記に当たらない 5 種外の指摘（既存文書の言い回し改善・リファクタ提案・周辺コメント整理など）は、スコープ（`docs` / `gui` / `cli`）ごとに 1 本だけ置く常設メンテナンス親 Issue へ `(C)` コメントとして追記する（個別 issue を増やさない。根拠列に親 Issue 番号を書く）。親 Issue が未作成のスコープは `create-task` で起票し、3 件以上の起票は Iron Law 2 の事前確認対象とする。
 - **(B) 新規 issue 起票**: 5 種外の指摘は黙殺も新規 `deferred` issue 起票もしない。`(A)` に当たらない大規模な別設計が必要な場合は、`scope-guard` と Iron Law 3 に従い `AskUserQuestion` でユーザーに判断を仰ぎ、承認された場合のみ (B) とする。
-- **reword ループ防止**: 前ラウンドの修正文そのものへの指摘は reword ではなく **削除 / SSoT へのポインタ化** を第一候補にし、reword を選んだ場合は PR 本文の Self-Test Report「実機検証」節に理由を 1 行残す（[`docs/l2-workflow.md`](../../../docs/l2-workflow.md) §(A) PR 内修正優先 規約、`tests/scripts/test_skill_reword_rule_refs.py` が pin）。
+- **reword ループ防止**: 前ラウンドの修正文そのものへの指摘は reword ではなく **削除 / SSoT へのポインタ化** を第一候補にし、reword を選んだ場合は PR 本文の Self-Test Report「実機検証」節に理由を 1 行残す（[`docs/l2-workflow.md`](../../../docs/l2-workflow.md) §(A) PR 内修正優先 規約、`scripts/tests/skill-reword-rule-refs.test.mjs` が pin）。
 
 ### 5c. 同種パターン全件 sweep 規約
 
@@ -213,7 +203,7 @@ AskUserQuestion や `gh pr comment` は呼ばず、以下のテンプレート�
 
 | ID | 条件 | 実証 (diff / test / log) | 判定 |
 | --- | --- | --- | --- |
-| AC1 | <条件 1> | `path/to/file.py` / `test_xxx` / CI log | ○ / × / partial / n-a |
+| AC1 | <条件 1> | `path/to/file.rs` / `test_xxx` / CI log | ○ / × / partial / n-a |
 
 ## ギャップ分析 (Step 5a)
 

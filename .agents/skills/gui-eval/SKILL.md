@@ -17,7 +17,7 @@ description: GUI 変更の評価を WSL2 + Xvfb + WebDriver のヘッドレス G
 ## 不変条件 (Red Flags)
 
 - **mock / unit test pass を GUI 評価完了としない**。実 Tauri バイナリを WebDriver で操作する `scripts/wsl-gui-e2e.sh` を通す
-- **既存スモークが通っただけで終えない**。変更した操作が `--workflow` に無ければ、`scripts/e2e/gui-smoke.mjs` と必要なら `scripts/e2e/prepare_workflow.py` にステップと検証を追加する (E2E 拡張は同 PR スコープ)
+- **既存スモークが通っただけで終えない**。変更した操作が `--workflow` に無ければ、`scripts/e2e/gui-smoke.mjs` と必要なら `scripts/e2e/prepare-workflow.mjs` にステップと検証を追加する (E2E 拡張は同 PR スコープ)
 - **`npm run tauri dev` の目視だけで済ませない**。Windows 実機固有の確認 (WebView2 固有表示等) が残る場合だけ、E2E の結果と分けて Idios に実機検証を依頼する
 - **実行できない場合は「やったこと」にしない**。1 行で未実施理由を記録し (`GUI E2E: 未実施 (理由: ...)`)、`AskUserQuestion` でユーザー (Idios) の実機検証へフォールバックする
 - **後片付けを忘れない**。実行後は `scripts/wsl-gui-cleanup.sh --apply` で stale run dir・一時ファイル・残存プロセス・X lock・実 `$HOME` の状態を確認する（`--workspace` は使い捨て一時 clone 専用で、常設の WSL2 開発リポジトリには絶対に使わない）
@@ -28,7 +28,7 @@ description: GUI 変更の評価を WSL2 + Xvfb + WebDriver のヘッドレス G
 
 1. `git diff --stat <base>...HEAD`（base は PR の base ブランチ）で GUI 関連の変更ファイルと、変更された操作 (画面 / ボタン / Tauri command / CLI 連携) を列挙する。画面が呼ぶ共有 helper (`gui/src/utils/**` 等) の変更も含める
 2. **画面単位で**既存の `--workflow` (detect → export → minimap → clips) がその画面を操作・検証しているか判定する。カバレッジは操作名だけでなく、**入力の受理 / 拒否分岐** (例: 絶対パス受理・相対パス拒否) と**状態前提** (idle / complete 等) まで確認する。対象画面が workflow に存在しない (例: IndicatorsScreen) 場合は、**ステップ追加を必須**とし、既存ステップだけの pass で済ませない
-3. カバーできない操作・分岐は `scripts/e2e/gui-smoke.mjs` の `runWorkflow()` にステップを追加する。必要なら `scripts/e2e/prepare_workflow.py` の fixture / metadata / events も拡張する。既存の seed metadata の状態 (`indicator_status` / `events` 有無 / `phase` など) が新ステップの前提と矛盾する場合は、`prepare_workflow.py` で `$RUN_DIR/workflow/<variant>/` 配下に別 seed を併設して `runWorkflow()` から dialog seam で読み込む形にし、既存ステップを壊さない
+3. カバーできない操作・分岐は `scripts/e2e/gui-smoke.mjs` の `runWorkflow()` にステップを追加する。必要なら `scripts/e2e/prepare-workflow.mjs` の fixture / metadata / events も拡張する。既存の seed metadata の状態 (`indicator_status` / `events` 有無 / `phase` など) が新ステップの前提と矛盾する場合は、`prepare-workflow.mjs` で `$RUN_DIR/workflow/<variant>/` 配下に別 seed を併設して `runWorkflow()` から dialog seam で読み込む形にし、既存ステップを壊さない
 4. 新規の Tauri command / ボタンは PR diff から selector と出力契約を確認する。selector の優先順位は **`data-testid` > 既存の `aria-label` > `role` + 固定文言の完全一致**。既存 workflow が使っている `aria-label` は安定 selector としてそのまま使う。どれも無い新規要素だけ同 PR で `data-testid` を付与する (表示文言・固定文言一致は文言変更で壊れうるため最後の手段)
 5. 追加する検証は **DOM の結果 (表示・phase / status)** と **実ファイル (存在・サイズ、動画出力なら ffprobe の解像度・長さ・codec 契約がある場合は `codec_name`、JSON 出力なら内容の件数/キー)** の両方を見る（入力拒否分岐やプレビュー・シーク等の成果物を生成しない操作では DOM / メディア要素の状態＋スクリーンショットを確認し、対になる受理・出力操作および既存 workflow 回帰で実ファイル・`ffprobe` を検証する）。スクリーンショットも `artifacts/` に残す。**E2E が扱う入出力パスは `$RUN_DIR` 配下に閉じる** (`gui-smoke.mjs` が組み立てる output dir / fixture を `$RUN_DIR` 基準にし、run 所有外の `/tmp/...` 固定パスを追加しない)。受理系のテストで絶対パスが必要なら **`$RUN_DIR` 配下の絶対パス**を使う。受け入れ条件が literal な `/tmp/...` パスを要求する場合のみ、`env -u TMPDIR bash scripts/wsl-gui-e2e.sh --workflow --keep-temp` で `$RUN_DIR` が `/tmp/allaganeye-wsl-e2e.*` に解決されることを使って `$RUN_DIR/...` を入力にする (`$RUN_DIR` が `/tmp` 配下に解決されることを前提にしない)
 6. 変更が GUI に関係しない (`gui/` 配下が対象外) なら、本 skill は使わず Self-Test Report に「該当なし」を 1 行書く
@@ -38,12 +38,10 @@ description: GUI 変更の評価を WSL2 + Xvfb + WebDriver のヘッドレス G
 - WSL2 の ext4 上にある常設リポジトリのルートで直接実行する（別 clone への手動同期や linked worktree の作成は不要。`/mnt/e` 等の Windows 側パス上では実行しない、`docs/wsl-gui-test.md` §2）
 - 初回のみ依存を入れる:
   - `sudo apt-get install ...` の前提パッケージ（`docs/wsl-gui-test.md` §1）
-  - リポジトリ直下で `uv venv --python 3.11.18 --seed .venv`（または `python3 -m venv .venv`）→ `.venv/bin/pip install -e ".[dev]" -c constraints.txt`
-  - **`.venv` 解決**: `scripts/wsl-gui-e2e.sh` の `resolve_venv_bin` は `$REPO_ROOT/.venv/bin/python3` を参照して `PATH` 先頭に置く（後方互換として `git-common-dir` フォールバックも保持）
+  - リポジトリ直下で `cargo build -p allaganeye-cli` と `cd gui && npm ci` を実行しておく（Python 仮想環境は不要）
 - コマンド・環境確認（WSL2 ローカル。`wsl-gui-e2e.sh` と同様に `$HOME/.cargo/bin` を `PATH` 先頭に含めて非ログインシェルでの `tauri-driver` / `cargo` 誤検知を防ぎ、欠損があれば非 0 終了で `missing:` を出す）:
   - `rc=0; for c in node npm cargo Xvfb xdpyinfo tauri-driver WebKitWebDriver ffprobe ffmpeg; do PATH="$HOME/.cargo/bin:$PATH" command -v "$c" || { echo "missing: $c"; rc=1; }; done; (exit $rc)`
   - `node -v`（Node.js は 22+ 必須、mutation testing 併用時は 24+ 推奨）
-  - `test -x .venv/bin/python3 || test -x "$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/python3"`（`.venv` 確認）
 - ビルド・実行時の環境は `scripts/wsl-gui-e2e.sh` が `$RUN_DIR` 配下へ隔離する。実 `$HOME` を汚す直接起動（`npm run tauri dev` の目視だけで評価を代替する等）をしない
 
 > **補足 (Windows 側端末から実行する場合)**: Windows 側だけで作業した変更を WSL2 で試すときは、commit & push して WSL2 の ext4 リポジトリで fetch するか、使い捨ての shared clone（例: `$HOME/allaganeye-wsl`）を用意して `wsl.exe -d Ubuntu -- bash -lc 'cd ... && bash scripts/wsl-gui-e2e.sh --workflow'` で実行する。
@@ -71,7 +69,7 @@ env -u TMPDIR bash scripts/wsl-gui-e2e.sh --workflow --keep-temp  # 実操作 wo
 
 - E2E が失敗したら pass として扱わない。スクリーンショット・page text・driver log の末尾を確認し、実装またはテストの原因を直して再実行する
 - 実行できない場合は、まず可否確認の出力を未実施理由の根拠として残す:
-  - **WSL2 / Linux 上で作業中の場合**: Step 2 の確認コマンド（最低限 `rc=0; for c in Xvfb WebKitWebDriver tauri-driver; do PATH="$HOME/.cargo/bin:$PATH" command -v "$c" || { echo "missing: $c"; rc=1; }; done; (exit $rc)` および `.venv` チェック）を実行し、`missing:` 出力と終了コードを記録する（`command -v` 自体は不在時に stderr を出さないため、`missing:` と非 0 終了コードで欠損を示す）
+  - **WSL2 / Linux 上で作業中の場合**: Step 2 の確認コマンド（最低限 `rc=0; for c in Xvfb WebKitWebDriver tauri-driver; do PATH="$HOME/.cargo/bin:$PATH" command -v "$c" || { echo "missing: $c"; rc=1; }; done; (exit $rc)`）を実行し、`missing:` 出力と終了コードを記録する（`command -v` 自体は不在時に stderr を出さないため、`missing:` と非 0 終了コードで欠損を示す）
   - **Windows 側から実行している場合（補足）**: `wsl.exe -l -v` でディストリビューション有無、`wsl.exe -d Ubuntu -- bash -lc 'rc=0; for c in Xvfb WebKitWebDriver tauri-driver; do PATH="$HOME/.cargo/bin:$PATH" command -v "$c" || { echo "missing: $c"; rc=1; }; done; (exit $rc)'` でコマンド有無・終了コード・stderr を記録する
   - **実 PR 評価では事前確認の実測結果をシナリオや想定より優先する**: 実環境が使えると分かったのに「使えない前提」で進めない。逆に想定では使えるはずが実測で欠けていれば実測を根拠に未実施とする（齟齬は報告に 1 行書く）。なお、ドライラン・評価用の仮想シナリオで呼び出し側から環境制約が明示指定されている場合は、その前提を明記したうえで制約下のフローを報告する
 - 評価対象の PR diff が実在する場合はそれを正とする。diff が提示されない仮想シナリオなら、判断に使った前提を明記する

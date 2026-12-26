@@ -538,7 +538,7 @@ _CONVERGENCE_WORKFLOW_SECTIONS: tuple[
         "### Step 2: 変更範囲の確認",
         "## 参考",
         (
-            "python3 scripts/check_scope.py",
+            "node scripts/check-scope.mjs",
             "| (ファイル 2) |",
             "- **コード・テスト・同種バグの波及**",
             "- **同 PR で波及収束する目安**",
@@ -800,12 +800,12 @@ def test_external_superpowers_skills_are_not_vendored_in_repo(
 # --- 元 issue 抽出定義の SSoT 統一・孤立 PR・FN 記法 pin (#1235) --------------
 
 
-def _extract_source_issue_python_snippet(skill_text: str) -> str:
-    """enforce-acceptance-criteria「元 issue の抽出定義」節内の python3 -c スニペットを取り出す。"""
+def _extract_source_issue_node_snippet(skill_text: str) -> str:
+    """enforce-acceptance-criteria「元 issue の抽出定義」節内の node -e スニペットを取り出す。"""
     section = _section(skill_text, "## 元 issue の抽出定義", "## 判定記号")
-    match = re.search(r"python3 -c '([^']+)'", section)
+    match = re.search(r"node -e '([^']+)'", section)
     assert match is not None, (
-        "enforce-acceptance-criteria「元 issue の抽出定義」節に python3 -c '...' 抽出コマンドが無い (#1235)"
+        "enforce-acceptance-criteria「元 issue の抽出定義」節に node -e '...' 抽出コマンドが無い (#1235)"
     )
     return match.group(1)
 
@@ -851,16 +851,16 @@ def test_source_issue_extraction_ssot_is_unified() -> None:
 def test_source_issue_extraction_command_handles_pr1108_and_edge_cases() -> None:
     """enforce-acceptance-criteria の抽出コマンドを実測実行し PR #1108 相当と境界ケースを検証する (#1235)。"""
     import json
+    import shutil
     import subprocess
-    import sys
 
-    snippet = _extract_source_issue_python_snippet(
-        ENFORCE_AC.read_text(encoding="utf-8")
-    )
+    node_bin = shutil.which("node")
+    assert node_bin is not None, "node が PATH に無い"
+    snippet = _extract_source_issue_node_snippet(ENFORCE_AC.read_text(encoding="utf-8"))
 
     def run_extract(payload: dict[str, Any]) -> list[int]:
         proc = subprocess.run(
-            [sys.executable, "-c", snippet],
+            [node_bin, "-e", snippet],
             input=json.dumps(payload),
             text=True,
             capture_output=True,

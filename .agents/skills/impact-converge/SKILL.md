@@ -18,7 +18,7 @@ Allagan Eye のコード変更・設定変更・バグ修正に共通する基�
 
 ## 0. 要求 (contract、#1188 と同型)
 
-本 skill が変更作業の収束条件として**保証する**要求。発火点の機械検査は `tests/scripts/test_skill_record_verification.py` が本表を読んで行う。
+本 skill が変更作業の収束条件として**保証する**要求。発火点の機械検査は `scripts/tests/skill-record-verification.test.mjs` が本表を読んで行う。
 
 | ID | 要求 | 発火行に含む語 |
 | --- | --- | --- |
@@ -58,14 +58,14 @@ Allagan Eye のコード変更・設定変更・バグ修正に共通する基�
 1. **コード / 呼び出し元 / 同種箇所**: 変更対象の呼び出し元・対になる実装（例: CLI と GUI、Python と Rust）・同じパターンの類似箇所
    - **バグ修正の場合**: 必ず `systematic-debugging` の Phase 1–2（根本原因調査・パターン分析・類似箇所横展開）をここで完了する。原因不明のまま修正案を書かない
 2. **テスト**: 既存の単体テスト・結合テスト・回帰テスト、および新規に追加すべき失敗再現テスト
-3. **CI / ビルド / 設定**: `.github/workflows/*.yml`, `pyproject.toml`, `gui/package.json`, `Cargo.toml`, `.rumdl.toml` 等
+3. **CI / ビルド / 設定**: `.github/workflows/*.yml`, `gui/package.json`, `Cargo.toml`, `.rumdl.toml` 等
 4. **ドキュメント / ヘルプ / CHANGELOG**: `--help`, `README.md`, `docs/quickstart.md`, `docs/cli-spec.md`, `docs/output-spec.md`, `docs/tuning-guide.md`, `docs/ui-interaction-spec.md`, `docs/system-architecture.md`, `docs/tauri-commands.md`, `docs/gui-development.md`, `docs/l2-workflow.md`, `AGENTS.md`, `CHANGELOG.md` 等
    - **CLI オプション・GUI 設定の追加 / 公開 / 変更時**: `docs/ui-interaction-spec.md` §CLI オプションと GUI 到達性の対応表、`docs/quickstart.md` の症状表、`docs/tuning-guide.md` のパラメータ表・対処節、`docs/system-architecture.md` の呼び出し一覧、および `scripts/e2e/gui-smoke.mjs` の操作シナリオ有無を必ず確認する
 5. **機械ガード**:
-   - `scripts/check_declarations.py` / `docs/declaration-catalog.md` / `tests/scripts/test_check_declarations.py`
-   - `scripts/check_agent_migration_sweep.py` / `tests/scripts/test_check_agent_migration_sweep.py`
-   - `scripts/check_doc_code_refs.py` / `scripts/check_scope.py`
-   - `tests/scripts/test_skill_record_verification.py` / `tests/scripts/test_wsl_gui_docs_drift.py` / `tests/scripts/test_gui_eval_rule.py`
+   - `scripts/check-declarations.mjs` / `docs/declaration-catalog.md` / `scripts/tests/check-declarations.test.mjs`
+   - `scripts/check-agent-migration-sweep.mjs` / `scripts/tests/check-agent-migration-sweep.test.mjs`
+   - `scripts/check-doc-code-refs.mjs` / `scripts/check-scope.mjs`
+   - `scripts/tests/skill-record-verification.test.mjs` / `scripts/tests/wsl-gui-docs-drift.test.mjs` / `scripts/tests/gui-eval-rule.test.mjs`
    - `.github/scripts/check-pr-checklist.js` / `scripts/check-markdownlint.sh`
 
 ### Step 2: 文書化（Plan / Change Note）
@@ -113,8 +113,8 @@ Step 1 の洗い出し結果を `writing-plans`（通常〜大規模）または
 1. **変更台帳の全 ID が完了**: 全行の `状態` 列が `done`（または合意済みの `deferred (#issue)` / `won't-fix (<理由>)`）である
 2. **未処理波及 0 件**: 波及・追加修正ログに `open` / `todo` / `in-progress` / `blocked` / 未処置の行が残っていない
 3. **対象チェックが最新状態で実測 pass**: 対象チェックの正は [`docs/l2-workflow.md`](../../../docs/l2-workflow.md) §PR 作成 path 別自動チェック・§実機検証 trigger 表・[`.agents/skills/gui-eval/SKILL.md`](../gui-eval/SKILL.md)・[`docs/testing-guide.md`](../../../docs/testing-guide.md) §GUI mutation testing とする（`verification-before-completion`）
-   - **作業ツリー段階（未 commit の中間報告）**: 変更 path に該当する静的検査・単体テスト・ビルド・機械ガード・`python3 scripts/check_screenshot_freshness.py`（`--update` なしの drift 有無確認）を最新の作業ツリーで実測する。GUI 変更時の `scripts/wsl-gui-e2e.sh --workflow` は未 commit でも実行でき、変更操作が既存 workflow に無ければ `gui-eval` に従い同 PR でシナリオを拡張する（「既存シナリオに無い」は未実施理由にならない）。ツール仕様上 commit が必須のチェック（`gui/scripts/mutation.mjs` の certify 2 pass 台帳更新）および `docs/testing-guide.md`（`gui-artifact-finalize-once`）により PR マージ直前の最終コミット前に 1 回だけ確定する成果物（`gui/mutation-baseline.json` 更新・README スクショ再撮影と `--update`）が未確定の間は、波及ログに `blocked (commit / 最終化待ち)` と記録する（変更ソースの事前確認が必要なら `cd gui && npm run test:mutation -- --include '<file>'` で部分実行する）
-   - **最終収束段階（commit 後・PR 作成直前）**: 上記の commit 必須・最終化項目を含め、最新 HEAD で全自動チェックが exit 0（`npm run test:mutation:status` は `FRESH`、`check_screenshot_freshness.py` は pass）であること。なお、Windows 実機専用チェック（`docs/l2-workflow.md` §実機検証 trigger 表の選択肢 B）または WSL2 環境不能時の GUI E2E（`gui-eval` Step 4 の可否確認コマンド出力に基づくフォールバック）について、ユーザーが PR 提出時フォールバックを承認し Self-Test Report へ plain bullet 1 行記録を残した場合は、波及ログの `状態` を `done (実機フォールバック承認・記録済)` として閉じてよい（ただし「実機検証済み」との完了主張は禁止する）
+   - **作業ツリー段階（未 commit の中間報告）**: 変更 path に該当する静的検査・単体テスト・ビルド・機械ガード・`node scripts/check-screenshot-freshness.mjs`（`--update` なしの drift 有無確認）を最新の作業ツリーで実測する。GUI 変更時の `scripts/wsl-gui-e2e.sh --workflow` は未 commit でも実行でき、変更操作が既存 workflow に無ければ `gui-eval` に従い同 PR でシナリオを拡張する（「既存シナリオに無い」は未実施理由にならない）。ツール仕様上 commit が必須のチェック（`gui/scripts/mutation.mjs` の certify 2 pass 台帳更新）および `docs/testing-guide.md`（`gui-artifact-finalize-once`）により PR マージ直前の最終コミット前に 1 回だけ確定する成果物（`gui/mutation-baseline.json` 更新・README スクショ再撮影と `--update`）が未確定の間は、波及ログに `blocked (commit / 最終化待ち)` と記録する（変更ソースの事前確認が必要なら `cd gui && npm run test:mutation -- --include '<file>'` で部分実行する）
+   - **最終収束段階（commit 後・PR 作成直前）**: 上記の commit 必須・最終化項目を含め、最新 HEAD で全自動チェックが exit 0（`npm run test:mutation:status` は `FRESH`、`check-screenshot-freshness.mjs` は pass）であること。なお、Windows 実機専用チェック（`docs/l2-workflow.md` §実機検証 trigger 表の選択肢 B）または WSL2 環境不能時の GUI E2E（`gui-eval` Step 4 の可否確認コマンド出力に基づくフォールバック）について、ユーザーが PR 提出時フォールバックを承認し Self-Test Report へ plain bullet 1 行記録を残した場合は、波及ログの `状態` を `done (実機フォールバック承認・記録済)` として閉じてよい（ただし「実機検証済み」との完了主張は禁止する）
 4. **取りこぼし横断 grep 0 件**: 変更・新設した識別子、対になる CLI オプション名・GUI 項目名、旧表記（「CLI のみ」「未対応」「非公開」「追加予定」等）、変更した節見出し・設定キーを対象に、履歴文書を除いた repo 横断 grep を実行し、未更新の残存が 0 件であることを確認する（確認した検索語と残存 0 件の結果を計画書または報告へ記録する。未追跡の新規ファイルも漏らさないよう `--untracked` を付ける）:
 
    ```bash

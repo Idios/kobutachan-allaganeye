@@ -4,7 +4,7 @@
 
 ## 背景
 
-複数スコープ並行開発 (Python CLI / GUI / インストーラ / L5 OBS プラグイン + 周辺プロセス改善) を、二拠点の責務分離・レビュー受け入れ基準・skill ベースの検証ゲートで破綻なく進めるための運用ルールを定める。
+複数スコープ並行開発 (Rust コア・CLI / GUI / インストーラ / L5 OBS プラグイン + 周辺プロセス改善) を、二拠点の責務分離・レビュー受け入れ基準・skill ベースの検証ゲートで破綻なく進めるための運用ルールを定める。
 
 ## 二拠点並列開発 (WSL2 + Windows)
 
@@ -14,17 +14,16 @@
 
 | 拠点 | 担当領域 |
 | --- | --- |
-| **WSL2 (Ubuntu / ext4)** | 日常の Python / GUI (React + TS + Rust Linux) 開発、unit test / lint / format / typecheck、GUI E2E (`scripts/wsl-gui-e2e.sh --workflow`)、GUI mutation testing (`npm run test:mutation`)、docs / skills / CI / シェルスクリプト改修 |
-| **Windows (NTFS)** | 重い実動画テスト (`pytest -m slow` / `slow_detect` / `slow_pipeline` / `slow_gpu` / GT 回帰 / audio integration / baseline 再生成)、`test-data/`（約 622 GB）の管理・チェックサム照合、`allaganeye-guard verify`、L5 OBS プラグイン開発・OBS 実機検証、Windows 固有確認（WebView2 / `explorer.exe` / NTFS ロック / D3D11VA・QSV・AMF / `scripts/build-portable-zip.ps1`・Pester） |
-| **CI (`ubuntu-latest` / `windows-latest`)** | Windows 固有検証の自動ゲート (`python-windows-path-sandbox` / `gui-rust` / `installer-pester`) と全 Linux 品質ゲート |
+| **WSL2 (Ubuntu / ext4)** | 日常の Rust / GUI (React + TS + Rust Linux) / repo guard 開発、unit test / lint / format / typecheck、GUI E2E (`scripts/wsl-gui-e2e.sh --workflow`)、GUI mutation testing (`npm run test:mutation`)、docs / skills / CI / シェルスクリプト改修 |
+| **Windows (NTFS)** | 重い実動画テスト (Rust `gate_g*` `--ignored` テスト / baseline 再生成)、`test-data/`（約 622 GB）の管理・チェックサム照合、`allaganeye-guard verify`、L5 OBS プラグイン開発・OBS 実機検証、Windows 固有確認（WebView2 / `explorer.exe` / NTFS ロック / D3D11VA・QSV・AMF / `scripts/build-portable-zip.ps1`・Pester） |
+| **CI (`ubuntu-latest` / `windows-latest`)** | Windows 固有検証の自動ゲート (`repo-guards-windows` / `gui-rust` / `installer-pester`) と全 Linux 品質ゲート (`repo-guards` / `gui-frontend` / `gui-rust-linux` 等) |
 
 ### 拠点運用ルール
 
-- **単一チェックアウト運用**: **VS Code + WSL2**（ext4 の単一常設リポジトリ）と **VS Code + Windows**（NTFS 側の単一常設リポジトリ）を併用し、linked worktree 運用は行わずブランチを切り替える。各拠点の `.venv`・`gui/node_modules`・`gui/src-tauri/target`、WSL2 の `gui/.mutator` を再利用する。`/mnt/e` 越しに WSL2 からビルド・E2E・git 操作を行わない
-- **`.venv` 常設**: 各拠点のリポジトリ直下に `.venv` を 1 つ作り、`ty check --python` と `scripts/wsl-gui-e2e.sh` から参照する
-- **改行コード**: `.gitattributes` で `.sh` / `.py` / `.ts` / `.rs` / `.md` 等を `eol=lf`、`.bat` を `eol=crlf` に固定する（`.ps1` は UTF-8 BOM 保護のため未指定）
-- **テスト動画 (`test-data/`)**: `.gitignore` 済みのコピーを **Windows 側 clone のリポジトリ直下 `test-data/`** に置く（[`docs/testing-guide.md`](testing-guide.md) §テストデータの集約）。WSL2 側は動画を複製せず slow テストをスキップする
-- **ツール前提**: WSL2 は Python 3.11.18 (`uv`) / FFmpeg 8.1 / Node.js 24+ / `pwsh` / `shellcheck`（[`docs/developer-setup.md`](developer-setup.md) §1、[`docs/wsl-gui-test.md`](wsl-gui-test.md) §1）
+- **単一チェックアウト運用**: **VS Code + WSL2**（ext4 の単一常設リポジトリ）と **VS Code + Windows**（NTFS 側の単一常設リポジトリ）を併用し、linked worktree 運用は行わずブランチを切り替える。各拠点の `target`・`gui/node_modules`・`gui/src-tauri/target`、WSL2 の `gui/.mutator` を再利用する。`/mnt/e` 越しに WSL2 からビルド・E2E・git 操作を行わない
+- **改行コード**: `.gitattributes` で `.sh` / `.mjs` / `.ts` / `.rs` / `.md` 等を `eol=lf`、`.bat` を `eol=crlf` に固定する（`.ps1` は UTF-8 BOM 保護のため未指定）
+- **テスト動画 (`test-data/`)**: `.gitignore` 済みのコピーを **Windows 側 clone のリポジトリ直下 `test-data/`** に置く（[`docs/testing-guide.md`](testing-guide.md) §テストデータの集約）。WSL2 側は動画を複製せず長時間実動画テストをスキップする
+- **ツール前提**: WSL2 は Rust 安定版 / FFmpeg 8.1 / Node.js 24+ / `pwsh` / `shellcheck`（[`docs/developer-setup.md`](developer-setup.md) §1、[`docs/wsl-gui-test.md`](wsl-gui-test.md) §1）
 
 ## アーキテクチャ
 
@@ -32,7 +31,7 @@
 
 ```text
 <main repo> (WSL2 ext4 + Windows NTFS の単一チェックアウト)
-    ├── scripts/                 ← check_scope.py / cleanup-claude-branches.sh / 各 gate script
+    ├── scripts/                 ← check-scope.mjs / cleanup-claude-branches.sh / 各 gate script
     ├── .agents/skills/          ← impact-converge / review-pr / enforce-acceptance-criteria / scope-guard /
     │                               create-task / close-issue / gui-eval / release / mutator / mutation-test-loop
     └── docs/                    ← 設計・運用ドキュメント群（overview-review-guide.md 含む）
@@ -78,8 +77,8 @@ git diff --name-only origin/<base>              # 交差確認（PR 側の変更
 git diff --name-only HEAD origin/<base>         # 交差確認（base 側の変更ファイル）
 # 交差ありなら base 取り込み (merge or rebase) + 自動チェック再実行が必要
 # 2. スコープおよび Phase 分割基準 (実質対象ファイル数 <= 30 かつ実質追加行数 <= 1,000) の事前検査
-python3 scripts/check_scope.py --base origin/<base>
-# 計画済みの横断変更は --allow-multi-scope、ユーザー承認済みの大規模変更は --allow-large を指定し、Self-Test Report の check_scope.py 行に理由を記録する
+node scripts/check-scope.mjs --base origin/<base>
+# 計画済みの横断変更は --allow-multi-scope、ユーザー承認済みの大規模変更は --allow-large を指定し、Self-Test Report の check-scope.mjs 行に理由を記録する
 # 3. 変更 path 別のローカル自動チェック実行 (§「PR 作成 path 別自動チェック」)
 # 4. Codex adversarial-review: focus は固定の例示から選ばず本 PR の diff から求める (§「Step 4 の focus 導出手順」)
 codex review "Review the diff against <base> (run: git diff <base>...HEAD). Focus: <focus>"
@@ -91,14 +90,15 @@ codex review "Review the diff against <base> (run: git diff <base>...HEAD). Focu
 focus は**固定の例示リストから選ぶのではなく、本 PR の diff から導出する**。**focus に必ず含める 1 項目**: 本 PR が新設・変更した**外部入力境界**と、そこから到達する**不可逆操作**の対応ペア。以下の `CODE` は code path だけを入れて実行する（doc を含めると本節が self-hit する）。
 
 ```bash
-CODE="allaganeye/** gui/src/** gui/src-tauri/** scripts/** .github/scripts/**"
+# `allaganeye/**` は PR 3-8f 撤去まで凍結のため除外
+CODE="crates/** gui/src/** gui/src-tauri/** scripts/** .github/scripts/**"
 # 1. 外部入力境界を列挙する
-git diff origin/<base>...HEAD -U0 -- $CODE | grep -nE '^\+.*(typer\.Option|Annotated\[|os\.environ|std::env::|process\.env|invoke\()'
-git diff --name-only origin/<base>...HEAD | grep -E 'schemas/.*\.json|metadata_types\.py|gui/src/screens/.*\.tsx'
-# 2a. 直接の不可逆書込 (Python / Rust の write API)
-git diff origin/<base>...HEAD -U0 -- $CODE | grep -nE '^\+.*(open\([^)]*[\"'\"'\"']w|write_text|write_bytes|unlink|rmtree|os\.remove|truncate|os\.replace|Remove-Item|fs::remove|fs::write)'
+git diff origin/<base>...HEAD -U0 -- $CODE | grep -nE '^\+.*(#\[arg\(|std::env::|process\.env|invoke\()'
+git diff --name-only origin/<base>...HEAD | grep -E 'schemas/.*\.json|gui/src/screens/.*\.tsx'
+# 2a. 直接の不可逆書込 (Rust / Node の write API)
+git diff origin/<base>...HEAD -U0 -- $CODE | grep -nE '^\+.*(fs::(write|remove)|writeFileSync|unlinkSync|rmSync|Remove-Item|truncate)'
 # 2b. subprocess 経由の書込 (出力先パスの決定 + プロセス起動) — 2b を省略すると本規約は機能しない
-git diff origin/<base>...HEAD -U0 -- $CODE | grep -nE '^\+.*(subprocess\.(run|Popen)|Command::new|output_path|output_dir|out_path|_output_path|-y\b)'
+git diff origin/<base>...HEAD -U0 -- $CODE | grep -nE '^\+.*(Command::new|spawnSync|output_path|output_dir|out_path|-y\b)'
 ```
 
 1. (1) × (2) の到達ペアを ASCII 1 文ずつで focus に書く（例: `--name-pattern value decides the export output path; verify it cannot escape -o`）
@@ -128,7 +128,7 @@ Codex review の finding は **stdout に直接出る**（job 追跡・保存機
 - **取り込み未済 commit ゼロ**: そのまま PR 作成
 - **取り込み未済 commit あり、touched files 交差なし**: 取り込み不要、PR 作成（base HEAD は Pre-flight 実施時点を記録）
 - **取り込み未済 commit あり、touched files 交差あり**: `git merge origin/<base>`（または rebase）で取り込み → Iron Law 6 自動チェック再実行 → PR 作成
-- **Phase 分割閾値超過 (`effective_files > 30` または `effective_added_lines > 1,000`)**: PR 作成前に Phase 分割を検討する（承認済み大規模変更のみ `--allow-large` で進行し、`Self-Test Report` の `check_scope.py` 行に承認理由を記録。未記録は CI `validate-checklist` が fail-closed）
+- **Phase 分割閾値超過 (`effective_files > 30` または `effective_added_lines > 1,000`)**: PR 作成前に Phase 分割を検討する（承認済み大規模変更のみ `--allow-large` で進行し、`Self-Test Report` の `check-scope.mjs` 行に承認理由を記録。未記録は CI `validate-checklist` が fail-closed）
 
 確認結果は Standard PR では **PR テンプレート §「ベース同期確認」**（plain bullet 2 行）に記録する。
 
@@ -139,7 +139,7 @@ Codex review の finding は **stdout に直接出る**（job 追跡・保存機
 | 「コンフリクト出ないから OK」 | merge 可否 (CONFLICT 不在) と機能 regression は別軸。base / head の同ファイル grep 対比が必要 |
 | 「最近 fetch したから OK」 | 数分でも別 PR がマージされうる。PR 作成直前に再 fetch する |
 | 「Pre-flight で path 交差なしと判定したから自動チェック skip」 | path 交差判定と Iron Law 6 自動チェックは独立軸。Iron Law 6 は変更 path 別に毎 PR 作成時に実施 |
-| 「1,000 行を超えたが分割せず 1 本の PR で出そう」 | 巨大 PR はレビュー往復と退行を増やす。`scripts/check_scope.py --base` で検査し Phase 分割する |
+| 「1,000 行を超えたが分割せず 1 本の PR で出そう」 | 巨大 PR はレビュー往復と退行を増やす。`node scripts/check-scope.mjs --base` で検査し Phase 分割する |
 
 ### 機能 regression 検出手順 (base 取り込み時 / レビュー時)
 
@@ -147,27 +147,28 @@ Codex review の finding は **stdout に直接出る**（job 追跡・保存機
 
 1. base head sha を確認し、`gh api`（`contents/<path>?ref=<base>` / `?ref=<PR-branch>`）または `git show <base>:<path>` / `git show <PR-branch>:<path>` で双方の同ファイルを取得して diff 比較する
 2. 重要な変更の保持を確認する（新フィールド・関数引数・JSON Schema `properties` 追加・`__all__` 追加等）
-3. 特に注意するファイル: メタデータ・schema・型定義（`allaganeye/commands/split_matches.py` / `schemas/metadata.schema.json` / `docs/metadata-spec.md` / `gui/src/types/*.ts` / `allaganeye/metadata_types.py`）
+3. 特に注意するファイル: メタデータ・schema・型定義（`crates/allaganeye-core/src/pipeline/metadata.rs` / `schemas/metadata.schema.json` / `docs/metadata-spec.md` / `gui/src/types/*.ts`）
 4. 経緯（PR #627 Round 4 の規範ケース）は `docs/knowledge/process-incident-notes.md` を参照
 
 ## PR 作成 path 別自動チェック (Iron Law 6 main 条)
 
-PR 作成前のローカル自動チェックは、変更ファイル path に応じて **必要 job をすべて実行する**。「軽微だから skip」「Python のみだから GUI 側不要」は Iron Law 6 違反。
+PR 作成前のローカル自動チェックは、変更ファイル path に応じて **必要 job をすべて実行する**。「軽微だから skip」「CLI のみだから GUI 側不要」は Iron Law 6 違反。
 
 ### path 分類表
 
 | 種別 | 判定パターン | 実行拠点 | 実行する自動チェック |
 | --- | --- | --- | --- |
-| **python-core** | `allaganeye/**/*.py`, `tests/**/*.py`, `pyproject.toml` | WSL2 (日常) / Windows (`win32` 専用テストは CI `python-windows-path-sandbox` で補完) | `ruff check .` / `ruff format --check .` / `ty check --python <repo root の .venv>` / `pytest` (slow 除外。リポジトリ直下の `.venv` 自動検出環境では `ty check` 単独可。手順は [`docs/developer-setup.md`](developer-setup.md) §4)。WSL2 では Linux 版 `pwsh` 導入により `tests/scripts/test_check_feature_announcement.py` も通る |
-| **gui-frontend** | `gui/src/**`, `gui/package.json`, `gui/tsconfig.json`, `gui/vite.config.ts`, `gui/.oxlintrc.json`, `gui/.oxfmtrc.json`, `gui/mutator.config.ts` | WSL2 (日常、Node 24+ で mutation 一元化) / Windows | `cd gui && npm run lint` / `npm run typecheck` / `npm test` / `npm run build` / `cd gui && npm run test:mutation:status`（`gui/src/**` / `mutator.config.ts` 変更時は PR 最終コミット前に `npm run test:mutation` で台帳更新、修正中は `--reporter` で差分確認のみ）/ `python3 scripts/check_screenshot_freshness.py`（再撮影は PR 最終コミット前に 1 回だけ） |
+| **rust-core-cli** | `crates/**`, `Cargo.toml`, `Cargo.lock` | WSL2 (日常) / CI `gui-rust-linux` + `gui-rust` (`windows-latest`) | `cargo fmt --all -- --check` / `cargo clippy --workspace --all-targets -- -D warnings`（ローカル必須）/ `cargo nextest run -p allaganeye-core -p allaganeye-cli` |
+| **repo-guards** | `scripts/**/*.mjs`, `scripts/tests/*.test.mjs`, `.github/scripts/**` | WSL2 / CI `repo-guards` + `repo-guards-windows` | `node --test scripts/tests/*.test.mjs` / `node scripts/check-root-dotfiles.mjs` / `node scripts/check-doc-code-refs.mjs` |
+| **gui-frontend** | `gui/src/**`, `gui/package.json`, `gui/tsconfig.json`, `gui/vite.config.ts`, `gui/.oxlintrc.json`, `gui/.oxfmtrc.json`, `gui/mutator.config.ts` | WSL2 (日常、Node 24+ で mutation 一元化) / Windows | `cd gui && npm run lint` / `npm run typecheck` / `npm test` / `npm run build` / `cd gui && npm run test:mutation:status`（`gui/src/**` / `mutator.config.ts` 変更時は PR 最終コミット前に `npm run test:mutation` で台帳更新、修正中は `--reporter` で差分確認のみ）/ `node scripts/check-screenshot-freshness.mjs`（再撮影は PR 最終コミット前に 1 回だけ） |
 | **gui-rust** | `gui/src-tauri/**`, `crates/**`, `Cargo.toml`, `Cargo.lock` | WSL2 + CI `gui-rust` (`windows-latest`) | `cargo nextest run -p allaganeye-core -p allaganeye-cli` / `cargo nextest run --lib --no-default-features -p allaganeye-gui`（Windows API / WebView2 固有部は Windows 実機でも確認） |
 | **installer-pester** | `scripts/**/*.ps1`, `scripts/tests/**` | Windows + CI `installer-pester` | `Invoke-Pester -Path scripts/tests/`（WSL2 側からの PR は CI `installer-pester` でゲート） |
 | **docs-only** | `docs/**/*.md`, `README.md`, `CHANGELOG.md`, `AGENTS.md` のみ。コードファイル 0 件 | WSL2 / Windows | `bash scripts/check-markdownlint.sh` + 本 doc §「doc 節参照健全性確認」: §「<旧名>」grep で残骸ゼロ確認 |
 
 ### 複合判定ルール
 
-- 複数種別にまたがれば **すべて実行**（例: python + gui-frontend なら 8 個の lint/test ジョブ全部）
-- 完全 docs-only でも path 識別子変更を含むなら `.github/workflows/` と `allaganeye/` への波及確認（`review-pr` の §D doc-only PR 検証手順と整合）
+- 複数種別にまたがれば **すべて実行**（例: rust-core-cli + gui-frontend なら両方の lint/test ジョブ全部）
+- 完全 docs-only でも path 識別子変更を含むなら `.github/workflows/` と `crates/` への波及確認（`review-pr` の §D doc-only PR 検証手順と整合）
 - `.agents/skills/` 変更は**メタ変更**として「skill 自体の eval が必要か」を `AskUserQuestion` で確認
 
 ### fail 時の対応
@@ -180,7 +181,7 @@ PR 作成前のローカル自動チェックは、変更ファイル path に�
 
 ## 実機検証 trigger 表 (Iron Law 6 main 条)
 
-ロジック変更を含む PR では mock 不可領域 (GPU / audio / 長時間動画 / GUI Tauri 起動) をユーザー (Idios) に実機検証依頼する。「mock テスト pass = 全体 OK」は Iron Law 6 違反。
+ロジック変更を含む PR では mock 不可領域 (GPU / 長時間動画 / GUI Tauri 起動) をユーザー (Idios) に実機検証依頼する。「mock テスト pass = 全体 OK」は Iron Law 6 違反。
 
 GUI 変更の評価は WSL2 + Xvfb + WebDriver で実 Tauri バイナリを操作する `scripts/wsl-gui-e2e.sh`（実操作は `--workflow`）を標準機構として使う。手順は `docs/wsl-gui-test.md`、運用は skill `gui-eval` が正。mock / unit test や `npm run tauri dev` の目視だけで済ませず、変更した操作が既存 workflow に無ければシナリオを同 PR で拡張する。実行できない場合は Self-Test Report に 1 行で未実施理由を記録し、ユーザー実機検証へフォールバックする（`AGENTS.md` §Iron Law 6）。
 
@@ -188,10 +189,9 @@ GUI 変更の評価は WSL2 + Xvfb + WebDriver で実 Tauri バイナリを操�
 
 | 変更パス / 内容 | 実施拠点 | 必要な実機検証 | 根拠 / mock 不可理由 |
 | --- | --- | --- | --- |
-| `allaganeye/video/gpu_detector.py`, `system_info.py` | Windows 実機 | `pytest -m slow_gpu` (NVIDIA GPU 必須環境) | GPU 初期化 / hwaccel が mock 不可。CI・WSL2 に実機 GPU なし |
-| `allaganeye/audio/scan.py`, `audio/matcher.py`, `audio/features.py` | Windows 実機 | `pytest -m slow tests/test_audio_integration.py` (`ALLAGANEYE_AUDIO_TEST_VIDEO` 既定 `test-data/audio-20260408.mkv`) | Fanfare 検出は 39GB 録画ファイルが必要 |
-| `allaganeye/video/detector.py` Pass 1 / scorebar 関連 | Windows 実機 | `pytest -m slow_detect` または `pytest -m "slow or baseline_regen"` | 実動画 baseline 検証 |
-| `allaganeye/commands/split_matches.py` パイプライン変更 | Windows 実機 | `pytest -m slow_pipeline` | 全パイプライン統合動作 |
+| `crates/allaganeye-core/src/video/gpu_detector.rs`, `system_info.rs` | Windows 実機 | `cargo test -p allaganeye-cli --test gate_g1_obs_and_masked_baseline -- --ignored` (NVIDIA GPU 必須環境) | GPU 初期化 / hwaccel が mock 不可。CI・WSL2 に実機 GPU なし |
+| `crates/allaganeye-core/src/video/detector.rs` Pass 1 / scorebar 関連 | Windows 実機 | `cargo test -p allaganeye-cli --test gate_g1_obs_and_masked_baseline -- --ignored` 等 (`gate_g3_vtuber_gt`) | 実動画 baseline 検証 |
+| `crates/allaganeye-core/src/pipeline/split_matches.rs` パイプライン変更 | Windows 実機 | `cargo test -p allaganeye-cli --test gate_g1_obs_and_masked_baseline -- --ignored` | 全パイプライン統合動作 |
 | `gui/src-tauri/**` Tauri command 追加・変更 | WSL2 (標準 E2E) + Windows 実機 (Windows 固有のみ) | `bash scripts/wsl-gui-e2e.sh --workflow`（WSL2 の実 Tauri バイナリを WebDriver で操作。変更 command を workflow に追加して実行。WebView2 / `explorer.exe` / NTFS ロック等の Windows 固有分のみ Idios に依頼） | GUI 評価の標準機構は [`docs/wsl-gui-test.md`](wsl-gui-test.md) / skill [`gui-eval`](../.agents/skills/gui-eval/SKILL.md) |
 | `gui/src/screens/**` UI 変更 | WSL2 (標準 E2E) + Windows 実機 (WebView2 固有のみ) | `bash scripts/wsl-gui-e2e.sh --workflow`（該当画面の操作とスクリーンショット・出力検証を workflow に追加して実行） | 同上。`enforce-acceptance-criteria/SKILL.md` Step 3 と整合 |
 | `gui/src-tauri/src/commands/export*.rs` H.264 エンコーダ選択 | Windows 実機 | 実機 export (NVENC / QSV / AMF / libx264) | GPU encoder fallback は Windows 実機 stderr 依存 |
@@ -200,7 +200,7 @@ GUI 変更の評価は WSL2 + Xvfb + WebDriver で実 Tauri バイナリを操�
 
 ### 該当時の AskUserQuestion と結果記録
 
-Iron Law 5 の「Recommended 付き 2-4 択」に従い、実行可能な実機コマンドと手順を提示する。**A** 実行して結果を貼る（Recommended）/ **B** 未実施で PR 作成（Self-Test Report の `### 実機検証 (machine-unverifiable)` に plain bullet で明記）/ **C** PR 作成を中断して準備。結果は同節へ「PR 提出時点で実施済（環境情報 + 結果概要）」または「PR 提出時点では未実施 / レビュー時に実機確認」と記録する。trigger 表に該当しない場合は「該当なし (gpu_detector.py / audio/ / video/detector.py / gui/ 変更なし)」を 1 行書く。
+Iron Law 5 の「Recommended 付き 2-4 択」に従い、実行可能な実機コマンドと手順を提示する。**A** 実行して結果を貼る（Recommended）/ **B** 未実施で PR 作成（Self-Test Report の `### 実機検証 (machine-unverifiable)` に plain bullet で明記）/ **C** PR 作成を中断して準備。結果は同節へ「PR 提出時点で実施済（環境情報 + 結果概要）」または「PR 提出時点では未実施 / レビュー時に実機確認」と記録する。trigger 表に該当しない場合は「該当なし (crates/allaganeye-core/src/video/ / crates/allaganeye-core/src/export/ / gui/ 変更なし)」を 1 行書く。
 
 主エージェントは実機テストの代行実行をしない（依頼と結果記録のみが責務）。
 
@@ -240,7 +240,7 @@ CLI オプションを追加・変更・削除する PR は、Self-Test Report �
 
 ## PR body 規約 (規模別 2 段階: Fast-Track / Standard)
 
-変更規模に応じて PR 本文の書式を 2 段階に分ける。規模は **実質対象ファイル数 (`effective_files`)** と **実質追加行数 (`effective_added_lines`)** で数える（`scripts/check_scope.py` と `.github/scripts/check-pr-checklist.js` で同一判定）。
+変更規模に応じて PR 本文の書式を 2 段階に分ける。規模は **実質対象ファイル数 (`effective_files`)** と **実質追加行数 (`effective_added_lines`)** で数える（`scripts/check-scope.mjs` と `.github/scripts/check-pr-checklist.js` で同一判定）。
 
 - **規模集計から除外するファイル**: テストファイル（`tests/**`, `gui/src/**/*.{test,spec}.*`, `gui/src/test-setup.ts`, `gui/src-tauri/tests/**`, `crates/*/tests/**`, `scripts/tests/**`, `.github/scripts/**/*.test.*`）、生成物・台帳（`gui/mutation-baseline.json`, `gui/mutator.accepted.json`, `image/screenshot-manifest.json`, `allaganeye/metadata_types.py`, `gui/src/types/metadata.generated.ts`, `gui/src/types/tauri-bindings.generated.ts`, `Cargo.lock`）、計画・アーカイブ・監査文書（`docs/superpowers/**`, `docs/archive/**`, `docs/audits/**`）、純削除ファイル
 - **実質対象ファイル数**: 上記を除外した変更ファイル数 / **実質追加行数**: 上記を除外した変更ファイルの追加行の合計（削除行は数えない）
@@ -260,7 +260,7 @@ Fast-Track 本文の必須・免除区分（`.github/pull_request_template.md` �
 
 ### 2. Standard（通常変更）
 
-上記以外の PR は本文冒頭に以下 3 section を inline 記載し、`.github/pull_request_template.md` の構成に従う（実質対象ファイル数 `> 30` または実質追加行数 `> 1,000` の場合は Pre-flight Step 2 で Phase 分割を検討し、承認済み大規模変更は `Self-Test Report` の `check_scope.py` 行に `--allow-large (理由: ...)` を記載する）:
+上記以外の PR は本文冒頭に以下 3 section を inline 記載し、`.github/pull_request_template.md` の構成に従う（実質対象ファイル数 `> 30` または実質追加行数 `> 1,000` の場合は Pre-flight Step 2 で Phase 分割を検討し、承認済み大規模変更は `Self-Test Report` の `check-scope.mjs` 行に `--allow-large (理由: ...)` を記載する）:
 
 - `## 期待値 (あるべき姿)`: 2-4 文。マージ後にコードベース or 動作がどうあるべきか + なぜ目指すか
 - `## 現状 (修正前)`: 2-4 文。PR 作成時点の状態 + 期待値とのギャップ
@@ -316,7 +316,7 @@ PR は `develop-x.x.x` ベースで作成する（`main` ベースは不可、`m
 
 ### exit_code 衝突回避 / 1 PR = 1 scope
 
-新しい exit_code を追加する際は `allaganeye/exceptions.py` と AGENTS.md の Exit Codes テーブルを確認し未使用のコードを割り当てる。進行中の PR に無関係なスコープ外の変更（「ついで直し」）を混ぜず、影響範囲外の変更は別 PR / 別 issue にする（`scope-guard` 連携）。影響確認・テスト・レビューで判明した**直接の波及先**は計画文書（または軽量変更メモ）へ立ち戻って追記したうえで同 PR 内で収束させる（§変更収束ワークフロー）。実質対象ファイル数 > 30 / 実質追加行数 > 1,000 の場合は Phase 分割を検討する。
+新しい exit_code を追加する際は `crates/allaganeye-core/src/error.rs` と AGENTS.md の Exit Codes テーブルを確認し未使用のコードを割り当てる。進行中の PR に無関係なスコープ外の変更（「ついで直し」）を混ぜず、影響範囲外の変更は別 PR / 別 issue にする（`scope-guard` 連携）。影響確認・テスト・レビューで判明した**直接の波及先**は計画文書（または軽量変更メモ）へ立ち戻って追記したうえで同 PR 内で収束させる（§変更収束ワークフロー）。実質対象ファイル数 > 30 / 実質追加行数 > 1,000 の場合は Phase 分割を検討する。
 
 ### コミットメッセージ session-id
 
@@ -327,9 +327,9 @@ PR は `develop-x.x.x` ベースで作成する（`main` ベースは不可、`m
 commit 時は **path を明示**して `git add <path>` を実行する。`git add -A` / `git add .` / `git commit -a` は使わない。作業用の一時スクリプト・一時データは repo 内ではなく OS の一時ディレクトリ（WSL2/Linux は `/tmp/opencode`、Windows は `%TEMP%` 等）に作成する。
 
 - **規約・ガード導入の 3 点セット**（§規約・ガード導入の 3 点セット 準拠）:
-  - **①発火点**: `.github/workflows/ci.yml` の `python` job（`Check root dotfiles and scripts (#1111)` step）が [`scripts/check_root_dotfiles.py`](../scripts/check_root_dotfiles.py) を実行し、repo root 直下の allowlist 外ドットファイルおよびスクリプト拡張子を追跡時に exit 1 で止める（正は同スクリプトの `ALLOWED_ROOT_DOTFILES` / `BANNED_ROOT_SCRIPT_EXTS`）
+  - **①発火点**: `.github/workflows/ci.yml` の `repo-guards` job（`Check root dotfiles and scripts (#1111)` step）が [`scripts/check-root-dotfiles.mjs`](../scripts/check-root-dotfiles.mjs) を実行し、repo root 直下の allowlist 外ドットファイルおよびスクリプト拡張子を追跡時に exit 1 で止める（正は同スクリプトの `ALLOWED_ROOT_DOTFILES` / `BANNED_ROOT_SCRIPT_EXTS`）
   - **②非実施時の記録**: CI gate のため非実施経路は無い。allowlist へ追加するときは `ALLOWED_ROOT_DOTFILES` に用途・必要性の理由を書く（空理由は exit 2）
-  - **③red 実証**: `tests/scripts/test_check_root_dotfiles.py` が違反注入（exit 1）と除去後の復帰（exit 0）を pin している
+  - **③red 実証**: `scripts/tests/check-root-dotfiles.test.mjs` が違反注入（exit 1）と除去後の復帰（exit 0）を pin している
 
 ## doc 節参照健全性確認 (§「セクション名」grep)
 
@@ -355,7 +355,7 @@ PR #343 のような「複数 Issue が不完全修正のままクローズさ�
 - **実装内容が PR 説明と一致しているか**: 変更差分と PR body の乖離検出。UI/出力変更は CLI 出力・GUI スクリーンショット等の実サンプルを PR 本文に添付する
 - **テスト存在**: 変更行に対応する test ケースがあるか (contract test + baseline FAIL 検証)
 - **複数 issue 束ね時の合理性 / Phase 分割時の子 issue 起票**: 1 PR で複数 issue を閉じる場合は理由を PR 本文に明記し、残タスクを先送りする場合は子 issue 番号を親 issue に記載する
-- **CI 全通過**: `gh pr checks <PR>` で全 green / **ruff / ruff format / pytest 全通過**
+- **CI 全通過**: `gh pr checks <PR>` で全 green / **`cargo fmt` / `cargo clippy` / `cargo nextest` / `node --test` 全通過**
 
 ### Issue クローズルール
 
@@ -442,7 +442,7 @@ grep -rnE '(別 ?issue|別途 ?issue|後続 ?issue|follow-?up issue)[^#]*(で|�
 
 1. **発火点**: `.agents/skills/impact-converge/SKILL.md`（要求 ID `R-W1`〜`R-W4`）、`.agents/skills/scope-guard/SKILL.md`、`.agents/skills/review-pr/SKILL.md` Step 5.2（`R-P1`）、`AGENTS.md` §Iron Law 3 / §開発ワークフロー / §バグ修正時の方針（living doc の行番号は `line-refs` 規約により書けないため Step 名・要求 ID + pin test で特定）
 2. **収束時・未収束時・省略時の 1 行記録義務**: 収束時・誤字省略時は PR 本文または完了報告に、未収束・中間報告時は作業報告に次のいずれか 1 行を残す（空欄・無記載は未実施扱い）。収束時は `計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 0 件)`、未収束・中間報告時（commit / 最終化待ち・未解消ブロックが残る場合）は `計画・波及収束: <計画文書パス または 軽量変更メモ> / 波及 <N> 件 (未処理 <M> 件: <項目と理由>)` とし完了主張・PR 作成を禁止する（ユーザー承認済みの実機検証フォールバックは §実機検証 trigger 表の 1 行記録で閉じる）。純粋な誤字修正で省略した場合は `影響確認: 影響なし（純粋な誤字修正）` を残す
-3. **発火側の red 実証**: `tests/scripts/test_skill_record_verification.py` が `impact-converge` の要求表（`R-W1`〜`R-W4`）の 1:1 束縛・keyword 削除 red 実証・`review-pr` の `計画・波及の収束` 箇条削除 red 実証・必須条項削除 red 実証を機械検査する。宣言台帳は `docs/declaration-catalog.md` の `change-convergence-workflow` 行
+3. **発火側の red 実証**: `scripts/tests/skill-record-verification.test.mjs` が `impact-converge` の要求表（`R-W1`〜`R-W4`）の 1:1 束縛・keyword 削除 red 実証・`review-pr` の `計画・波及の収束` 箇条削除 red 実証・必須条項削除 red 実証を機械検査する。宣言台帳は `docs/declaration-catalog.md` の `change-convergence-workflow` 行
 
 ## Issue ラベル運用
 
@@ -460,20 +460,19 @@ grep -rnE '(別 ?issue|別途 ?issue|後続 ?issue|follow-?up issue)[^#]*(で|�
 
 1. `schemas/metadata.schema.json` の `properties` / `required` / `$defs` を更新する
 2. 必要なら `docs/metadata-spec.md` のテーブル / 説明を更新する
-3. `python scripts/codegen/generate.py` で `allaganeye/metadata_types.py` (TypedDict) と `gui/src/types/metadata.generated.ts` (interface) を再生成する
+3. `cd gui && npm run generate-types`（[`gui/scripts/generate-ts.mjs`](../gui/scripts/generate-ts.mjs)）で `gui/src/types/metadata.generated.ts` (interface) を再生成する
 4. [`gui/src/types/metadata.schema.ts`](../gui/src/types/metadata.schema.ts) の field set / required / nullable を JSON Schema と完全一致させる（refine 制約は zod 側のみ）
-5. [`allaganeye/commands/split_matches.py`](../allaganeye/commands/split_matches.py) の `_build_metadata_payload` を新しい必須フィールドに合わせて更新する（`ty` で型エラーとして検出される）
-6. `metadata_types.py` / `metadata.generated.ts` を必ず commit する（CI が `git diff --exit-code` で fail する）
+5. [`crates/allaganeye-core/src/pipeline/metadata.rs`](../crates/allaganeye-core/src/pipeline/metadata.rs) の metadata 構築処理を新しい必須フィールドに合わせて更新する
+6. `metadata.generated.ts` を必ず commit する（CI が `git diff --exit-code` で fail する）
 
 ### CI ガードと refine 制約
 
-- `python` job: `python scripts/codegen/generate.py --py` 実行 → `git diff --exit-code allaganeye/metadata_types.py`
 - `gui-frontend` job: `node gui/scripts/generate-ts.mjs` 実行 → `git diff --exit-code gui/src/types/metadata.generated.ts`
 - `end_time >= start_time` 等のセマンティック制約は JSON Schema では表現せず、zod (GUI) と CLI 側 InputFileError で個別に enforce する。reader 側の前方互換 (legacy `note` / 未知フィールドの passthrough) も同様で、JSON Schema は strict、zod が `.passthrough()` で緩く受ける二層構造
 
 ### 関連ファイル
 
-[`schemas/metadata.schema.json`](../schemas/metadata.schema.json) / [`scripts/codegen/generate.py`](../scripts/codegen/generate.py) / [`scripts/codegen/README.md`](../scripts/codegen/README.md) / [`gui/scripts/generate-ts.mjs`](../gui/scripts/generate-ts.mjs)
+[`schemas/metadata.schema.json`](../schemas/metadata.schema.json) / [`gui/scripts/generate-ts.mjs`](../gui/scripts/generate-ts.mjs) / [`crates/allaganeye-core/src/pipeline/metadata.rs`](../crates/allaganeye-core/src/pipeline/metadata.rs)
 
 ## 規約・ガード導入の 3 点セット (G1-1)
 
@@ -516,7 +515,7 @@ grep -rnE '(別 ?issue|別途 ?issue|後続 ?issue|follow-?up issue)[^#]*(で|�
 | 1 | `AGENTS.md` (project rules) | Iron Law + Red Flags をセッション先頭で常時読込 |
 | 2 | `impact-converge` + `obra/superpowers` 基盤 5 スキル | 影響確認・計画文書化・TDD・根本原因調査・波及立ち戻り・実測確認の実行 |
 | 3 | `enforce-acceptance-criteria` skill | `review-pr` から呼ばれる Gate Function。受け入れ条件の逐条検証 |
-| 4 | `scope-guard` skill + `scripts/check_scope.py` | 無計画なスコープ逸脱の検知と波及拡大境界の強制 |
+| 4 | `scope-guard` skill + `scripts/check-scope.mjs` | 無計画なスコープ逸脱の検知と波及拡大境界の強制 |
 | 5 | `review-pr` skill | PR レビューと収束ゲートの検証（収束ループは `impact-converge`） |
 | 6 | PR テンプレート (`.github/pull_request_template.md`) + `pr-checklist.yml` | Iron Law 1/3/4/6 の逐条チェックリストと CI 機械ゲート |
 | 7 | ユーザー最終承認 | マージは全て Idios が実行、未達 PR は差し戻し |
@@ -533,7 +532,7 @@ Claude Code hook を持たない OpenCode / Zed 等のエージェント運用�
 | --- | --- | --- |
 | Iron Law / Red Flags のセッション注入 | `AGENTS.md` の project rules 常時読込 | 中 (毎 turn 読まれる) |
 | bulk 操作ゲート (Iron Law 2) | 主エージェントの散文 3 択確認（§Iron Law 2 (bulk 操作) の Zed 経路、bulk 閾値 (3 件) は `AGENTS.md` Iron Law 2 が SSoT） | 弱 (規律依存) |
-| multi-scope / 大規模逸脱ゲート (Iron Law 3 backstop) | `scripts/check_scope.py`（staged / `--base` による multi-scope + 30 file / 1,000 line 規模検査）+ `scope-guard` skill | 弱 (手動 / スキル実行) |
+| multi-scope / 大規模逸脱ゲート (Iron Law 3 backstop) | `scripts/check-scope.mjs`（staged / `--base` による multi-scope + 30 file / 1,000 line 規模検査）+ `scope-guard` skill | 弱 (手動 / スキル実行) |
 | PR マージの always gate | マージは user (Idios) が実行（§強制メカニズム の層 7） | 中 (人間が実行) |
 | local branch の掃除 | `scripts/cleanup-claude-branches.sh --apply` の手動実行（対象: `main` / `master` / `develop-*` 以外の全 local branch） | 弱 |
 | orphan commit 検出 | 手動 `git fsck --unreachable --no-reflogs` / PR 作成時の branch HEAD 確認 | 弱 |
@@ -549,7 +548,7 @@ Claude Code hook を持たない OpenCode / Zed 等のエージェント運用�
 
 ローカル自動 hook が無いため、**主エージェントが操作前に散文で確認する**: ①対象を実測して列挙する（件数を出す）②サンプルを 1 件提示する ③`(a) 全件 OK【Recommended】/ (b) 個別調整 / (c) やめる` を提示し **user の回答を待つ** ④承認後に実行し実行後の件数を報告する。
 
-- bulk 閾値の正は `AGENTS.md` Iron Law 2（**bulk 閾値 (3 件)**、時間窓に関わらず 3 件以上の同種一括操作は確認必須。`scripts/check_declarations.py::check_bulk_threshold` が一致を機械検査する）
+- bulk 閾値の正は `AGENTS.md` Iron Law 2（**bulk 閾値 (3 件)**、時間窓に関わらず 3 件以上の同種一括操作は確認必須。`scripts/check-declarations.mjs` が一致を機械検査する）
 - `deferred` ラベルの一括付与など影響の大きい操作は 2 件以上でも慎重に事前確認する。回答が曖昧な場合は**未承認**として実行しない
 - 実施しなかった場合も「未実施 (理由)」を 1 行残す（記録先は PR 本文の 実機検証 節）
 
@@ -707,19 +706,16 @@ Stage 3 で Codex CLI が fail した場合は §Codex fallback (C6) に従い�
 
 ## 外部依存規約 (#649/#651/#703/#721 教訓)
 
-外部依存 (Python / npm / cargo / OS binary tarball 等) の**版を固定する**。3 つの形がある: ① **DL URL は immutable にする**（`master` / `main` / `latest` / `raw HEAD` 禁止）② **依存 manifest には上限を付ける**（`>=X` は新 major を無検証で招き入れる）③ **再現が要る版は exact pin する**（範囲指定は「範囲内の最新」に解決されるので再現環境にはならない）。経緯は `docs/knowledge/process-incident-notes.md` を参照。
+外部依存 (npm / cargo / OS binary tarball 等) の**版を固定する**。3 つの形がある: ① **DL URL は immutable にする**（`master` / `main` / `latest` / `raw HEAD` 禁止）② **依存 manifest には上限を付ける**（`>=X` は新 major を無検証で招き入れる）③ **再現が要る版は exact pin する**（範囲指定は「範囲内の最新」に解決されるので再現環境にはならない）。経緯は `docs/knowledge/process-incident-notes.md` を参照。
 
 ### 受け入れ可能なソース
 
 | ソース | 形式 | 例 |
 | --- | --- | --- |
-| PyPA versioned tag | `https://github.com/pypa/<repo>/raw/<tag>/...` | get-pip.py |
-| BtbN monthly snapshot | `https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-YYYY-MM-{28,29,30,31}-*/...` | FFmpeg n8.1 |
+| BtbN monthly snapshot | `https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-YYYY-MM-{28,29,30,31}-*/...` | FFmpeg n8.1.3 |
 | npm registry version pin | `package.json` の `dependencies` で `"^X.Y.Z"`（transitive は package-lock.json で fix） | tauri / vite |
 | cargo registry version pin | `Cargo.toml` の `tauri = "2.11"`（transitive は Cargo.lock で fix） | tauri-utils |
 | SHA-pinned download | `https://.../...-<commit-hash>.tar.gz` + SHA256 checksum | FFmpeg checksum |
-| pip manifest version pin | `pyproject.toml` の dependencies / optional-dependencies で**上限付き** (`>=X,<Y`)。直接 import するものだけ宣言 | opencv-python-headless / typer / click |
-| pip exact pin (再現環境) | `constraints.txt` の `name==version`（repo 内の再現専用。transitive の固定にも使う） | cv2 / numpy / scipy / codegen chain |
 
 ### 禁止パターン
 
@@ -728,16 +724,13 @@ Stage 3 で Codex CLI が fail した場合は §Codex fallback (C6) に従い�
 | `https://.../master/...` / `https://.../main/...` | upstream の breaking が即影響 |
 | `https://.../latest/...` / `https://raw.githubusercontent.com/.../HEAD/...` | retention / 互換性が保証されない、HEAD は可変 |
 | `npm install <pkg>` (version 未指定) | semver caret semantics で意図せぬ major up に脱する |
-| `pyproject.toml` の `>=X` (上限なし) | 新 major が CI と配布物へ無検証で流入する |
-| 範囲指定を「再現環境の pin」と見なす | `>=4.8,<5` は範囲内の最新に解決する。範囲は互換性の宣言であって再現ではない（再現は `constraints.txt` の `==`） |
+| 上限なしの範囲指定 (`>=X` 等) | 新 major が CI と配布物へ無検証で流入する |
 
 ### 検証手順
 
 `scripts/build-portable-zip.ps1` / `.github/workflows/*.yml` / install script を編集する場合は、該当行のコメントに「must be immutable (versioned tag / SHA pinned)」と記載し、Pester regression (`scripts/tests/build-portable-zip.Tests.ps1`) で URL に `master`, `main`, `latest`, `HEAD` の literal が含まれないことを assert する。`review-pr` skill は installer / workflow PR を review するときに本 § を引いて URL 規約適合を Step 5b トリアージで逐条検証する。
 
-`pyproject.toml` / `constraints.txt` を編集する場合は、①`constraints.txt` に行を足したら `pytest tests/test_dependency_pins.py` が赤 → 緑になることを確認する（pip は constraints file の未使用行を無言で無視する）②新しい `pip install` を足したら `-c constraints.txt` を付ける（付け忘れると同一 workflow / build 内に constraints 非適用の解決が 1 本残る。`scripts/build-portable-zip.ps1` 側は Pester の `Dependency constraints wiring (#916)` が pin）③検出出力に影響する依存 (cv2 / numpy / scipy) を bump する場合は **bit-exact baseline の再取得が必要**（[`docs/developer-setup.md`](developer-setup.md) §9）。
-
-**`-c` の射程外 (既知の残余)**: constraints は PEP 517 の分離ビルド環境へ伝播しないため `[build-system] requires` の `setuptools` は固定できない。`pip` 自身の版も固定していない。constraints は**本 repo の install 経路専用**で、第三者の `pip install kobutachan-allaganeye` には効かない（`pyproject.toml` の範囲だけが効く）。
+`Cargo.toml` / `Cargo.lock` や `gui/package.json` / `gui/package-lock.json` を更新した場合は、`cargo audit`・`npm audit`・`osv-scanner`（`.github/workflows/security-audit.yml`）と該当言語の全テストを実行し、外部依存の脆弱性および退行が無いことを確認する。
 
 ## 参考
 

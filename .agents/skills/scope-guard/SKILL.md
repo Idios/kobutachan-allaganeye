@@ -8,7 +8,7 @@ description: 実装中の無計画な「ついで直し」（スコープ逸脱�
 ## 呼び出しタイミング
 
 - **実装中**: 着手 issue の範囲外変更、または計画文書に未記載の波及先を触る必要が生じた瞬間
-- **PR 作成直前**: `git diff --stat` と `scripts/check_scope.py` で変更範囲を確認する際に必ず実行
+- **PR 作成直前**: `git diff --stat` と `scripts/check-scope.mjs` で変更範囲を確認する際に必ず実行
 - **単独呼び出し**: `scope-guard` で任意のタイミングでチェック
 
 ## 手順 (Gate Function)
@@ -17,7 +17,7 @@ description: 実装中の無計画な「ついで直し」（スコープ逸脱�
 
 ```bash
 # 着手している issue の本文からスコープ記述を抽出
-gh issue view <ISSUE番号> --json title,body | python3 -c "import json,sys;d=json.load(sys.stdin);print(d['title']);print(d['body'][:500])"
+gh issue view <ISSUE番号> --json title,body | node -e 'const d=JSON.parse(require("fs").readFileSync(0,"utf8"));console.log(d.title);console.log((d.body||"").slice(0,500));'
 
 # issue の「## 確認項目 / 作業項目」or 「## 修正対象」セクション、および対応する計画文書 (docs/superpowers/plans/ または軽量変更メモ) を確認
 ```
@@ -40,7 +40,7 @@ echo "base: $DEVELOP_BRANCH"  # 例: develop-0.4.0
 # 変更範囲と multi-scope 判定を確認
 git diff --stat "origin/$DEVELOP_BRANCH"...HEAD
 git diff "origin/$DEVELOP_BRANCH"...HEAD --name-only
-python3 scripts/check_scope.py --base "origin/$DEVELOP_BRANCH"
+node scripts/check-scope.mjs --base "origin/$DEVELOP_BRANCH"
 ```
 
 ブランチ特定が不明瞭な場合は `AskUserQuestion` でユーザー確認。
@@ -103,7 +103,7 @@ PR 作成直前に以下を PR 本文に明記:
 
 - **コード・テスト・同種バグの波及**: 呼び出し元、CLI/GUI や Python/Rust の対になる実装、失敗した既存テスト、根本原因調査で判明した同種パターンの類似箇所
 - **コード変更 PR で発見した、コードと矛盾するドキュメント・ヘルプ・CHANGELOG**: 同 PR で修正（整合性維持のため）
-- **doc / スキル変更 PR で発見した、CI 設定 (`.github/workflows/`)・機械ガード (`scripts/check_*.py` / `tests/scripts/`)・コード側参照との矛盾**: 同 PR で修正
+- **doc / スキル変更 PR で発見した、CI 設定 (`.github/workflows/`)・機械ガード (`scripts/check-*.mjs` / `scripts/tests/`)・コード側参照との矛盾**: 同 PR で修正
 
 **大規模化・別レイヤー独立設計への切り分け目安** (`review-pr/SKILL.md` §Step 5b の (A)/(B) 判定基準と同じ基準):
 

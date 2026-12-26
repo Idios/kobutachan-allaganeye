@@ -826,6 +826,38 @@ test('Stage 1-1 Fast-Track & Phase-split CI gates: 実質追加 150 行以上の
     [{ filename: 'allaganeye/cli.py', status: 'modified', additions: 20, deletions: 0, changes: 20 }]
   );
   assert.equal(threeDotGreen.status, 0, `stdout:\n${threeDotGreen.stdout}`);
+
+  // check-scope.mjs (正規) でも placeholder 拒否・--allow-large 必須・理由付き pass が動作する
+  const mjsPlaceholder = runCheckerProcess(
+    '#### Self-Test Report (machine-verified)\n\n- [x] `node scripts/check-scope.mjs --base origin/<base>`\n',
+    undefined,
+    [{ filename: 'crates/allaganeye-cli/src/main.rs', status: 'modified', additions: 10, deletions: 0, changes: 10 }]
+  );
+  assert.equal(mjsPlaceholder.status, 1);
+  assert.match(mjsPlaceholder.stdout, /placeholder/);
+
+  const mjsNoAllowLarge = runCheckerProcess(
+    '#### Self-Test Report (machine-verified)\n\n- [x] `node scripts/check-scope.mjs --base origin/develop-0.5.0`\n',
+    undefined,
+    oversizedFiles
+  );
+  assert.equal(mjsNoAllowLarge.status, 1);
+  assert.match(mjsNoAllowLarge.stdout, /--allow-large/);
+
+  const mjsWithAllowLarge = runCheckerProcess(
+    '#### Self-Test Report (machine-verified)\n\n- [x] `node scripts/check-scope.mjs --base origin/develop-0.5.0 --allow-large` (理由: ユーザー承認済み一括移行)\n',
+    undefined,
+    oversizedFiles
+  );
+  assert.equal(mjsWithAllowLarge.status, 0, `stdout:\n${mjsWithAllowLarge.stdout}`);
+
+  const duplicateMixed = runCheckerProcess(
+    '#### Self-Test Report (machine-verified)\n\n- [x] `node scripts/check-scope.mjs --base origin/develop-0.5.0`\n- [x] `python3 scripts/check_scope.py --base origin/develop-0.5.0`\n',
+    undefined,
+    [{ filename: 'crates/allaganeye-cli/src/main.rs', status: 'modified', additions: 10, deletions: 0, changes: 10 }]
+  );
+  assert.equal(duplicateMixed.status, 1);
+  assert.match(duplicateMixed.stdout, /1 本にしてください/);
 });
 
 test('#936: `*` / `+` / 番号付き list marker の checkbox も数える (false-green 修正)', () => {

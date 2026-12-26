@@ -12,7 +12,7 @@ description: PR マージ後の issue クローズを担う skill。受け入れ
 
 本 skill が**保証する**のは次の 14 件だけである。各行は「記録に残す義務」であり、手順本文で
 自己標識と要求 ID を併記した行がその実装点である。発火点の機械検査は
-`tests/scripts/test_skill_record_verification.py` が**本表を読んで**行うので、
+`scripts/tests/skill-record-verification.test.mjs` が**本表を読んで**行うので、
 **発火行に含む語の正は本表の第 3 列**である (本文の言い回しを変えるときは本表の語も同時に直す。
 test 側に語を複製しない)。
 
@@ -48,7 +48,7 @@ test 側に語を複製しない)。
 
 ## 制約
 
-本 skill は PR ブランチへの編集・commit・push は行わない (レビュー専用セッションと同等の read-only 制約)。ただし base ブランチ (main / develop-x.x.x) への read-only な検証コマンド (pytest / ruff check / grep) は実施する。
+本 skill は PR ブランチへの編集・commit・push は行わない (レビュー専用セッションと同等の read-only 制約)。ただし base ブランチ (main / develop-x.x.x) への read-only な検証コマンド (`cargo nextest` / `cargo clippy` / `node --test` / `grep`) は実施する。
 
 ## 起動
 
@@ -139,7 +139,7 @@ issue body から `## 受け入れ条件` 節 (または `## 確認項目 / 作�
 
 | ID | 受け入れ条件項目 | 対応 PR | 関連 diff (path:line) | 関連テスト | 検証方法 |
 | --- | --- | --- | --- | --- | --- |
-| AC1 | <条件 1 を逐条引用> | #PR# | `path/to/file.py:123` | `tests/test_x.py::test_y` | 静的 / 動的 / 実測必要 |
+| AC1 | <条件 1 を一件ずつ引用> | #PR# | `path/to/file.rs:123` | `test_name` | 静的 / 動的 / 実測必要 |
 | AC2 | ... | ... | ... | ... | ... |
 
 - ケース B: 本 issue 分の受け入れ条件のみ抽出 (他 issue 分は除外)。「束ねたから条件は共通」という独断は Iron Law 1 違反
@@ -166,15 +166,15 @@ git log origin/<baseRefName> --oneline -20  # マージ済 PR の commit が含�
   - 受け入れ条件項目に対応する関数・型・docs 記述が現状コードに存在するか
   - **CI green の扱い**: PR の last CI が green であることは Iron Law 4 「実測再検証」の代替には**ならない**。CI green は補助根拠として close コメントに記録できるが、`grep` / `Read` の静的検証は必須。静的検証コマンドが実行不能な環境では下記「環境制約 §C」フォールバックを適用する (skip 不可)
 - **動的検証** (短時間で済むもののみ本 skill 内で実行可):
-  - 単体テスト 1-2 件: `pytest tests/test_x.py::test_y` 実行し PASS 確認
-  - lint: `ruff check <path>` 実行
+  - 単体テスト 1-2 件: `cargo nextest run -p <crate> <test_name>` または `node --test <file.test.mjs>` 実行し PASS 確認
+  - lint: `cargo clippy --workspace --all-targets -- -D warnings` 等を実行
   - GUI の変更でも、**純関数と単体テストで判定でき Tauri 起動を要しない**なら動的検証に分類する（画面操作の確認が必要なときだけ実測必要）。分類に迷う場合は `AskUserQuestion` で確認する。
 - **実測必要** (本 skill 範囲外):
-  - long-running テスト (動画処理 / GPU / audio 統合)、UI 動作確認、リリース動作検証等
-  - これらは PR レビュー段階で **PR 検証（実機 / slow test / GPU / audio 等の手動検証）** 実施済みを前提とする。実施記録 (PR コメント / issue コメント / メモリ) を確認し、未実施なら ユーザー (Idios) に PR 検証の実施を依頼してから再 dispatch
+  - long-running テスト (動画処理 / GPU 走査)、UI 動作確認、リリース動作検証等
+  - これらは PR レビュー段階で **PR 検証（実機 / slow test / GPU 等の手動検証）** 実施済みを前提とする。実施記録 (PR コメント / issue コメント / メモリ) を確認し、未実施なら ユーザー (Idios) に PR 検証の実施を依頼してから再 dispatch
 - **動的検証 vs 実測必要 の判定基準** (境界明示):
-  - **動的検証可能** (skill 内で実行): unit/integration テストで `slow` マーカーなし + CI で実行されている範囲 + 30 秒以内目安。GPU/audio を伴わない CPU-only テスト。`ruff check` / `ty check` 等の静的解析。`pytest tests/test_x.py::test_y` で 1-2 件のみ単体実行
-  - **実測必要** (skill 範囲外、PR 検証の既実施確認のみ): `pytest -m slow`、動画処理 (1 分超)、GPU mode (`--gpu`)、audio 統合 (`audio/scan` フル走査)、UI 動作確認 (Tauri GUI 起動)、リリース動作検証
+  - **動的検証可能** (skill 内で実行): `--ignored` なしの unit/integration テスト + CI で実行されている範囲 + 30 秒以内目安。GPU を伴わない CPU-only テスト。`cargo clippy` / `npm run typecheck` 等の静的解析。単体テスト 1-2 件のみ実行
+  - **実測必要** (skill 範囲外、PR 検証の既実施確認のみ): Rust 実動画ゲート (`cargo test ... -- --ignored`)、動画処理 (1 分超)、GPU mode (`--gpu`)、UI 動作確認 (Tauri GUI 起動)、リリース動作検証
   - 判断に迷う場合は `AskUserQuestion` でユーザー (Idios) に分類確認
 - **PR 検証の既実施記録の取得とアクセス不可時の対応**:
   - PR コメント取得: `gh pr view <PR#> --comments` で PR 検証の実施記録の有無を確認
@@ -300,7 +300,7 @@ gh issue close "<issue番号>" --repo Idios/kobutachan-allaganeye --comment "$(c
 - 非実施手順: <なし | 実施しなかった手順と理由を 1 行>
 - Step 7 承認: <日時> / Idios「<答え>」
 
-検証方法サマリ: <静的 grep / 単体テスト pytest / PR 検証の結果参照 等>
+検証方法サマリ: <静的 grep / 単体テスト (cargo nextest / node --test) / PR 検証の結果参照 等>
 EOF
 )"
 ```
@@ -359,7 +359,7 @@ Step 3 で全 PR が `MERGED` でないケース。
 
 ### §C. base ブランチが実測検証できない環境
 
-worktree 内で `git fetch origin <baseRefName>` が失敗する、または検証コマンド (pytest / ruff) が実行不能な環境 (CI 一時障害、依存欠落 等)。
+worktree 内で `git fetch origin <baseRefName>` が失敗する、または検証コマンド (`cargo nextest` / `cargo clippy` / `node --test`) が実行不能な環境 (CI 一時障害、依存欠落 等)。
 
 **適用手順**:
 
