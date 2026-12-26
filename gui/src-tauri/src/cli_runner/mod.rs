@@ -31,10 +31,8 @@ pub struct ExportProgress {
 
 /// #646 -- how to invoke the `allaganeye` CLI from Rust.
 ///
-/// Wraps the executable plus any prefix arguments (e.g. `-m allaganeye`
-/// when the executable is `python`) plus an optional working directory
-/// (e.g. the worktree root for the `python -m` fallback so the
-/// development checkout's `allaganeye/` package is on `sys.path`).
+/// Wraps the executable plus optional prefix arguments and working directory
+/// (currently empty/`None` for all native Rust CLI resolution stages).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AllaganeyeCommand {
     pub program: String,
@@ -60,8 +58,7 @@ const RUST_CLI_BINARY_NAME: &str = "allaganeye";
 ///    (Tauri bundle / legacy Portable ZIP layout, #615).
 /// 4. `<workspace_root>/target/{release,debug}/allaganeye(.exe)` so
 ///    `npm run tauri dev` picks up the workspace Rust CLI build automatically.
-/// 5. `python -m allaganeye` fallback (retained until PR 3-8 Python retirement
-///    so dev environments without a built Rust CLI can still fall back).
+/// 5. `allaganeye(.exe)` resolved via `PATH` (stage 5 fallback).
 pub(crate) fn resolve_allaganeye_command(app: &tauri::AppHandle) -> AllaganeyeCommand {
     if let Some(cmd) = resolve_from_env(std::env::var("ALLAGANEYE_BIN").ok()) {
         return cmd;
@@ -77,7 +74,7 @@ pub(crate) fn resolve_allaganeye_command(app: &tauri::AppHandle) -> AllaganeyeCo
     if let Some(cmd) = resolve_from_workspace_target(std::env::current_dir().ok()) {
         return cmd;
     }
-    resolve_python_fallback(find_worktree_root(std::env::current_dir().ok()))
+    resolve_path_fallback()
 }
 
 /// Test helper: resolve from the `ALLAGANEYE_BIN` env var value (if any).
@@ -159,43 +156,17 @@ fn resolve_from_workspace_target(start: Option<PathBuf>) -> Option<AllaganeyeCom
     None
 }
 
-/// Windows ships `python.exe`; Debian/Ubuntu only provide `python3`.
-#[cfg(target_os = "windows")]
-const PYTHON_FALLBACK_PROGRAM: &str = "python";
-#[cfg(not(target_os = "windows"))]
-const PYTHON_FALLBACK_PROGRAM: &str = "python3";
-
-/// Test helper: build the `python -m allaganeye` (Windows) /
-/// `python3 -m allaganeye` (Unix) fallback command.
-/// `cwd` is whatever the caller decided is the worktree root (or
-/// `None` if no anchor was found, in which case Python's import
-/// machinery still finds globally-installed packages).
-fn resolve_python_fallback(cwd: Option<PathBuf>) -> AllaganeyeCommand {
+/// Stage 5 fallback: resolve the native `allaganeye(.exe)` CLI via `PATH`.
+fn resolve_path_fallback() -> AllaganeyeCommand {
     AllaganeyeCommand {
-        program: PYTHON_FALLBACK_PROGRAM.to_string(),
-        prefix_args: vec!["-m".to_string(), "allaganeye".to_string()],
-        cwd,
+        program: RUST_CLI_BINARY_NAME.to_string(),
+        prefix_args: vec![],
+        cwd: None,
     }
 }
-
-/// Test helper: walk the ancestors of `start` looking for the
-/// directory that holds `pyproject.toml`. Returns `None` for
-/// missing `start` or no anchor in the chain (e.g. when invoked
-/// outside the worktree, in which case the python fallback runs
-/// without `cwd` override).
-fn find_worktree_root(start: Option<PathBuf>) -> Option<PathBuf> {
-    let start = start?;
-    for ancestor in start.ancestors() {
-        if ancestor.join("pyproject.toml").exists() {
-            return Some(ancestor.to_path_buf());
-        }
-    }
-    None
-}
-
 
 /// #761 -- Discriminated union of JSON-line events emitted by
-/// `python -m allaganeye export --json`. See spec section 5.
+/// `allaganeye export --json`. See spec section 5.
 #[derive(Debug, serde::Deserialize)]
 #[serde(tag = "type")]
 pub enum WireEvent {
@@ -639,67 +610,21 @@ mod tests {
         );
     }
 
-    /// Resource dir without the bat returns None (dev / non-bundled
-    /// build) so the python fallback runs.
+    /// Resource dir without the native CLI or bat returns None so the next
+    /// resolution stage (workspace target or PATH fallback) runs.
     #[test]
     fn resolve_from_resource_dir_returns_none_when_missing() {
         let tmp = TempDir::new().unwrap();
         assert!(resolve_from_resource_dir(tmp.path()).is_none());
     }
 
-    /// Python fallback always builds `python/python3 -m allaganeye` regardless
-    /// of cwd. Windows ships `python.exe`; Debian/Ubuntu only has `python3`.
+    /// Stage 5 fallback resolves the native CLI binary name via `PATH`.
     #[test]
-    fn resolve_python_fallback_uses_minus_m_allaganeye() {
-        let cmd = resolve_python_fallback(None);
-        #[cfg(target_os = "windows")]
-        assert_eq!(cmd.program, "python");
-        #[cfg(not(target_os = "windows"))]
-        assert_eq!(cmd.program, "python3");
-        assert_eq!(
-            cmd.prefix_args,
-            vec!["-m".to_string(), "allaganeye".to_string()]
-        );
+    fn resolve_path_fallback_uses_native_cli_binary_name() {
+        let cmd = resolve_path_fallback();
+        assert_eq!(cmd.program, RUST_CLI_BINARY_NAME);
+        assert!(cmd.prefix_args.is_empty());
         assert!(cmd.cwd.is_none());
-
-        let tmp = TempDir::new().unwrap();
-        let cmd = resolve_python_fallback(Some(tmp.path().to_path_buf()));
-        assert_eq!(cmd.cwd.as_deref(), Some(tmp.path()));
-    }
-
-    /// `find_worktree_root` walks ancestors looking for the directory
-    /// that holds `pyproject.toml`. The dev fallback uses this to
-    /// anchor `cwd` so `python -m allaganeye` finds the worktree's
-    /// `allaganeye/` package.
-    #[test]
-    fn find_worktree_root_locates_pyproject_anchor() {
-        let tmp = TempDir::new().unwrap();
-        // Layout: <root>/pyproject.toml + <root>/sub/<deeper>
-        fs::write(tmp.path().join("pyproject.toml"), b"").unwrap();
-        let deeper = tmp.path().join("sub").join("deeper");
-        fs::create_dir_all(&deeper).unwrap();
-
-        let canonical_root = fs::canonicalize(tmp.path()).unwrap();
-        let canonical_deeper = fs::canonicalize(&deeper).unwrap();
-
-        let found = find_worktree_root(Some(canonical_deeper)).expect("anchor should be found");
-        let canonical_found = fs::canonicalize(&found).unwrap();
-        assert_eq!(canonical_found, canonical_root);
-    }
-
-    /// `find_worktree_root` returns None when no anchor exists in the
-    /// ancestor chain (callers fall back to a cwd-less command spec).
-    #[test]
-    fn find_worktree_root_returns_none_without_anchor() {
-        let tmp = TempDir::new().unwrap();
-        // Bare directory with no pyproject.toml at any ancestor.
-        let nested = tmp.path().join("a").join("b");
-        fs::create_dir_all(&nested).unwrap();
-        // Note: the test process's parent ancestors might still contain
-        // a real `pyproject.toml` (e.g. when run from inside this repo)
-        // so we rely on the helper's None branch via Option::None
-        // input instead of trusting tmp ancestry.
-        assert!(find_worktree_root(None).is_none());
     }
 
 

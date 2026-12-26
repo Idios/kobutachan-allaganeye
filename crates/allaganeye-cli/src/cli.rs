@@ -40,6 +40,10 @@ pub struct Cli {
     #[arg(long = "list-commands", hide = true)]
     pub list_commands: bool,
 
+    /// Print non-hidden global and subcommand long options as JSON and exit (internal guard hook).
+    #[arg(long = "list-options", hide = true)]
+    pub list_options: bool,
+
     #[command(subcommand)]
     pub command: Option<Commands>,
 }
@@ -435,6 +439,45 @@ fn run_version_integrity_check() -> Result<()> {
     Ok(())
 }
 
+fn visible_long_options(cmd: &clap::Command) -> Vec<String> {
+    let mut opts = std::collections::BTreeSet::new();
+    for arg in cmd.get_arguments() {
+        if arg.is_hide_set() {
+            continue;
+        }
+        if let Some(long) = arg.get_long() {
+            if long != "help" {
+                opts.insert(format!("--{long}"));
+            }
+        }
+        if let Some(aliases) = arg.get_visible_aliases() {
+            for alias in aliases {
+                if alias != "help" {
+                    opts.insert(format!("--{alias}"));
+                }
+            }
+        }
+    }
+    opts.into_iter().collect()
+}
+
+/// Collect visible global and subcommand long options from the clap definition as JSON.
+pub fn collect_cli_options() -> serde_json::Value {
+    let root = Cli::command();
+    let global = visible_long_options(&root);
+    let mut commands = std::collections::BTreeMap::new();
+    for sub in root.get_subcommands() {
+        if sub.is_hide_set() || sub.get_name() == "help" {
+            continue;
+        }
+        commands.insert(sub.get_name().to_string(), visible_long_options(sub));
+    }
+    serde_json::json!({
+        "global": global,
+        "commands": commands,
+    })
+}
+
 /// Parse `args` (including argv[0]) and execute the requested command, returning the CLI exit code.
 pub fn execute_cli<I, T>(args: I, out: &mut (impl Write + Send), err: &mut (impl Write + Send)) -> u8
 where
@@ -476,6 +519,13 @@ where
             .collect();
         names.sort_unstable();
         if let Ok(line) = serde_json::to_string(&names) {
+            let _ = writeln_tolerant(out, &line);
+        }
+        return 0;
+    }
+
+    if cli.list_options {
+        if let Ok(line) = serde_json::to_string(&collect_cli_options()) {
             let _ = writeln_tolerant(out, &line);
         }
         return 0;
@@ -646,5 +696,25 @@ where
             run_clips(&opts, out, err)
         }
         None => 2,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::visible_long_options;
+    use clap::{Arg, Command};
+
+    #[test]
+    fn visible_long_options_handles_aliases_and_skips_help_and_hidden() {
+        let cmd = Command::new("sample")
+            .arg(
+                Arg::new("foo")
+                    .long("foo")
+                    .visible_alias("foo-alias")
+                    .visible_alias("help"),
+            )
+            .arg(Arg::new("secret").long("secret").hide(true).visible_alias("s"))
+            .arg(Arg::new("help-long").long("help"));
+        assert_eq!(visible_long_options(&cmd), vec!["--foo", "--foo-alias"]);
     }
 }

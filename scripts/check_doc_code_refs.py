@@ -169,7 +169,7 @@ _RESOLVER_FAMILY = frozenset(
         "resolve_from_exe_dir",
         "resolve_from_resource_dir",
         "resolve_from_workspace_target",
-        "resolve_python_fallback",
+        "resolve_path_fallback",
     }
 )
 

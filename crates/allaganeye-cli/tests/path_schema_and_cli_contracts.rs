@@ -350,3 +350,122 @@ fn cli_list_commands_version_help_and_option_contracts() {
     let parsed: Vec<String> = serde_json::from_slice(&buf).unwrap();
     assert_eq!(parsed.len(), 7);
 }
+
+#[test]
+fn cli_list_options_contract_matches_clap_and_docs() {
+    let out = cargo_bin_cmd!("allaganeye")
+        .arg("--list-options")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let payload: Value = serde_json::from_slice(&out).unwrap();
+
+    // Hidden from top-level --help.
+    cargo_bin_cmd!("allaganeye")
+        .arg("--help")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("--list-options").not());
+
+    // Global options exclude --help and hidden flags (--list-commands / --list-options).
+    assert_eq!(payload["global"], json!(["--version"]));
+
+    // Subcommands match exact 7 public commands (no hidden encoder-slots or help).
+    let commands = payload["commands"].as_object().expect("commands object");
+    let keys: Vec<&str> = commands.keys().map(String::as_str).collect();
+    assert_eq!(
+        keys,
+        vec![
+            "clips",
+            "debug-brightness",
+            "detect",
+            "export",
+            "indicators",
+            "minimap",
+            "split",
+        ]
+    );
+
+    // Parse docs/cli-spec.md tables per command heading (`## <name> コマンド`).
+    let doc_text = std::fs::read_to_string(repo_root().join("docs/cli-spec.md")).unwrap();
+    let mut doc_sections: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
+        std::collections::BTreeMap::new();
+    let mut current: Option<String> = None;
+    for line in doc_text.lines() {
+        if let Some(rest) = line.strip_prefix("## ") {
+            current = rest
+                .strip_suffix(" コマンド")
+                .map(|name| name.trim().to_string());
+            if let Some(name) = &current {
+                doc_sections.entry(name.clone()).or_default();
+            }
+            continue;
+        }
+        if let Some(name) = &current {
+            if line.trim_start().starts_with('|') {
+                let bytes = line.as_bytes();
+                let mut i = 0;
+                while i + 3 < bytes.len() {
+                    if bytes[i] == b'`' && bytes[i + 1] == b'-' && bytes[i + 2] == b'-' {
+                        let start = i + 1;
+                        let mut end = start + 2;
+                        while end < bytes.len()
+                            && (bytes[end].is_ascii_lowercase()
+                                || bytes[end].is_ascii_digit()
+                                || bytes[end] == b'-')
+                        {
+                            end += 1;
+                        }
+                        if end > start + 2 {
+                            let opt = &line[start..end];
+                            if opt != "--help" && opt != "--no-audio" {
+                                doc_sections
+                                    .entry(name.clone())
+                                    .or_default()
+                                    .insert(opt.to_string());
+                            }
+                        }
+                        i = end;
+                    } else {
+                        i += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    for (name, val) in commands {
+        let opts: Vec<String> = val
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap().to_string())
+            .collect();
+        assert!(!opts.is_empty(), "command {name} should expose options");
+        assert!(!opts.contains(&"--help".to_string()));
+        assert!(!opts.contains(&"--no-audio".to_string()));
+        let mut sorted = opts.clone();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(opts, sorted, "options for {name} must be sorted and unique");
+        let doc_opts = doc_sections
+            .get(name)
+            .unwrap_or_else(|| panic!("docs/cli-spec.md missing section for {name}"));
+        let code_opts: std::collections::BTreeSet<String> = opts.into_iter().collect();
+        assert_eq!(
+            &code_opts, doc_opts,
+            "CLI options for `{name}` drifted from docs/cli-spec.md"
+        );
+    }
+
+    // In-process execute_cli returns identical JSON with exit 0 and empty stderr.
+    let mut buf = Vec::new();
+    let mut err = Vec::new();
+    let rc = execute_cli(["allaganeye", "--list-options"], &mut buf, &mut err);
+    assert_eq!(rc, 0);
+    assert!(err.is_empty());
+    let in_proc: Value = serde_json::from_slice(&buf).unwrap();
+    assert_eq!(in_proc, payload);
+}

@@ -320,25 +320,10 @@ pub async fn start_detect(
     for a in &detect_args {
         cmd.arg(a);
     }
-    // #646 review Round 4 補足 #8 -- cwd は `python -m allaganeye`
-    // fallback のみで `Some(...)` になり、`find_worktree_root` で見つけた
-    // worktree root を anchor して `sys.path[0]` 経由で `allaganeye` パッケージ
-    // を import 可能にするためだけに設定する。Python 側 (allaganeye/ 配下)
-    // は video_path / output_dir を絶対 path で受けるため現状は cwd 非依存
-    // で動く。将来 Python 側で cwd-relative path 解決を追加する場合は、
-    // 本 fallback のときだけ cwd が worktree root になり挙動が静かに変わる
-    // 可能性があるので注意。env / bundle 経路では `cwd = None` なので
-    // OS デフォルト cwd で起動する。
+    // Native Rust CLI stages leave `cwd = None`; keep forwarding if explicitly set.
     if let Some(cwd) = &cmd_spec.cwd {
         cmd.current_dir(cwd);
     }
-    // #656 -- Windows の Python は default で `sys.stdout.encoding=cp932`
-    // になるため、日本語含む path を JSON-line stream に乗せて出力すると
-    // Rust 側 (UTF-8 前提の reader) で decode 失敗する。`PYTHONIOENCODING`
-    // を `utf-8:replace` に固定して CLI 側 stdout/stderr を UTF-8 強制し、
-    // encode 不能 byte は U+FFFD で置換する (PR #657 Python 側
-    // `errors="replace"` と対称)。
-    cmd.env("PYTHONIOENCODING", "utf-8:replace");
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -436,14 +421,10 @@ pub async fn start_detect(
 
     let mut metadata_path: Option<String> = None;
     let mut total_matches: u64 = 0;
-    // #656 -- `AsyncBufReadExt::lines()` returns `String` and therefore
-    // imposes strict UTF-8 decoding on the Python child's stdout. On
-    // Windows the child's `sys.stdout.encoding` defaults to cp932 (or any
-    // ANSI code page), so a JSON-line stream containing 日本語 path bytes
-    // would kill the reader with `InvalidData`. We read raw bytes per
-    // newline and apply `String::from_utf8_lossy` so any stray non-UTF-8
-    // byte becomes U+FFFD instead of aborting the stream. `PYTHONIOENCODING
-    // = utf-8:replace` set above is the primary fix; this is the defensive layer.
+    // #656 -- `AsyncBufReadExt::lines()` imposes strict UTF-8 decoding, so we
+    // read raw bytes per newline and apply `String::from_utf8_lossy`. The native
+    // Rust CLI always emits UTF-8; this keeps defensive handling for any stray
+    // non-UTF-8 bytes emitted by child wrappers or OS error text.
     let mut reader = BufReader::new(stdout);
     let mut line_buf: Vec<u8> = Vec::with_capacity(1024);
 
