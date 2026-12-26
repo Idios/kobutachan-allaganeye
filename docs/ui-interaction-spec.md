@@ -4,7 +4,7 @@
 >
 > **a11y 方針**: focus visible / キーボード全機能操作 / disabled 理由表示 / screen reader scope は [a11y-policy.md](a11y-policy.md) を参照。本 doc は UI 部品レベル、a11y-policy.md は application-wide 方針を担当する。
 >
-> **実装参照の書き方 (CI 検査対象、#910)**: 実装箇所は行番号を使わず名前参照で書く。書式は「相対リンク + `の` + backtick の symbol」（例: [PreviewScreen.tsx](../gui/src/screens/PreviewScreen.tsx) の `handleApply`）。`scripts/check_doc_code_refs.py` (CI job `doc-code-refs`) がリンク先ファイルと symbol の実在を確認する（コメント除去後 source と照合）。`の` で束縛されていない backtick（散文・UI ラベル・CSS 値・状態名）は検査対象外。同じファイルの symbol を 3 連続以上並べるときは 2 連続まで束縛し、以降は bare backtick にしてよい（bare 分は手で実在確認する）。
+> **実装参照の書き方 (CI 検査対象、#910)**: 実装箇所は行番号を使わず名前参照で書く。書式は「相対リンク + `の` + backtick の symbol」（例: [PreviewScreen.tsx](../gui/src/screens/PreviewScreen.tsx) の `handleApply`）。`scripts/check-doc-code-refs.mjs` (CI job `doc-code-refs`) がリンク先ファイルと symbol の実在を確認する（コメント除去後 source と照合）。`の` で束縛されていない backtick（散文・UI ラベル・CSS 値・状態名）は検査対象外。同じファイルの symbol を 3 連続以上並べるときは 2 連続まで束縛し、以降は bare backtick にしてよい（bare 分は手で実在確認する）。
 >
 > **記述範囲**: React の内部 state 変数名・hook 実装手順は書かない。画面の入出力・利用者から見える状態遷移・不変条件だけを書く。
 
@@ -403,7 +403,7 @@
 
 **dirty / sample mode / mtime**: [⬦ 切り抜く] は `filePath === null`（§1.4）または `dirty === true` で disabled（CLI は disk の metadata.json を読むため、未適用編集があると in-memory の `events[]` と位置がずれて別のイベントを切り抜き得る）。dirty が false でも `events[]` が外部プロセスに書き換えられている可能性があるため、[⬦ 切り抜く] は spawn 前に disk の mtime を照合し、`loadedMtimeMs` と一致しなければ実行せず候補を読み直して注意書き (`data-testid="clips-stale-note"`) を出す。mtime を取れないときも fail-closed で実行しない。さらに `start_clips` は `expectedMtime` を**常に**渡し、CLI が読み取り前後の mtime 一致を検証する（不一致は exit 6 → `state.mtime_conflict`）。
 
-**表示する範囲 = 実際に書かれる範囲**: 行の「範囲」とプレビューの `clipRange` は、通常表示では `planClipWindowsDetailed()`（`events[].clip_start` / `clip_end` が両方あればその区間を優先し束ね対象外にする #1139）、上位 N 表示では `planRankedHighlightClips()`（CLI `plan_highlight_clips` + `rank_clips` の鏡）を `top` 付きで使う。CLI (`allaganeye/export/clips.py` の `plan_clips`) の近接束ね（束ね幅 `max(gap, pre + post)`、既定 20 秒。`--gap` は不足分を足す値）+ 試合区間クランプを鏡にしている。手動範囲はそのハイライトのクリップを**包絡**（最初の開始〜最後の終了）に置き換え、包絡外のイベントは書かず行に件数と時刻を注記する。重なりの分割は**選んだ N 本の中だけ**で、守る区間（イベント区間 / 手動範囲）の順に並べ、他のクリップに丸ごと包含されるクリップを除いた隣り合う組を対象に、双方の守る区間を保てる境界で、分割前後の和集合が変わらないときだけ分ける（和集合が減る厳密な包含・守る区間の重なり・隣り合わない組は重なったまま残す。端が揃う包含・同一区間は分ける。0 幅の守る区間は境界を 1 センチ秒ずらすか分けない）。**通常表示・上位 N 表示とも CLI と同じ 0.01 秒丸め**（Python の `round(..., 2)` 相当の偶数丸め）を両端に適用し、**丸めた後**の両端で 0 幅 (`end <= start`) を判定する。束ね / クランプ規則を CLI 側で変えたら GUI 側も同時に直す。
+**表示する範囲 = 実際に書かれる範囲**: 行の「範囲」とプレビューの `clipRange` は、通常表示では `planClipWindowsDetailed()`（`events[].clip_start` / `clip_end` が両方あればその区間を優先し束ね対象外にする #1139）、上位 N 表示では `planRankedHighlightClips()`（CLI `plan_highlight_clips` + `rank_clips` の鏡）を `top` 付きで使う。CLI (`crates/allaganeye-core/src/export/clips.rs` の `plan_clips`) の近接束ね（束ね幅 `max(gap, pre + post)`、既定 20 秒。`--gap` は不足分を足す値）+ 試合区間クランプを鏡にしている。手動範囲はそのハイライトのクリップを**包絡**（最初の開始〜最後の終了）に置き換え、包絡外のイベントは書かず行に件数と時刻を注記する。重なりの分割は**選んだ N 本の中だけ**で、守る区間（イベント区間 / 手動範囲）の順に並べ、他のクリップに丸ごと包含されるクリップを除いた隣り合う組を対象に、双方の守る区間を保てる境界で、分割前後の和集合が変わらないときだけ分ける（和集合が減る厳密な包含・守る区間の重なり・隣り合わない組は重なったまま残す。端が揃う包含・同一区間は分ける。0 幅の守る区間は境界を 1 センチ秒ずらすか分けない）。**通常表示・上位 N 表示とも CLI と同じ 0.01 秒丸め**（Python の `round(..., 2)` 相当の偶数丸め）を両端に適用し、**丸めた後**の両端で 0 幅 (`end <= start`) を判定する。束ね / クランプ規則を CLI 側で変えたら GUI 側も同時に直す。
 
 #### §2.8.0 画面を開く前提 / 開いた後の定常状態 (#1141)
 
@@ -489,7 +489,7 @@ GUI が公開している設定と、意図的に非公開にしている設定�
 - **非公開: 未対応**: GUI 側の実装がまだ無い
 - **GUI 内部**: GUI が常時付けるフラグ。利用者は設定しない
 
-正は `allaganeye/cli.py` のオプション定義と `docs/cli-spec.md` である。GUI 側は `gui/src-tauri/src/cli_runner/` 配下の argv 構築（`detect_command_args` / `build_export_argv` / `build_minimap_argv` / `build_indicators_argv` / `build_clips_argv`）と各画面の invoke payload を見る。CLI オプションを追加・変更・削除する PR は本表を同じ PR で更新する（`docs/l2-workflow.md` §「Self-Test Report 規約」のチェック項目）。
+正は `crates/allaganeye-cli/src/cli.rs` のオプション定義と `docs/cli-spec.md` である。GUI 側は `gui/src-tauri/src/cli_runner/` 配下の argv 構築（`detect_command_args` / `build_export_argv` / `build_minimap_argv` / `build_indicators_argv` / `build_clips_argv`）と各画面の invoke payload を見る。CLI オプションを追加・変更・削除する PR は本表を同じ PR で更新する（`docs/l2-workflow.md` §「Self-Test Report 規約」のチェック項目）。
 
 ### 4.1 detect
 

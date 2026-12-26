@@ -74,9 +74,9 @@ ROI brightness ∈ (20, 140)          ... 暗転・白飛びを排除
 
 | 定数 | FL 実測 | 非FL 実測 | 校正当時のマージン |
 | --- | --- | --- | --- |
-| [detector.py](../allaganeye/video/detector.py) の `_SCOREBAR_CHANNEL_STD_THRESHOLD` | 26-48 | lobby ~5, queue ~8.8 | 6.2 (queue→閾値) |
-| [detector.py](../allaganeye/video/detector.py) の `_SCOREBAR_MIN_SECONDARY_STD` | 26-48（全チャンネル） | ローディング 2nd ch < 5 | 7.0 (non-FL→閾値) |
-| [detector.py](../allaganeye/video/detector.py) の `_SCOREBAR_EDGE_THRESHOLD` | 20-60（バンド境界） | グラデーション < 5 | 3.0 (gradient→閾値) |
+| [scorebar_eval.rs](../crates/allaganeye-core/src/video/scorebar_eval.rs) の `SCOREBAR_CHANNEL_STD_THRESHOLD` | 26-48 | lobby ~5, queue ~8.8 | 6.2 (queue→閾値) |
+| [scorebar_eval.rs](../crates/allaganeye-core/src/video/scorebar_eval.rs) の `SCOREBAR_MIN_SECONDARY_STD` | 26-48（全チャンネル） | ローディング 2nd ch < 5 | 7.0 (non-FL→閾値) |
+| [scorebar_eval.rs](../crates/allaganeye-core/src/video/scorebar_eval.rs) の `SCOREBAR_EDGE_THRESHOLD` | 20-60（バンド境界） | グラデーション < 5 | 3.0 (gradient→閾値) |
 
 「マージン」列は**校正を行った時点の値に対する余裕**であり、実装値を変えたら当然ズレる。
 現在値との突合が要るときは実装を読むこと（この列を根拠に現在の余裕を語ってはならない）。
@@ -119,13 +119,13 @@ OR 結合により、1080p OBS validated set は Primary で完結 (FP 耐性保
 
 | 定数 | 役割と採用理由 |
 | --- | --- |
-| [detector.py](../allaganeye/video/detector.py) の `_SCOREBAR_SCAN_Y_START` / [detector.py](../allaganeye/video/detector.py) の `_SCOREBAR_SCAN_Y_END` | 画面上部 scan ROI |
-| [detector.py](../allaganeye/video/detector.py) の `_SCOREBAR_SCAN_SAT_THRESHOLD` | saturated pixel 閾値。lobby 背景の実測 66-79 を超え、scorebar バンドの実測 >= 150 を下回る中間に置く |
-| [detector.py](../allaganeye/video/detector.py) の `_SCOREBAR_SCAN_VAL_THRESHOLD` | 暗フレーム排除 |
-| [detector.py](../allaganeye/video/detector.py) の `_SCOREBAR_SCAN_COL_RATIO` | 列のうち saturated が占める割合の下限。超えた列を qualifying とする |
-| [detector.py](../allaganeye/video/detector.py) の `_SCOREBAR_SCAN_MIN_WIDTH_PX` | scorebar と認める最小幅。実測 1080p 712+ / 4K DVR 613+ を通し、lobby 409 の FP を排除する |
-| [detector.py](../allaganeye/video/detector.py) の `_SCOREBAR_SCAN_MAX_WIDTH_PX` | scorebar と認める最大幅 (#803)。実測上限 1080p OBS ~1090px / 4K DVR ~620px に対し、post-match の全幅近い彩度バンド (実測 ~1912px) を排除する。probe 幅 1920px に対する割合として決めた |
-| [detector.py](../allaganeye/video/detector.py) の `_SCOREBAR_SCAN_MAX_GAP_PX` | scorebar 中央 timer/score 部のギャップを bridge する許容幅 |
+| [scorebar_eval.rs](../crates/allaganeye-core/src/video/scorebar_eval.rs) の `SCOREBAR_SCAN_Y_START` / [scorebar_eval.rs](../crates/allaganeye-core/src/video/scorebar_eval.rs) の `SCOREBAR_SCAN_Y_END` | 画面上部 scan ROI |
+| [scorebar_eval.rs](../crates/allaganeye-core/src/video/scorebar_eval.rs) の `SCOREBAR_SCAN_SAT_THRESHOLD` | saturated pixel 閾値。lobby 背景の実測 66-79 を超え、scorebar バンドの実測 >= 150 を下回る中間に置く |
+| [scorebar_eval.rs](../crates/allaganeye-core/src/video/scorebar_eval.rs) の `SCOREBAR_SCAN_VAL_THRESHOLD` | 暗フレーム排除 |
+| [scorebar_eval.rs](../crates/allaganeye-core/src/video/scorebar_eval.rs) の `SCOREBAR_SCAN_COL_RATIO` | 列のうち saturated が占める割合の下限。超えた列を qualifying とする |
+| [scorebar_eval.rs](../crates/allaganeye-core/src/video/scorebar_eval.rs) の `SCOREBAR_SCAN_MIN_WIDTH_PX` | scorebar と認める最小幅。実測 1080p 712+ / 4K DVR 613+ を通し、lobby 409 の FP を排除する |
+| [scorebar_eval.rs](../crates/allaganeye-core/src/video/scorebar_eval.rs) の `SCOREBAR_SCAN_MAX_WIDTH_PX` | scorebar と認める最大幅 (#803)。実測上限 1080p OBS ~1090px / 4K DVR ~620px に対し、post-match の全幅近い彩度バンド (実測 ~1912px) を排除する。probe 幅 1920px に対する割合として決めた |
+| [scorebar_eval.rs](../crates/allaganeye-core/src/video/scorebar_eval.rs) の `SCOREBAR_SCAN_MAX_GAP_PX` | scorebar 中央 timer/score 部のギャップを bridge する許容幅 |
 
 ### 表の分類方針 (#913)
 
@@ -139,7 +139,7 @@ doc SSoT 規約 (#818。同じ仕様値を複数 doc に書かない／管轄が
 
 「校正当時のマージン」列だけは実測記録と仕様主張の**混合**（当時の値に依存する派生量）なので、当時の記録であることを明示したうえで残している。
 
-突合先が一意であることの担保は機械側にもある: 上表の `[detector.py](../allaganeye/video/detector.py) の \`定数名\`` 形は `scripts/check_doc_code_refs.py` の symbol 検査対象で、定数が改名・削除されたら CI が赤くなる。
+突合先が一意であることの担保は機械側にもある: 上表の `[scorebar_eval.rs](../crates/allaganeye-core/src/video/scorebar_eval.rs) の \`定数名\`` 形は `scripts/check-doc-code-refs.mjs` の symbol 検査対象で、定数が改名・削除されたら CI が赤くなる。
 
 ### 検証サマリー
 

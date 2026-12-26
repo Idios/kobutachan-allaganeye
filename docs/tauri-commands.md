@@ -1,6 +1,6 @@
 # Tauri Commands リファレンス
 
-`gui/src-tauri/src/` 配下の全 `#[tauri::command]` の master 一覧。frontend (TypeScript) と backend (Rust) の error contract と invoke 経路を確定する doc。TypeScript の型付き bindings は `tauri-specta =2.0.0-rc.30` で [`gui/src/types/tauri-bindings.generated.ts`](../gui/src/types/tauri-bindings.generated.ts) へ決定的に生成し（再生成: `UPDATE_TAURI_BINDINGS=1 cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml tauri_bindings_ts_is_up_to_date`）、`scripts/check_tauri_commands_drift.py` が Rust・本 doc・TS bindings の 3 者一致を検査する（`dev_force_panic` は debug ビルドのみ登録され、release ビルドでは除外される）。
+`gui/src-tauri/src/` 配下の全 `#[tauri::command]` の master 一覧。frontend (TypeScript) と backend (Rust) の error contract と invoke 経路を確定する doc。TypeScript の型付き bindings は `tauri-specta =2.0.0-rc.30` で [`gui/src/types/tauri-bindings.generated.ts`](../gui/src/types/tauri-bindings.generated.ts) へ決定的に生成し（再生成: `UPDATE_TAURI_BINDINGS=1 cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml tauri_bindings_ts_is_up_to_date`）、`scripts/check-tauri-commands-drift.mjs` が Rust・本 doc・TS bindings の 3 者一致を検査する（`dev_force_panic` は debug ビルドのみ登録され、release ビルドでは除外される）。
 
 ## エラー型 (migration 完了)
 
@@ -162,7 +162,7 @@ frontend 側の購読 store と画面統合は **Phase B2** で追加済み (`cl
 
 ## CI による doc 整合性検査
 
-`.github/workflows/ci.yml` の `doc-tauri-commands-drift` job（`scripts/check_tauri_commands_drift.py`）が `gui/src-tauri/src/**/*.rs` 全体の `#[tauri::command]` 名前集合と本 doc の table コマンド名集合を比較し、不一致や重複時に CI を fail させる (本 doc 漏れ防止、issue [#619](https://github.com/Idios/kobutachan-allaganeye/issues/619) 受け入れ条件 2)。command を追加・削除した場合は本 doc の table 行も同時に更新すること。
+`.github/workflows/ci.yml` の `doc-tauri-commands-drift` job（`scripts/check-tauri-commands-drift.mjs`）が `gui/src-tauri/src/**/*.rs` 全体の `#[tauri::command]` 名前集合と本 doc の table コマンド名集合を比較し、不一致や重複時に CI を fail させる (本 doc 漏れ防止、issue [#619](https://github.com/Idios/kobutachan-allaganeye/issues/619) 受け入れ条件 2)。command を追加・削除した場合は本 doc の table 行も同時に更新すること。
 
 ## AppError default hint mapping (`gui/src-tauri/src/error.rs::default_hint_for_code`)
 

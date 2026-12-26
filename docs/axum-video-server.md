@@ -3,7 +3,7 @@
 > **Status**: v0.2.0 リリースゲート blocking spec
 > **対象実装**: `gui/src-tauri/src/video_server.rs` (VideoServer 系、[#465](https://github.com/Idios/kobutachan-allaganeye/issues/465) / PR [#540](https://github.com/Idios/kobutachan-allaganeye/pull/540) で landed)
 > **本 doc の用途**: 後続 PR ([#589](https://github.com/Idios/kobutachan-allaganeye/issues/589) / [#645](https://github.com/Idios/kobutachan-allaganeye/issues/645) 等) のレビュー判断基準。preview 関連変更時は本 spec との適合確認を行う
-> **行番号は記載しない**: 行番号は腐る (実測: 本 doc の 43 件がすべて同一 commit 内で 2 行以上ずれていた)。各要素は表の 1 列目の symbol 名で検索すること (`scripts/check_declarations.py` の `line-refs` gate が再混入を禁止する)
+> **行番号は記載しない**: 行番号は腐る (実測: 本 doc の 43 件がすべて同一 commit 内で 2 行以上ずれていた)。各要素は表の 1 列目の symbol 名で検索すること (`scripts/check-declarations.mjs` の `line-refs` gate が再混入を禁止する)
 
 ## §1 Overview
 

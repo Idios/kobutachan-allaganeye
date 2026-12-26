@@ -37,7 +37,7 @@ ffprobe を使用して以下の情報を取得:
 
 全フレームの解析はコストが高いため、一定間隔（デフォルト1秒）でフレームをサンプリングする。
 
-**方式（Pass 1、#214 以降）**: 動画を CPU コア数に応じた数のチャンクに分割し、チャンクごとに 1 つの ffmpeg プロセスで dual seek + `select` filter デコードする（正: `allaganeye/video/detector.py` の `_scan_cpu` → `_decode_chunk_cpu`）。
+**方式（Pass 1、#214 以降）**: 動画を CPU コア数に応じた数のチャンクに分割し、チャンクごとに 1 つの ffmpeg プロセスで dual seek + `select` filter デコードする（正: `crates/allaganeye-core/src/video/detector.rs` の `scan_cpu` → `decode_chunk_cpu`）。
 
 ```bash
 ffmpeg -threads 1 -ss {input_seek} -i input.mkv -ss {output_seek} -t {chunk_duration} \
@@ -61,7 +61,7 @@ ffmpeg -ss {timestamp} -i input.mkv -frames:v 1 -s 320x180 -pix_fmt gray -f rawv
 
 ### 並列実行
 
-`ThreadPoolExecutor` で複数チャンクを同時にデコードする。ワーカー数は `_resolve_workers` が CPU コア数と実装側の cap から解決する (正: `allaganeye/video/detector.py` の `_resolve_workers` docstring)。`--workers` オプションで明示指定も可能。チャンク数がワーカー数を上回る場合は wave 実行になる。
+Rust のスレッド並列で複数チャンクを同時にデコードする。ワーカー数は `resolve_workers` が CPU コア数と実装側の cap から解決する (正: `crates/allaganeye-core/src/video/scorebar.rs` の `resolve_workers`)。`--workers` オプションで明示指定も可能。チャンク数がワーカー数を上回る場合は wave 実行になる。
 
 **設計経緯**: OpenCV `VideoCapture` → シーケンシャル `grab()`/`read()` → ffmpeg `select` フィルタ → **並列 `-ss` プローブ** と段階的に改善。select フィルタは全フレームをデコード後にフィルタリングするため、大容量ファイルで効果がなかった。その後 **チャンク分割デコード** (#214、プロセス起動コストとシークオーバーヘッドの削減) → **dual seek + フレームインデックスベース `select` filter** (#576、下記 §ffmpeg fps filter の version 依存制約) へ移行している。かつて非採用とした `select` フィルタが復活しているのは、当時の「全フレームをデコード後にフィルタリング」という問題が、チャンク境界を入力シークで絞ることで解消されたため。
 
