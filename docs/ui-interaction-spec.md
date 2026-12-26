@@ -152,7 +152,7 @@
 | §2.1.10.3 ワーカー数 input | 0 (自動、`(自動)` hint) / 1-32。0 は `--workers` flag 省略に変換 | `Number.isFinite` ガード。`0` は UI 上の auto sentinel |
 | §2.1.10.4 GPU tri-state | `自動` (CLI omit) / `ON` (`--gpu`) / `OFF` (`--no-gpu`)。`role="radiogroup"` + 3 つの `role="radio"`、`aria-checked` | 3 値 `Option<bool>` で排他 flag に変換 |
 | §2.1.10.5 [リセット] button | params == default のとき disabled、それ以外で active | default 値に戻す（`selectedVideoPath` など他 state は触らない）。`aria-label` に default 値を含める |
-| §2.1.10.6 styling / a11y / Tab order | 既存 field/value pattern と同系統、色 token 再利用（新規追加なし）。Tab order は header toggle → 各 help トリガー → 各入力 → [リセット] → [キャンセル] → [OK] の自然順 | header は `aria-expanded` / `aria-controls`、input は `<label htmlFor>`、tri-state は `aria-label` + `role="radio"`。`--no-audio` は audio frozen (#327 / #865 期限なし凍結) のため UI 不公開 |
+| §2.1.10.6 styling / a11y / Tab order | 既存 field/value pattern と同系統、色 token 再利用（新規追加なし）。Tab order は header toggle → 各 help トリガー → 各入力 → [リセット] → [キャンセル] → [OK] の自然順 | header は `aria-expanded` / `aria-controls`、input は `<label htmlFor>`、tri-state は `aria-label` + `role="radio"`。音声ベース昇格オプションは audio 機能廃止 (#327 / #865 期限なし凍結) のため UI 非公開 |
 | §2.1.10.7 help トリガー (HelpTip) | 7 項目すべての label 右に `?` help トリガー、hover / focus / click で説明 | §1.7 準拠。`aria-label` は「検知しきい値の説明」等。本文の数値はコード定数から組み立て、doc に複製しない |
 | §2.1.10.8 検知経路 radio (#1136) | `標準` / `マスク録画` (`--masked`) / `配信レイアウト` (`--vtuber`) の 3 択 radio | 両 flag は CLI で相互排他 (exit 5) のため 1 列の 3 値で持つ。`standard` は両キーを送らず従来と同一 argv（Rust unit test が pin）。両方 `Some(true)` は `validation.detection_path_conflict` で reject（spawn 前検証）。結果は metadata の `detection_params.masked` / `vtuber` に記録 |
 | §2.1.10.9 KO / ASSIST ON / OFF (#1141) | `ON` (既定、`indicators=true`) / `OFF` (`--no-indicators`)、`role="radiogroup"` + 2 radio、`data-testid="detection-params-indicators"` | CLI 既定が ON のため `toStartDetectParams` は boolean を常に送る。ON 時は detecting の 3 段目バー (§2.2.5b) が出る。結果は metadata の `events[]` / `indicator_layout` に書かれ、失敗時は `warnings[]` に `indicators_failed` が入るが試合分割は保持される |
@@ -507,7 +507,6 @@ GUI が公開している設定と、意図的に非公開にしている設定�
 | `--no-cache` | 非公開: 未対応 | 検知キャッシュは入力とパラメータの hash で無効化されるため、既定のままでよい |
 | `--gpu-vendor` | 非公開: 自動 | probe 結果から NVIDIA > AMD > Intel の順で選ぶ |
 | `--sample-interval` | 非公開: 自動 | 動画長で自動調整する（1h 超→2.0s / 2h 超→3.0s） |
-| `--no-audio` | 非公開: frozen | #865 で期限なし凍結。audio スキャンは常にスキップされる |
 | `--keep-trailing` | 非公開: 未対応 | 既定は `post_match: true` で metadata に保持し MP4 から除外する（#805） |
 | `-v / --verbose` | 非公開: CLI 専用 | GUI は `--progress-format json` で進捗を得る |
 | `-q / --quiet` | 非公開: CLI 専用 | 同上 |

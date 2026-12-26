@@ -31,7 +31,7 @@ Allagan Eye は FF14 フロントラインの長時間録画動画を、試合�
 
 ```text
 allaganeye-vX.Y.Z\
-├── allaganeye\             allaganeye 本体（Python ランタイム同梱済み、別途インストール不要）
+├── allaganeye.exe          allaganeye 本体（ネイティブ Rust CLI、別途インストール不要）
 ├── ffmpeg\                 動画処理エンジン（同梱済み、別途インストール不要）
 ├── allaganeye.bat          ← このファイルを使います
 ├── allaganeye-gui.exe      GUI 本体（allaganeye.bat のダブルクリックで起動します）
@@ -201,7 +201,6 @@ KO / ASSIST の検出は `detect` / `split` が既定で実行します（`indic
 Portable ZIP には以下のソフトウェアが同梱されています。詳細な利用条件は各 LICENSE ファイルを参照してください。
 
 - **allaganeye 本体**: MIT License (リポジトリの `LICENSE` ファイル)
-- **Python**: PSF License (PyInstaller frozen bundle 内 `allaganeye\_internal\` に同梱。License 全文: <https://docs.python.org/3/license.html>)
 - **FFmpeg**: LGPLv3 (`ffmpeg\LICENSE.txt` に全文)
   - ビルド: [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) の win64-lgpl-shared build
   - 対応 FFmpeg ソース ref: [git.ffmpeg.org](https://git.ffmpeg.org/ffmpeg.git) の n8.1.3 系列 commit `g945159fc5b` (`scripts/build-portable-zip.ps1` の `$FFmpegAsset` から自動抽出)

@@ -29,15 +29,23 @@ const DEPENDABOT_PIP_RE = /package-ecosystem\s*:\s*["']?pip["']?(?:\s|$)/;
 const LIVING_DOC_EXTS = new Set(['.md', '.sh']);
 export const EXCLUDED_GLOBS = Object.freeze([
   'CHANGELOG.md', '.agents/skills/**/eval/**', 'docs/superpowers/**',
-  'docs/archive/**', 'docs/audits/**', 'docs/knowledge/process-incident-notes.md', 'gui/**',
+  'docs/archive/**', 'docs/audits/**', 'docs/knowledge/process-incident-notes.md',
+  'docs/design/feasibility.md', 'docs/v030-baseline-audit.md', 'gui/**',
 ]);
 const LIVING_DOC_LITERALS = Object.freeze([
   'allaganeye.spec', 'requirements-pyinstaller.txt', 'pyproject.toml', 'constraints.txt',
   'allaganeye/audio/', 'fanfare.npz', 'war_room.npz', 'actions/setup-python',
-  'astral-sh/setup-uv', 'pip-audit', 'ruff check', 'ruff format', 'ty check',
-  'pip install', '--no-audio', 'python scripts/', 'python3 scripts/',
+  'astral-sh/setup-uv', '--no-audio', 'python scripts/', 'python3 scripts/',
 ]);
-const LIVING_DOC_REGEXES = Object.freeze([['PyInstaller', /\bPyInstaller\b/i], ['pytest', /\bpytest\b/]]);
+const LIVING_DOC_REGEXES = Object.freeze([
+  ['PyInstaller', /\bPyInstaller\b/i],
+  ['pytest', /\bpytest\b/],
+  ['pip-audit', /\bpip-audit\b/],
+  ['ruff check', /\bruff\s+check\b/],
+  ['ruff format', /\bruff\s+format\b/],
+  ['ty check', /\bty\s+check\b/],
+  ['pip install', /\bpip3?\s+install\b/],
+]);
 const URL_CHARS = "A-Za-z0-9\\-._~:/?#\\[\\]@!$&'()*+,;=%";
 const URL_RE = new RegExp(`(?:https?://|www\\.)[${URL_CHARS}]+`, 'g');
 const UTF8_FATAL = new TextDecoder('utf-8', { fatal: true });
@@ -131,9 +139,13 @@ export function main(argv = process.argv.slice(2), io = {}) {
   let repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   let mode = 'strict';
   for (let i = 0; i < argv.length; i += 1) {
-    if (argv[i] === '--repo-root' && i + 1 < argv.length) repoRoot = path.resolve(argv[++i]);
-    else if (argv[i] === '--mode' && i + 1 < argv.length) mode = argv[++i];
-    else { stderr(`ERROR: invalid argument: ${argv[i]}\n`); return EXIT_STRUCTURAL; }
+    if (argv[i] === '--repo-root' && i + 1 < argv.length) {
+      const value = argv[++i];
+      if (!value || value.startsWith('--')) { stderr('ERROR: invalid --repo-root value\n'); return EXIT_STRUCTURAL; }
+      repoRoot = path.resolve(value);
+    } else if (argv[i] === '--mode' && i + 1 < argv.length) {
+      mode = argv[++i];
+    } else { stderr(`ERROR: invalid argument: ${argv[i]}\n`); return EXIT_STRUCTURAL; }
   }
   if (mode !== 'strict' && mode !== 'report') {
     stderr(`ERROR: invalid --mode value: ${mode} (expected strict|report)\n`);

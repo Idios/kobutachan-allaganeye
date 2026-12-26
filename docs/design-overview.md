@@ -33,7 +33,7 @@ Allagan Eye は FF14 フロントラインの長時間録画動画を段階的�
 ├─────────────────────────────────────────────────┤
 │  L5: Rust 一本化 (#1277) + OBS 統合 (#1107)          │
 │  目的: Rust コア/CLI 一本化と OBS 上の作業完結       │
-│  処理: 製品 Python/PyInstaller 廃止 + OBS から操作   │
+│  処理: Rust コア一本化 + OBS から操作                │
 ├─────────────────────────────────────────────────┤
 │  L6 (former L4): 価値評価（0.4.0 実装済み）          │
 │  入力: L4 のイベントデータ                         │
@@ -90,7 +90,7 @@ Allagan Eye は FF14 フロントラインの長時間録画動画を段階的�
 
 暗転検知だけでは分類できないパターン（キャラダウン暗転、非 FL コンテンツ暗転）を、FL スコアバーの有無で判別する。`detect_match_boundaries()` に `src_resolution` が渡された場合に有効化。
 
-**スコアバー検出**: 暗転前後のフレームを RGB プローブし、画面上部中央の ROI を分析する。現行 default は V2 (`_has_scorebar_v2`) で、1920x1080 リサイズ後に GC 紋章 3 点の AND 判定を絶対位置 / dynamic span の two-path OR で行う (#307 / #522)。V1 (`_has_scorebar`、RGB チャンネル間標準偏差 + エッジ) は `raw_rgb` 不在時 / opencv 未インストール時のフォールバックとして残る。閾値・ROI の具体値は [scorebar-detection-design.md](scorebar-detection-design.md) が正。
+**スコアバー検出**: 暗転前後のフレームを RGB プローブし、画面上部中央の ROI を分析する。現行 default は V2 (`has_scorebar_v2`) で、1920x1080 リサイズ後に GC 紋章 3 点の AND 判定を絶対位置 / dynamic span の two-path OR で行う (#307 / #522)。V1 (`has_scorebar_v1`、RGB チャンネル間標準偏差 + エッジ) はフォールバックとして残る。閾値・ROI の具体値は [scorebar-detection-design.md](scorebar-detection-design.md) が正。
 
 **暗転分類**: 前後 3 フレーム（1 秒間隔）の多数決で 4 種に分類:
 
@@ -117,7 +117,7 @@ Allagan Eye は FF14 フロントラインの長時間録画動画を段階的�
 
 ### 出力形式
 
-抜粋 (必須フィールドと v0.3.0 で加わったものを示す)。**全フィールドの正は [`schemas/metadata.schema.json`](../schemas/metadata.schema.json)** で、`allaganeye/metadata_types.py` と `gui/src/types/metadata.generated.ts` はそこから自動生成される。
+抜粋 (必須フィールドと v0.3.0 で加わったものを示す)。**全フィールドの正は [`schemas/metadata.schema.json`](../schemas/metadata.schema.json)** で、`gui/src/types/metadata.generated.ts` はそこから自動生成される。
 
 ```json
 {
@@ -132,7 +132,6 @@ Allagan Eye は FF14 フロントラインの長時間録画動画を段階的�
     "blackout_threshold": 15.0,
     "min_match_duration": 300.0,
     "min_blackout_duration": 3.0,
-    "no_audio": false,
     "use_gpu": null,
     "workers": null,
     "masked": false,
@@ -186,14 +185,12 @@ Allagan Eye は FF14 フロントラインの長時間録画動画を段階的�
 | --- | --- | --- | --- |
 | ffmpeg 4.1+ | 動画分割・暗転検知プローブ | Yes | PATH -> `ALLAGANEYE_FFMPEG` 環境変数 -> OS 別既知パス（自動検索） |
 | ffprobe 4.1+ | 動画メタデータ取得 | Yes | 同上 |
-| typer (Python) | CLI フレームワーク | Yes | pip |
-| numpy (Python) | フレーム輝度計算 | Yes | pip |
-| scipy (Python) | 音声特徴量の相互相関計算 | Yes | pip |
-| opencv-python-headless (Python) | scorebar V2 検出（GC エンブレム判定, #307） | Yes | pip |
+
+CLI / 画像処理（scorebar V2・輝度計算等）はネイティブ Rust（`crates/allaganeye-core` / `crates/allaganeye-cli`）に統合されており、外部 Python ランタイムへの実行時依存はない。
 
 ## クロスプラットフォーム対応
 
-全モジュールが OS 非依存（subprocess + pathlib + numpy + scipy + opencv）。ffmpeg のパス検索のみ OS 別ロジックあり（`ffmpeg_path.py`）。
+コアおよび CLI は Rust（`crates/allaganeye-core`）で実装され、ffmpeg のパス検索のみ OS 別ロジックを持つ（`crates/allaganeye-core/src/ffmpeg_path.rs`）。
 
 | 優先度 | OS | 状態 | ffmpeg 自動検索 |
 | --- | --- | --- | --- |
@@ -213,4 +210,4 @@ Allagan Eye は FF14 フロントラインの長時間録画動画を段階的�
 
 ## 価値評価（L6 (former L4)、0.4.0）
 
-L6 は投稿価値の評価を担う。MVP は rule-based（ストリークスコアリング）で、`allaganeye/highlights/scoring.py` が `events[]` から `metadata.highlights[]` を計算する。ML（scikit-learn 等）は精度検証後に追加する。スコア駆動の選択（L7）は `clips --rank/--top` と GUI のスコア順 / 上位 N 件が担い、実装は `allaganeye/highlights/selection.py`。設計は [L6 scoring](superpowers/specs/2026-11-25-l6-streak-scoring-design.md) / [L7 selection](superpowers/specs/2026-12-12-l7-scored-highlight-selection-design.md) を参照。サムネイル / 投稿提案は 0.5.0 以降（#136 / #137）。
+L6 は投稿価値の評価を担う。MVP は rule-based（ストリークスコアリング）で、`crates/allaganeye-core/src/highlights/scoring.rs` が `events[]` から `metadata.highlights[]` を計算する。ML（scikit-learn 等）は精度検証後に追加する。スコア駆動の選択（L7）は `clips --rank/--top` と GUI のスコア順 / 上位 N 件が担い、実装は `crates/allaganeye-core/src/highlights/selection.rs`。設計は [L6 scoring](superpowers/specs/2026-11-25-l6-streak-scoring-design.md) / [L7 selection](superpowers/specs/2026-12-12-l7-scored-highlight-selection-design.md) を参照。サムネイル / 投稿提案は 0.5.0 以降（#136 / #137）。

@@ -76,6 +76,13 @@ test('red-proof injections fail strict mode (exit 1) for every category', () => 
     ['dependabot-pip', '.github/dependabot.yml', 'version: 2\nupdates:\n  - package-ecosystem: "pip"\n    directory: "/"\n', 'dependabot'],
     ['doc-pyinstaller', 'docs/guide.md', 'Build with PyInstaller.\n', 'living-doc'],
     ['doc-pytest', 'docs/guide.md', 'Run pytest here.\n', 'living-doc'],
+    ['doc-ty-check', 'docs/guide.md', 'Run ty check .\n', 'living-doc'],
+    ['doc-ty-check-tab', 'docs/guide.md', 'Run ty\tcheck .\n', 'living-doc'],
+    ['doc-ruff-check', 'docs/guide.md', 'Run ruff  check .\n', 'living-doc'],
+    ['doc-ruff-format', 'docs/guide.md', 'Run ruff format --check .\n', 'living-doc'],
+    ['doc-pip-install', 'docs/guide.md', 'Run pip install -e .\n', 'living-doc'],
+    ['doc-pip3-install', 'docs/guide.md', 'Run pip3 install foo\n', 'living-doc'],
+    ['doc-pip-audit', 'docs/guide.md', 'Run pip-audit now.\n', 'living-doc'],
     ['doc-no-audio', 'docs/guide.md', 'Pass --no-audio flag.\n', 'living-doc'],
     ['doc-pyproject', 'docs/guide.md', 'Edit pyproject.toml directly.\n', 'living-doc'],
     ['doc-python-scripts', 'docs/guide.md', 'Run python scripts/check_scope.py\n', 'living-doc'],
@@ -104,6 +111,9 @@ test('excluded paths, URLs, and comments do not false-positive', () => {
     writeAndTrack(tmp, 'CHANGELOG.md', 'Old PyInstaller and pytest notes.\n');
     writeAndTrack(tmp, 'docs/superpowers/plans/old.md', 'pyproject.toml and --no-audio.\n');
     writeAndTrack(tmp, 'docs/knowledge/process-incident-notes.md', 'setup-python incident.\n');
+    writeAndTrack(tmp, 'docs/design/feasibility.md', 'Historical PyInstaller and pip install record.\n');
+    writeAndTrack(tmp, 'docs/v030-baseline-audit.md', 'Historical python scripts/audit-prepare.py record.\n');
+    writeAndTrack(tmp, 'docs/integrity.md', 'Portable ZIP integrity check and dirty checkout must pass.\n');
     writeAndTrack(tmp, 'docs/links.md', 'See https://example.com/pyproject.toml/pytest\n');
     writeAndTrack(
       tmp,
@@ -137,6 +147,8 @@ test('report mode exits 0 with counts and structural errors exit 2', () => {
     cleanupDir(nonGit);
   }
 
+  assert.equal(runScript(['--repo-root', '']).status, 2);
+  assert.equal(runScript(['--repo-root', '--mode', 'report']).status, 2);
   assert.equal(runScript(['--mode', 'bogus']).status, 2);
   assert.equal(runScript(['--unknown']).status, 2);
 });

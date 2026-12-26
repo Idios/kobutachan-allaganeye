@@ -101,7 +101,7 @@ cd gui && find src -name '*.test.ts' -o -name '*.test.tsx' | wc -l
 
 | ジョブ | OS | 役割 |
 | --- | --- | --- |
-| `python` | ubuntu-latest | ruff / ty / pytest |
+| `python` | ubuntu-latest | 旧 CI ゲート（PR 3-8f で repo-guards へ置換予定） |
 | `python-windows-path-sandbox` | windows-latest | Windows path sandbox / metadata contracts / doc-code-refs / Windows 専用の non-slow テスト全件（export・minimap のケース衝突、ffmpeg 未検出時の Windows 向け案内文、Git Bash 解決。#32） |
 | `repo-guards` | ubuntu-latest | Node.js 22 による全 `scripts/tests/*.test.mjs`・`check-root-dotfiles.mjs`・`check-python-retirement-sweep.mjs --mode report` の実行（Rust CLI ビルド込み） |
 | `repo-guards-windows` | windows-latest | Windows 上の Node.js パス意味論・hook テスト（`check-doc-code-refs` / `check-scope` / `cleanup-claude-branches`） |
