@@ -121,7 +121,7 @@ issue の優先度を示すラベル。全 issue に必須ではなく、優先�
 新規 top-level dir (例: `obs-plugin/` 新設) を repo に追加するときは:
 
 1. 本表に対応行を追加 (scope label を決める)
-2. `scripts/check-scope.mjs` の `PATH_SCOPE_MAP`（in-source の元データ。`PR 3-8f2` で旧共存スクリプトを撤去するまでは旧実装側も同期する）を更新
+2. `scripts/check-scope.mjs` の `PATH_SCOPE_MAP`（in-source の元データ）を更新
 
 doc と source の同期は CI で drift check 可能 (future)。
 

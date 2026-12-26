@@ -32,7 +32,7 @@ export const SIZE_EXCLUDED_PATTERNS = Object.freeze([
   /^gui\/src-tauri\/tests\//, /^crates\/[^/]+\/tests\//, /^scripts\/tests\//,
   /^\.github\/scripts\/.*\.test\.[^/]+$/, /^gui\/mutation-baseline\.json$/,
   /^gui\/mutator\.accepted\.json$/, /^image\/screenshot-manifest\.json$/,
-  /^allaganeye\/metadata_types\.py$/, /^gui\/src\/types\/metadata\.generated\.ts$/,
+  /^gui\/src\/types\/metadata\.generated\.ts$/,
   /^gui\/src\/types\/tauri-bindings\.generated\.ts$/, /^Cargo\.lock$/,
   /^docs\/superpowers\//, /^docs\/archive\//, /^docs\/audits\//,
 ]);

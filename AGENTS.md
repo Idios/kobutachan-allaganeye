@@ -198,7 +198,7 @@ MP4/MKV入力 → video/probe.rs（ffprobe でメタデータ取得）
 - ユーザー (Idios) が戦略・方針を判断し、主エージェントは選択肢提示と実装を担う
 - skill (`.agents/skills/*/SKILL.md`) の新規作成や複雑な構造変更時は、任意で mizchi `empirical-prompt-tuning` protocol を参照できる（必須ゲートではない）
 - 規約 / ガード / チェックを**新設**する PR は **3 点セット**（①発火点をファイルと行で指定 ②非実施時の 1 行記録義務 ③発火側の red 実証）を必ず揃える（詳細は [`docs/l2-workflow.md` §規約・ガード導入の 3 点セット](docs/l2-workflow.md)）
-- 同じ事実を 2 spot 以上に書く場合は [`docs/declaration-catalog.md`](docs/declaration-catalog.md) に登録する。自己整合は `scripts/check-declarations.mjs`（CI 切替は `PR 3-8f2` で実施予定）、id 集合の消失は `scripts/tests/check-declarations.test.mjs` が検出する
+- 同じ事実を 2 spot 以上に書く場合は [`docs/declaration-catalog.md`](docs/declaration-catalog.md) に登録する。自己整合は `scripts/check-declarations.mjs`、id 集合の消失は `scripts/tests/check-declarations.test.mjs` が検出する
 
 ### レビュー指摘のトリアージと (A) 必須修正 5 種
 

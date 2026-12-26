@@ -14,7 +14,7 @@ on:
   workflow_call:
     inputs:
       version_override:
-        description: 'Version string used for dry-run build. Defaults to pyproject.toml version.'
+        description: 'Version string used for dry-run build. Defaults to Cargo.toml workspace version.'
         required: false
         type: string
         default: ''
@@ -54,8 +54,8 @@ jobs:
         with:
           node-version: '22'
 
-      # #911: バージョン保持箇所は pyproject.toml だけではない (実測 6 ファイル)。
-      # 箇所リストの正は scripts/check_version_consistency.py の VERSION_LOCATIONS。
+      # #911: バージョン保持箇所は Cargo.toml だけではない (実測 5 ファイル / 8 箇所)。
+      # 箇所リストの正は scripts/check-version-consistency.mjs の VERSION_LOCATIONS。
       # tag push 時は tag とも突合し、それ以外の起動 (PR / workflow_dispatch /
       # branch push) では箇所間の相互一致だけを検証する。
       # #948 / #918 -- tag push 時は CHANGELOG 見出し日付 (= タグを打つ日、JST) と

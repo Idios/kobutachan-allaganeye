@@ -864,17 +864,17 @@ README のギャラリー画像 (`image/NN-*.png`) が現行の GUI source か�
 
 ## baseline drift の判定
 
-`tests/test_scorebar_regression.py::TestNoResolutionCompat` 系の baseline mismatch が発生した場合、(A) 検知ロジック退行 vs (B) ffmpeg version 依存差異 を以下の手順で判別する。
+`crates/allaganeye-cli/tests/gate_g1_obs_and_masked_baseline.rs`（OBS / masked ベースライン比較・ベンダー別輝度・`#330` 回帰。旧 `TestNoResolutionCompat` は Rust 移植対象外として撤去済み）で baseline mismatch が発生した場合、(A) 検知ロジック退行 vs (B) ffmpeg version 依存差異 を以下の手順で判別する。
 
 ### 背景
 
-`_scan_cpu` (および GPU chunked decode) の `fps` filter は ffmpeg version 依存でフレーム選択タイミングが変動し、極短 (< 1s) blackout を取りこぼすことがある (PR #575 で確定)。version upgrade のタイミングで他 baseline でも再発する可能性があるため、mismatch 発生時はまず差異の原因を判別する。
+CPU スキャン (および GPU chunked decode) の `fps` filter は ffmpeg version 依存でフレーム選択タイミングが変動し、極短 (< 1s) blackout を取りこぼすことがある (PR #575 で確定)。version upgrade のタイミングで他 baseline でも再発する可能性があるため、mismatch 発生時はまず差異の原因を判別する。
 
 ### 判定 flow
 
 1. `allaganeye debug-brightness <video>` で per-frame `-ss` probe による実 brightness を CSV 出力
 2. baseline 乖離が発生した timestamp 周辺で、極短 (< 1s) blackout (brightness < `blackout_threshold=15`) が存在するか確認
-3. `_scan_cpu` の chunked fps filter 経路と比較する。`ffmpeg -vf "fps=N,showinfo" ...` で output PTS と実フレーム内容を `mean:[Y ...]` から確認できる
+3. CPU スキャンの chunked fps filter 経路と比較する。`ffmpeg -vf "fps=N,showinfo" ...` で output PTS と実フレーム内容を `mean:[Y ...]` から確認できる
 4. **per-frame probe で blackout を捕捉するが fps filter で捕捉しない場合** → (B) ffmpeg version 依存差異
    - `node scripts/generate-v030-baselines.mjs` で baseline を再生成し、現環境の正しい結果に固定する
    - 検知ロジック自体は安定しているため、他の baseline (`20260116` / `20260119` 等) は引き続き pass することを確認

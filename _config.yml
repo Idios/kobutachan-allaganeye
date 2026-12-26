@@ -78,7 +78,6 @@ include:
   - docs/design/screens/README.md
   - docs/knowledge/README.md
   - gui/README.md
-  - scripts/codegen/README.md
   - tests/baselines/v0.3.0/README.md
 
 defaults:
@@ -94,7 +93,6 @@ defaults:
 # Dot-directories (`.git`, `.github`, `.agents`, ...) are ignored by
 # Jekyll automatically.
 exclude:
-  - .venv
   - .superpowers
   - node_modules
   - gui/node_modules

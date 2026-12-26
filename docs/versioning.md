@@ -16,14 +16,13 @@
 `gui/package-lock.json` のように **1 ファイルが複数フィールドを持つ**箇所があるので、
 ファイル単位で数えて満足しないこと (片方だけが古びる drift が実在する)。
 
-この一覧の**機械可読な正**は [`scripts/check_version_consistency.py`](../scripts/check_version_consistency.py) の
+この一覧の**機械可読な正**は [`scripts/check-version-consistency.mjs`](../scripts/check-version-consistency.mjs) の
 `VERSION_LOCATIONS` 定数 ([`docs/coding-conventions.md`](coding-conventions.md) §ドキュメント SSoT 規約 の
 「管轄が重なる場合は実装を canonical」)。本表と定数の乖離は
-`tests/scripts/test_check_version_consistency.py` が検知する。
+`scripts/tests/check-version-consistency.test.mjs` が検知する。
 
 | ファイル | フィールド | 消費経路 |
 | --- | --- | --- |
-| `pyproject.toml` | `project.version` | CLI `allaganeye --version` |
 | `gui/src-tauri/tauri.conf.json` | `version` | Tauri bundle metadata / exe ファイルバージョン |
 | `Cargo.toml` | `workspace.package.version` | `env!("CARGO_PKG_VERSION")` 経由で `allaganeye-gui` / `allaganeye-core` / `allaganeye-cli` のバージョン表示 |
 | `gui/package.json` | `version` | npm package metadata |

@@ -44,18 +44,10 @@ on:
       - '.github/workflows/release-build.yml'
       - '.github/workflows/release-publish.yml'
       - 'scripts/build-portable-zip.ps1'
-      - 'scripts/extract_release_notes.py'
       - 'scripts/extract-release-notes.mjs'
       # #911: version-check job が呼ぶバージョン突合スクリプト。単独変更でも
       # release CI で実際に走らせて、ガードが壊れたまま merge されるのを防ぐ。
-      - 'scripts/check_version_consistency.py'
       - 'scripts/check-version-consistency.mjs'
-      - 'pyproject.toml'
-      # #916: build venv の pip install が -c constraints.txt を通すようになったため、
-      # constraints.txt の単独変更 (cv2 / numpy / scipy の bump 等) も Portable ZIP
-      # build と smoke test を PR 時点で走らせる。ここに入れないと、frozen artifact の
-      # regression を最も捕まえやすい検査を素通りして merge できてしまう。
-      - 'constraints.txt'
       # GUI 関連: tauri build を release CI で実行するため (#570)。
       # tauri.conf.json / Cargo.toml / Rust src / TS src / vite config の単独変更でも
       # release CI を trigger し、Tauri build 失敗の検出が遅れないようにする。
@@ -72,7 +64,7 @@ on:
   workflow_dispatch:
     inputs:
       version_override:
-        description: 'Version string used for dry-run build. Defaults to pyproject.toml version.'
+        description: 'Version string used for dry-run build. Defaults to Cargo.toml workspace version.'
         required: false
         type: string
 

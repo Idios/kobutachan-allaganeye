@@ -9,7 +9,7 @@ const CONFIG_PATH = path.join(REPO_ROOT, '.github', 'dependabot.yml');
 const WORKFLOW_PATH = path.join(REPO_ROOT, '.github', 'workflows', 'security-audit.yml');
 const PROTECTED = new Set(['main', 'master']);
 const DEV_PREFIX = 'develop-';
-const SCHEDULE_JOBS = ['cargo-audit', 'pip-audit', 'npm-audit', 'osv-scanner'];
+const SCHEDULE_JOBS = ['cargo-audit', 'npm-audit', 'osv-scanner'];
 const TARGET_REF_RE = /github\.event_name\s*==\s*'schedule'\s*&&\s*'(\[[^\]]*\])'/;
 
 function stripYamlComment(line) {
@@ -154,6 +154,13 @@ test('cargo ecosystem is configured at repo root', () => {
     (entry) => entry['package-ecosystem'] === 'cargo' && entry.directory === '/',
   );
   assert.ok(cargoEntries.length > 0, 'dependabot.yml に / の cargo ecosystem が無い');
+});
+
+test('pip ecosystem and pip-audit job are retired', () => {
+  const pipEntries = loadUpdates().filter((entry) => entry['package-ecosystem'] === 'pip');
+  assert.equal(pipEntries.length, 0, 'dependabot.yml に pip ecosystem が残存している');
+  const workflowText = fs.readFileSync(WORKFLOW_PATH, 'utf8');
+  assert.equal(extractJobBlock(workflowText, 'pip-audit'), null, 'security-audit.yml に pip-audit job が残存している');
 });
 
 test('security-audit.yml schedule matrix tracks main and every dependabot target-branch', () => {

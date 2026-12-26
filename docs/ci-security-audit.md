@@ -11,7 +11,7 @@ PR を `develop-x.x.x` や `main` にマージする前に、cargo audit + npm a
 ## 発火条件
 
 - `pull_request` trigger
-- paths: `Cargo.lock`, `Cargo.toml`, `crates/*/Cargo.toml`, `gui/src-tauri/Cargo.toml`, `gui/src-tauri/.cargo/audit.toml`, `gui/src-tauri/osv-scanner.toml`, `gui/package-lock.json`, `gui/package.json`, `.github/workflows/security-audit.yml`, `.github/dependabot.yml`（`PR 3-8f` までは旧 Python 依存マニフェスト・要件ファイルも監視対象に残る）
+- paths: `Cargo.lock`, `Cargo.toml`, `crates/*/Cargo.toml`, `gui/src-tauri/Cargo.toml`, `gui/src-tauri/.cargo/audit.toml`, `gui/src-tauri/osv-scanner.toml`, `gui/package-lock.json`, `gui/package.json`, `.github/workflows/security-audit.yml`, `.github/dependabot.yml`
 - `schedule: cron` (daily `17 3 * * *` UTC、#950)
 - `workflow_dispatch` で手動実行も可能
 
@@ -25,9 +25,6 @@ PR を `develop-x.x.x` や `main` にマージする前に、cargo audit + npm a
 | npm-audit | `npm audit --audit-level=moderate` | moderate 以上の advisory 検出（#933 以降の現行設定。経緯は §minimatch 対応を参照） |
 | osv-scanner | `osv-scanner v2.8.0 scan source` (`gui/package-lock.json` / `Cargo.lock`) | SHA256 検証済みバイナリで OSV / GHSA / RustSec / npm を横断検査。`Cargo.lock` のみ `gui/src-tauri/osv-scanner.toml`（PR 2-0a1 で `#1170` の 10 件を解消済み、現行 ignore 0 件）を適用 |
 | dependency-review | `actions/dependency-review-action@v5.0.0` (`fail-on-severity: moderate`) | **base→head で追加された**依存が moderate 以上の GitHub Advisory に該当したら fail (Refs #862) |
-| 旧 Python 依存監査 | （現行ワークフローで併走中、`PR 3-8f` で撤去予定） | 既存 Python 環境の advisory 検出 |
-
-> 注: v0.5.0 の完全 Python 不使用化に伴い、旧 Python 依存監査ジョブと関連設定は最終切替 PR (`PR 3-8f`) でワークフローから撤去される。
 
 ### dependency review を追加した理由 (v0.3.0)
 
@@ -35,7 +32,7 @@ PR を `develop-x.x.x` や `main` にマージする前に、cargo audit + npm a
 
 閾値を `moderate` にしたのは、動機となった `serde_with` GHSA-7gcf-g7xr-8hxj が medium (= GHSA の `moderate`) であり `high` では取りこぼすため。`npm audit --audit-level=high` より厳しいが、本 workflow は manifest を変更した PR でしか起動しないので、影響は依存を触る PR に限定される。
 
-`fail-on-scope` は既定 (`runtime, development`) が **`unknown` を除外する**ため、`runtime, development, unknown` を明示している。現状の依存グラフは cargo=runtime / npm=development（旧 Python 依存は `PR 3-8f` で撤去予定）で `unknown` は 0 件だが、scope を解決できない依存が将来現れたときに silent に素通りさせないための予防。
+`fail-on-scope` は既定 (`runtime, development`) が **`unknown` を除外する**ため、`runtime, development, unknown` を明示している。現状の依存グラフは cargo=runtime / npm=development（旧 Python 依存は `PR 3-8f` で撤去済み）で `unknown` は 0 件だが、scope を解決できない依存が将来現れたときに silent に素通りさせないための予防である。
 
 本 job は base / head を持つイベントでしか動かないため `if: github.event_name == 'pull_request'` を付けている。これが無いと本 workflow の `workflow_dispatch` 手動実行が常に fail する (`cargo-audit` / `npm-audit` は従来どおり手動実行できる)。
 
@@ -215,7 +212,7 @@ tauri 2.10.3 → 2.11.1 bump (PR #760) を実施したが、以下の transitive
 | --- | --- | --- |
 | Dependabot alerts | 有効 (`gh api repos/.../vulnerability-alerts` が 204) | repo 設定 (repo 外) |
 | Dependabot security updates (脆弱性修復 PR の自動作成) | 有効 (`gh api repos/.../automated-security-fixes` が `{"enabled":true,"paused":false}`) | repo 設定 (repo 外) |
-| Dependabot version updates (定期 bump PR) | 有効 (npm / cargo / github-actions / 旧 Python 依存の 4 ecosystem。旧設定は `PR 3-8f` で撤去予定) | [`.github/dependabot.yml`](../.github/dependabot.yml) |
+| Dependabot version updates (定期 bump PR) | 有効 (npm / cargo / github-actions の 3 ecosystem) | [`.github/dependabot.yml`](../.github/dependabot.yml) |
 
 **`dependabot.yml` が担うのは 3 行目だけ**である。alert と security updates は repo 設定側にあり、`dependabot.yml` の有無とは独立に動く。`target-branch` で向き先を変えられるのは version updates だけで、alert と security updates は常に既定ブランチ (`main`) だけを対象にするため、`develop-0.5.0` 側は `security-audit.yml` の `schedule` と `osv-scanner` で補う。
 

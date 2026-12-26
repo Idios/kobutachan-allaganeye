@@ -19,7 +19,7 @@
 - 通常の GitHub リンク（`docs/index.md` など）は `main` を既定にします。`_config.yml` の `source_branch` も `main` で、ローカル preview のフォールバックに使います。
 - レイアウト・配色は `_layouts/default.html` / `_includes/docs-nav.html` / `assets/css/site.css` にあります。GUI の `aetherTheme`（`#0a0e14` × 金 / シアン）に合わせています。
 
-コードディレクトリ（`allaganeye/` / `gui/` / `scripts/` / `schemas/` / `tests/`）は除外していません。開発者向けドキュメントに `../gui/src/...` のようなソース参照が多数あり、それらをサイト上でも解決させるための割り切りです。`.py` / `.ts` などは静的ファイルとしてコピーされるだけで、HTML には変換されません。
+コードディレクトリ（`crates/` / `gui/` / `scripts/` / `schemas/` / `tests/`）は除外していません。開発者向けドキュメントに `../gui/src/...` のようなソース参照が多数あり、それらをサイト上でも解決させるための割り切りです。`.rs` / `.ts` などは静的ファイルとしてコピーされるだけで、HTML には変換されません。
 
 ## 初回セットアップ（1 回だけ）
 

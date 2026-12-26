@@ -97,13 +97,11 @@ cd gui && find src -name '*.test.ts' -o -name '*.test.tsx' | wc -l
 
 ## CI 構成
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) に 19 ジョブが定義されている:
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) に 17 ジョブが定義されている:
 
 | ジョブ | OS | 役割 |
 | --- | --- | --- |
-| `python` | ubuntu-latest | 旧 CI ゲート（PR 3-8f で repo-guards へ置換予定） |
-| `python-windows-path-sandbox` | windows-latest | Windows path sandbox / metadata contracts / doc-code-refs / Windows 専用の non-slow テスト全件（export・minimap のケース衝突、ffmpeg 未検出時の Windows 向け案内文、Git Bash 解決。#32） |
-| `repo-guards` | ubuntu-latest | Node.js 22 による全 `scripts/tests/*.test.mjs`・`check-root-dotfiles.mjs`・`check-python-retirement-sweep.mjs --mode report` の実行（Rust CLI ビルド込み） |
+| `repo-guards` | ubuntu-latest | Node.js 22 による全 `scripts/tests/*.test.mjs`・`check-root-dotfiles.mjs`・`check-python-retirement-sweep.mjs`（厳格モード）の実行（Rust CLI ビルド込み） |
 | `repo-guards-windows` | windows-latest | Windows 上の Node.js パス意味論・hook テスト（`check-doc-code-refs` / `check-scope` / `cleanup-claude-branches`） |
 | `hook-test` | ubuntu-latest | Node.js による `scripts/tests/cleanup-claude-branches.test.mjs`・`format-cleanup-log.test.mjs` と `tests/scripts/test_*.sh`（shell harness）検証 |
 | `gui-frontend` | ubuntu-latest | npm ci → lint → typecheck → build → `gui/dist/` をアーティファクト保存 |
@@ -123,7 +121,7 @@ cd gui && find src -name '*.test.ts' -o -name '*.test.tsx' | wc -l
 
 `gui-rust` が Windows runner なのは **L2 の Windows 専用ターゲット (#451) に合わせるため**。`gui-frontend` を ubuntu 分離しているのはコスト最適化 (Windows runner は低速)。
 
-`python-windows-path-sandbox` は Windows 専用の non-slow テストを全件実行する（対象の一覧と範囲は [`docs/testing-guide.md`](testing-guide.md) §「クロスプラットフォームテストの実行範囲」を参照）。macOS の CI と、Windows で ffmpeg / GPU を使うテストの CI は現行の対象外である。
+`repo-guards-windows` は Windows 専用のパス・hook テストを実行する（対象の一覧と範囲は [`docs/testing-guide.md`](testing-guide.md) §「クロスプラットフォームテストの実行範囲」を参照）。macOS の CI と、Windows で ffmpeg / GPU を使うテストの CI は現行の対象外である。
 
 Linux 向けのビルド・単体テストは `gui-rust-linux` が ubuntu-latest で検証する。WSL2 + Xvfb + WebDriver で実バイナリを操作する GUI E2E (`scripts/wsl-gui-e2e.sh --workflow`) が **GUI 変更の評価の標準機構** で、
 [`docs/wsl-gui-test.md`](wsl-gui-test.md) と skill `gui-eval` を参照 (CI ではなくローカル開発者向け)。mock / unit test や `npm run tauri dev` の目視だけで GUI 評価を完了扱いにしない (`AGENTS.md` §Iron Law 6)。

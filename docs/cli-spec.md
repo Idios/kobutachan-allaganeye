@@ -14,7 +14,7 @@ CLI コマンド・引数・オプションの**構文**をまとめる。各オ
 
 | オプション | 説明 |
 | --- | --- |
-| `--version`, `-V`, `-v` | バージョン表示 (#337、`-v` は #376 で追加)。**`-v` がバージョン表示になるのはトップレベルのみ**で、`allaganeye split <video> -v` のようにサブコマンド側に置いた `-v` は従来どおり verbose (両者は別の parser が処理する)。Portable ZIP では同梱物 integrity 検査を兼ね、欠損時 exit 7 (#668)。検査は `allaganeye/cli.py` の `version_callback` からのみ呼ばれるため、他のサブコマンド実行経路では exit 7 は発生しない |
+| `--version`, `-V`, `-v` | バージョン表示 (#337、`-v` は #376 で追加)。**`-v` がバージョン表示になるのはトップレベルのみ**で、`allaganeye split <video> -v` のようにサブコマンド側に置いた `-v` は従来どおり verbose (両者は別の parser が処理する)。Portable ZIP では同梱物 integrity 検査を兼ね、欠損時 exit 7 (#668)。検査は `crates/allaganeye-cli/src/cli.rs` の `run_version_integrity_check` からのみ呼ばれるため、他のサブコマンド実行経路では exit 7 は発生しない |
 | `--help` | ヘルプ表示 (短縮形なし) |
 
 ## split コマンド
@@ -50,14 +50,13 @@ allaganeye split --from-metadata <metadata.json> [OPTIONS]
 | `--blackout-threshold` | `15.0` | 暗転検知の輝度閾値（0-255） |
 | `--min-match-duration` | `300.0` | 最小試合時間（秒）。これより短いセグメントは無視 |
 | `--min-blackout-duration` | `3.0` | 最小暗転時間（秒）。これより短い暗転は無視 |
-| `--workers` | auto | 検知の並列ワーカー数。auto の解決値は実装の cap に従う (正: `allaganeye/video/detector.py` の `_resolve_workers` docstring) |
+| `--workers` | auto | 検知の並列ワーカー数。auto の解決値は実装の cap に従う (正: `crates/allaganeye-core/src/video/scorebar.rs` の `resolve_workers`) |
 | `--gpu` | `false` | GPU アクセラレーション検知を強制（チャンク並列デコード）。利用不可時は CPU フォールバック。**`--no-gpu` と同時指定は排他エラー (exit 5) (#419)** |
 | `--no-gpu` | `false` | GPU を無効化し CPU 検知を強制する。**`--gpu` と同時指定は排他エラー (exit 5) (#419)** |
-| `--gpu-vendor` | `auto` | 使用する GPU vendor を明示指定 (#546 / #553 / #550 / #582)。値: `auto` / `nvidia` / `amd` / `intel`。**3 vendor すべて実装済み** (`nvidia`=cuvid #546 / `amd`=d3d11va+hwdownload #553 / `intel`=QSV+hwdownload #550 h264/hevc/av1 + #582 vp9)。probe に無い vendor を要求すると exit 5。default は probe 結果から `_VENDOR_PREFERENCE` (nvidia > amd > intel) 順で選ぶ |
+| `--gpu-vendor` | `auto` | 使用する GPU vendor を明示指定 (#546 / #553 / #550 / #582)。値: `auto` / `nvidia` / `amd` / `intel`。**3 vendor すべて実装済み** (`nvidia`=cuvid #546 / `amd`=d3d11va+hwdownload #553 / `intel`=QSV+hwdownload #550 h264/hevc/av1 + #582 vp9)。probe に無い vendor を要求すると exit 5。default は probe 結果から `VENDOR_PREFERENCE` (nvidia > amd > intel) 順で選ぶ |
 | `--no-cache` | `false` | キャッシュされた検知結果を無視して再検知する |
-| `--vtuber` | `false` | VTuber 配信録画向けの timeline 検出を有効化する (#895)。`--vtuber` 指定時は暗転起点ではなく「試合中である」証拠 (scorebar presence AND 画面運動) の timeline から試合区間を抽出する (V0-V4)。OBS/masked path は非接触。縮退 4 trigger (V0 anchor 失敗 / UNKNOWN 過半 / V2 無結果 / V4 が全 segment を drop) で従来 band-crop blackout path へ fall back (floor 保証)。cache key は `vtuber_algo` (`_VTUBER_ALGO_VERSION`) で管理し、アルゴリズム変更時に bump する (**値の正は実装 `allaganeye/commands/split_matches.py` 側。本 doc は値を複製しない**)。cache ヒット時 (`--vtuber` 影響 run のみ) verbose に `vtuber_algo=N` トークンを表示 |
+| `--vtuber` | `false` | VTuber 配信録画向けの timeline 検出を有効化する (#895)。`--vtuber` 指定時は暗転起点ではなく「試合中である」証拠 (scorebar presence AND 画面運動) の timeline から試合区間を抽出する (V0-V4)。OBS/masked path は非接触。縮退 4 trigger (V0 anchor 失敗 / UNKNOWN 過半 / V2 無結果 / V4 が全 segment を drop) で従来 band-crop blackout path へ fall back (floor 保証)。cache key は `vtuber_algo` (`VTUBER_ALGO_VERSION`) で管理し、アルゴリズム変更時に bump する (**値の正は実装 `crates/allaganeye-core/src/pipeline/cache.rs` 側。本 doc は値を複製しない**)。cache ヒット時 (`--vtuber` 影響 run のみ) verbose に `vtuber_algo=N` トークンを表示 |
 | `--keep-trailing` | `false` | default は試合後 trailing を `post_match: true` フラグ化して metadata に保持し、default split (MP4) から除外する (#805 段階2 で不可逆削除を廃止)。本フラグ指定時は flagging を skip し、trailing を通常 match として MP4 分割・保持する (#797 probe 無効化)。段階2 で `post_match_trailing_dropped` warning は emit されなくなった (flag が代替) |
-| `--no-audio` | `false` | 音声ベースの試合境界昇格（Fanfare スキャン）を無効化する。**音声モジュールは凍結されており（#327 で凍結、#865 で期限を定めない凍結が正式方針）、本フラグの値に関わらずスキャンは常にスキップされる。verbose 出力では `audio=frozen` と表示される (#384)** |
 | `--masked` | `false` | チャット欄マスク画像が全画面に合成された録画向け。mask のない領域を自動検出して再検知する。暗転が一部見つかる場合でも本フラグ指定でこの経路を強制する。**`--vtuber` と同時指定は排他エラー (exit 5)** |
 | `--indicators` | `true` | 境界検出の直後に KO / ASSIST インジケータを走査し、**同じ metadata.json に同じ 1 回の atomic write** で `indicator_layout` と `events[]` を書く (#1141)。**既定は ON**(`--no-indicators` で skip。L4 は 0.4.0 の新機能なので、ON でも既存の使い方は変わらない)。所要は 944 秒の録画で約 25 秒 / 2.8 時間で約 4.5 分 (`docs/testing-guide.md` §「KO / ASSIST 走査の実測」)。走査に失敗しても境界の結果は失わず、`warnings[]` に `indicators_failed` を記録して exit code は境界検出の成否で決まる。**`--from-metadata` と同時指定は exit 5** (検知をしない経路のため。`allaganeye indicators <metadata.json>` を使う)。**検知キャッシュが hit し、既存 `metadata.json` に妥当な `indicator_layout` / `events[]` があるときは走査を省いて再利用**する（`KO / ASSIST: 既存の検出結果を再利用しました (N 件)`）。再走査したいときは `--no-cache`（検知キャッシュを無視するので再利用もしない）。結果は `indicator_status` に `detected` / `skipped` / `failed` として残る ([metadata-spec.md](metadata-spec.md) §`indicator_status`) |
 | `--dry-run` | `false` | 検知のみ実行し分割しない（検知結果はキャッシュに保存される） |
@@ -74,7 +73,7 @@ allaganeye split --from-metadata <metadata.json> [OPTIONS]
 
 ### verbose (`-v`) 出力例
 
-> **この出力例は `allaganeye 0.1.1` 実行時に採取した実ログ**であり、行の**書式**を示すもので値は当時のもの。特に `workers=auto (24)` の `24` は当時の worker 上限で、**現在の auto 解決値ではない** (現在の上限の正は `allaganeye/video/detector.py` の `_resolve_workers` docstring。同じ 16C/32T 環境でも現在は異なる値になる)。
+> **この出力例は `allaganeye 0.1.1` 実行時に採取した実ログ**であり、行の**書式**を示すもので値は当時のもの。特に `workers=auto (24)` の `24` は当時の worker 上限で、**現在の auto 解決値ではない** (現在の上限の正は `crates/allaganeye-core/src/video/scorebar.rs` の `resolve_workers`。同じ 16C/32T 環境でも現在は異なる値になる)。
 
 ```text
 allaganeye 0.1.1 (ffmpeg 8.1, Python 3.12.10, Windows 11)
@@ -216,7 +215,7 @@ verbose モードの UX 目的 (= 情報取得) を優先する設計。silent r
 
 ### metadata.json
 
-分割結果の機械可読な記録。外部ツールやスクリプトから参照可能。L4 (former L3, メタデータ化) のパイプラインはこのファイルを入力にする（`detect` / `split` / `indicators` が `indicator_layout` / `indicator_status` / `events` を書く）。**フィールド構造の正は `schemas/metadata.schema.json`** であり、互換性の扱いは `schema_version` と migration (`allaganeye/detection/migrations.py`) で定める（[metadata-spec.md](metadata-spec.md) 参照）。
+分割結果の機械可読な記録。外部ツールやスクリプトから参照可能。L4 (former L3, メタデータ化) のパイプラインはこのファイルを入力にする（`detect` / `split` / `indicators` が `indicator_layout` / `indicator_status` / `events` を書く）。**フィールド構造の正は `schemas/metadata.schema.json`** であり、互換性の扱いは `schema_version` と migration (`crates/allaganeye-core/src/detection/migrations.rs`) で定める（[metadata-spec.md](metadata-spec.md) 参照）。
 
 **キーフレーム精度の注意点**: `split` は `ffmpeg -c copy` で再エンコードなしに分割する。このため各 match の `start_time` / `end_time` は元動画のキーフレーム位置に丸められ、検知された boundary とは最大でキーフレーム間隔 (OBS 録画で通常 2 秒) 程度ずれうる。従来 `note` フィールドに埋めていた文言はスキーマから取り除き、本仕様書の説明に移した (#463)。
 
@@ -321,7 +320,6 @@ allaganeye detect <video_path> [OPTIONS]
 | `--no-cache` | `false` | キャッシュ無視で再検知 |
 | `--vtuber` | `false` | VTuber 配信録画向け timeline 検出を有効化 (split と同仕様、#895) |
 | `--keep-trailing` | `false` | post-match trailing の flagging を skip し通常 match として保持 (#805 段階2、default は flag して MP4 除外・metadata 保持) |
-| `--no-audio` | `false` | 音声昇格無効化 (現在 frozen) |
 | `--masked` | `false` | チャット欄マスク録画向けの mask-free 領域自動検出 + 再検知。split と同仕様 |
 | `--indicators` | `true` | KO / ASSIST の検出を同じ detect に内蔵し、境界と `indicator_layout` / `events[]` を **1 回の atomic write** で書く (#1141)。**既定は ON** (`--no-indicators` で skip)。失敗時は `warnings[]` に `indicators_failed` を記録し境界の結果は保持する。検知キャッシュ hit + 既存 metadata に結果があれば走査を省く。結果は `indicator_status` (`detected` / `skipped` / `failed`) に記録する |
 | `-v`, `--verbose` | `false` | 詳細出力 |
@@ -381,7 +379,7 @@ echo '<metadata-json>' | allaganeye export --stdin [...]
 | --- | --- | --- |
 | `-o DIR` / `--output-dir DIR` | (必須) | 出力先ディレクトリ (省略不可) |
 | `--codec copy\|h264` | `copy` | `copy` (FFmpeg `-c copy`、無劣化分割) または `h264` (NVENC / QSV / AMF / libx264 で再エンコード) |
-| `--concurrency N` | SKU テーブル値 | 自動決定された同時 export スロット数を **N 以下に絞る** (上限のみ。実装は `slots[:N]` で、**スロット数を増やすことはできない**。SKU テーブル未収録の NVIDIA GPU など自動決定値が 1 の環境では `--concurrency 2` を指定しても 1 スロットのまま警告なく実行される。増やす場合は下記 §env override の `ALLAGANEYE_EXPORT_CONCURRENCY` を使う)。自動決定値のデフォルト (`enumerate_h264_encoders` が返す値: RTX 5090 → 3、RTX 4090/4080/4070 → 2、RTX 4060 / 不明 NVIDIA → 1、QSV / AMF / libx264 → 1)。**`--codec copy` 時は本フラグより先にスロットが 1 に切り詰められるため無効** — 再エンコードしない `-c copy` を並列化してもディスク I/O を奪い合うだけでスループットが上がらないため (`allaganeye/commands/export.py`) |
+| `--concurrency N` | SKU テーブル値 | 自動決定された同時 export スロット数を **N 以下に絞る** (上限のみ。実装は `slots[:N]` で、**スロット数を増やすことはできない**。SKU テーブル未収録の NVIDIA GPU など自動決定値が 1 の環境では `--concurrency 2` を指定しても 1 スロットのまま警告なく実行される。増やす場合は下記 §env override の `ALLAGANEYE_EXPORT_CONCURRENCY` を使う)。自動決定値のデフォルト (`enumerate_h264_encoders` が返す値: RTX 5090 → 3、RTX 4090/4080/4070 → 2、RTX 4060 / 不明 NVIDIA → 1、QSV / AMF / libx264 → 1)。**`--codec copy` 時は本フラグより先にスロットが 1 に切り詰められるため無効** — 再エンコードしない `-c copy` を並列化してもディスク I/O を奪い合うだけでスループットが上がらないため (`crates/allaganeye-cli/src/commands/export.rs`) |
 | `--name-pattern PATTERN` | `{idx:03}_{type}_{start}.mp4` | 出力ファイル名テンプレート。使用可能トークン: `{idx}` / `{idx:03}` / `{type}` / `{start}` (MM-SS 形式。1 時間以上の場合は H-MM-SS、例: `1-23-41`) / `{date}`。**以下のいずれかに該当すると 1 件も書き出さずに ffmpeg 起動前に exit 5**: (a) 展開・解決後のパスが `--output-dir` の外 / `--output-dir` 自身を指す (b) 元動画 (`source`) に解決する (c) 2 つ以上の match が同一ファイルに解決する (d) **Windows で**解決後パスのファイル名/ディレクトリ名の成分に `:` が含まれる (ドライブ文字の `:` は対象外。POSIX では `:` は正当なファイル名文字なので拒否しない)、または `--name-pattern` の展開結果の成分が末尾のドット / 空白で終わる (Windows が開くときに取り除き別名と衝突するため。ae-eval5 runner-05) (e) OS がパスとして解決できない (不正文字 / NUL / 存在しないドライブ等で `Path.resolve()` が `OSError` / `ValueError`)。(f) 展開結果のファイル名が一時ファイルの命名規則 `.allaganeye-part.<名前>.<12桁hex>.part<suffix>` に一致する（書き出し中の一時ファイル用の予約名）。(a)(b) の判定はパターン文字列ではなく解決後のパスで行うため、`..` / 絶対パス / ドライブ相対パスを含んでいても解決結果が `--output-dir` 内に収まるものは通る (#930)。(c) は `{idx}` / `{idx:03}` を含めれば回避でき、同一性は OS がファイルを開くときの規則に畳んで比較するので、文字列としては異なるのに同じファイルを指す名前 (Windows が無視する大文字小文字違い・末尾のドット/空白、および `..` を含むパス) も捕まる (#938)。(d) は NTFS 代替データストリーム指定と解釈され `:` より前のファイルに書き込まれるため。なお `{type}` は `metadata.json` の値をそのまま使う (GUI で編集可能) ため、CLI 引数だけでは防げない混入経路がある |
 | `--include I,J,K` | (すべて対象) | metadata の `matches[].index` (**1 始まり**) と照合する match フィルタ (カンマ区切り)。`--exclude` との併用時は `include - exclude` が有効集合 |
 | `--exclude I,J,K` | (なし) | metadata の `matches[].index` (**1 始まり**) と照合する除外フィルタ (カンマ区切り)。`type_override == "skip"` の match は本フラグに関係なく常に除外。`post_match: true` の match も無条件除外 (`--include` 指定でも MP4 化されない、#805 Phase 1 契約) |
@@ -501,7 +499,7 @@ allaganeye minimap <metadata.json> --region X,Y,W,H [-o DIR] [--include I,J,K]
 
 ### 対象試合の決定順序 (提案モード / crop モード 共通)
 
-フィルタはモード分岐より前に評価されるため、`--include` / `--exclude` は提案モードにも効く (`allaganeye/commands/minimap.py` の `minimap` コマンド本体):
+フィルタはモード分岐より前に評価されるため、`--include` / `--exclude` は提案モードにも効く (`crates/allaganeye-cli/src/commands/minimap.rs` の `run_minimap`):
 
 1. `post_match: true` の試合を**無条件除外**（`--include` より優先、#805 Phase 1 契約）
 2. `--include` 指定時は指定 index のみに絞る
@@ -787,7 +785,7 @@ timestamp,brightness
 | 3 | FFmpeg / ffprobe エラー |
 | 5 | 設定値不正（パラメータの範囲外等）。`--interval <= 0` は ConfigValidationError (exit 5) で即終了 |
 
-`debug-brightness` は試合境界の判定を行わないため **exit 4 (DetectionError) は発生しない** (`DetectionError` の raise は `detect` / `split` / `minimap` の各コマンド実装のみ)。**exit 7 (同梱物欠損) も `allaganeye --version` の integrity 検査専用** (`allaganeye/cli.py` の `version_callback`) であり、本コマンドの実行経路では発生しない (#668、§グローバルオプション参照)。
+`debug-brightness` は試合境界の判定を行わないため **exit 4 (`ErrorKind::Detection`) は発生しない** (`ErrorKind::Detection` の返却は `detect` / `split` / `minimap` の各コマンド実装のみ)。**exit 7 (同梱物欠損) も `allaganeye --version` の integrity 検査専用** (`crates/allaganeye-cli/src/cli.rs` の `run_version_integrity_check`) であり、本コマンドの実行経路では発生しない (#668、§グローバルオプション参照)。
 
 ### エラー表示 (#428 / #405 matrix v2)
 
@@ -801,7 +799,7 @@ timestamp,brightness
 
 `debug-brightness` には `-v` / `-q` がないため、エラーは上表の default 形式に準じるが、**存在しないオプションを誘導しないよう -v hint は出さない** (対応オプションがない場合は `show_hint=False`)。
 
-verbose モードの traceback は CLI ハンドラが `raise typer.Exit(...) from None` で上位に抜ける直前、元の例外が `sys.exc_info()` に残っている段階で `traceback.format_exception(type(exc), exc, exc.__traceback__)` により生成される。`from None` で traceback 自体を抑制しているわけではなく、典型的なユーザーには邪魔になるため default / -q では出さない設計。
+verbose モードでは `crates/allaganeye-cli/src/error_report.rs` が `verbose_detail()` の詳細コンテキストを stderr に出力する。典型的な利用者には情報量が多いため default / `-q` では詳細を省略する設計である。
 
 出力例 (ffprobe 失敗 = 動画として読めないファイルを渡した場合 + `-v`):
 
@@ -810,27 +808,14 @@ Error: ffprobe failed
   command: ...\ffprobe.EXE -v quiet -print_format json -show_format -show_streams broken.mp4
   return_code: 1
   stderr_tail:
-Traceback (most recent call last):
-  File "...\allaganeye\video\probe.py", line 70, in probe_video
-    result = subprocess.run(
-             ^^^^^^^^^^^^^^^
-  ...
-subprocess.CalledProcessError: Command '[...]' returned non-zero exit status 1.
-
-The above exception was the direct cause of the following exception:
-
-  ...
-  File "...\allaganeye\video\probe.py", line 98, in probe_video
-    raise VideoProcessingError(
-allaganeye.exceptions.VideoProcessingError: ffprobe failed
 ```
 
 > `stderr_tail` がこの例で空なのは、`probe_video` が ffprobe を `-v quiet` で起動して
-> いるため (`allaganeye/video/probe.py`)。`command` / `return_code` / `stderr_tail` の
-> 3 key は `VideoProcessingError` の `context` に入れた分がそのまま `verbose_detail()`
-> で描画される (`allaganeye/exceptions.py`)。ffmpeg 側の失敗はこの 3 key ではなく
+> いるため (`crates/allaganeye-core/src/video/probe.rs`)。`command` / `return_code` / `stderr_tail` の
+> 3 key は `ErrorKind::VideoProcessing` の `context` に入れた分がそのまま `verbose_detail`
+> で描画される (`crates/allaganeye-core/src/error.rs`)。ffmpeg 側の失敗はこの 3 key ではなく
 > メッセージ本文に stderr を埋め込む形が多い (例: `ffmpeg split failed for <name>: <stderr>`、
-> `allaganeye/video/splitter.py`)。
+> `crates/allaganeye-core/src/video/splitter.rs`)。
 
 出力例 (同じエラー / default):
 
@@ -845,11 +830,11 @@ Error: ffprobe failed
 Error: ffprobe failed
 ```
 
-### click-level option-parse error (#440 / PR #632)
+### clap の option-parse error (#440 / PR #632)
 
-`split` / `debug-brightness` 等のサブコマンド entrypoint より前で発生する click-level option-parse error (例: `allaganeye -version` のような single-dash long-option typo) は AllaganEyeError 系の `-v` / `-q` 切替制御の対象外。`allaganeye/cli.py` の `_suggest_long_option_hint` と `main()` で捕捉し、click 標準メッセージに続けて `Did you mean --<name>?` ヒントを stderr に出力する。
+`split` / `debug-brightness` 等のサブコマンド実行より前で発生する clap の引数解析エラー (例: `allaganeye -version` のような single-dash long-option typo) は AllaganEyeError 系の `-v` / `-q` 切替制御の対象外。`crates/allaganeye-cli/src/error_report.rs` の `suggest_long_option_hint` と `crates/allaganeye-cli/src/cli.rs` の `execute_cli` で捕捉し、標準メッセージに続けて `Did you mean --<name>?` ヒントを stderr に出力する。
 
-捕捉対象は `click.exceptions.NoSuchOption` / `UsageError` / `ClickException` (および `Abort`)。`NoSuchOption` 経路では `_suggest_long_option_hint` が argv を走査し、`-` 始まり (`--` でない) かつ長さ >= 2 の token を `--<name>` として既知の long option (typer app + 全 subcommand + `help`) と照合する。マッチしないときは hint を出さず、無関係な typo に誤導しないようにする。
+`suggest_long_option_hint` が argv を走査し、`-` 始まり (`--` でない) かつ長さ >= 2 の token を `--<name>` として既知の long option と照合する。マッチしないときは hint を出さず、無関係な typo に誤導しないようにする。
 
 出力例 (`allaganeye -version`):
 
@@ -861,9 +846,9 @@ Error: No such option: -e
 Did you mean --version?
 ```
 
-> `-version` は click に short option の集合 (`-v -e -r -s -i -o -n`) として解釈される。#376 で `-v` をトップレベルの version alias にしたため、報告される未知 option は `-v` から**次の未知文字 `-e` に変わった**。`_suggest_long_option_hint` は失敗した option 文字ではなく argv の token を走査するので、`Did you mean --version?` のヒントは従来どおり出る。
+> `-version` のような single-dash long-option typo は clap により未知の short option として解析エラーになる。`suggest_long_option_hint` は失敗した option 文字ではなく argv の token を走査するため、`Did you mean --version?` のヒントが出力される。
 
-- 出力先: stderr (click `exc.show()` + `click.echo(..., err=True)` の hint 行)
-- 終了コード: 2 (`NoSuchOption.exit_code` = click UsageError 系のデフォルト)
-- `-v` / `-q` の影響なし (click level / AllaganEyeError 経路と独立)
-- `debug-brightness` の click-level error も本経路を通る。`-v` / `-q` を持たないサブコマンドだが、click-level hint 自体はサブコマンド固有の `-v` 案内を含まない (既知 long option 集合に `--version` 等のグローバル option が含まれるのみ)
+- 出力先: stderr (clap の標準エラー出力 + `suggest_long_option_hint` の hint 行)
+- 終了コード: 2 (clap の引数解析エラー)
+- `-v` / `-q` の影響なし (clap 解析経路 / AllaganEyeError 経路と独立)
+- `debug-brightness` の clap 解析エラーも本経路を通る。`-v` / `-q` を持たないサブコマンドだが、hint 自体はサブコマンド固有の `-v` 案内を含まない (既知 long option 集合に `--version` 等のグローバル option が含まれるのみ)

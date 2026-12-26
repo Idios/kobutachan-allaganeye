@@ -127,6 +127,12 @@ test('excluded paths, URLs, and comments do not false-positive', () => {
   }
 });
 
+test('real repository passes strict Python retirement sweep with zero violations', () => {
+  const res = runScript(['--repo-root', REPO_ROOT]);
+  assert.equal(res.status, 0, `stdout=${res.stdout} stderr=${res.stderr}`);
+  assert.match(res.stdout, /OK: Python 撤去 sweep 完了/);
+});
+
 test('report mode exits 0 with counts and structural errors exit 2', () => {
   const realReport = runScript(['--repo-root', REPO_ROOT, '--mode', 'report']);
   assert.equal(realReport.status, 0, `stdout=${realReport.stdout} stderr=${realReport.stderr}`);

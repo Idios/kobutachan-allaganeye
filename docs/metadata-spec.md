@@ -149,7 +149,7 @@ GUI complete 画面は `metadata.brightness_samples?.values` を読み、欠落�
 
 ### `capture_regions` オブジェクト (#810)
 
-検出が解決した game capture 領域 (`allaganeye/video/capture_region.py::RegionTimeline` の
+検出が解決した game capture 領域 (`crates/allaganeye-core/src/video/capture_region.rs::RegionTimeline` の
 serialize 形)。consumer (Pass 1 wiring #809 / scorebar ROI #480 / minimap #481 / GUI) が
 一貫参照する共有スキーマ。矩形は解像度非依存の正規化座標 `[0,1]`。
 
@@ -182,7 +182,7 @@ cache には `.detection_cache.json` top-level (`masked_fallback_used` と同型
 ### `indicator_layout` オブジェクト (#1106 作業項目 5)
 
 `allaganeye indicators` が解決した KO / ASSIST インジケータの探索領域
-(`allaganeye/video/indicators.py::IndicatorLayout` の serialize 形)。座標は
+(`crates/allaganeye-core/src/video/indicators/layout.rs::IndicatorLayout` の serialize 形)。座標は
 `capture_regions` と同じ**正規化 `[0,1]`**。ここに保存した値がある限り、
 次回実行時のキャリブレーションを省略する。
 
@@ -440,9 +440,9 @@ GUI による初回 `[適用]` 時のみ作成。
 | --- | --- |
 | metadata.json を削除 | GUI load でファイル未存在エラー。GUI は "No metadata. Run detect first." を表示 |
 | 不正な JSON (parse error) | GUI load で zod が fail → error 表示。CLI `split --from-metadata` は `InputFileError` で exit code 2 |
-| root が JSON object でない (array / 文字列等) | Rust `load_metadata` / Python `read_metadata` ともに "must be a JSON object" エラーで拒否 (挙動統一、#521) |
+| root が JSON object でない (array / 文字列等) | Rust `load_metadata` が "must be a JSON object" エラーで拒否する (#521) |
 | 必須フィールド欠落 (source / matches 等) | zod validation で拒否、GUI はエラー表示。CLI は `InputFileError` |
-| 意味不正 (negative time, end < start 等) | zod `.refine()` が検知 (GUI)、CLI は `float()` キャスト失敗で `InputFileError` |
+| 意味不正 (negative time, end < start 等) | zod `.refine()` が検知 (GUI)、CLI は数値変換・検証エラーで `ErrorKind::InputFile` |
 | source ファイル移動・削除 | CLI は `InputFileError` (`source video not found`) / GUI は `[書き出し]` 時に同様エラー |
 | 未知のトップレベルフィールド (legacy `note` 等) | 無視して load 成功 (`.passthrough()`)、ただし次回 CLI 書き直しで落ちる |
 
@@ -547,12 +547,12 @@ interface MetadataWarning {
 - **新規書き込み**: `allaganeye detect` / `allaganeye split` は常に `warnings` 配列を emit する。通常は空配列 (#805 段階2 以降は `post_match_trailing_dropped` も emit しない — 後述 §既知の warning コード一覧 参照)
 - **読み込み**: `warnings` が欠落していても error にしない (pre-#518 の legacy metadata.json を許容)。GUI の zod schema は `optional`
 - **pass-through**: 未知の `code` を reader が reject してはならない (forward compat)
-- **emitter の責務** (後続 PR): `allaganeye/detection/warnings.py::WARNING_CODES` にコードキーを登録し、`build_warnings` で該当箇所から push
+- **emitter の責務** (後続 PR): `crates/allaganeye-core/src/detection/warnings.rs::WARNING_CODES` にコードキーを登録し、`build_warnings` で該当箇所から push
 
 ### 新しいコードを追加する手順
 
-1. `allaganeye/detection/warnings.py::WARNING_CODES` に `"your_code": "english message"` を追加
-2. 発行箇所から `MetadataWarning(code=..., severity=..., context=...)` を生成
+1. `crates/allaganeye-core/src/detection/warnings.rs::WARNING_CODES` に `"your_code": "english message"` を追加
+2. 発行箇所から `MetadataWarning` 構造体（`code` / `message_en` / `severity` / `context`）を生成する
 3. `build_warnings` (または呼び出し経路) に集約
 4. `docs/metadata-spec.md` § 既知の warning コード一覧 (以下) に行を追加
 

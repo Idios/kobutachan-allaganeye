@@ -90,7 +90,6 @@ codex review "Review the diff against <base> (run: git diff <base>...HEAD). Focu
 focus は**固定の例示リストから選ぶのではなく、本 PR の diff から導出する**。**focus に必ず含める 1 項目**: 本 PR が新設・変更した**外部入力境界**と、そこから到達する**不可逆操作**の対応ペア。以下の `CODE` は code path だけを入れて実行する（doc を含めると本節が self-hit する）。
 
 ```bash
-# `allaganeye/**` は PR 3-8f 撤去まで凍結のため除外
 CODE="crates/** gui/src/** gui/src-tauri/** scripts/** .github/scripts/**"
 # 1. 外部入力境界を列挙する
 git diff origin/<base>...HEAD -U0 -- $CODE | grep -nE '^\+.*(#\[arg\(|std::env::|process\.env|invoke\()'
@@ -242,7 +241,7 @@ CLI オプションを追加・変更・削除する PR は、Self-Test Report �
 
 変更規模に応じて PR 本文の書式を 2 段階に分ける。規模は **実質対象ファイル数 (`effective_files`)** と **実質追加行数 (`effective_added_lines`)** で数える（`scripts/check-scope.mjs` と `.github/scripts/check-pr-checklist.js` で同一判定）。
 
-- **規模集計から除外するファイル**: テストファイル（`tests/**`, `gui/src/**/*.{test,spec}.*`, `gui/src/test-setup.ts`, `gui/src-tauri/tests/**`, `crates/*/tests/**`, `scripts/tests/**`, `.github/scripts/**/*.test.*`）、生成物・台帳（`gui/mutation-baseline.json`, `gui/mutator.accepted.json`, `image/screenshot-manifest.json`, `allaganeye/metadata_types.py`, `gui/src/types/metadata.generated.ts`, `gui/src/types/tauri-bindings.generated.ts`, `Cargo.lock`）、計画・アーカイブ・監査文書（`docs/superpowers/**`, `docs/archive/**`, `docs/audits/**`）、純削除ファイル
+- **規模集計から除外するファイル**: テストファイル（`tests/**`, `gui/src/**/*.{test,spec}.*`, `gui/src/test-setup.ts`, `gui/src-tauri/tests/**`, `crates/*/tests/**`, `scripts/tests/**`, `.github/scripts/**/*.test.*`）、生成物・台帳（`gui/mutation-baseline.json`, `gui/mutator.accepted.json`, `image/screenshot-manifest.json`, `gui/src/types/metadata.generated.ts`, `gui/src/types/tauri-bindings.generated.ts`, `Cargo.lock`）、計画・アーカイブ・監査文書（`docs/superpowers/**`, `docs/archive/**`, `docs/audits/**`）、純削除ファイル
 - **実質対象ファイル数**: 上記を除外した変更ファイル数 / **実質追加行数**: 上記を除外した変更ファイルの追加行の合計（削除行は数えない）
 
 ### 1. Fast-Track（小規模変更）
