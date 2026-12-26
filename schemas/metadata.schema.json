@@ -121,7 +121,6 @@
         "blackout_threshold",
         "min_match_duration",
         "min_blackout_duration",
-        "no_audio",
         "use_gpu",
         "workers"
       ],
@@ -143,7 +142,7 @@
           "type": "number"
         },
         "no_audio": {
-          "description": "True when the audio promotion stage was skipped.",
+          "description": "Legacy flag indicating whether the retired audio promotion stage was skipped (#865). Optional: v0.5.0+ writers omit it; readers accept pre-0.5.0 boolean values for backward compatibility (M7).",
           "type": "boolean"
         },
         "use_gpu": {
@@ -284,7 +283,7 @@
       "required": ["code"],
       "properties": {
         "code": {
-          "description": "Warning code key (e.g. \"audio_skipped\").",
+          "description": "Warning code key (e.g. \"indicators_failed\").",
           "type": "string",
           "minLength": 1
         },

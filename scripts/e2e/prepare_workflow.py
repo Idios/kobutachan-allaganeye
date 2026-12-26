@@ -188,7 +188,6 @@ def prepare(video: Path, *, generate: bool, duration: float) -> Path:
             "blackout_threshold": _DEFAULT_BLACKOUT_THRESHOLD,
             "min_match_duration": WORKFLOW_MIN_MATCH_DURATION,
             "min_blackout_duration": WORKFLOW_MIN_BLACKOUT_DURATION,
-            "no_audio": False,
             "vtuber": False,
             "masked": False,
             "keep_trailing": False,

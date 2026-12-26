@@ -135,7 +135,15 @@ fn oracle_split_metadata_3_2e1b_matches_python() {
             })
             .expect("full payload"),
         );
-        assert_eq!(full_got, fx["metadata_payload_full"]);
+        let strip_retired_no_audio = |expected: &Value| {
+            let mut v = expected.clone();
+            if let Some(dp) = v.get_mut("detection_params").and_then(Value::as_object_mut) {
+                dp.remove("no_audio");
+            }
+            v
+        };
+        assert!(full_got["detection_params"].get("no_audio").is_none());
+        assert_eq!(full_got, strip_retired_no_audio(&fx["metadata_payload_full"]));
 
         let cfg_null = SplitConfig {
             output_dir: PathBuf::from("/oracle_work/out"),
@@ -172,6 +180,7 @@ fn oracle_split_metadata_3_2e1b_matches_python() {
             })
             .expect("null payload"),
         );
-        assert_eq!(null_got, fx["metadata_payload_null"]);
+        assert!(null_got["detection_params"].get("no_audio").is_none());
+        assert_eq!(null_got, strip_retired_no_audio(&fx["metadata_payload_null"]));
     }
 }

@@ -101,13 +101,30 @@ fn cache_round_trip_versions_and_key_validation() {
     assert_eq!(raw["cache_version"], 5);
     assert_eq!(raw["params"]["masked_algo"], 3);
     assert_eq!(raw["params"]["vtuber_algo"], 7);
-    assert_eq!(raw["params"]["no_audio"], false);
+    assert!(raw["params"].get("no_audio").is_none());
     assert!(raw.get("capture_regions").is_none());
     let hit = load_cache_hit(&cache, &video, 1.0, &cfg).expect("hit");
     assert_eq!(hit.boundaries, bounds_fixture());
     assert!(!hit.masked_fallback_used);
     assert!(!hit.capture_regions_malformed);
     assert_eq!(hit.capture_regions.unwrap()["coarse"]["source"], "fallback");
+
+    // Legacy v5 cache carrying retired `no_audio` boolean still hits cleanly.
+    for legacy_no_audio in [false, true] {
+        edit_cache(&cache, |m| {
+            m["params"]
+                .as_object_mut()
+                .unwrap()
+                .insert("no_audio".into(), json!(legacy_no_audio));
+        });
+        assert!(
+            load_cache_hit(&cache, &video, 1.0, &cfg).is_some(),
+            "legacy v5 cache with no_audio={legacy_no_audio} should still hit"
+        );
+    }
+    edit_cache(&cache, |m| {
+        m["params"].as_object_mut().unwrap().remove("no_audio");
+    });
 
     // Pre-0.5.0 Python v4 cache is rejected.
     edit_cache(&cache, |m| {

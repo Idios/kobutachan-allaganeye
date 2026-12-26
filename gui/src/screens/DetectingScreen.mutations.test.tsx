@@ -65,7 +65,6 @@ const SAMPLE_METADATA = {
     blackout_threshold: 15.0,
     min_match_duration: 300.0,
     min_blackout_duration: 3.0,
-    no_audio: false,
     use_gpu: null,
     workers: null,
   },

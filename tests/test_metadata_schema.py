@@ -36,7 +36,6 @@ def _valid_sample() -> dict[str, Any]:
             "blackout_threshold": 15,
             "min_match_duration": 300,
             "min_blackout_duration": 1.5,
-            "no_audio": False,
             "use_gpu": None,
             "workers": None,
             # optional provenance fields (#821): writer は常に出力、読み込みは
@@ -91,7 +90,7 @@ def test_missing_required_source_rejected():
 def test_invalid_match_type_rejected():
     schema = _load_schema()
     broken = _valid_sample()
-    broken["matches"][0]["type"] = "fanfare_only"
+    broken["matches"][0]["type"] = "bogus_type"
     validator = Draft202012Validator(schema)
     assert not validator.is_valid(broken)
 
@@ -122,6 +121,22 @@ def test_use_gpu_accepts_number_boolean_null(use_gpu_value):
     sample = _valid_sample()
     sample["detection_params"]["use_gpu"] = use_gpu_value
     Draft202012Validator(schema).validate(sample)
+
+
+def test_no_audio_optional_and_legacy_backward_compat():
+    schema = _load_schema()
+    validator = Draft202012Validator(schema)
+    omitted = _valid_sample()
+    assert "no_audio" not in omitted["detection_params"]
+    validator.validate(omitted)
+    for legacy_val in (False, True):
+        sample = _valid_sample()
+        sample["detection_params"]["no_audio"] = legacy_val
+        validator.validate(sample)
+    for bad_val in ("false", 0, None):
+        broken = _valid_sample()
+        broken["detection_params"]["no_audio"] = bad_val
+        assert not validator.is_valid(broken)
 
 
 def test_unknown_root_field_rejected():
@@ -159,9 +174,9 @@ def test_warning_context_accepts_arbitrary_keys():
     sample = _valid_sample()
     sample["warnings"] = [
         {
-            "code": "audio_skipped",
+            "code": "indicators_failed",
             "severity": "info",
-            "context": {"reason": "no_audio_track", "frame": 12345},
+            "context": {"reason": "template_missing", "frame": 12345},
         }
     ]
     Draft202012Validator(schema).validate(sample)

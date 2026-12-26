@@ -671,6 +671,11 @@ async function main() {
           `detection_params did not record GUI duration options: ${JSON.stringify(dp)}`,
         );
       }
+      if ('no_audio' in dp) {
+        throw new Error(
+          `detection_params must omit retired no_audio: ${JSON.stringify(dp)}`,
+        );
+      }
       const sourceDuration = Number(metadata.source_duration);
       if (!Number.isFinite(sourceDuration) || sourceDuration <= 0) {
         throw new Error(

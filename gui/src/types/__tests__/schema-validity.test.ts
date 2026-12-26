@@ -40,7 +40,6 @@ function validSample(): Record<string, unknown> {
       blackout_threshold: 15,
       min_match_duration: 300,
       min_blackout_duration: 1.5,
-      no_audio: false,
       use_gpu: null,
       workers: null,
     },
@@ -93,7 +92,7 @@ describe('JSON Schema validity (#612)', () => {
     const ajv = makeAjv();
     const validate = ajv.compile(schema);
     const broken = validSample();
-    (broken.matches as Array<Record<string, unknown>>)[0].type = 'fanfare_only';
+    (broken.matches as Array<Record<string, unknown>>)[0].type = 'bogus_type';
     expect(validate(broken)).toBe(false);
   });
 
@@ -140,11 +139,11 @@ describe('JSON Schema validity (#612)', () => {
     const sample = validSample();
     (sample.warnings as Array<Record<string, unknown>>) = [
       {
-        code: 'audio_skipped',
+        code: 'indicators_failed',
         severity: 'info',
         // context is intentionally permissive so emitters can attach
         // arbitrary diagnostic payloads without bumping the schema.
-        context: { reason: 'no_audio_track', frame: 12345 },
+        context: { reason: 'template_missing', frame: 12345 },
       },
     ];
     expect(validate(sample)).toBe(true);
@@ -160,6 +159,22 @@ describe('JSON Schema validity (#612)', () => {
       fallback_reason: null,
     };
     expect(validate(sample)).toBe(true);
+  });
+
+  it('accepts omitted and legacy boolean detection_params.no_audio (#865)', () => {
+    const ajv = makeAjv();
+    const validate = ajv.compile(schema);
+    expect(validate(validSample())).toBe(true);
+    for (const v of [false, true]) {
+      const legacy = validSample();
+      (legacy.detection_params as Record<string, unknown>).no_audio = v;
+      expect(validate(legacy)).toBe(true);
+    }
+    for (const bad of ['false', 0, null]) {
+      const broken = validSample();
+      (broken.detection_params as Record<string, unknown>).no_audio = bad;
+      expect(validate(broken)).toBe(false);
+    }
   });
 
   it('rejects a capture_regions where coarse.x is out of [0,1] range (#810)', () => {

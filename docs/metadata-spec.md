@@ -79,7 +79,7 @@ JSON Schema は writer 契約として strict (additional properties は受け�
 | `blackout_threshold` | number | 暗転判定輝度閾値 (0-255) |
 | `min_match_duration` | number | 最小試合長 (秒) |
 | `min_blackout_duration` | number | 最小暗転長 (秒) |
-| `no_audio` | boolean | 音声昇格無効化フラグ |
+| `no_audio` | boolean | 廃止済みの音声昇格無効化フラグ（`#865`）。v0.5.0 以降の書き込みでは省略され、読み込み時は pre-0.5.0 の boolean 値を後方互換として受理する |
 | `use_gpu` | number \| boolean \| null | GPU モード (null = auto 判定) |
 | `workers` | number \| null | 並列ワーカー数 (null = auto) |
 | `vtuber` | boolean | `--vtuber` flag の値 (#821。VTuber path は auto-trigger しないため request = resolved)。新規書き込みは常に出力 / 読み込み時は欠落許容 (欠落 = false、#821 導入前の出力) |
