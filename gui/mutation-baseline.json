@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-26T04:44:54.230Z",
-  "head": "77bb3498f6d8b11f3ff03fee7f8ad5c54b63de2b",
-  "mode": "full",
+  "completedAt": "2026-12-26T05:43:31.173Z",
+  "head": "de3e81fc56602b8ffea76142fdeb498ac6acec6d",
+  "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 154,
-    "hash": "6efce07b1254e4956fd1c633d64ff62fc406260c36a69ea03f6e771c518ce4bf"
+    "hash": "86931424f6ee3d3ab56a0de91e2b0ec4961378d449be6bcc4a209fcbe7987cc1"
   },
   "config": {
     "hash": "2a404f265567f7fe2c93ac442d2ed53ffdbd24536e98452ce121137bab21cb2e"
@@ -662,7 +662,7 @@
     },
     {
       "path": "src/types/tauri-bindings.generated.ts",
-      "sha256": "a952d5d72a9353c1526af15ceb7595639a44810e8f77529a2a69358c32567f70"
+      "sha256": "ec64979d92eb05ccb8c3ff4f1f50cd70c3c97fb44552d36f7afbeaaece2d9037"
     },
     {
       "path": "src/utils/batchProgress.test.ts",
@@ -810,11 +810,11 @@
     "Timeout": 12,
     "NoCoverage": 93
   },
-  "carriedFrom": null,
+  "carriedFrom": "2026-12-26T04:44:54.230Z",
   "gate": {
     "applied": true,
-    "base": "2b5f988b04068587dba84c6951e9e42adada79ef",
-    "source": "squash-ancestor",
+    "base": "bfced48f30fac0034319f37dc67471017a182226",
+    "source": "diff",
     "notice": null,
     "skippedReason": null
   }
