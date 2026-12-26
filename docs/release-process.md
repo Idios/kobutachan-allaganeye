@@ -322,7 +322,7 @@ gh api 'repos/Idios/kobutachan-allaganeye/rulesets?includes_parents=true'
 | --- | --- | --- |
 | v0.3.0 | L3 (new): 配信形式対応 + 性能改善 | **確定済 → 前節「v0.3.0 (L3) 固有項目」の G1-G3 / M1-M3 を参照**。当初の想定は「masked baseline 検知 ground truth 一致 + minimap 切抜き検証 + export 並列で encoder 出力 visual spot check + Portable ZIP 起動回帰」だったが、確定時に masked baseline が未整備であること (→ [#925](https://github.com/Idios/kobutachan-allaganeye/issues/925)) と minimap の自動ゲートが提案モードのみを覆うことが判明し、実態に合わせて再定義した |
 | v0.4.0 | L4 + L6 + L7（ハイライト機能） | **確定済 → 前節「v0.4.0 (L4 + L6 + L7) 固有項目」の G4-G7 / M4-M7 を参照** |
-| v0.5.0 | Rust 一本化 (`#1277`) + L5: OBS プラグイン統合 (`#1107`) | Rust コア・CLI 一本化（`G1–G7` Rust 版・移行完了・ネイティブバイナリ配布）、OBS 上での完結性（split / export が OBS から実行できる）、GUI / CLI との設定・出力同一性。**Portable ZIP 哲学は評価軸**であり合否条件にはしない（本体 ZIP は完全 Portable 維持、別配布 OBS プラグイン ZIP の `%ProgramData%\obs-studio\plugins\` 配置のみ例外理由を明記し、レジストリ/PATH/自動起動変更は禁止する） |
+| v0.5.0 | Rust 一本化 (`#1277`) + L5: OBS プラグイン統合 (`#1107`) | Rust コア・CLI 一本化（`G1–G7` Rust 版・移行完了・ネイティブバイナリ配布）、OBS 33 上での完結性（自動分割 / 書き出しが常駐ドックから実行できる）、GUI / CLI との設定・出力同一性。**Portable ZIP 哲学は評価軸**であり合否条件にはしない（本体 ZIP および Portable OBS 向けプラグイン ZIP は完全 Portable 維持、通常版 OBS 向け Inno Setup インストーラ `.exe` に限り `%ProgramData%\obs-studio\plugins\allaganeye-obs\` 配置と Windows アンインストール一覧登録を例外とし、残骸ゼロ削除を保証する。PATH・自動起動・ファイル関連付け変更は引き続き禁止する） |
 | v0.6.0 | L8 (former L6): プライバシー・精密分割 | ぼかし品質、再エンコード分割の互換性 |
 
 各バージョン固有のゲート項目は、当該リリース PR の PR 本文または「v0.x.0 (L?) 固有項目」節で確定する。確定後は本 doc に追記して恒久化する。
