@@ -422,15 +422,19 @@ describe('DetectionParamsPanel duration controls (#1255 / #1256)', () => {
     );
   });
 
-  it('keeps REFINED_MIN_BLACKOUT_CAP in sync with detector.py', () => {
-    const detectorPath = join(
+  it('keeps REFINED_MIN_BLACKOUT_CAP in sync with detector_alg.rs', () => {
+    const detectorAlgPath = join(
       resolve(process.cwd(), '..'),
-      'allaganeye',
+      'crates',
+      'allaganeye-core',
+      'src',
       'video',
-      'detector.py',
+      'detector_alg.rs',
     );
-    const source = readFileSync(detectorPath, 'utf8');
-    const match = /^_REFINED_MIN_BLACKOUT = ([0-9.]+)$/m.exec(source);
+    const source = readFileSync(detectorAlgPath, 'utf8');
+    const match = /^pub const REFINED_MIN_BLACKOUT: f64 = ([0-9.]+);$/m.exec(
+      source,
+    );
     expect(match).not.toBeNull();
     expect(Number(match?.[1])).toBe(REFINED_MIN_BLACKOUT_CAP);
   });
