@@ -24,7 +24,6 @@ function metadata(): Metadata {
       blackout_threshold: 15,
       min_match_duration: 300,
       min_blackout_duration: 3,
-      no_audio: false,
       use_gpu: null,
       workers: null,
     },

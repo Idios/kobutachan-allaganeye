@@ -24,14 +24,10 @@ import {
  *   exclusive by construction (single enum, not two booleans), which the
  *   CLI enforces with exit 5 and `start_detect` re-checks before spawning.
  *
- * NOTE: `noAudio` is intentionally not in `DetectionParams` (audio module
- * frozen -- `AUDIO_FROZEN` in `allaganeye/audio/__init__.py`, which skips the
- * Fanfare *scan* regardless of the flag's value; the flag still participates
- * in the detection cache key and in `metadata.json`, so it is not inert
- * end-to-end). The freeze is indefinite with no scheduled review date (#865,
- * still open); #327 is closed and will never "ship", so this is not a pending
- * item. Re-add the flag here and to the panel UI only if that decision is
- * reversed.
+ * NOTE: `noAudio` is intentionally not in `DetectionParams`. The audio
+ * promotion module and `--no-audio` CLI flag were retired in v0.5.0 (#865).
+ * Re-add the flag here and to the panel UI only if audio promotion is
+ * reintroduced.
  */
 export function toStartDetectParams(p: DetectionParams): Record<string, unknown> {
   const args: Record<string, unknown> = {

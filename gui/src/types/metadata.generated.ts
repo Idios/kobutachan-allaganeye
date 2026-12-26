@@ -95,9 +95,9 @@ export interface DetectionParams {
    */
   min_blackout_duration: number;
   /**
-   * True when the audio promotion stage was skipped.
+   * Legacy flag indicating whether the retired audio promotion stage was skipped (#865). Optional: v0.5.0+ writers omit it; readers accept pre-0.5.0 boolean values for backward compatibility (M7).
    */
-  no_audio: boolean;
+  no_audio?: boolean;
   /**
    * GPU mode setting. number/boolean for explicit selection, null for auto.
    */
@@ -183,7 +183,7 @@ export interface Gap {
  */
 export interface MetadataWarning {
   /**
-   * Warning code key (e.g. "audio_skipped").
+   * Warning code key (e.g. "indicators_failed").
    */
   code: string;
   /**

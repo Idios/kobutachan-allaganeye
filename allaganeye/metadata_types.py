@@ -16,7 +16,7 @@ class DetectionParams(TypedDict):
     blackout_threshold: float
     min_match_duration: float
     min_blackout_duration: float
-    no_audio: bool
+    no_audio: NotRequired[bool]
     use_gpu: float | bool | None
     workers: float | None
     vtuber: NotRequired[bool]

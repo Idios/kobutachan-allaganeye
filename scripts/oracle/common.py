@@ -36,6 +36,9 @@ DEFAULT_VOLATILE_METADATA_KEYS = frozenset(
         "elapsed_sec",
         "duration_ms",
         "system_info",
+        # #865 / PR 3-8b: frozen Python Oracle still emits detection_params.no_audio
+        # while v0.5.0+ Rust CLI omits it.
+        "no_audio",
     }
 )
 DEFAULT_PATH_METADATA_KEYS = frozenset({"source", "source_video"})

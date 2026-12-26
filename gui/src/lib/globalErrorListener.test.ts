@@ -186,7 +186,7 @@ describe('integrity-error event (#668)', () => {
     expect(captured.integrity).toBeDefined();
     captured.integrity!({
       payload: {
-        missing: ['lib/allaganeye/audio/refs/fanfare.npz'],
+        missing: ['ffmpeg/LICENSE.txt'],
         sizeMismatch: [],
         logPath: '/install/logs/error-20260508.log',
       },
@@ -197,7 +197,7 @@ describe('integrity-error event (#668)', () => {
     expect(state.errorCategory).toBe('integrity');
     expect(state.isPanic).toBe(true);
     expect(state.isRecoverable).toBe(false);
-    expect(state.errorMessage).toContain('lib/allaganeye/audio/refs/fanfare.npz');
+    expect(state.errorMessage).toContain('ffmpeg/LICENSE.txt');
     expect(state.logDir).toContain('/install/logs');
   });
 

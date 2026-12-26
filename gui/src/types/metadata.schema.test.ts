@@ -13,7 +13,6 @@ function validMetadata() {
       blackout_threshold: 15,
       min_match_duration: 300,
       min_blackout_duration: 3,
-      no_audio: false,
       use_gpu: null,
       workers: null,
     },
@@ -160,6 +159,31 @@ describe('MetadataSchema', () => {
     }
   });
 
+  it('accepts metadata omitting detection_params.no_audio (v0.5.0+)', () => {
+    const doc = validMetadata();
+    expect('no_audio' in doc.detection_params).toBe(false);
+    const result = MetadataSchema.safeParse(doc);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.detection_params.no_audio).toBeUndefined();
+    }
+  });
+
+  it('accepts legacy detection_params.no_audio boolean values (pre-0.5.0 backward compat)', () => {
+    const doc = validMetadata();
+    for (const v of [false, true]) {
+      const patched = {
+        ...doc,
+        detection_params: { ...doc.detection_params, no_audio: v },
+      };
+      const result = MetadataSchema.safeParse(patched);
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.detection_params.no_audio).toBe(v);
+      }
+    }
+  });
+
   it('rejects when detection_params.no_audio is non-boolean', () => {
     const doc = validMetadata();
     for (const v of [0, 1, 'false', null]) {
@@ -219,7 +243,7 @@ describe('MetadataSchema', () => {
     const doc = {
       ...validMetadata(),
       warnings: [
-        { code: 'audio_skipped' },
+        { code: 'indicators_failed' },
         { code: 'low_confidence', severity: 'warn' },
         {
           code: 'gpu_fallback',

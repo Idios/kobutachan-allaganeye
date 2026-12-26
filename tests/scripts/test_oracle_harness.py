@@ -35,12 +35,14 @@ def test_normalize_and_compare_metadata() -> None:
         "source": r"E:\videos\obs-01.mkv",
         "detected_at": "2026-12-20T00:00:00Z",
         "system_info": {"gpu": "NVIDIA"},
+        "detection_params": {"sample_interval": 2.0, "no_audio": False},
         "matches": [{"index": 1, "post_match": False}],
     }
     rs_meta = {
         "source": "/videos/obs-01.mkv",
         "detected_at": "2026-12-20T99:99:99Z",
         "system_info": {"gpu": "AMD"},
+        "detection_params": {"sample_interval": 2.0},
         "matches": [{"index": 1, "post_match": False}],
     }
     assert common.compare_metadata(py_meta, rs_meta) == []

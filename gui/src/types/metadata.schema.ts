@@ -5,7 +5,11 @@ export const DetectionParamsSchema = z.object({
   blackout_threshold: z.number(),
   min_match_duration: z.number(),
   min_blackout_duration: z.number(),
-  no_audio: z.boolean(),
+  /**
+   * #865 -- retired audio promotion flag. Optional: v0.5.0+ writers omit it;
+   * pre-0.5.0 metadata.json files may carry a boolean value (M7 compat).
+   */
+  no_audio: z.boolean().optional(),
   use_gpu: z.union([z.number(), z.boolean(), z.null()]),
   workers: z.number().nullable(),
   /**

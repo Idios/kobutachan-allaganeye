@@ -9,11 +9,10 @@ import type { Metadata } from '../types/metadata';
  * detecting flow completes, so that the complete / preview / export screens
  * have data to display.
  *
- * #465: `source` points at the physical 2:50:28 recording kept on the
- * development machine (path from the ALLAGANEYE_AUDIO_TEST_VIDEO convention,
- * see docs/testing-guide.md). This lets `register_video` resolve a real
- * file so the preview screen's `<video>` tag actually plays during
- * `npm run tauri dev` smoke-tests. On machines without this path the
+ * #465: `source` points at a local 2:50:28 sample recording path used for
+ * `npm run tauri dev` smoke-tests. This lets `register_video` resolve a real
+ * file so the preview screen's `<video>` tag actually plays when the file
+ * exists on the development machine. On machines without this path the
  * preview panes fall back to the "video file not found" banner, which is
  * the correct behaviour for that environment. Production builds do not
  * invoke `loadSample()`.
@@ -34,7 +33,6 @@ export const sampleMetadata: Metadata = {
     blackout_threshold: 15.0,
     min_match_duration: 300.0,
     min_blackout_duration: 3.0,
-    no_audio: false,
     use_gpu: null,
     workers: null,
   },

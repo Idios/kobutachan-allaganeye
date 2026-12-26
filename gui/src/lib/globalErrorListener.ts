@@ -28,7 +28,7 @@ interface IntegrityErrorPayload {
   logPath: string;
   // PR #702 review #4: Rust load_manifest() の error message を Some(...) で
   // 受け取り (manifest 自体 missing / 壊れた JSON 時のみ)、modal で
-  // 「fanfare.npz が消えた」と「integrity-manifest.json が JSON parse 失敗」
+  // 「ffmpeg/LICENSE.txt が消えた」と「integrity-manifest.json が JSON parse 失敗」
   // を maintainer 視点で区別できるよう表示する。
   manifestError?: string | null;
 }

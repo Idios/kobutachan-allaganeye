@@ -252,7 +252,6 @@ pub fn save_cache(input: &SaveCacheInput<'_>) {
     if let Some(n) = Number::from_f64(input.config.min_blackout_duration) {
         params.insert("min_blackout_duration".into(), Value::Number(n));
     }
-    params.insert("no_audio".into(), Value::Bool(false));
     params.insert("vtuber".into(), Value::Bool(input.config.vtuber));
     params.insert("masked".into(), Value::Bool(input.config.masked));
     params.insert("keep_trailing".into(), Value::Bool(input.config.keep_trailing));

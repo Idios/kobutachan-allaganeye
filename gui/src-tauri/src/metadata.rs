@@ -647,7 +647,6 @@ mod tests {
                 "blackout_threshold": 15.0,
                 "min_match_duration": 300.0,
                 "min_blackout_duration": 3.0,
-                "no_audio": false,
                 "use_gpu": null,
                 "workers": null
             },
@@ -664,6 +663,19 @@ mod tests {
             }],
             "gaps": []
         })
+    }
+
+    #[test]
+    fn write_validation_accepts_omitted_and_legacy_no_audio() {
+        let omitted = valid_metadata_payload();
+        assert!(omitted["detection_params"].get("no_audio").is_none());
+        assert!(validate_metadata_for_write(&omitted).is_ok());
+
+        for legacy in [false, true] {
+            let mut p = valid_metadata_payload();
+            p["detection_params"]["no_audio"] = json!(legacy);
+            assert!(validate_metadata_for_write(&p).is_ok());
+        }
     }
 
     #[test]

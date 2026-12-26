@@ -227,6 +227,7 @@ fn metadata_schema_prose_contracts_pointers_writer_and_violations() {
     assert!(!payload["gaps"].as_array().unwrap().is_empty());
     assert!(payload["matches"][0]["output_file"].as_str().is_some());
     assert!(payload["source"].as_str().unwrap().ends_with("サンプル_試合.mp4"));
+    assert!(payload["detection_params"].get("no_audio").is_none());
 
     for (id, _) in pointer_specs {
         check_prose_contract(id, &payload).unwrap_or_else(|e| panic!("unexpected failure: {e}"));

@@ -391,8 +391,7 @@ pub fn build_metadata_payload(input: &MetadataBuildInput<'_>) -> Result<Map<Stri
             "detection_params.min_blackout_duration",
         )?,
     );
-    // Required boolean in schemas/metadata.schema.json until PR 3-8 (spec §7.2).
-    params.insert("no_audio".into(), Value::Bool(false));
+    // `no_audio` is omitted in v0.5.0+ outputs (#865 / spec §7.2).
     params.insert(
         "use_gpu".into(),
         input.config.use_gpu.map_or(Value::Null, Value::Bool),
