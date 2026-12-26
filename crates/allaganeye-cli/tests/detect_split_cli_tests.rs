@@ -167,6 +167,7 @@ fn detect_text_json_verbose_cache_post_match_brightness_and_regions() {
         progress_format: "text".into(),
         indicators: false,
         cwd_override: Some(dir.path().to_path_buf()),
+        live_samples: None,
     };
     // Run with absolute output_dir for disk write while checking cwd_override abspath display
     let mut cfg_abs = cfg.clone();
@@ -655,7 +656,7 @@ fn detect_and_split_visibility_matrix_and_stage_options_contracts() {
     run_detect_with_hooks(
         &video,
         &cfg_v,
-        &DetectRunOptions { verbose: true, quiet: false, progress_format: "text".into(), indicators: true, cwd_override: None },
+        &DetectRunOptions { verbose: true, quiet: false, progress_format: "text".into(), indicators: true, cwd_override: None, live_samples: None },
         &mut hooks_v,
         &mut buf_v,
         &mut Vec::new(),
@@ -695,7 +696,7 @@ fn detect_and_split_visibility_matrix_and_stage_options_contracts() {
     run_detect_with_hooks(
         &video,
         &cfg_l,
-        &DetectRunOptions { verbose: true, quiet: false, progress_format: "text".into(), indicators: true, cwd_override: None },
+        &DetectRunOptions { verbose: true, quiet: false, progress_format: "text".into(), indicators: true, cwd_override: None, live_samples: None },
         &mut hooks_l,
         &mut buf_l,
         &mut Vec::new(),
@@ -722,7 +723,7 @@ fn detect_and_split_visibility_matrix_and_stage_options_contracts() {
     run_detect_with_hooks(
         &video,
         &cfg_nv,
-        &DetectRunOptions { verbose: false, quiet: false, progress_format: "text".into(), indicators: true, cwd_override: None },
+        &DetectRunOptions { verbose: false, quiet: false, progress_format: "text".into(), indicators: true, cwd_override: None, live_samples: None },
         &mut hooks_nv,
         &mut buf_nv,
         &mut Vec::new(),
@@ -758,7 +759,7 @@ fn detect_and_split_visibility_matrix_and_stage_options_contracts() {
         let r = run_detect_with_hooks(
             &video,
             &cfg_nv,
-            &DetectRunOptions { verbose, quiet, progress_format: "text".into(), indicators: false, cwd_override: None },
+            &DetectRunOptions { verbose, quiet, progress_format: "text".into(), indicators: false, cwd_override: None, live_samples: None },
             &mut h,
             &mut b,
             &mut Vec::new(),
@@ -785,7 +786,7 @@ fn detect_and_split_visibility_matrix_and_stage_options_contracts() {
     run_detect_with_hooks(
         &video,
         &cfg_v,
-        &DetectRunOptions { verbose: true, quiet: true, progress_format: "text".into(), indicators: true, cwd_override: None },
+        &DetectRunOptions { verbose: true, quiet: true, progress_format: "text".into(), indicators: true, cwd_override: None, live_samples: None },
         &mut hooks_vq,
         &mut buf_vq,
         &mut Vec::new(),
@@ -808,7 +809,7 @@ fn detect_and_split_visibility_matrix_and_stage_options_contracts() {
     run_detect_with_hooks(
         &video,
         &cfg_v,
-        &DetectRunOptions { verbose: true, quiet: false, progress_format: "json".into(), indicators: true, cwd_override: None },
+        &DetectRunOptions { verbose: true, quiet: false, progress_format: "json".into(), indicators: true, cwd_override: None, live_samples: None },
         &mut hooks_vj,
         &mut buf_vj,
         &mut Vec::new(),

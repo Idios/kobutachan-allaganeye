@@ -41,6 +41,7 @@ use allaganeye_core::system_info::{
 };
 use allaganeye_core::video::detector::DetectHooks;
 use allaganeye_core::video::detector_alg::{DetectionStats, MatchBoundary};
+use allaganeye_core::video::live_samples::{load_live_samples_file, validate_live_samples};
 use allaganeye_core::video::probe::probe_video;
 use serde_json::{json, Map, Value};
 
@@ -58,6 +59,7 @@ pub struct DetectRunOptions {
     pub progress_format: String,
     pub indicators: bool,
     pub cwd_override: Option<PathBuf>,
+    pub live_samples: Option<PathBuf>,
 }
 
 impl Default for DetectRunOptions {
@@ -68,6 +70,7 @@ impl Default for DetectRunOptions {
             progress_format: "text".into(),
             indicators: false,
             cwd_override: None,
+            live_samples: None,
         }
     }
 }
@@ -355,6 +358,34 @@ pub fn run_detect_with_hooks<W1: Write + Send, W2: Write + Send>(
             ));
         }
 
+        let validated_live: Option<Vec<(f64, f64)>> =
+            if let Some(live_path) = options.live_samples.as_deref() {
+                if config.vtuber || config.masked {
+                    if options.verbose && show {
+                        sink.write_text(
+                            "  Live samples ignored for --vtuber/--masked route; running full Pass 1 scan",
+                        );
+                    }
+                    None
+                } else {
+                    match load_live_samples_file(live_path).and_then(|raw| {
+                        validate_live_samples(&raw, probe.duration, effective_interval)
+                    }) {
+                        Ok(valid) => Some(valid),
+                        Err(reason) => {
+                            if options.verbose && show {
+                                sink.write_text(&format!(
+                                    "  Live samples skipped ({reason}); falling back to Pass 1 scan"
+                                ));
+                            }
+                            None
+                        }
+                    }
+                }
+            } else {
+                None
+            };
+
         let mut stats = options.verbose.then(DetectionStats::default);
         let run_input = RunDetectionInput {
             video_path,
@@ -364,6 +395,7 @@ pub fn run_detect_with_hooks<W1: Write + Send, W2: Write + Send>(
             quiet: options.quiet,
             use_gpu,
             gpu_vendor: gpu_vendor.as_deref(),
+            live_samples: validated_live.as_deref(),
         };
         let det = match &mut sink {
             DetectSink::Json(em) => run_detection_with_emitter(

@@ -12,6 +12,7 @@ pub mod gpu_detector;
 pub mod image_ops;
 pub mod indicator_scan;
 pub mod indicators;
+pub mod live_samples;
 pub mod masked;
 pub mod presence;
 pub mod probe;
