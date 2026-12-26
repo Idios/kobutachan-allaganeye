@@ -5,7 +5,7 @@
 #   scripts/cleanup-claude-branches.sh --apply | scripts/format-cleanup-log.sh
 #   scripts/format-cleanup-log.sh < cleanup.ndjson
 #
-# Requires: jq (preferred) or python3 (fallback).
+# Requires: jq (preferred) or node (fallback).
 # Without either, falls back to plain echo of stdin.
 #
 # Output format (one line per NDJSON event):
@@ -15,44 +15,42 @@
 
 set -u
 
-_PY_FORMATTER='
-import sys, json
-files = sys.argv[1:]
-if files:
-    lines_iter = (l for f in files for l in open(f))
-else:
-    lines_iter = sys.stdin
-for line in lines_iter:
-    line = line.strip()
-    if not line:
-        continue
-    try:
-        obj = json.loads(line)
-    except json.JSONDecodeError:
-        continue
-    script = obj.get("script", "?")
-    event  = obj.get("event",  "?")
-    name   = obj.get("name")
-    reason = obj.get("reason")
-    if event == "start":
-        print("[{}] start (apply={})".format(script, str(obj.get("apply", False)).lower()))
-    elif event == "summary":
-        deleted = obj.get("deleted")
-        removed = obj.get("removed", 0)
-        kept    = obj.get("kept",    0)
-        total   = obj.get("total",   0)
-        if deleted is not None:
-            print("[{}] summary: {} deleted / {} kept / {} total".format(script, deleted, kept, total))
-        else:
-            print("[{}] summary: {} removed / {} kept / {} total".format(script, removed, kept, total))
-    elif event == "error":
-        print("[{}] error: {}".format(script, obj.get("message", "?")))
-    elif reason:
-        print("[{}] {} {} (reason: {})".format(script, event, name, reason))
-    elif name:
-        print("[{}] {} {}".format(script, event, name))
-    else:
-        print("[{}] {}".format(script, event))
+_NODE_FORMATTER='
+const fs = require("node:fs");
+const files = process.argv.slice(1);
+const text = files.length > 0
+  ? files.map((f) => fs.readFileSync(f, "utf8")).join("\n")
+  : fs.readFileSync(0, "utf8");
+for (const raw of text.split(/\r?\n/)) {
+  const line = raw.trim();
+  if (!line) continue;
+  let obj;
+  try { obj = JSON.parse(line); } catch { continue; }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) continue;
+  const script = obj.script ?? "?";
+  const event = obj.event ?? "?";
+  const name = obj.name;
+  const reason = obj.reason;
+  if (event === "start") {
+    console.log(`[${script}] start (apply=${Boolean(obj.apply)})`);
+  } else if (event === "summary") {
+    const kept = obj.kept ?? 0;
+    const total = obj.total ?? 0;
+    if (obj.deleted !== undefined && obj.deleted !== null) {
+      console.log(`[${script}] summary: ${obj.deleted} deleted / ${kept} kept / ${total} total`);
+    } else {
+      console.log(`[${script}] summary: ${obj.removed ?? 0} removed / ${kept} kept / ${total} total`);
+    }
+  } else if (event === "error") {
+    console.log(`[${script}] error: ${obj.message ?? "?"}`);
+  } else if (reason) {
+    console.log(`[${script}] ${event} ${name} (reason: ${reason})`);
+  } else if (name) {
+    console.log(`[${script}] ${event} ${name}`);
+  } else {
+    console.log(`[${script}] ${event}`);
+  }
+}
 '
 
 if command -v jq >/dev/null 2>&1; then
@@ -75,9 +73,9 @@ if command -v jq >/dev/null 2>&1; then
       "[\(.script)] \(.event)"
     end
   ' "$@"
-elif command -v python3 >/dev/null 2>&1; then
-  python3 -c "${_PY_FORMATTER}" "$@"
+elif command -v node >/dev/null 2>&1; then
+  node -e "${_NODE_FORMATTER}" -- "$@"
 else
-  # No jq and no python3: pass NDJSON through as-is
+  # No jq and no node: pass NDJSON through as-is
   cat "$@"
 fi
