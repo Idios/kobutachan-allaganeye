@@ -769,7 +769,19 @@ Describe 'Native Rust packaging guard (#1277)' {
           param($node)
           $node -is [System.Management.Automation.Language.CommandAst]
         }, $true)
-      return @($found | ForEach-Object { $_.Extent.Text } | Where-Object { $_ -match '\b(pip|python|pyinstaller)\b' })
+      # ScriptBlockExpressionAst の本文 (ForEach-Object { # comment ... } 等) は除外する。
+      # ブロック内の実コマンドは FindAll(..., $true) が個別の CommandAst として走査するため、
+      # コメントによる誤検知を防ぎつつネストされた呼び出しの検出力を維持できる。
+      $hits = @()
+      foreach ($cmd in $found) {
+        $text = ($cmd.CommandElements |
+          Where-Object { $_ -isnot [System.Management.Automation.Language.ScriptBlockExpressionAst] } |
+          ForEach-Object { $_.Extent.Text }) -join ' '
+        if ($text -match '\b(pip|python|pyinstaller)\b') {
+          $hits += $text
+        }
+      }
+      return $hits
     }
   }
 
@@ -799,6 +811,7 @@ Describe 'Native Rust packaging guard (#1277)' {
     install $RepoRoot `
     --no-cache-dir'
         'pyinstaller'  = '& $VenvPython -m PyInstaller ''scripts/installer/allaganeye.spec'''
+        'scriptblock'  = '1..2 | ForEach-Object { & python --version }'
       }
       foreach ($k in $script:Fixtures.Keys) {
         $p = Join-Path $script:FixtureDir "$k.ps1"
@@ -812,7 +825,7 @@ Describe 'Native Rust packaging guard (#1277)' {
       }
     }
 
-    It 'detects a Python/PyInstaller command written as <_>' -ForEach @('direct', 'splatted', 'startprocess', 'continuation', 'pyinstaller') {
+    It 'detects a Python/PyInstaller command written as <_>' -ForEach @('direct', 'splatted', 'startprocess', 'continuation', 'pyinstaller', 'scriptblock') {
       $path = Join-Path $script:FixtureDir "$_.ps1"
       $found = @(& $script:FindPythonToolchainCommands $path)
       $found.Count | Should -BeGreaterThan 0 -Because "$_ 形の Python/PyInstaller 呼び出しを検出できていない (guard が素通りする)"
