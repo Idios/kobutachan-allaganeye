@@ -3,7 +3,6 @@
 # Windows checkout writes CRLF on autocrlf=true and the codegen-output
 # diff would flag itself even when the schema is in sync.
 gui/src/types/metadata.generated.ts text eol=lf
-allaganeye/metadata_types.py text eol=lf
 schemas/metadata.schema.json text eol=lf
 
 # error-hints fixtures are byte-compared test vectors: tests/scripts/test_extract_*.sh

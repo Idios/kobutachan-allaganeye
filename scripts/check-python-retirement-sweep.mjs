@@ -23,14 +23,14 @@ const CI_FORBIDDEN = Object.freeze([
   ['actions/setup-python', /actions\/setup-python/], ['astral-sh/setup-uv', /astral-sh\/setup-uv/],
   ['pip-audit', /\bpip-audit\b/], ['pip install', /\bpip\s+install\b/],
   ['pytest', /\bpytest\b/], ['ruff', /\bruff\b/], ['ty check', /\bty\s+check\b/],
-  ['python', /(?<![A-Za-z0-9_.-])python3?(?=[ \t]|$)/],
+  ['python', /(?<![A-Za-z0-9_.-])(?:python(?:3(?:\.\d+)?)?(?:\.[eE][xX][eE])?|[Pp][Yy][Tt][Hh][Oo][Nn](?:3(?:\.\d+)?)?\.[eE][xX][eE])(?=[ \t]|$)/],
 ]);
 const DEPENDABOT_PIP_RE = /package-ecosystem\s*:\s*["']?pip["']?(?:\s|$)/;
 const LIVING_DOC_EXTS = new Set(['.md', '.sh']);
 export const EXCLUDED_GLOBS = Object.freeze([
   'CHANGELOG.md', '.agents/skills/**/eval/**', 'docs/superpowers/**',
   'docs/archive/**', 'docs/audits/**', 'docs/knowledge/process-incident-notes.md',
-  'docs/design/feasibility.md', 'docs/v030-baseline-audit.md', 'gui/**',
+  'docs/design/feasibility.md', 'docs/v030-baseline-audit.md',
 ]);
 const LIVING_DOC_LITERALS = Object.freeze([
   'allaganeye.spec', 'requirements-pyinstaller.txt', 'pyproject.toml', 'constraints.txt',

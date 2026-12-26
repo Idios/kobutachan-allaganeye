@@ -41,7 +41,7 @@ function runCli(args, cwd = REPO_ROOT) {
 
 test('classifyPath covers all scopes and rejects unknown paths', () => {
   const expected = [
-    ['allaganeye/cli.py', 'l1-cli'],
+    ['allaganeye/cli.py', null],
     ['crates/allaganeye-core/src/lib.rs', 'l1-cli'],
     ['Cargo.toml', 'l1-cli'],
     ['Cargo.lock', 'l1-cli'],
@@ -68,8 +68,8 @@ test('classifyPath covers all scopes and rejects unknown paths', () => {
     ['README.md', 'l2-docs'],
     ['CHANGELOG.md', 'l2-docs'],
     ['LICENSE', 'l2-docs'],
-    ['pyproject.toml', 'l1-cli'],
-    ['constraints.txt', 'l1-cli'],
+    ['pyproject.toml', null],
+    ['constraints.txt', null],
     ['./docs/cli-spec.md', 'l2-docs'],
     ['docs\\cli-spec.md', 'l2-docs'],
     ['unknown-dir/file.txt', null],

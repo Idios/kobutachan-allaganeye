@@ -352,17 +352,17 @@ flowchart TB
 
 ### Phase 3: Python = Oracle 無退行 Rust 移植・FFmpeg 9.1 評価・製品 Python 廃止（WSL2 + Windows）
 
-- [ ] **PR 3-1（boundary audit 必須: 長パス・CAS・atomic write / CP932・UTF-8・`OsString`）**: 共通基盤移植 + Layer 1 Oracle + `proptest`。
-- [ ] **PR 3-2（sub-PR 分割検討 / `--allow-large` 確認予定）**: 検知・分割コア移植 + Windows `G1` parity。
-- [ ] **PR 3-3**: 配信レイアウト・minimap 移植 + Windows masked / `G2` / `G3` parity。
-- [ ] **PR 3-4（boundary audit 必須: `.allaganeye-part.*` atomic write・encoding）**: 並列 export・エンコーダ移植 + Windows NVENC / libx264 spot check。
-- [ ] **PR 3-5**: ハイライト・clips 移植 + Windows `G4` / `G5` / `G6` parity。
-- [x] **PR 3-6（encoding boundary audit 必須）**: `crates/allaganeye-cli`（`clap 4.6.10`、全 8 サブコマンド + `--version`・exit 0〜7, 130）完成 + Layer 2 CLI Differential Oracle 全通過 + `check_feature_announcement.py` 切替準備。
-- [x] **PR 3-7**: Tauri GUI を Rust 実装へ切替（WSL GUI E2E + Windows 実機確認）。
-- [x] **PR 3-7b**: BtbN 最新 monthly の FFmpeg `9.1` と `8.1.x` を Windows 実機で比較検証（`G1〜G7` 再実行・Layer 1 影響確認・NVIDIA ドライバ 610+ フォールバック確認）し、3 ファイル 4 箇所の SHA256（`ci.yml` x2・`release-build.yml` x1・`build-portable-zip.ps1` x1）・`build-portable-zip.Tests.ps1`・`docs/developer-setup.md`・`docs/l2-workflow.md`（WSL2 前提）を同期して Pester を通す。
+- [x] **PR 3-1（boundary audit 必須: 長パス・CAS・atomic write / CP932・UTF-8・`OsString`）**: 共通基盤移植 + Layer 1 Oracle + `proptest`（`#1308`〜`#1311` マージ済み）。
+- [x] **PR 3-2（sub-PR 分割検討 / `--allow-large` 確認予定）**: 検知・分割コア移植 + Windows `G1` parity（`#1313`〜`#1327` マージ済み）。
+- [x] **PR 3-3**: 配信レイアウト・minimap 移植 + Windows masked / `G2` / `G3` parity（`#1328`〜`#1333` マージ済み）。
+- [x] **PR 3-4（boundary audit 必須: `.allaganeye-part.*` atomic write・encoding）**: 並列 export・エンコーダ移植 + Windows NVENC / libx264 spot check（`#1334`〜`#1337` マージ済み）。
+- [x] **PR 3-5**: ハイライト・clips 移植 + Windows `G4` / `G5` / `G6` parity（`#1338`〜`#1342` マージ済み）。
+- [x] **PR 3-6（encoding boundary audit 必須）**: `crates/allaganeye-cli`（`clap 4.6.10`、全 8 サブコマンド + `--version`・exit 0〜7, 130）完成 + Layer 2 CLI Differential Oracle 全通過 + `check_feature_announcement.py` 切替準備（`#1343`〜`#1350` マージ済み）。
+- [x] **PR 3-7**: Tauri GUI を Rust 実装へ切替（WSL GUI E2E + Windows 実機確認、`#1351` マージ済み・修正 `#1352`/`#1353`）。
+- [x] **PR 3-7b**: BtbN 最新 monthly の FFmpeg `9.1` と `8.1.x` を Windows 実機で比較検証（`G1〜G7` 再実行・Layer 1 影響確認・NVIDIA ドライバ 610+ フォールバック確認）し、3 ファイル 4 箇所の SHA256（`ci.yml` x2・`release-build.yml` x1・`build-portable-zip.ps1` x1）・`build-portable-zip.Tests.ps1`・`docs/developer-setup.md`・`docs/l2-workflow.md`（WSL2 前提）を同期して Pester を通す（`#1356` マージ済み）。
 - [x] **PR 3-8a（`#1358`）**: Portable ZIP ビルド（`scripts/build-portable-zip.ps1`・`measure-portable-zip-baseline.ps1`・`build-portable-zip.Tests.ps1`・`release-build.yml`）を PyInstaller からネイティブ `allaganeye.exe` 同梱へ切り替えた。
 - [x] **PR 3-8b（`#1359`）**: `detection_params.no_audio` を任意項目化し、Rust 新規出力からの省略と pre-0.5.0 後方互換、および `AUDIO_FROZEN`/`fanfare.npz` 参照整理を完了した。
-- [ ] **PR 3-8c〜3-8f（完全 Python 不使用化、`--allow-multi-scope` / destructive write audit + adversarial review 必須）**: 移行先ランタイム案 A（Node.js 22 `.mjs` + `node:test`、および `G1〜G7` の Rust 統合テスト化）に基づき、①`PR 3-8c`（`3-8c1` `#1360`・`3-8c2` `#1361` マージ済み）、②`PR 3-8d`（`3-8d1` `#1362`・`3-8d2` `#1363`・`3-8d3a` `#1364`・`3-8d3b` `#1365`・`3-8d4a` `#1366`・`3-8d4b` `#1367` マージ済み）、③`PR 3-8e`（`3-8e1` `#1368`・`3-8e2` `#1369` マージ済み）、④`PR 3-8f`（実質 30 ファイル上限内に収めるため 2 分割: `3-8f1` `#1370` マージ済み、`3-8f2` で追跡 Python 資産 258 件と `scripts/codegen/README.md` の計 259 件を `git rm` で撤去し、`ci.yml`・`security-audit.yml`・`release.yml`・`release-build.yml`・`dependabot.yml`・`.rumdl.toml`・`_config.yml`・ガード 4 ファイル・テスト 5 ファイル・`gui/src/screens/DetectionParamsPanel.test.tsx`（CI `gui-frontend` で判明した `REFINED_MIN_BLACKOUT` 同期テストの参照先を `detector_alg.rs` へ更新）・living doc / skill 17 ファイルを最終切替し、`doc-declaration-catalog` の Node/Rust 化および `check-python-retirement-sweep.mjs` 厳格モード有効化を実施する。`tests/baselines/**`・`tests/fixtures/**`・`tests/hooks/_gh_stub.sh`・`tests/scripts/test_*.sh`・`scripts/*.{mjs,sh,ps1}`・`scripts/tests/*.test.mjs`・`scripts/tests/build-portable-zip.Tests.ps1` は保持し、`gui/src/**` と `gui/scripts/generate-ts.mjs` は mutation baseline `FRESH` 維持のため Phase 5 へ送る。GitHub Ruleset `21073894` は `refs/heads/main` と `refs/heads/release/*` のみが対象で `develop-0.5.0` を阻止しないため、`docs/release-process.md` §変更手順 に従い `PR 3-8f2` マージ後に `python` → `repo-guards` 切替時期をユーザー確認する）を順に実施する。マージ後に `#957`・`#951`・`#865` を `close-issue` で手動クローズ判断する。
+- [x] **PR 3-8c〜3-8f（完全 Python 不使用化、`--allow-multi-scope` / destructive write audit + adversarial review 必須）**: 移行先ランタイム案 A（Node.js 22 `.mjs` + `node:test`、および `G1〜G7` の Rust 統合テスト化）に基づき、①`PR 3-8c`（`3-8c1` `#1360`・`3-8c2` `#1361`）、②`PR 3-8d`（`3-8d1` `#1362`・`3-8d2` `#1363`・`3-8d3a` `#1364`・`3-8d3b` `#1365`・`3-8d4a` `#1366`・`3-8d4b` `#1367`）、③`PR 3-8e`（`3-8e1` `#1368`・`3-8e2` `#1369`）、④`PR 3-8f`（`3-8f1` `#1370`・`3-8f2` `#1371` マージ済み、厳格 sweep 残存ゼロ達成）を完了した。あわせて GitHub Ruleset `21073894` の `python` → `repo-guards` 切替と `#957`/`#951` の `not planned` クローズ（`#865` は既クローズ）を完了した。後続整理 PR（`chore/post-3-8f-guard-and-attr-cleanup`）で `.gitattributes` 旧 `metadata_types.py` 行（`F4`）・`check-python-retirement-sweep.mjs` の `python3.11`/`python.exe` 正規表現と `gui/**` 除外解除（`F6`）・`check-scope.mjs`/`docs/issue-policy.md` の旧 `allaganeye/`・`pyproject.toml`・`constraints.txt` 規則削除を実施する。
 
 ### Phase 4: L5 OBS プラグイン統合（`#1107`）（Windows 実 OBS 主体 + WSL2）
 
