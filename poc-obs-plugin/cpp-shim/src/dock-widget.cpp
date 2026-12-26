@@ -1,0 +1,436 @@
+#include "dock-widget.hpp"
+
+#include <obs-frontend-api.h>
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDesktopServices>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFont>
+#include <QFormLayout>
+#include <QFrame>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLabel>
+#include <QLineEdit>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QSignalBlocker>
+#include <QSpinBox>
+#include <QTimer>
+#include <QUrl>
+#include <QVBoxLayout>
+
+namespace {
+QString takeCoreString(char *ptr) {
+  if (!ptr) {
+    return {};
+  }
+  QString result = QString::fromUtf8(ptr);
+  ae_poc_free_string(ptr);
+  return result;
+}
+
+QString phaseLabelJa(const QString &phase, const QString &status) {
+  if (status == "pending_deferred") {
+    return QStringLiteral("録画終了待ち");
+  }
+  if (status == "cancelled") {
+    return QStringLiteral("中断済み");
+  }
+  if (status == "completed") {
+    return QStringLiteral("完了");
+  }
+  if (status == "failed") {
+    return QStringLiteral("失敗");
+  }
+  if (phase == "detecting") {
+    return QStringLiteral("試合検知中");
+  }
+  if (phase == "exporting") {
+    return QStringLiteral("試合分割中");
+  }
+  if (phase == "minimap") {
+    return QStringLiteral("ミニマップ検出中");
+  }
+  if (phase == "clips") {
+    return QStringLiteral("ハイライト作成中");
+  }
+  return QStringLiteral("待機中");
+}
+} // namespace
+
+AllaganEyeDock::AllaganEyeDock(AePocHandle *handle, QWidget *parent)
+    : QWidget(parent), handle_(handle) {
+  buildUi();
+  refreshTimer_ = new QTimer(this);
+  connect(refreshTimer_, &QTimer::timeout, this, &AllaganEyeDock::onRefreshTick);
+  refreshTimer_->start(500);
+  onRefreshTick();
+}
+
+AllaganEyeDock::~AllaganEyeDock() {
+  detachHandle();
+}
+
+void AllaganEyeDock::detachHandle() {
+  if (refreshTimer_) {
+    refreshTimer_->stop();
+  }
+  handle_ = nullptr;
+}
+
+void AllaganEyeDock::buildUi() {
+  auto *root = new QVBoxLayout(this);
+  root->setContentsMargins(8, 8, 8, 8);
+  root->setSpacing(6);
+
+  // Header
+  auto *header = new QHBoxLayout();
+  auto *title = new QLabel(QStringLiteral("Allagan Eye"), this);
+  QFont titleFont = title->font();
+  titleFont.setBold(true);
+  title->setFont(titleFont);
+  settingsToggleBtn_ = new QPushButton(QStringLiteral("設定"), this);
+  settingsToggleBtn_->setCheckable(true);
+  connect(settingsToggleBtn_, &QPushButton::clicked, this, &AllaganEyeDock::onToggleSettings);
+  header->addWidget(title);
+  header->addStretch(1);
+  header->addWidget(settingsToggleBtn_);
+  root->addLayout(header);
+
+  bundleWarningLabel_ = new QLabel(this);
+  bundleWarningLabel_->setWordWrap(true);
+  bundleWarningLabel_->setVisible(false);
+  bundleWarningLabel_->setStyleSheet(QStringLiteral("color: #d97706; font-size: 11px;"));
+  root->addWidget(bundleWarningLabel_);
+
+  // Collapsible Settings Panel
+  settingsBox_ = new QGroupBox(QStringLiteral("設定"), this);
+  settingsBox_->setVisible(false);
+  auto *form = new QFormLayout(settingsBox_);
+  form->setSpacing(4);
+
+  autoProcessCheck_ = new QCheckBox(QStringLiteral("録画停止後に自動で処理する"), settingsBox_);
+  autoProcessCheck_->setChecked(true);
+  connect(autoProcessCheck_, &QCheckBox::toggled, this, &AllaganEyeDock::onConfigChanged);
+  form->addRow(autoProcessCheck_);
+
+  codecCombo_ = new QComboBox(settingsBox_);
+  codecCombo_->addItem(QStringLiteral("無劣化 copy（既定）"), QStringLiteral("copy"));
+  codecCombo_->addItem(QStringLiteral("H.264 再エンコード"), QStringLiteral("h264"));
+  connect(codecCombo_, &QComboBox::currentIndexChanged, this, &AllaganEyeDock::onConfigChanged);
+  form->addRow(QStringLiteral("出力形式"), codecCombo_);
+
+  auto *clipsRow = new QHBoxLayout();
+  autoClipsCheck_ = new QCheckBox(QStringLiteral("上位クリップも作成"), settingsBox_);
+  clipsTopSpin_ = new QSpinBox(settingsBox_);
+  clipsTopSpin_->setRange(1, 20);
+  clipsTopSpin_->setValue(3);
+  clipsTopSpin_->setSuffix(QStringLiteral(" 件"));
+  connect(autoClipsCheck_, &QCheckBox::toggled, this, &AllaganEyeDock::onConfigChanged);
+  connect(clipsTopSpin_, &QSpinBox::valueChanged, this, &AllaganEyeDock::onConfigChanged);
+  clipsRow->addWidget(autoClipsCheck_);
+  clipsRow->addWidget(clipsTopSpin_);
+  form->addRow(clipsRow);
+
+  autoMinimapCheck_ = new QCheckBox(QStringLiteral("ミニマップ自動提案も実行する"), settingsBox_);
+  connect(autoMinimapCheck_, &QCheckBox::toggled, this, &AllaganEyeDock::onConfigChanged);
+  form->addRow(autoMinimapCheck_);
+
+  modeCombo_ = new QComboBox(settingsBox_);
+  modeCombo_->addItem(QStringLiteral("録画停止直後に開始（推奨・案3b）"), QStringLiteral("option3b"));
+  modeCombo_->addItem(QStringLiteral("録画並行切り抜き（案3 PoC）"), QStringLiteral("option3"));
+  modeCombo_->addItem(QStringLiteral("追記追従（案2 PoC）"), QStringLiteral("option2"));
+  connect(modeCombo_, &QComboBox::currentIndexChanged, this, &AllaganEyeDock::onConfigChanged);
+  form->addRow(QStringLiteral("実行タイミング"), modeCombo_);
+
+  detectRouteCombo_ = new QComboBox(settingsBox_);
+  detectRouteCombo_->addItem(QStringLiteral("標準（全画面）"), QStringLiteral("standard"));
+  detectRouteCombo_->addItem(QStringLiteral("マスク録画"), QStringLiteral("masked"));
+  detectRouteCombo_->addItem(QStringLiteral("配信レイアウト"), QStringLiteral("vtuber"));
+  connect(detectRouteCombo_, &QComboBox::currentIndexChanged, this, &AllaganEyeDock::onConfigChanged);
+  form->addRow(QStringLiteral("検知経路"), detectRouteCombo_);
+
+  auto *outRow = new QHBoxLayout();
+  outputDirEdit_ = new QLineEdit(settingsBox_);
+  outputDirEdit_->setPlaceholderText(QStringLiteral("空欄: 録画と同じフォルダ"));
+  outputDirBrowseBtn_ = new QPushButton(QStringLiteral("参照..."), settingsBox_);
+  connect(outputDirEdit_, &QLineEdit::editingFinished, this, &AllaganEyeDock::onConfigChanged);
+  connect(outputDirBrowseBtn_, &QPushButton::clicked, this, &AllaganEyeDock::onBrowseOutputDir);
+  outRow->addWidget(outputDirEdit_, 1);
+  outRow->addWidget(outputDirBrowseBtn_);
+  form->addRow(QStringLiteral("出力先"), outRow);
+
+  root->addWidget(settingsBox_);
+
+  // Block 1: Recording status
+  auto *statusFrame = new QFrame(this);
+  statusFrame->setFrameShape(QFrame::StyledPanel);
+  auto *statusLayout = new QVBoxLayout(statusFrame);
+  statusLayout->setContentsMargins(8, 6, 8, 6);
+  statusBadgeLabel_ = new QLabel(QStringLiteral("○ 待機中"), statusFrame);
+  statusDetailLabel_ = new QLabel(QStringLiteral("検知済み: 0 試合 / ドロップ保護: 0"), statusFrame);
+  statusDetailLabel_->setWordWrap(true);
+  statusLayout->addWidget(statusBadgeLabel_);
+  statusLayout->addWidget(statusDetailLabel_);
+  root->addWidget(statusFrame);
+
+  // Block 2: Queue / recent jobs
+  auto *queueTitle = new QLabel(QStringLiteral("最近の処理 / キュー"), this);
+  root->addWidget(queueTitle);
+
+  auto *scroll = new QScrollArea(this);
+  scroll->setWidgetResizable(true);
+  scroll->setMinimumHeight(110);
+  jobsContainer_ = new QWidget(scroll);
+  jobsLayout_ = new QVBoxLayout(jobsContainer_);
+  jobsLayout_->setContentsMargins(4, 4, 4, 4);
+  jobsLayout_->setSpacing(4);
+  jobsLayout_->addStretch(1);
+  scroll->setWidget(jobsContainer_);
+  root->addWidget(scroll, 1);
+
+  // Block 3: Manual past recording trigger
+  auto *manualBtn = new QPushButton(QStringLiteral("過去の録画ファイルを処理..."), this);
+  connect(manualBtn, &QPushButton::clicked, this, &AllaganEyeDock::onProcessPastFile);
+  root->addWidget(manualBtn);
+}
+
+void AllaganEyeDock::onToggleSettings() {
+  settingsBox_->setVisible(settingsToggleBtn_->isChecked());
+}
+
+void AllaganEyeDock::onBrowseOutputDir() {
+  const QString dir = QFileDialog::getExistingDirectory(this, QStringLiteral("出力先フォルダを選択"));
+  if (!dir.isEmpty()) {
+    outputDirEdit_->setText(dir);
+    onConfigChanged();
+  }
+}
+
+void AllaganEyeDock::onConfigChanged() {
+  pushConfigToCore();
+}
+
+void AllaganEyeDock::pushConfigToCore() {
+  if (!handle_) {
+    return;
+  }
+  QJsonObject obj;
+  obj[QStringLiteral("auto_process")] = autoProcessCheck_->isChecked();
+  obj[QStringLiteral("codec")] = codecCombo_->currentData().toString();
+  obj[QStringLiteral("auto_clips")] = autoClipsCheck_->isChecked();
+  obj[QStringLiteral("clips_top")] = clipsTopSpin_->value();
+  obj[QStringLiteral("auto_minimap")] = autoMinimapCheck_->isChecked();
+  obj[QStringLiteral("mode")] = modeCombo_->currentData().toString();
+  obj[QStringLiteral("detect_route")] = detectRouteCombo_->currentData().toString();
+  obj[QStringLiteral("output_dir")] = outputDirEdit_->text().trimmed();
+
+  const QByteArray payload = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+  if (ae_poc_set_config_json(handle_, payload.constData())) {
+    lastConfigJson_ = takeCoreString(ae_poc_get_config_json(handle_));
+  }
+}
+
+void AllaganEyeDock::syncConfigControlsFromJson(const QString &jsonText) {
+  if (jsonText.isEmpty() || jsonText == lastConfigJson_) {
+    return;
+  }
+  const QJsonDocument doc = QJsonDocument::fromJson(jsonText.toUtf8());
+  if (!doc.isObject()) {
+    return;
+  }
+  lastConfigJson_ = jsonText;
+  const QJsonObject obj = doc.object();
+
+  const QSignalBlocker b1(autoProcessCheck_);
+  const QSignalBlocker b2(codecCombo_);
+  const QSignalBlocker b3(autoClipsCheck_);
+  const QSignalBlocker b4(clipsTopSpin_);
+  const QSignalBlocker b5(autoMinimapCheck_);
+  const QSignalBlocker b6(modeCombo_);
+  const QSignalBlocker b7(detectRouteCombo_);
+  const QSignalBlocker b8(outputDirEdit_);
+
+  autoProcessCheck_->setChecked(obj.value(QStringLiteral("auto_process")).toBool(true));
+  const int codecIdx = codecCombo_->findData(obj.value(QStringLiteral("codec")).toString());
+  if (codecIdx >= 0) codecCombo_->setCurrentIndex(codecIdx);
+  autoClipsCheck_->setChecked(obj.value(QStringLiteral("auto_clips")).toBool(false));
+  clipsTopSpin_->setValue(obj.value(QStringLiteral("clips_top")).toInt(3));
+  autoMinimapCheck_->setChecked(obj.value(QStringLiteral("auto_minimap")).toBool(false));
+  const int modeIdx = modeCombo_->findData(obj.value(QStringLiteral("mode")).toString());
+  if (modeIdx >= 0) modeCombo_->setCurrentIndex(modeIdx);
+  const int routeIdx = detectRouteCombo_->findData(obj.value(QStringLiteral("detect_route")).toString());
+  if (routeIdx >= 0) detectRouteCombo_->setCurrentIndex(routeIdx);
+  if (!outputDirEdit_->hasFocus()) {
+    outputDirEdit_->setText(obj.value(QStringLiteral("output_dir")).toString());
+  }
+}
+
+void AllaganEyeDock::onProcessPastFile() {
+  if (!handle_) {
+    return;
+  }
+  const QString file = QFileDialog::getOpenFileName(
+      this,
+      QStringLiteral("録画ファイルを選択"),
+      QString(),
+      QStringLiteral("動画ファイル (*.mkv *.mp4 *.mov *.avi);;すべてのファイル (*.*)"));
+  if (!file.isEmpty()) {
+    const QByteArray utf8 = file.toUtf8();
+    ae_poc_process_file(handle_, utf8.constData());
+  }
+}
+
+void AllaganEyeDock::rebuildJobsList(const QJsonArray &jobs) {
+  while (QLayoutItem *item = jobsLayout_->takeAt(0)) {
+    if (QWidget *w = item->widget()) {
+      w->deleteLater();
+    }
+    delete item;
+  }
+
+  if (jobs.isEmpty()) {
+    auto *empty = new QLabel(QStringLiteral("履歴はまだありません"), jobsContainer_);
+    empty->setStyleSheet(QStringLiteral("color: gray;"));
+    jobsLayout_->addWidget(empty);
+    jobsLayout_->addStretch(1);
+    return;
+  }
+
+  for (int i = jobs.size() - 1; i >= 0; --i) {
+    const QJsonObject job = jobs.at(i).toObject();
+    const QString status = job.value(QStringLiteral("status")).toString();
+    const QString phase = job.value(QStringLiteral("phase")).toString();
+    const QString videoPath = job.value(QStringLiteral("video_path")).toString();
+    const QString outDir = job.value(QStringLiteral("output_dir")).toString();
+    const int pct = job.value(QStringLiteral("progress_pct")).toInt(0);
+    const int matches = job.value(QStringLiteral("match_count")).toInt(0);
+    const QString errorMsg = job.value(QStringLiteral("error")).toString();
+
+    auto *card = new QFrame(jobsContainer_);
+    card->setFrameShape(QFrame::StyledPanel);
+    auto *cardLayout = new QVBoxLayout(card);
+    cardLayout->setContentsMargins(6, 4, 6, 4);
+    cardLayout->setSpacing(3);
+
+    const QString baseName = QFileInfo(videoPath).fileName();
+    auto *nameLabel = new QLabel(baseName, card);
+    QFont bold = nameLabel->font();
+    bold.setBold(true);
+    nameLabel->setFont(bold);
+    cardLayout->addWidget(nameLabel);
+
+    QString detail = phaseLabelJa(phase, status);
+    if (status == QStringLiteral("completed")) {
+      detail = QStringLiteral("%1 試合を出力しました").arg(matches);
+    } else if (status == QStringLiteral("failed") && !errorMsg.isEmpty()) {
+      detail = QStringLiteral("失敗: %1").arg(errorMsg);
+    }
+    auto *detailLabel = new QLabel(detail, card);
+    detailLabel->setWordWrap(true);
+    cardLayout->addWidget(detailLabel);
+
+    auto *btnRow = new QHBoxLayout();
+    if (status == QStringLiteral("running") || status == QStringLiteral("pending_deferred")) {
+      auto *bar = new QProgressBar(card);
+      bar->setRange(0, 100);
+      bar->setValue(pct);
+      cardLayout->addWidget(bar);
+
+      auto *cancelBtn = new QPushButton(QStringLiteral("中断"), card);
+      connect(cancelBtn, &QPushButton::clicked, this, [this]() {
+        if (handle_) {
+          ae_poc_cancel_all(handle_);
+        }
+      });
+      btnRow->addStretch(1);
+      btnRow->addWidget(cancelBtn);
+    } else {
+      auto *openBtn = new QPushButton(QStringLiteral("フォルダを開く"), card);
+      connect(openBtn, &QPushButton::clicked, this, [outDir]() {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(outDir));
+      });
+      btnRow->addStretch(1);
+      btnRow->addWidget(openBtn);
+    }
+    cardLayout->addLayout(btnRow);
+    jobsLayout_->addWidget(card);
+  }
+  jobsLayout_->addStretch(1);
+}
+
+void AllaganEyeDock::onRefreshTick() {
+  if (!handle_) {
+    return;
+  }
+
+  const QString stateText = takeCoreString(ae_poc_get_state_json(handle_));
+  const QJsonDocument doc = QJsonDocument::fromJson(stateText.toUtf8());
+  if (!doc.isObject()) {
+    return;
+  }
+  const QJsonObject state = doc.object();
+
+  const bool recording = state.value(QStringLiteral("recording_active")).toBool(false);
+  const int liveMatches = state.value(QStringLiteral("live_match_count")).toInt(0);
+  const qint64 chDrops = state.value(QStringLiteral("frames_dropped_channel")).toInteger(0);
+  const qint64 obsDrops = state.value(QStringLiteral("last_obs_frames_dropped")).toInteger(0);
+
+  if (recording) {
+    statusBadgeLabel_->setText(QStringLiteral("● 録画中（ライブ監視中）"));
+  } else {
+    statusBadgeLabel_->setText(QStringLiteral("○ 待機中"));
+  }
+  statusDetailLabel_->setText(
+      QStringLiteral("検知済み: %1 試合 / チャネル drop: %2 / 直近 OBS drop: %3")
+          .arg(liveMatches)
+          .arg(chDrops)
+          .arg(obsDrops));
+
+  const bool cliOk = state.value(QStringLiteral("bundled_allaganeye_found")).toBool(false);
+  const bool ffOk = state.value(QStringLiteral("bundled_ffmpeg_found")).toBool(false);
+  if (!cliOk || !ffOk) {
+    bundleWarningLabel_->setText(
+        QStringLiteral("同梱ツールが見つかりません（CLI: %1 / FFmpeg: %2）")
+            .arg(cliOk ? QStringLiteral("OK") : QStringLiteral("不足"),
+                 ffOk ? QStringLiteral("OK") : QStringLiteral("不足")));
+    bundleWarningLabel_->setVisible(true);
+  } else {
+    bundleWarningLabel_->setVisible(false);
+  }
+
+  const QString cfgJson =
+      QString::fromUtf8(QJsonDocument(state.value(QStringLiteral("config")).toObject())
+                            .toJson(QJsonDocument::Compact));
+  syncConfigControlsFromJson(cfgJson);
+
+  const QJsonArray jobs = state.value(QStringLiteral("jobs")).toArray();
+  const QString jobsKey =
+      QString::fromUtf8(QJsonDocument(jobs).toJson(QJsonDocument::Compact));
+  if (jobsKey != lastJobsJson_) {
+    lastJobsJson_ = jobsKey;
+    rebuildJobsList(jobs);
+  }
+
+  // Drain pending chapter markers on the Qt main thread when recording is active.
+  if (recording) {
+    const QString chJson = takeCoreString(ae_poc_take_pending_chapters_json(handle_));
+    const QJsonDocument chDoc = QJsonDocument::fromJson(chJson.toUtf8());
+    if (chDoc.isArray()) {
+      for (const QJsonValue &item : chDoc.array()) {
+        const QString name = item.toObject().value(QStringLiteral("name")).toString();
+        if (!name.isEmpty()) {
+          const QByteArray nameUtf8 = name.toUtf8();
+          obs_frontend_recording_add_chapter(nameUtf8.constData());
+        }
+      }
+    }
+  }
+}

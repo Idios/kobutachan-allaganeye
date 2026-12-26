@@ -1,0 +1,13 @@
+{
+  "id": "allaganeye-obs",
+  "name": "allaganeye-obs",
+  "display_name": "Allagan Eye",
+  "version": "0.5.0-poc",
+  "os_arch": "windows-x64",
+  "description": "FF14 Frontline auto-split launcher plugin for OBS Studio 33+ (PR 4-1 PoC)",
+  "urls": {
+    "repository": "https://github.com/Idios/kobutachan-allaganeye",
+    "website": "https://github.com/Idios/kobutachan-allaganeye",
+    "support": "https://github.com/Idios/kobutachan-allaganeye/issues"
+  }
+}
