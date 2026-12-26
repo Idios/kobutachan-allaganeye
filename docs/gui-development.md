@@ -97,13 +97,15 @@ cd gui && find src -name '*.test.ts' -o -name '*.test.tsx' | wc -l
 
 ## CI 構成
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) に 17 ジョブが定義されている:
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) に 19 ジョブが定義されている:
 
 | ジョブ | OS | 役割 |
 | --- | --- | --- |
 | `python` | ubuntu-latest | ruff / ty / pytest |
 | `python-windows-path-sandbox` | windows-latest | Windows path sandbox / metadata contracts / doc-code-refs / Windows 専用の non-slow テスト全件（export・minimap のケース衝突、ffmpeg 未検出時の Windows 向け案内文、Git Bash 解決。#32） |
-| `hook-test` | ubuntu-latest | `tests/hooks/`（ブランチ掃除スクリプト）・`schemas/cleanup-output.schema.json`・`tests/scripts/test_*.sh`（shell harness）検証 |
+| `repo-guards` | ubuntu-latest | Node.js 22 による全 `scripts/tests/*.test.mjs`・`check-root-dotfiles.mjs`・`check-python-retirement-sweep.mjs --mode report` の実行（Rust CLI ビルド込み） |
+| `repo-guards-windows` | windows-latest | Windows 上の Node.js パス意味論・hook テスト（`check-doc-code-refs` / `check-scope` / `cleanup-claude-branches`） |
+| `hook-test` | ubuntu-latest | Node.js による `scripts/tests/cleanup-claude-branches.test.mjs`・`format-cleanup-log.test.mjs` と `tests/scripts/test_*.sh`（shell harness）検証 |
 | `gui-frontend` | ubuntu-latest | npm ci → lint → typecheck → build → `gui/dist/` をアーティファクト保存 |
 | `mutation-baseline` | ubuntu-latest | mutation baseline が現行 GUI source をカバーしているか検査 |
 | `gui-rust` | windows-latest | `cargo test --lib --no-default-features` |

@@ -45,9 +45,11 @@ on:
       - '.github/workflows/release-publish.yml'
       - 'scripts/build-portable-zip.ps1'
       - 'scripts/extract_release_notes.py'
+      - 'scripts/extract-release-notes.mjs'
       # #911: version-check job が呼ぶバージョン突合スクリプト。単独変更でも
       # release CI で実際に走らせて、ガードが壊れたまま merge されるのを防ぐ。
       - 'scripts/check_version_consistency.py'
+      - 'scripts/check-version-consistency.mjs'
       - 'pyproject.toml'
       # #916: build venv の pip install が -c constraints.txt を通すようになったため、
       # constraints.txt の単独変更 (cv2 / numpy / scipy の bump 等) も Portable ZIP

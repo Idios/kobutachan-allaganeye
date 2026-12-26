@@ -207,38 +207,77 @@ jobs:
           pytest tests/test_export_pool.py tests/test_export_ffmpeg_runner.py tests/test_clips_cli.py tests/test_path_schema_contracts.py tests/scripts/test_check_doc_code_refs.py -q -rs -k "not export_cli"
           pytest tests/test_export_cli.py::test_export_rejects_case_only_identity_collision tests/test_minimap_command.py::test_minimap_rejects_case_only_identity_collision tests/test_ffmpeg_path.py::TestErrorMessage::test_windows_recommends_btbn_lgpl_and_keeps_winget_fallback tests/hooks/test_scaffold.py::test_resolver_derives_git_bash_from_git_exe -q -rs
 
+  repo-guards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "repo-guards-cli"
+
+      - name: Install ffmpeg and jq
+        shell: bash
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg jq
+
+      - name: Build Rust CLI binary (for guard tests)
+        shell: bash
+        run: cargo build -p allaganeye-cli
+
+      - name: Check root dotfiles and scripts (#1111)
+        shell: bash
+        run: node scripts/check-root-dotfiles.mjs
+
+      - name: Run repository guard test suites
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          tests=(scripts/tests/*.test.mjs)
+          if (( ${#tests[@]} == 0 )); then
+            echo "::error::scripts/tests/*.test.mjs matched no files"
+            exit 1
+          fi
+          node --test "${tests[@]}"
+
+      - name: Check Python retirement sweep (report mode)
+        shell: bash
+        run: node scripts/check-python-retirement-sweep.mjs --mode report
+
+  repo-guards-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Run Windows path & hook guard tests
+        shell: bash
+        run: node --test scripts/tests/check-doc-code-refs.test.mjs scripts/tests/check-scope.test.mjs scripts/tests/cleanup-claude-branches.test.mjs
+
   hook-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-node@v7
         with:
-          python-version: "3.11.18"
-          cache: "pip"
-          # block scalar 必須。スカラのままカンマ区切りにすると setup-python は
-          # 全体を 1 個の glob として扱い、constraints.txt が無視される。
-          cache-dependency-path: |
-            pyproject.toml
-            constraints.txt
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[dev]" -c constraints.txt
-          # jsonschema も constraints 経由にする。ここを素通しにすると同一
-          # workflow 内に constraints 非適用の解決が 1 本残る。
-          pip install jsonschema -c constraints.txt
+          node-version: "22"
 
       - name: Install jq (for format-cleanup-log.sh smoke test)
         run: sudo apt-get update && sudo apt-get install -y jq
 
-      - name: Validate cleanup-output schema
-        run: |
-          python -c "import json, jsonschema; jsonschema.Draft202012Validator.check_schema(json.load(open('schemas/cleanup-output.schema.json'))); print('schema OK')"
-
-      - name: Cleanup script tests (tests/hooks/)
-        run: pytest tests/hooks/ -v --tb=short
+      - name: Cleanup & log formatter tests (Node.js)
+        shell: bash
+        run: node --test scripts/tests/cleanup-claude-branches.test.mjs scripts/tests/format-cleanup-log.test.mjs
 
       # tests/scripts/test_*.sh は .github/scripts/ の error-hint-drift 検査
       # (check-error-hint-drift.sh / extract-*.awk) の test harness。
@@ -442,17 +481,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-node@v7
         with:
-          python-version: "3.11.18"
+          node-version: "22"
 
-      # scripts/check_tauri_commands_drift.py は標準ライブラリのみで動くため
-      # pip install を持たない。gui/src-tauri/src/**/*.rs・docs/tauri-commands.md・
+      # scripts/check-tauri-commands-drift.mjs は Node.js 標準モジュールのみで動く。
+      # gui/src-tauri/src/**/*.rs・docs/tauri-commands.md・
       # gui/src/types/tauri-bindings.generated.ts の名前集合を 3 者突合する
       # (exit 1 = drift / exit 2 = 構造エラー)。
       - name: Check tauri-commands 3-way drift (Rust / doc / TS bindings)
         shell: bash
-        run: python scripts/check_tauri_commands_drift.py
+        run: node scripts/check-tauri-commands-drift.mjs
 
   doc-error-hint-drift:
     runs-on: ubuntu-latest
@@ -468,33 +507,36 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-node@v7
         with:
-          python-version: "3.11.18"
+          node-version: "22"
 
-      # scripts/check_doc_code_refs.py は標準ライブラリのみで動くため
-      # pip install を持たない (依存を増やさず job を軽く保つ)。
+      # scripts/check-doc-code-refs.mjs は Node.js 標準モジュールのみで動く。
       # exit 1 = 参照が壊れている / exit 2 = 検査自体が壊れている (#912 / #910)。
       - name: Check doc -> code references (link / symbol / spawn coverage)
         shell: bash
-        run: python scripts/check_doc_code_refs.py
+        run: node scripts/check-doc-code-refs.mjs
 
   doc-agent-migration-sweep:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
       # agent migration (#1041/#1042) の用語 sweep 完全性 gate。
       # 旧用語 (slash command / 旧 path・旧 filename / 主エージェント=Claude 表記 /
       # Codex 旧 invocation 契約 (#1043) / Claude Code plugin 旧表記 (#1064)) が
       # living doc に残ると fail する (Round 4/5 で
       # session-start.sh / versioning.md の残存を個別に拾った事象の再発防止)。
-      # 検出 class の実装は `scripts/check_agent_migration_sweep.py` の各 regex /
-      # literal list を正とする。標準ライブラリのみで動く。
+      # 検出 class の実装は `scripts/check-agent-migration-sweep.mjs` の各 regex /
+      # literal list を正とする。標準モジュールのみで動く。
       # exit 1 = 旧用語残存 または 検査不能 (fail-closed) / exit 2 = 検査自体が壊れている。
       - name: Check agent migration sweep completeness
         shell: bash
-        run: python scripts/check_agent_migration_sweep.py
+        run: node scripts/check-agent-migration-sweep.mjs
 
   doc-declaration-catalog:
     runs-on: ubuntu-latest
@@ -558,37 +600,36 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-node@v7
         with:
-          python-version: "3.11.18"
+          node-version: "22"
 
-      # scripts/check_screenshot_freshness.py は標準ライブラリのみで動くため
-      # pip install を持たない。**git 履歴も使わない**: actions/checkout@v7 の
-      # 既定 fetch-depth: 1 では `git log -- <path>` が全ファイルについて同じ
-      # 1 commit を返し、commit 日時比較も blob 変化点の追跡も無条件 green に
-      # なる (2026-08-20 実測)。照合は source の内容ハッシュで行う。
+      # scripts/check-screenshot-freshness.mjs は Node.js 標準モジュールのみで動く。
+      # **git 履歴も使わない**: actions/checkout@v7 の既定 fetch-depth: 1 では
+      # `git log -- <path>` が全ファイルについて同じ 1 commit を返し、commit 日時比較も
+      # blob 変化点の追跡も無条件 green になる (2026-08-20 実測)。照合は source の内容ハッシュで行う。
       # exit 1 = 撮り直し漏れ / exit 2 = 検査自体が壊れている (#944)。
       - name: Check README screenshots are captured from current GUI sources
         shell: bash
-        run: python scripts/check_screenshot_freshness.py
+        run: node scripts/check-screenshot-freshness.mjs
 
   changelog-style:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-node@v7
         with:
-          python-version: "3.11.18"
+          node-version: "22"
 
-      # scripts/check_changelog_style.py は標準ライブラリのみで動くため
-      # pip install を持たない。走査対象は `## [Unreleased]` (無ければ最新
-      # version セクション) のみで、既リリース済みセクションは見ない (裁定 D7)。
+      # scripts/check-changelog-style.mjs は Node.js 標準モジュールのみで動く。
+      # 走査対象は `## [Unreleased]` (無ければ最新 version セクション) のみで、
+      # 既リリース済みセクションは見ない (裁定 D7)。
       # exit 1 = 規約違反 / exit 2 = 検査自体が壊れている (#952)。
       # 規約の正は docs/release-process.md §CHANGELOG entry の記述規約。
       - name: Check CHANGELOG entry style (internal jargon / Internal section)
         shell: bash
-        run: python scripts/check_changelog_style.py
+        run: node scripts/check-changelog-style.mjs
 
   shellcheck:
     runs-on: ubuntu-latest

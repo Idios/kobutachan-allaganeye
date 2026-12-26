@@ -54,23 +54,24 @@ for (const raw of text.split(/\r?\n/)) {
 '
 
 if command -v jq >/dev/null 2>&1; then
-  jq -r '
+  jq -R -r '
+    fromjson? | select(type == "object") |
     if .event == "start" then
-      "[\(.script)] start (apply=\(.apply))"
+      "[\(.script // "?")] start (apply=\(.apply // false))"
     elif .event == "summary" then
-      if .deleted then
-        "[\(.script)] summary: \(.deleted) deleted / \(.kept // 0) kept / \(.total) total"
+      if .deleted != null then
+        "[\(.script // "?")] summary: \(.deleted) deleted / \(.kept // 0) kept / \(.total // 0) total"
       else
-        "[\(.script)] summary: \(.removed // 0) removed / \(.kept // 0) kept / \(.total) total"
+        "[\(.script // "?")] summary: \(.removed // 0) removed / \(.kept // 0) kept / \(.total // 0) total"
       end
     elif .event == "error" then
-      "[\(.script)] error: \(.message)"
+      "[\(.script // "?")] error: \(.message // "?")"
     elif .reason then
-      "[\(.script)] \(.event) \(.name) (reason: \(.reason))"
+      "[\(.script // "?")] \(.event // "?") \(.name) (reason: \(.reason))"
     elif .name then
-      "[\(.script)] \(.event) \(.name)"
+      "[\(.script // "?")] \(.event // "?") \(.name)"
     else
-      "[\(.script)] \(.event)"
+      "[\(.script // "?")] \(.event // "?")"
     end
   ' "$@"
 elif command -v node >/dev/null 2>&1; then
