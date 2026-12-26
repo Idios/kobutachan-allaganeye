@@ -24,9 +24,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-node@v7
         with:
-          python-version: '3.11.18'
+          node-version: '22'
 
       # #1019: upload-artifact を v7 へ上げたため download も v7 に揃える
       # (v4 は v5+ の artifact backend を読めない)。upload と download の
@@ -48,7 +48,7 @@ jobs:
 
       - name: Extract release notes from CHANGELOG
         shell: bash
-        run: python scripts/extract_release_notes.py '${{ needs.build.outputs.version }}' release-notes.md
+        run: node scripts/extract-release-notes.mjs '${{ needs.build.outputs.version }}' release-notes.md
 
       - uses: softprops/action-gh-release@v2
         with:
