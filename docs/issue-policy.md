@@ -80,9 +80,9 @@ issue の優先度を示すラベル。全 issue に必須ではなく、優先�
 - 優先度ラベルは prefix ラベル・スコープラベルと併用する
 - 判断が難しい場合はラベルなしでよい（未付与 = 未判定）
 
-### path↔scope 対応表 (`scripts/check_scope.py` 用、M7)
+### path↔scope 対応表 (`scripts/check-scope.mjs` 用、M7)
 
-`scripts/check_scope.py` がこの表を参照して **multi-scope detection** を行う（`python scripts/check_scope.py` で staged ファイル、`--base <ref>` でブランチ差分を検査）。新規 top-level dir を repo に追加した時は本表も同時に更新すること (path↔scope のメンテ責任)。
+`scripts/check-scope.mjs` がこの表を参照して **multi-scope detection** を行う（`node scripts/check-scope.mjs` で staged ファイル、`--base <ref>` でブランチ差分を検査）。新規 top-level dir を repo に追加した時は本表も同時に更新すること (path↔scope のメンテ責任)。
 
 | path glob (regex 風) | scope label | 該当 prefix label |
 | --- | --- | --- |
@@ -112,8 +112,8 @@ issue の優先度を示すラベル。全 issue に必須ではなく、優先�
 
 #### 判定規則
 
-- **distinct scope 数 ≥ 2**: multi-scope change。`scripts/check_scope.py` が既定で exit 1 を出す。Iron Law 3 (`scope-guard` / `impact-converge`) に従い、計画文書に記録済みの直接の波及拡大またはユーザー承認済みの横断変更であれば `--allow-multi-scope` を指定し PR 本文の `Self-Test Report` に理由を記録する。無関係な混入であれば revert または別 issue へ分離する
-- **unknown path**: 上記表に hit しない path が含まれている。`--allow-multi-scope` 指定時も常に exit 1 で停止する。本表と `scripts/check_scope.py` に追記するか、不要な変更を除外する
+- **distinct scope 数 ≥ 2**: multi-scope change。`scripts/check-scope.mjs` が既定で exit 1 を出す。Iron Law 3 (`scope-guard` / `impact-converge`) に従い、計画文書に記録済みの直接の波及拡大またはユーザー承認済みの横断変更であれば `--allow-multi-scope` を指定し PR 本文の `Self-Test Report` に理由を記録する。無関係な混入であれば revert または別 issue へ分離する
+- **unknown path**: 上記表に hit しない path が含まれている。`--allow-multi-scope` 指定時も常に exit 1 で停止する。本表と `scripts/check-scope.mjs` に追記するか、不要な変更を除外する
 - **Phase 分割基準（変更規模検査）**: テスト・生成物・台帳・計画/アーカイブ文書（`docs/superpowers/**` / `docs/archive/**` / `docs/audits/**`）および純削除ファイルを除いた **実質対象ファイル数 > 30**、または同対象ファイルの **実質追加行数（削除行を含まない追加行合計） > 1,000** で exit 1 を出す。ユーザー承認済みの大規模変更は `--allow-large` を指定し、PR 本文の `Self-Test Report` に承認理由を記録する
 
 #### メンテナンス
@@ -121,7 +121,7 @@ issue の優先度を示すラベル。全 issue に必須ではなく、優先�
 新規 top-level dir (例: `obs-plugin/` 新設) を repo に追加するときは:
 
 1. 本表に対応行を追加 (scope label を決める)
-2. `scripts/check_scope.py` の `_PATH_SCOPE_MAP` (in-source の正本) も同期更新
+2. `scripts/check-scope.mjs` の `PATH_SCOPE_MAP`（in-source の元データ、移行完了までは `scripts/check_scope.py` の `_PATH_SCOPE_MAP` も同期）を更新
 
 doc と source の同期は CI で drift check 可能 (future)。
 

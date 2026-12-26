@@ -15,9 +15,8 @@
 
 | 言語 | 出力 | ツール | コマンド |
 | --- | --- | --- | --- |
-| Python | [`allaganeye/metadata_types.py`](../allaganeye/metadata_types.py) (`TypedDict`) | `datamodel-code-generator` | `python scripts/codegen/generate.py --py` |
-| TypeScript | [`gui/src/types/metadata.generated.ts`](../gui/src/types/metadata.generated.ts) (`interface`) | `json-schema-to-typescript` | `python scripts/codegen/generate.py --ts` (または `cd gui && npm run generate-types`) |
-| Rust | (生成しない) | — | `gui/src-tauri/src/metadata.rs` は `serde_json::Value` で passthrough |
+| TypeScript | [`gui/src/types/metadata.generated.ts`](../gui/src/types/metadata.generated.ts) (`interface`) | `json-schema-to-typescript` | `cd gui && npm run generate-types`（`gui/scripts/generate-ts.mjs`） |
+| Rust | (生成しない) | — | `crates/allaganeye-core/src/pipeline/metadata.rs` および `gui/src-tauri/src/metadata.rs` は `serde_json::Value` で passthrough |
 
 zod schema ([`gui/src/types/metadata.schema.ts`](../gui/src/types/metadata.schema.ts)) は手書き継続。zod でしか表現できない refine 制約 (`end_time >= start_time` 等) があるため。zod の field set / required は CI の `zod-schema-integrity.test.ts` (#612) が JSON Schema と照合する。
 
@@ -28,7 +27,7 @@ zod schema ([`gui/src/types/metadata.schema.ts`](../gui/src/types/metadata.schem
 JSON Schema は writer 契約として strict (additional properties は受け付けない)。一方、読み取り側の前方互換性 (legacy `note` / 未知フィールドを落とさない) は reader レイヤで担保する:
 
 - GUI: zod の `.passthrough()` (root と Match)
-- CLI: Python `dict` は素通し (jsonschema validate は `tests/test_metadata_schema.py` でのみ実施、runtime read は dict のまま)
+- CLI: `crates/allaganeye-core/src/pipeline/metadata.rs` が `serde_json::Value` として未知フィールドを保持して読み書きする
 
 この二層により、機械的契約の厳密性と運用上の forward-compat を両立する。
 
@@ -36,9 +35,9 @@ JSON Schema は writer 契約として strict (additional properties は受け�
 
 1. `schemas/metadata.schema.json` を編集
 2. 必要に応じて本 doc (`docs/metadata-spec.md`) を更新
-3. `python scripts/codegen/generate.py` で両言語を再生成
+3. `cd gui && npm run generate-types` で TypeScript 型を再生成
 4. zod schema (`metadata.schema.ts`) の field set / required を JSON Schema に揃える (CI が integrity test で検出する)
-5. 生成物 (`metadata.generated.ts` / `metadata_types.py`) を commit
+5. 生成物 (`gui/src/types/metadata.generated.ts`) を commit
 
 詳細は [`docs/l2-workflow.md`](l2-workflow.md) §schema 編集ワークフロー を参照。
 

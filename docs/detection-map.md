@@ -15,34 +15,34 @@
 
 ## 2. layer インベントリ
 
-> presence.py のシンボル (`localize_present_at` / `scan_presence` / `segment_presence` /
+> `crates/allaganeye-core/src/video/presence.rs` のシンボル (`localize_present_at` / `scan_presence_with` / `segment_presence` /
 > `detect_matches_by_presence` / `refine_boundary`) は Phase 1 spec の資産で、§5 で扱う。
 
 | layer (シンボル) | module | 責務 (1 行) | 導入 issue | 判定 |
 | --- | --- | --- | --- | --- |
-| `detect_match_boundaries` | detector.py | 検出 orchestration | #56 | load-bearing |
-| `_scan_cpu` / Pass1 | detector.py | brightness 粗スキャン | #56/#68 | load-bearing |
-| `_group_blackout_regions` | detector.py | 暗転フレーム→region | #57 | load-bearing |
-| `_expand_regions_with_transitions` | detector.py | 遷移拡張 (閾値55) | #71 | load-bearing (要調整) |
-| `_refine_blackout_regions` / Pass2 | detector.py | 0.25s 精密計測 | #77 | load-bearing |
-| `_has_scorebar_v2` | detector.py | GC紋章3点AND (絶対座標) | #307/#522 | load-bearing (provisional) |
-| `_has_scorebar` (v1) | detector.py | channel-std+edge fallback | #111 | cruft |
-| `filter_blackouts_with_scorebar` | scorebar.py | 暗転分類 orchestration | #111 | load-bearing (再編対象) |
-| `classify_blackout` | scorebar.py | match_boundary/in_match/non_fl | #111 | load-bearing (再編対象) |
-| `_is_static_from_frames` (MAD) | scorebar.py | 静止画面 override | #201/#203 | 判定保留 (脆い) |
-| `_merge_boundary_pairs` | scorebar.py | 境界ペアマージ | #111 | load-bearing |
-| audio Fanfare promotion | scorebar.py | in_match→boundary 昇格 | #288 | load-bearing (FP余地) |
-| `_filter_and_extract_segments` | detector.py | duration filter + segment 抽出 | #77/#388 | load-bearing (backstop) |
-| `_flag_post_match_trailing` | detector.py | 試合後 trailing を post_match フラグ付与 (非破壊) | #797/#806/#805 | load-bearing (再編対象) |
-| GPU Pass1 (`scan_gpu`) | gpu_detector.py | チャンク並列 GPU デコード | #37 | load-bearing |
-| legacy fps filter path | detector.py | #576 で retire 済の旧 path | #575/#576 | cruft |
-| `localize_scorebar` (P1) | capture_region.py | 位置独立 scorebar 局在化 | #811 | load-bearing (新基盤) |
-| `detect_region_*` (S1/S3) | capture_region.py | VTuber 領域候補 (脆い) | #807 | 判定保留 (脆い) |
-| `consensus_scorebar_localization` (共有 core) | capture_region.py | 多フレーム consensus anchor 解決 core (`detect_scorebar_band_region` と masked 双方が呼ぶ) | #822 | load-bearing |
-| `localize_scorebar_at_anchor` / `localize_from_rgb_bytes_at_anchor` | capture_region.py | anchor ±60px 帯 + x-IoU ≥0.5 gate の at-anchor presence primitive (tri-state) | #822 | load-bearing |
-| `_resolve_scorebar_anchor` | detector.py | 24 sparse probe → conf ≥0.7 pre-filter → y-cluster dominant → anchor (masked gate) | #822 | load-bearing |
-| `_presence_at_anchor_from_raw` | scorebar.py | masked classify で呼ぶ at-anchor presence (per-video v2 相当) | #822 | load-bearing |
-| `_validate_match_segments` (Layer 2) | detector.py | 15-probe at-anchor quorum (>=2) 判定 + zero-gap merge で非試合 segment を除去 (masked gate 専用、fail-safe あり) | #822 | load-bearing |
+| `detect_match_boundaries` | `crates/allaganeye-core/src/video/detector.rs` | 検出 orchestration | #56 | load-bearing |
+| `scan_cpu` / Pass1 | `crates/allaganeye-core/src/video/detector.rs` | brightness 粗スキャン | #56/#68 | load-bearing |
+| `group_blackout_regions` | `crates/allaganeye-core/src/video/detector_alg.rs` | 暗転フレーム→region | #57 | load-bearing |
+| `expand_regions_with_transitions` | `crates/allaganeye-core/src/video/detector_alg.rs` | 遷移拡張 (閾値55) | #71 | load-bearing (要調整) |
+| `refine_blackout_regions` / Pass2 | `crates/allaganeye-core/src/video/detector.rs` | 0.25s 精密計測 | #77 | load-bearing |
+| `has_scorebar_v2` | `crates/allaganeye-core/src/video/scorebar_eval.rs` | GC紋章3点AND (絶対座標) | #307/#522 | load-bearing (provisional) |
+| `has_scorebar_v1` | `crates/allaganeye-core/src/video/scorebar_eval.rs` | channel-std+edge fallback | #111 | cruft |
+| `filter_blackouts_with_scorebar` | `crates/allaganeye-core/src/video/scorebar.rs` | 暗転分類 orchestration | #111 | load-bearing (再編対象) |
+| `classify_blackout` | `crates/allaganeye-core/src/video/scorebar.rs` | match_boundary/in_match/non_fl | #111 | load-bearing (再編対象) |
+| `is_static_from_frames` (MAD) | `crates/allaganeye-core/src/video/scorebar_eval.rs` | 静止画面 override | #201/#203 | 判定保留 (脆い) |
+| `merge_boundary_pairs` | `crates/allaganeye-core/src/video/scorebar.rs` | 境界ペアマージ | #111 | load-bearing |
+| audio Fanfare promotion | （廃止済み、#865） | 旧 in_match→boundary 昇格 | #288 | 廃止 |
+| `filter_and_extract_segments` | `crates/allaganeye-core/src/video/detector_alg.rs` | duration filter + segment 抽出 | #77/#388 | load-bearing (backstop) |
+| `flag_post_match_trailing` | `crates/allaganeye-core/src/video/detector.rs` | 試合後 trailing を post_match フラグ付与 (非破壊) | #797/#806/#805 | load-bearing (再編対象) |
+| GPU Pass1 (`scan_gpu`) | `crates/allaganeye-core/src/video/gpu_detector.rs` | チャンク並列 GPU デコード | #37 | load-bearing |
+| legacy fps filter path | （撤去済み、#576/#864） | #576 で retire 済の旧 path | #575/#576 | 撤去済み |
+| `localize_scorebar` (P1) | `crates/allaganeye-core/src/video/capture_region.rs` | 位置独立 scorebar 局在化 | #811 | load-bearing (新基盤) |
+| `detect_region_*` (S1/S3) | `crates/allaganeye-core/src/video/capture_region.rs` | VTuber 領域候補 (脆い) | #807 | 判定保留 (脆い) |
+| `consensus_scorebar_localization` (共有 core) | `crates/allaganeye-core/src/video/capture_region.rs` | 多フレーム consensus anchor 解決 core (`detect_scorebar_band_region` と masked 双方が呼ぶ) | #822 | load-bearing |
+| `localize_scorebar_at_anchor` | `crates/allaganeye-core/src/video/capture_region.rs` | anchor ±60px 帯 + x-IoU ≥0.5 gate の at-anchor presence primitive (tri-state) | #822 | load-bearing |
+| `resolve_scorebar_anchor` | `crates/allaganeye-core/src/video/masked.rs` | 24 sparse probe → conf ≥0.7 pre-filter → y-cluster dominant → anchor (masked gate) | #822 | load-bearing |
+| `presence_from_raw_with` | `crates/allaganeye-core/src/video/scorebar.rs` | masked classify で呼ぶ at-anchor presence (per-video v2 相当) | #822 | load-bearing |
+| `validate_match_segments` (Layer 2) | `crates/allaganeye-core/src/video/masked.rs` | 15-probe at-anchor quorum (>=2) 判定 + zero-gap merge で非試合 segment を除去 (masked gate 専用、fail-safe あり) | #822 | load-bearing |
 
 ### 判定根拠 (脚注)
 
@@ -54,9 +54,9 @@
 - **`filter_blackouts_with_scorebar` / `classify_blackout`**: 暗転分類の orchestration と個別判定。spec §5 で primitive を `localize_scorebar` + motion に差し替える再編対象だが現在は load-bearing。
 - **`_is_static_from_frames` (MAD)**: short blackout 限定の局所 override として #201/#203 で追加。spec Q5 で分類補助に昇格予定だが Codex #1 で primary 化が未検証のため判定保留。
 - **`_merge_boundary_pairs`**: 二重境界を 1 ペアにまとめる対症修正。現行パイプラインで必要。流用予定。
-- **audio Fanfare promotion**: scorebar 残像で `in_match` に誤分類された境界を音声で救済 (#288)。Fanfare は試合中にも弱いピークを出すため FP 余地が残る。
+- **audio Fanfare promotion（廃止済み、#865）**: 旧実装では scorebar 残像で `in_match` に誤分類された境界を音声で救済していた (#288)。試合中にも弱いピークが出て FP 余地が残ったため、#865 で凍結・廃止された。
 - **`_filter_and_extract_segments`**: `min_match_duration` (default 300 s) でリザルト画面を backstop 除去する。spec §3.5 でこの duration filter が真の backstop と実証されている。
-- **`_flag_post_match_trailing`**: 試合後 trailing を scorebar 不在 (弱い否定信号) を根拠に判定するが、#805 段階2 で**削除を廃止し `post_match: true` フラグ方式に置換**した (旧 `_drop_post_match_trailing` の `segments[:-1]` 不可逆削除を撤去)。flag された segment は metadata に保持され default split (MP4) からのみ除外されるため、`_has_scorebar_v2` FN 環境でも実試合を silent に削除する事故 (試合 1 本喪失) は構造的に起こらない (削除という操作自体が存在しない)。`_has_scorebar_v2` を直接呼ぶ coupling は維持 (§4)。load-bearing (再編対象)。
+- **`_flag_post_match_trailing` (`detector.rs` の `flag_post_match_trailing`)**: 試合後 trailing を scorebar 不在 (弱い否定信号) を根拠に判定するが、#805 段階2 で**削除を廃止し `post_match: true` フラグ方式に置換**した (旧 `_drop_post_match_trailing` の `segments[:-1]` 不可逆削除を撤去)。flag された segment は metadata に保持され default split (MP4) からのみ除外されるため、`_has_scorebar_v2` FN 環境でも実試合を silent に削除する事故 (試合 1 本喪失) は構造的に起こらない (削除という操作自体が存在しない)。`_has_scorebar_v2` を直接呼ぶ coupling は維持 (§4)。load-bearing (再編対象)。
 - **GPU Pass1 (`scan_gpu`)**: `--gpu` 経路の主実装。CPU Pass1 と結果 parity が必要 (Codex #8)。load-bearing。
 - **legacy fps filter path**: #576 で新 path を default 化し、#864 で rollback 用 env var ごと撤去済み。`_decode_chunk_cpu_legacy` / `_decode_chunk_legacy` は現存しない。撤去完了。
 - **`localize_scorebar` (P1)**: 再アーキの分類器核。VTuber 配信の任意 inset 位置に対応する anchor として設計。load-bearing (新基盤)。
@@ -87,7 +87,7 @@
 
 ## 4. coupling 図: `_flag_post_match_trailing` × v2 × membership
 
-`_flag_post_match_trailing` (detector.py) は segment 抽出の **後段**で、最終 segment が
+`flag_post_match_trailing` (`crates/allaganeye-core/src/video/detector.rs`) は segment 抽出の **後段**で、最終 segment が
 post-match trailing (lobby/city) かを **v2 scorebar の不在を根拠に判定**し、該当時は
 `post_match: true` フラグを付与する (#805 段階2 で不可逆削除を撤去、非破壊)。
 
@@ -140,10 +140,10 @@ segments 抽出 (_filter_and_extract_segments)
 
 ### 5.4 masked path の現状 (2 層構成、#822)
 
-issue #822 で masked fallback (`_detect_masked_fallback`) は **2 層構成**になった。
+issue #822 で masked fallback (`detect_masked_fallback`) は **2 層構成**になった。
 
-- **Layer 1**: `_resolve_scorebar_anchor` が per-video anchor を解決し、flank/merge probe を at-anchor presence (`localize_scorebar_at_anchor`) で行う。masked path の in_match ≥3.5s keep 規則を廃止 (残像 FN が at-anchor では発生しないため)、non_fl を boundary 候補として keep (staging 弱点の吸収)。
-- **Layer 2**: `_validate_match_segments` が segment ごとに 15-probe at-anchor quorum>=2 判定を行い、非試合 (lobby) segment を除去する。keep/drop pass 後に zero-gap 隣接 validated ペアをマージする (flank flicker 由来の中割り解消)。Onsal recalibration 2026-07-14: 旧 9-probe 厳格過半 (v2) を訂正 (_MASKED_ALGO_VERSION=3)。
+- **Layer 1**: `resolve_scorebar_anchor` が per-video anchor を解決し、flank/merge probe を at-anchor presence (`localize_scorebar_at_anchor`) で行う。masked path の in_match ≥3.5s keep 規則を廃止 (残像 FN が at-anchor では発生しないため)、non_fl を boundary 候補として keep (staging 弱点の吸収)。
+- **Layer 2**: `validate_match_segments` が segment ごとに 15-probe at-anchor quorum>=2 判定を行い、非試合 (lobby) segment を除去する。keep/drop pass 後に zero-gap 隣接 validated ペアをマージする (flank flicker 由来の中割り解消)。Onsal recalibration 2026-07-14: 旧 9-probe 厳格過半 (v2) を訂正 (`MASKED_ALGO_VERSION = 3`)。
 
 OBS production path は一切変更しない (bit-exact 構造保証。§5.1/§5.3 制約遵守)。`--vtuber` path は §5.5 の timeline 検出 (V0-V4) に置換済み (#895 P3)。
 
@@ -151,17 +151,17 @@ OBS production path は一切変更しない (bit-exact 構造保証。§5.1/§5
 
 ### 5.5 `--vtuber` timeline path (V0-V4、#895 P3)
 
-issue #895 P3 で `vtuber_timeline.py` が実装された。`--vtuber` flag 指定時のみ動作し、
+issue #895 P3 で `crates/allaganeye-core/src/video/vtuber_timeline.rs`（旧 `vtuber_timeline.py`）が実装された。`--vtuber` flag 指定時のみ動作し、
 OBS/masked path は bit-exact で非接触。
 
 ```text
---vtuber 指定時のみ (detector.py 先頭分岐):
+--vtuber 指定時のみ (detector.rs 先頭分岐):
   V0: resolve_vtuber_anchor    VTuber 専用パラメータ (48 sample / conf 0.5 / min hits 5)
   V1: scan_timeline            10s stride 全域 probe (present + band_mad)
   V2: segment_timeline         rolling window 9 / quorum 2 / min 300s 粗 segmentation
   V3: refine_segments          gap merge 裁定 (MERGE_RATE 0.15) + blackout-peek override
                                + start=zone-in blackout 明け snap / end=evidence collapse snap
-  V4: _validate_match_segments 15-probe at-anchor quorum (on_all_drop="empty")
+  V4: validate_match_segments  15-probe at-anchor quorum (OnAllDrop::Empty)
   -> MatchBoundary[]  --  縮退 4 trigger (anchor 失敗 / UNKNOWN >50% / V2 空 /
                           V4 全 segment drop) は従来 band-crop blackout path へ
                           fall back (floor 保証)
@@ -171,24 +171,23 @@ OBS/masked path は bit-exact で非接触。
 
 | layer | module | 責務 | 判定 |
 | --- | --- | --- | --- |
-| `resolve_vtuber_anchor` | vtuber_timeline.py | VTuber 専用 anchor 解決 (48/0.5/5) | load-bearing |
-| `scan_timeline` (V1) | vtuber_timeline.py | 10s stride 全域 presence x MAD probe | load-bearing |
-| `segment_timeline` (V2) | vtuber_timeline.py | rolling-window 粗 segmentation | load-bearing |
-| `refine_segments` (V3) | vtuber_timeline.py | gap 裁定 + blackout-peek override + snap | load-bearing |
-| `_validate_match_segments` (V4) | detector.py | 15-probe quorum (masked L2 と同 primitive、on_all_drop="empty") | load-bearing |
+| `resolve_vtuber_anchor` | `crates/allaganeye-core/src/video/vtuber_timeline.rs` | VTuber 専用 anchor 解決 (48/0.5/5) | load-bearing |
+| `scan_timeline` (V1) | `crates/allaganeye-core/src/video/vtuber_timeline.rs` | 10s stride 全域 presence x MAD probe | load-bearing |
+| `segment_timeline` (V2) | `crates/allaganeye-core/src/video/vtuber_timeline.rs` | rolling-window 粗 segmentation | load-bearing |
+| `refine_segments` (V3) | `crates/allaganeye-core/src/video/vtuber_timeline.rs` | gap 裁定 + blackout-peek override + snap | load-bearing |
+| `validate_match_segments` (V4) | `crates/allaganeye-core/src/video/masked.rs` | 15-probe quorum (masked L2 と同 primitive、`OnAllDrop::Empty`) | load-bearing |
 
 P3 実機 gate 結果 (6 source / GT 67 試合 = gyawa 6 + kyuma 11 + meteor 14 + shikke 16 +
 shinryu 12 + shirurori 8。うち短 gap の 1 組を `expected_merge_with_next` で合成した
 66 セグメントで突合): recall 100% / spurious 0 / 境界 tolerance 非対称
 (損失方向 15s 厳格 / 余分方向 300s bound)。試合数の SSoT は
 `tests/baselines/v0.3.0/vtuber-gt/*.json` の `matches[]` 総数。
-cache key は `vtuber_algo` (`_VTUBER_ALGO_VERSION`) で管理し、検出出力を変える改修ごとに bump する。
-**値の正は実装** (`allaganeye/commands/split_matches.py`) と pin test (`tests/test_split_matches.py`) 側にあり、
+cache key は `vtuber_algo` (`VTUBER_ALGO_VERSION`) で管理し、検出出力を変える改修ごとに bump する。
+**値の正は実装** (`crates/allaganeye-core/src/pipeline/cache.rs`) 側にあり、
 本 doc は値を複製しない (doc drift 防止)。
 
-### 5.6 presence.py 資産 (spec §10)
+### 5.6 `presence.rs` 資産 (spec §10)
 
 - `compare_segments` (`tests/presence_harness.py`) / GT 突合ハーネス → 検証インフラとして存続。
 - `localize_present_at` → Stage 2 分類で再利用。
-- `scan_presence` / `segment_presence` / `detect_matches_by_presence` → VTuber + 診断専用に降格 (OBS production 経路では使わない)。
-- branch `claude/l3-p2-region-detection` は Phase 1-2 実装で継続使用。
+- `scan_presence_with` / `segment_presence` / `detect_matches_by_presence` → VTuber + 診断専用に降格 (OBS production 経路では使わない)。

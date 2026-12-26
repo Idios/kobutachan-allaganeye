@@ -6,7 +6,7 @@
 #
 # The source is the repository root so that the README, `docs/` and `image/`
 # keep their repository-relative links.  Code directories are not excluded:
-# accepting a few extra static files keeps the many `../allaganeye/...` /
+# accepting a few extra static files keeps the many `../crates/...` /
 # `../gui/...` links inside the developer docs working.
 
 title: "ALLAGAN EYE — 観測器"
@@ -95,8 +95,6 @@ defaults:
 # Jekyll automatically.
 exclude:
   - .venv
-  - .pytest_cache
-  - .ruff_cache
   - .superpowers
   - node_modules
   - gui/node_modules

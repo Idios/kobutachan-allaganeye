@@ -137,7 +137,7 @@ GitHub の issue・PR に添付またはリンクされた動画ファイルに�
 ### 検査手順
 
 1. ファイルをダウンロードし、隔離ディレクトリに保存する
-2. guard を最新版に更新する (`git pull && pip install -e .`)。YARA ルールセットは随時更新されるため、古いバージョンでの検査は不十分な可能性がある
+2. guard を最新版に更新する（`git pull` のうえ、同リポジトリの手順に従って再インストールする）。YARA ルールセットは随時更新されるため、古いバージョンでの検査は不十分な可能性がある
 3. `allaganeye-guard verify <file>` を実行する
 4. **PASS するまで allaganeye で処理しない**
 5. guard 未インストールの場合は先にインストールする ([kobutachan-allaganeye-guard](https://github.com/Idios/kobutachan-allaganeye-guard) リポジトリ参照)
@@ -193,6 +193,6 @@ GitHub の issue・PR に添付またはリンクされた動画ファイルに�
 
 ## 参考: 過去の program-integration 計画について
 
-2026-04-21 以前、本ドキュメントには allaganeye 側に guard 用の `--verify` CLI オプション、subprocess ラッパー、専用 exit code 6、`pyproject.toml` の `[guard]` optional-deps、統合テスト等を追加する program-integration 計画が含まれていた (旧 §4.2 / §5 / §6 / §7 / §10 / §11)。
+2026-04-21 以前、本ドキュメントには allaganeye 側に guard 用の `--verify` CLI オプション、subprocess ラッパー、専用 exit code 6、旧パッケージ設定の `[guard]` optional-deps、統合テスト等を追加する program-integration 計画が含まれていた (旧 §4.2 / §5 / §6 / §7 / §10 / §11)。
 
 本方針転換によりこれらの構想は全て破棄し、本ドキュメントからも削除した。関連 issue (#454 / #455 / #456 / #457 / #460) と PR #488 はクローズ済み。復活が必要になった場合は本 §1 「運用原則」を先に見直すこと。

@@ -12,7 +12,7 @@ WSL2 (Ubuntu 24.04 / ext4) の日常開発環境上で、Tauri GUI をヘッド�
 | --- | --- |
 | `scripts/wsl-gui-e2e.sh` | WSL2/Linux 側のエントリポイント。フロントエンドを `VITE_E2E_SEAM=1` で build、debug Tauri バイナリを build、専用 Xvfb を起動し、終了時に全て後始末する |
 | `scripts/e2e/gui-smoke.mjs` | Node 22 組込み `fetch` のみの WebDriver クライアント。`tauri-driver` + `/usr/bin/WebKitWebDriver` で実アプリを操作する (`AE_E2E_WORKFLOW=1` で workflow モード) |
-| `scripts/e2e/prepare_workflow.py` | workflow 用の合成動画・検知キャッシュ・bootstrap `metadata.json` を準備する (`--workflow` 時のみ) |
+| `scripts/e2e/prepare-workflow.mjs` | workflow 用の合成動画・検知キャッシュ・bootstrap `metadata.json` を準備する (`--workflow` 時のみ) |
 | `scripts/wsl-gui-cleanup.sh` | クラッシュ後の stale run dir / 残存プロセス掃除、`--build-cache` での容量回収、`--workspace` での WSL チェックアウト削除 |
 
 E2E スモーク (`gui-smoke.mjs`) が確認する内容:
@@ -45,7 +45,7 @@ sudo apt-get install -y \
   build-essential pkg-config libssl-dev libgtk-3-dev \
   libwebkit2gtk-4.1-dev webkit2gtk-driver \
   librsvg2-dev libayatana-appindicator3-dev libxdo-dev \
-  python3-venv python3-pip ffmpeg xdg-utils \
+  ffmpeg xdg-utils \
   xvfb xdotool wmctrl x11-utils imagemagick \
   gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
   gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav \
@@ -70,8 +70,8 @@ cargo install tauri-driver --locked
 - `x11-utils` は Xvfb 起動確認に使う `xdpyinfo` を提供する。
 - `ffmpeg` は apt 版で動くが、検出精度の byte-exact 比較をする場合は CI と同じ
   BtbN linux64 LGPL を `ALLAGANEYE_FFMPEG` で指定する。
-- `--workflow` はネイティブ Rust CLI（`allaganeye`）をビルドして GUI バイナリの同階層へステージングして起動する（Rust 側 `resolve_python_fallback` は廃止済み）。ただしワークフロー準備スクリプト `scripts/e2e/prepare_workflow.py` は `PR 3-8d` で Node.js へ移行するまで Python を使用するため、現時点では `$REPO_ROOT/.venv` を残しておくこと。
-- WSL2 日常開発で併せて導入する `pwsh`（PowerShell 7 Linux 版）・`shellcheck`・Python 3.11.18 (`uv`) の手順は [`docs/developer-setup.md`](developer-setup.md) §1 を参照。
+- `--workflow` はネイティブ Rust CLI（`allaganeye`）をビルドして GUI バイナリの同階層へステージングして起動する（`scripts/e2e/prepare-workflow.mjs` も Node.js 22+ のみで動作する）。
+- WSL2 日常開発で併せて導入する `pwsh`（PowerShell 7 Linux 版）・`shellcheck` の手順は [`docs/developer-setup.md`](developer-setup.md) §1 を参照。
 
 ## 2. WSL 側の作業チェックアウト
 
@@ -106,8 +106,8 @@ bash scripts/wsl-gui-e2e.sh --workflow # 実操作 workflow (detect / export / m
 | --- | --- |
 | `--skip-build` | 前回の E2E build 済みバイナリを使う（初回や seam 未埋込 build では使わない） |
 | `--keep-temp` | 一時ディレクトリ（スクリーンショット・ログ）を残す。確認後に必ず掃除する |
-| `--fixture PATH` | 既定の `tests/fixtures/smoke_3s.mp4` の代わりに使う動画（相対パス可、解像度は ffprobe で自動検出して検証）。`--workflow` 併用時は `$RUN_DIR` 内へコピーしてから `prepare_workflow.py` を実行するため、元動画の隣には書き込まない |
-| `--workflow` | detect → export → minimap → clips の実操作 E2E を実行する。既定では合成動画を生成し、チェックアウトの `.venv` が必要（`--fixture` を併用すると既存動画で実行） |
+| `--fixture PATH` | 既定の `tests/fixtures/smoke_3s.mp4` の代わりに使う動画（相対パス可、解像度は ffprobe で自動検出して検証）。`--workflow` 併用時は `$RUN_DIR` 内へコピーしてから `prepare-workflow.mjs` を実行するため、元動画の隣には書き込まない |
+| `--workflow` | detect → export → minimap → clips の実操作 E2E を実行する。既定では合成動画を生成する（`--fixture` を併用すると既存動画で実行） |
 
 ランナーは build を伴う実行時のみ、既存の `gui/dist` を同一 FS 上の
 `gui/.dist-e2e-backup.<pid>.<starttime>` へ atomic に退避し、終了時（成功・失敗・シグナル）に元の
@@ -142,12 +142,12 @@ marker は build 開始前に noclobber（`O_CREAT|O_EXCL`）で原子的に取�
    クリーンアップは `PID+starttime`、`AE_E2E_RUN_ID` 環境、`$RUN_DIR/app/allaganeye-gui` の
    完全一致 cmdline のいずれかで所有を証明できたプロセスだけを signal し、曖昧な記録は
    fail-closed でスキップする。
-2. **破壊的操作の前提検証**: `wsl-gui-e2e.sh` は repo layout（`pyproject.toml` /
-   `allaganeye/` / `gui/src-tauri`）を起動時に検証する。`wsl-gui-cleanup.sh` はスクリプト自身が
+2. **破壊的操作の前提検証**: `wsl-gui-e2e.sh` は repo layout（`Cargo.toml` /
+   `crates/allaganeye-cli` / `gui/src-tauri`）を起動時に検証する。`wsl-gui-cleanup.sh` はスクリプト自身が
    チェックアウト内にあるときだけ repo 対象操作を行う（`/tmp` にコピーした場合は `--workspace`
    専用で、`--build-cache` は fail-closed）。`--workspace` は symlink / `/` / `HOME` /
-   祖先 / `/mnt/*` / `HOME` と別ファイルシステム / `.git` または `pyproject.toml` または
-   `allaganeye/` 不在を拒否する。
+   祖先 / `/mnt/*` / `HOME` と別ファイルシステム / `.git` または `Cargo.toml` または
+   `crates/allaganeye-cli` 不在を拒否する。
 3. **環境隔離**: 上記のとおり `HOME`・XDG・TMPDIR・Mesa キャッシュを `$RUN_DIR` に閉じ込め、
    実行後に実 `$HOME` へ状態を残さない。
 
@@ -194,7 +194,7 @@ bash scripts/wsl-gui-cleanup.sh --apply
 bash scripts/wsl-gui-cleanup.sh --apply --build-cache
 
 # 使い捨ての一時 clone 自体を削除する場合のみ使用 (常設の WSL2 開発リポジトリには使わない)
-# (HOME 配下の ext4 かつ .git と pyproject.toml と allaganeye/ を持つ checkout のみ許可。
+# (HOME 配下の ext4 かつ .git と Cargo.toml と crates/allaganeye-cli を持つ checkout のみ許可。
 #  repo root 自身 / symlink / HOME・repo の祖先 / /mnt/* / HOME と別 FS は拒否)
 cp scripts/wsl-gui-cleanup.sh /tmp/wsl-gui-cleanup.sh
 bash /tmp/wsl-gui-cleanup.sh --apply --workspace "$HOME/allaganeye-wsl"
@@ -224,7 +224,7 @@ fail-closed で残し、`--build-cache` も拒否する（ログ: `refusing --bu
 
 - `tests/scripts/test_wsl_gui_cleanup.sh` — クリーンアップの所有権検証・PID 再利用耐性・
   run-id kill・dist backup 復元・workspace ガード・`--build-cache` fail-closed を検証する
-- `tests/scripts/test_wsl_gui_docs_drift.py` — CI job 表・前提パッケージ・CLI オプションの
+- `scripts/tests/wsl-gui-docs-drift.test.mjs` — CI job 表・前提パッケージ・CLI オプションの
   ドキュメント drift を検証する
 
 ## 制限事項
@@ -237,7 +237,7 @@ fail-closed で残し、`--build-cache` も拒否する（ログ: `refusing --bu
   Linux abstract socket で待ち受ける。ランナーは `xdpyinfo -display ":<n>"` の疎通と
   X lock ファイルの PID 一致（lock が無い場合はプロセス生存）で起動確認する。
 - 通常の E2E は DropScreen + probe_video のスモーク。`--workflow` を付けると
-  detect / export / minimap / clips まで Python CLI 込みで検証する（合成動画は
+  detect / export / minimap / clips まで Rust CLI 込みで検証する（合成動画は
   スコアバーやインジケータのグリフを持たないため、検知キャッシュと bootstrap
   metadata で 1 試合・1 KO イベントをシードする）。
 - Unix のプロセスグループ kill は `kill_tracked_processes`（キャンセル / 終了フロー）

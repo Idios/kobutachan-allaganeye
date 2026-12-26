@@ -4,7 +4,7 @@
 
 ## 1. 適用条件
 
-以下のいずれかを満たす場合に Phase 分割を**検討**する（`python3 scripts/check_scope.py --base origin/<base>` で機械判定）:
+以下のいずれかを満たす場合に Phase 分割を**検討**する（`node scripts/check-scope.mjs --base origin/<base>` で機械判定）:
 
 - 単一 PR で実質対象ファイル数 (`effective_files`) > 30 file
 - 単一 PR で実質追加行数 (`effective_added_lines`、削除行・テスト・生成物・台帳・計画文書を除く追加行) > 1000 line
@@ -40,7 +40,7 @@
 
 1 PR で**以下 3 条件すべてを満たす**粒度に分ける:
 
-- **green**: 当該 PR をマージ後、CI が green (ty / pytest / lint / build / cargo check)
+- **green**: 当該 PR をマージ後、CI が green (cargo clippy / cargo nextest / node --test / lint / typecheck / build)
 - **regression なし**: 既存機能の振る舞いが変わらない (新 API が opt-in、旧 API が default 動作維持)
 - **consumer が選択的に乗り換え可能**: per-site で乗り換えタイミングを選べる (一括強制ではない)
 

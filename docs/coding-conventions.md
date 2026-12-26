@@ -2,19 +2,22 @@
 
 ## 言語・バージョン
 
-- Python 3.11+
-- 型ヒント必須（`ty`、`pyproject.toml` の `[tool.ty]` 設定）
+- **Rust**: 安定版（`crates/allaganeye-core`, `crates/allaganeye-cli`, `gui/src-tauri`）
+- **TypeScript**: GUI（`gui/`、`strict` モード）
+- **Node.js**: 22+（リポジトリガード `scripts/*.mjs`・GUI ビルド。GUI mutation testing は 24+）
 
 ## フォーマッター / リンター
 
-- **ruff**: lint + format
-- **ty**: 型チェック
-- **rumdl**: Markdown ドキュメントの lint (CI)
+- **rustfmt / clippy**: Rust の format と lint（`-D warnings`）
+- **Oxlint / Oxfmt / tsc**: GUI の lint・format・型チェック
+- **rumdl**: Markdown ドキュメントの lint（CI）
 
 ```bash
-ruff check .
-ruff format --check .
-ty check --python "$(dirname "$(git rev-parse --git-common-dir)")/.venv"   # リポジトリ直下 (.venv 自動検出) では ty check 単独可
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo nextest run -p allaganeye-core -p allaganeye-cli
+node --test scripts/tests/*.test.mjs
+cd gui && npm run lint && npm run typecheck && npm test
 
 # Markdown (CI と同一 version で全 .md チェック)
 bash scripts/check-markdownlint.sh
@@ -24,11 +27,9 @@ bash scripts/check-markdownlint.sh
 
 ## スタイル
 
-- 関数名・変数名: `snake_case`
-- クラス名: `PascalCase`
-- 定数: `UPPER_SNAKE_CASE`
-- インデント: 4 spaces
-- 文字列: ダブルクォート `"` を優先
+- Rust: `cargo fmt` 準拠（関数・変数 `snake_case`、型 `PascalCase`、定数 `UPPER_SNAKE_CASE`）
+- TypeScript: `gui/.oxlintrc.json` / `gui/.oxfmtrc.json` 準拠
+- Node.js ガードスクリプト: `scripts/*.mjs`（標準ライブラリのみ、ESM）
 - 日本語コメント OK
 
 ## コミットメッセージ
@@ -45,32 +46,28 @@ Conventional Commits 形式:
 
 ## テスト
 
-- pytest で記述
-- テストファイル: `tests/test_<モジュール名>.py`
-- fixture は `conftest.py` に集約
-- 動画ファイルが必要なテストには `@pytest.mark.slow` を付与
+- Rust: `cargo nextest run -p allaganeye-core -p allaganeye-cli` および `cargo nextest run --lib --no-default-features -p allaganeye-gui`（実動画テストは `#[ignore]` で分離する）
+- リポジトリガード: `node --test scripts/tests/*.test.mjs`
+- GUI: `cd gui && npm test`（Vitest）および `npm run test:mutation:status`
 
 ## 文字エンコーディング
 
-- `print()` / `logger.*()` の引数（実行時に出力される文字列）は **ASCII 範囲のみ** 使用する
-- Windows のデフォルト `cp932` エンコーディングで `UnicodeEncodeError` を防止するため
+- CLI の実行時出力（stdout / stderr）は Windows の `cp932` コンソールでも文字化けしないよう **ASCII 範囲のみ** を使用する
 - 置換ルール: `→` -> `->`, `—` -> `--`, `≈` -> `~=`, `≥` -> `>=`
-- docstring・コメント内も同様に ASCII を推奨（pytest -v 等で出力される可能性があるため）
-- 日本語テキストは引き続き OK（コメント・docstring 内）
-- **WSL2 開発時の注意**: WSL2 (UTF-8 / LF 既定) 上では Windows の `cp932` 起因の `UnicodeEncodeError` / `UnicodeDecodeError` や CRLF 混入がローカルで再現しにくい。実行時出力の ASCII 制約と下記 `encoding="utf-8"` 明示を守り、改行コードは `.gitattributes`（`.sh` 等は LF、`.bat` は CRLF、`.ps1` は UTF-8 BOM 維持）に従うこと
+- Rust テスト名・診断メッセージも ASCII を推奨する
+- 日本語テキストはコメントおよびドキュメント内で使用してよい
+- **WSL2 開発時の注意**: WSL2 (UTF-8 / LF 既定) 上では Windows の `cp932` 起因のエンコーディング問題や CRLF 混入がローカルで再現しにくい。外部コマンド出力は UTF-8 厳格デコードまたは lossy 変換を明示し、改行コードは `.gitattributes`（`.sh` 等は LF、`.bat` は CRLF、`.ps1` は UTF-8 BOM 維持）に従うこと
 
-### subprocess.run の text=True と encoding (#656)
+### 外部プロセス出力のデコード
 
-- `subprocess.run(text=True, ...)` を使う場合、**必ず** `encoding="utf-8", errors="replace"` を明示する
-- 省略すると Python は `locale.getpreferredencoding(False)` (Windows = cp932) を使い、ffmpeg/ffprobe の UTF-8 stderr に日本語含む path が含まれると `UnicodeDecodeError` で `_readerthread` (subprocess.py) が死に process が exit 1 で終了する (#656)
-- `errors="replace"` で異常 byte を U+FFFD で置換し reader thread の防御線とする
-- `text=False` (binary mode) の場合は decode が走らないため対象外 (例: `audio/extract.py` / `video/detector.py` / `video/gpu_detector.py`)
+- `std::process::Command` で ffmpeg / ffprobe の stderr / stdout を文字列化する場合は `String::from_utf8_lossy` を使い、非 UTF-8 バイト列によるパニックを防ぐ
+- Node.js ガードでファイルや `git` 出力を読む場合は `new TextDecoder('utf-8', { fatal: true })` で異常バイトを検知する
 
 ## エラーハンドリング
 
-- `allaganeye/exceptions.py` にエラークラスを定義
+- `crates/allaganeye-core/src/error.rs` にエラー型を定義する
 - 各エラーに exit code を対応付ける
-- CLI レイヤーで例外をキャッチし、適切な exit code で終了
+- CLI レイヤー（`crates/allaganeye-cli/src/error_report.rs`）でエラーを整形し、定めた exit code で終了する
 
 ## ドキュメント SSoT 規約 (#818)
 
@@ -93,10 +90,10 @@ Conventional Commits 形式:
 
 - 各行は `SSoT` / `複製 spot` / `mode` / `gate` / `status` を宣言する
 - `mode` は `generated` / `checked` / `runtime-extract` / `prose-only` のいずれか。**機械検証しない選択は `prose-only` として理由付きで明示する** (「検査してゼロ」と「検査しなかった」を区別するため)
-- `status` が `active` の行は gate が実装済みでなければならない。未実装のまま `active` と書くと `scripts/check_declarations.py` が落ちる (守られていないのに守られているように見える状態を作らない)
-- 行を削除しても checker は 0 を返す (行の削除は drift ではなく「未登録クラス」である)。**id 集合は `tests/scripts/test_check_declarations.py` が pin する**ため、消失はそちらで検出される
+- `status` が `active` の行は gate が実装済みでなければならない。未実装のまま `active` と書くと宣言カタログ検査（`scripts/check-declarations.mjs`。移行完了までは `scripts/check_declarations.py` と共存）が落ちる (守られていないのに守られているように見える状態を作らない)
+- 行を削除しても checker は 0 を返す (行の削除は drift ではなく「未登録クラス」である)。**id 集合は `scripts/tests/check-declarations.test.mjs`（移行完了までは `tests/scripts/test_check_declarations.py` と共存）が pin する**ため、消失はそちらで検出される
 - 新しい規約・宣言を足す PR は、台帳に行を足すか `prose-only` の理由を書く
-- **行番号参照の禁止**: living doc で `path:行番号` 形式の参照を書かない。行番号は必ず腐る (実測: `docs/axum-video-server.md` の 43 件がすべて同一 commit 内で 2 行以上ずれていた)。symbol 名で参照し、rename は `check_doc_code_refs.py` の symbol 検査に任せる。履歴記録 (`docs/superpowers/**` 等) は当時の記録なので対象外 (`scripts/check_declarations.py` の `line-refs` gate)
+- **行番号参照の禁止**: living doc で `path:行番号` 形式の参照を書かない。行番号は必ず腐る (実測: `docs/axum-video-server.md` の 43 件がすべて同一 commit 内で 2 行以上ずれていた)。symbol 名で参照し、rename は `scripts/check-doc-code-refs.mjs` の symbol 検査に任せる。履歴記録 (`docs/superpowers/**` 等) は当時の記録なので対象外 (`line-refs` gate)
 
 ### 背景 (違反の代表事例)
 

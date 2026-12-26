@@ -100,7 +100,7 @@ GPU は環境差（VRAM 容量、ドライババージョン、コーデック�
 
 ### 精度測定の前提条件
 
-- **音声凍結中の測定**: 音声モジュールは凍結中のため、精度目標は `--no-audio` 相当（視覚のみ）の状態で測定する。音声再統合後に目標値を再評価する
+- **音声凍結中の測定**: 音声モジュールは凍結・廃止済みのため、精度目標は視覚のみの状態で測定する
 - **測定対象 match 数**: 上記は `ALLAGANEYE_SAMPLE_VIDEO_DIR` 配下の手動分割ファイル数に基づく
 
 ## 6. 対応入力形式
@@ -144,10 +144,10 @@ PR 作成前の lint/test 要件は `docs/l2-workflow.md` §「## レビュー�
 
 | ツール | 基準 |
 | --- | --- |
-| ruff check | エラー 0 件 |
-| ruff format | 差分 0 件 |
-| ty check | エラー・警告 0 件 |
-| pytest | 全テスト pass（`slow` マーカー除外） |
+| `cargo fmt --all -- --check` | 差分 0 件 |
+| `cargo clippy --workspace --all-targets -- -D warnings` | エラー・警告 0 件 |
+| `cargo nextest run -p allaganeye-core -p allaganeye-cli` | 全テスト pass（`#[ignore]` 実動画テスト除外） |
+| `node --test scripts/tests/*.test.mjs` | 全ガードテスト pass |
 
 ## 既存テスト閾値との関係
 

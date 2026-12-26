@@ -22,8 +22,8 @@
 │       │                                                           │
 │       └─ subprocess spawn ─► allaganeye.exe / allaganeye.bat     │
 │                                                                   │
-│  L1: CLI (`allaganeye`, Python)                                  │
-│  ├── detect  ── metadata.json 生成 (ffmpeg / OpenCV)             │
+│  L1: CLI (`allaganeye`, Rust)                                    │
+│  ├── detect  ── metadata.json 生成 (ffmpeg / pure-Rust)          │
 │  ├── split   ── metadata.json 生成 + MP4 分割                   │
 │  ├── split --from-metadata ── metadata.json 読み込み + 分割     │
 │  ├── export  ── metadata.json から並列 H.264/copy 書き出し (#761) │
@@ -50,16 +50,16 @@ Allagan Eye は **別 exe 方式**を採用する (2026-04-23 確定、#527)。�
 | 起動ターゲット | 起動方法 | 実体 | 状態 |
 | --- | --- | --- | --- |
 | `allaganeye.bat` 引数なし (Portable ZIP) | ダブルクリック | `start "" allaganeye-gui.exe` で GUI 起動 (CLI-only ZIP 時はヘルプ表示にフォールバック) | v0.2.0 で対応 (#617) |
-| `allaganeye.bat` 引数付き (Portable ZIP) | Cmd / PowerShell で `allaganeye.bat <subcommand>` または動画ドラッグ | PyInstaller frozen CLI `allaganeye\allaganeye.exe` (v0.3.0+ #752。v0.2.x までは同梱 Python + `python -m allaganeye`) | リリース済み (v0.1.1) |
-| `allaganeye` (Python venv 内) | `python -m allaganeye <cmd>` | pyproject.toml の console_scripts | 開発時 |
+| `allaganeye.bat` 引数付き (Portable ZIP) | Cmd / PowerShell で `allaganeye.bat <subcommand>` または動画ドラッグ | ネイティブ Rust CLI `allaganeye.exe`（v0.5.0+、`#1277`） | v0.1.1 導入 / v0.5.0 で Rust CLI 化 (#1277) |
+| `allaganeye` (開発ビルド) | `cargo run -p allaganeye-cli -- <cmd>` | `crates/allaganeye-cli` のバイナリ | 開発時 |
 | `allaganeye-gui.exe` (Tauri bundle) | ダブルクリック / start menu | Tauri 2 ランタイム | v0.2.0 で対応 (#570)。Portable ZIP に同梱、`tauri.conf.json` の `bundle.active = false` のまま `.exe` 単体を生成し `scripts/build-portable-zip.ps1` で `allaganeye-gui.exe` をそのまま payload にコピー (リネームなし、Cargo binary 名を直接使用)。productName "Allagan Eye" は Tauri のウィンドウタイトルにのみ使われる。NSIS / MSI installer は現バージョンでは生成しない |
 
 ### 2.2 判断根拠
 
 - **ユーザー体験**: ダブルクリックで GUI が立ち上がるのは一般的な Windows アプリの感覚。CLI が混ざると「シェル出力を期待した」「GUI が出てほしい」の混乱が起きる
-- **Portable ZIP との整合**: `allaganeye.bat` は引数なし (ダブルクリック) で `allaganeye-gui.exe` を `start` 起動する GUI launcher、引数付きで CLI を呼ぶラッパとして dual 役割 (v0.2.0+ #617)。v0.2.x までは `python -m allaganeye` 経由で Python ランタイムを呼んでいたが、v0.3.0 (#752) 以降は PyInstaller frozen CLI (`allaganeye\allaganeye.exe`) を直接呼ぶ形に変わった (bat 内部実装の変更は Rust 側から不可視、§2.6 参照)。Windows Defender / SmartScreen で弾かれる運用課題が `.bat` 経由で抽象化済み (#507)
+- **Portable ZIP との整合**: `allaganeye.bat` は引数なし (ダブルクリック) で `allaganeye-gui.exe` を `start` 起動する GUI launcher、引数付きで CLI を呼ぶラッパとして dual 役割 (v0.2.0+ #617)。v0.5.0 (`#1277`) 以降はネイティブ Rust CLI (`allaganeye.exe`) を直接呼ぶ構成になった (bat 内部実装の変更は GUI 側から不可視、§2.6 参照)。Windows Defender / SmartScreen で弾かれる運用課題が `.bat` 経由で抽象化済み (#507)
 - **bundle の独立性**: Tauri bundle は別 `.exe` なので、CLI の `.bat` と衝突しない。将来 MSIX 等のパッケージ化でも両者を並列同梱可能
-- **開発工数**: 単一バイナリ化するには Rust 側に Python interpreter embedding が必要。実質的に別実装と同等のコストで benefit が薄い
+- **保守性**: 別 exe 方式により CLI 単体利用・CI テスト・GUI ランタイム更新を互いに独立させられる
 
 ### 2.3 GUI → CLI subprocess 経路
 
@@ -69,13 +69,13 @@ GUI は以下のタイミングで CLI を subprocess として呼び出す (`to
 
 argv 列の各行には末尾に `gui/src-tauri/src/` 配下側の argv 構築関数名を括弧書きで添える。argv を変更したときにどの行を直すべきかが一意に決まり、突合先が行ごとに固定されるため。`[...]` は条件付きで付く引数を表す。
 
-> **この網羅宣言は CI で強制される ([#912](https://github.com/Idios/kobutachan-allaganeye/issues/912))**: `scripts/check_doc_code_refs.py` (CI job `doc-code-refs`) が、下の「以下 N つに限られること:」の列挙と `gui/src-tauri/src/**/*.rs` の実態を突合する。7 個目の CLI spawn site を足すと CI が落ちるので、同じ PR で本節を更新すること。**関数名の backtick と「以下 N つ」の書式が guard の parse anchor** なので、散文を改稿するときは script 側の `_SPAWN_CLAIM` / `_SECTION_23` も併せて直す (anchor を見失った場合は「0 件と一致した」で緑を返さず exit 2 で落ちる)。guard は spawn 箇所の**数と名前**を見るだけで、argv の中身が正しいかは見ない。
+> **この網羅宣言は CI で強制される ([#912](https://github.com/Idios/kobutachan-allaganeye/issues/912))**: `scripts/check-doc-code-refs.mjs`（移行完了までは `scripts/check_doc_code_refs.py` と共存、CI job `doc-code-refs`）が、下の「以下 N つに限られること:」の列挙と `gui/src-tauri/src/**/*.rs` の実態を突合する。7 個目の CLI spawn site を足すと CI が落ちるので、同じ PR で本節を更新すること。**関数名の backtick と「以下 N つ」の書式が guard の parse anchor** なので、散文を改稿するときは script 側の `SPAWN_CLAIM_RE` / `SECTION_23_RE` も併せて直す (anchor を見失った場合は「0 件と一致した」で緑を返さず exit 2 で落ちる)。guard は spawn 箇所の**数と名前**を見るだけで、argv の中身が正しいかは見ない。
 
 網羅性の根拠は `gui/src-tauri/src/` 配下で CLI (`cmd_spec.program`) を spawn する箇所が以下 7 つに限られること: `start_detect` / `enumerate_h264_encoders` / `start_export` / `start_minimap` / `detect_minimap_regions` / `start_indicators` / `start_clips`。ffprobe / ffmpeg / explorer.exe を Rust から直接 spawn する経路 (サムネイル生成・フォルダを開く等) は CLI 呼び出しではないため本表の対象外 (プロセス木と孤児対策の観点での spawn 一覧は [process-tree-orphan-audit.md](process-tree-orphan-audit.md) が別途持つ)。
 
 | GUI 画面 | subprocess 引数 | 生成物 | 実装 PR |
 | --- | --- | --- | --- |
-| DetectingScreen | `allaganeye detect <video> -o <output> --progress-format json [--blackout-threshold V] [--min-blackout-duration V] [--min-match-duration V] [--workers N] [--no-audio] [--no-cache] [--gpu` or `--no-gpu] [--gpu-vendor V] [--masked] [--vtuber] [--indicators` or `--no-indicators]` (`detect_command_args`) | metadata.json | [#465](https://github.com/Idios/kobutachan-allaganeye/issues/465) Phase 3 / [#569](https://github.com/Idios/kobutachan-allaganeye/issues/569) / [#1136](https://github.com/Idios/kobutachan-allaganeye/issues/1136) (`--masked` / `--vtuber`) / [#1141](https://github.com/Idios/kobutachan-allaganeye/issues/1141) (`--indicators`) / [#1255](https://github.com/Idios/kobutachan-allaganeye/issues/1255) / [#1256](https://github.com/Idios/kobutachan-allaganeye/issues/1256) (`--min-blackout-duration` / `--min-match-duration`) |
+| DetectingScreen | `allaganeye detect <video> -o <output> --progress-format json [--blackout-threshold V] [--min-blackout-duration V] [--min-match-duration V] [--workers N] [--no-cache] [--gpu` or `--no-gpu] [--gpu-vendor V] [--masked] [--vtuber] [--indicators` or `--no-indicators]` (`detect_command_args`) | metadata.json | [#465](https://github.com/Idios/kobutachan-allaganeye/issues/465) Phase 3 / [#569](https://github.com/Idios/kobutachan-allaganeye/issues/569) / [#1136](https://github.com/Idios/kobutachan-allaganeye/issues/1136) (`--masked` / `--vtuber`) / [#1141](https://github.com/Idios/kobutachan-allaganeye/issues/1141) (`--indicators`) / [#1255](https://github.com/Idios/kobutachan-allaganeye/issues/1255) / [#1256](https://github.com/Idios/kobutachan-allaganeye/issues/1256) (`--min-blackout-duration` / `--min-match-duration`) |
 | ExportScreen | `allaganeye export --stdin --json --output-dir <dir> --codec <codec> --name-pattern <pat> [--exclude i,j]` (`start_export`。metadata は positional ではなく stdin で渡す) | MP4 (per match) | [#466](https://github.com/Idios/kobutachan-allaganeye/issues/466) Phase 4 / [#761](https://github.com/Idios/kobutachan-allaganeye/issues/761) |
 | ExportScreen (マウント時) | `allaganeye encoder-slots --vendors <a,b> --preference <a,b> --gpu-models <a,b>` (`enumerate_h264_encoders`) | EncoderSlot 一覧 (JSON) | [#761](https://github.com/Idios/kobutachan-allaganeye/issues/761) |
 | MinimapScreen (自動検出 = 提案モード) | `allaganeye minimap <meta> --json [--exclude i,j]` (`detect_minimap_regions`) | 領域候補一覧 (JSON、stdout)。exit 0 / 4 の双方を成功扱い | [#893](https://github.com/Idios/kobutachan-allaganeye/issues/893) |
@@ -98,19 +98,19 @@ preview 画面での `<video>` 再生には axum ベースの局所 HTTP サー�
 ### 2.5 Portable ZIP 起動時健全性チェック (#668)
 
 Portable ZIP 内の `integrity-manifest.json` を起動時に読み、同梱物
-(ffmpeg / Python embed / fanfare.npz / GUI exe / CLI Python パッケージ)
+(ffmpeg / GUI exe / CLI exe)
 の存在と size を高速 check (~50ms 以内、SHA256 等は対象外) する。
 
 - **build 時**: `scripts/build-portable-zip.ps1` の `New-IntegrityManifest`
   関数が payload 全 file を `Get-ChildItem -Recurse -File` で自動 enum
   し、relative path / size / `tolerance_bytes=0` の JSON を生成。
-  除外対象: manifest 自身 / `*.pyc` (Python が import 時に再生成して
-  bytes 非決定) / dotfile / dotdir セグメント (`actions/upload-artifact@v4`
+  除外対象: manifest 自身 / `*.pyc`（旧同梱構成互換のため `scripts/build-portable-zip.ps1` に残存、PR 3-8f で整理予定） / dotfile / dotdir セグメント (`actions/upload-artifact@v4`
   の default `include-hidden-files: false` で ZIP 化時に strip されるため、
   users が手にする artifact には存在しない)。
   PR [#702](https://github.com/Idios/kobutachan-allaganeye/pull/702) Round 3
   で実機検証から発覚し追加。
-- **GUI (Rust release build only)**: `gui/src-tauri/src/integrity.rs::check_install_dir`
+- **GUI (Rust release build only)**: `crates/allaganeye-core/src/integrity.rs::check_install_dir`
+  （`gui/src-tauri/src/integrity.rs` が re-export）
   が `<install dir>/integrity-manifest.json` を読み、失敗時は Tauri
   event `integrity-error` を `tokio::async_runtime::spawn` + 150ms +
   `app.emit` で frontend に飛ばす。frontend
@@ -118,31 +118,27 @@ Portable ZIP 内の `integrity-manifest.json` を起動時に読み、同梱物
   `useErrorStore.showError({errorCategory:'integrity', isPanic:true,
   isRecoverable:false})` に integrate、既存 `ErrorModal` が「アプリを
   終了」「ログフォルダを開く」 button 付きで blocking 表示。
-- **CLI (Python)**: `allaganeye/integrity.py::check` が同 manifest を
-  読み、`allaganeye/cli.py::version_callback` が `--version` 実行時に
-  呼ぶ。失敗時は `IntegrityError(exit_code=7)` raise → CLI は
-  exit code 7 + stderr 短メッセージ + log 書込 + `sys.exit(7)`。
-- **dev mode skip**: Rust = `#[cfg(not(debug_assertions))]` (release
-  build のみ動作)、Python = env `ALLAGANEYE_INTEGRITY_SKIP=1`。
+- **CLI (Rust)**: `crates/allaganeye-core/src/integrity.rs::check_cli` が同 manifest を
+  読み、`--version` 実行時に呼ぶ。失敗時は exit code 7 と stderr 短メッセージとログ書込みで終了する。
+- **dev mode skip**: GUI = `#[cfg(not(debug_assertions))]` (release
+  build のみ動作)、CLI = env `ALLAGANEYE_INTEGRITY_SKIP=1`。
 - **log**: `<install dir>/logs/error-YYYYMMDD.log` (plain text、append、
-  Python / Rust で同 record format)。書込み失敗は silent fail (modal /
+  CLI / GUI 共通 record format)。書込み失敗は silent fail (modal /
   exit code が primary channel)。
 - **CI 担保**: `.github/workflows/release-build.yml` の build-windows job で payload
   を copy → 1 file 削除 → `allaganeye.bat --version` → exit code 7 を
   assert する E2E step。
 
-### 2.6 Portable ZIP 内構造 (#752 で簡素化)
+### 2.6 Portable ZIP 内構造 (#752 / #1277 で簡素化)
 
-- `<install>/allaganeye/`: PyInstaller frozen CLI application (#752、v0.3.0+)
-  - `allaganeye.exe`: entry point
-  - `_internal/`: Python interpreter + library.zip + numpy/scipy/cv2 native DLLs + `allaganeye/audio/refs/fanfare.npz` 等の data
+- `<install>/allaganeye.exe`: ネイティブ Rust CLI (#1277、v0.5.0+)
 - `<install>/ffmpeg/`: FFmpeg LGPLv3 shared build (LICENSE.txt 同梱、#508)
-- `<install>/allaganeye.bat`: launcher (#617、内部実装は `allaganeye\allaganeye.exe` を呼ぶ)
-- `<install>/allaganeye-gui.exe`: Tauri GUI (#527、frozen CLI を allaganeye.bat 経由で起動 (#646))
+- `<install>/allaganeye.bat`: launcher (#617、内部実装は `allaganeye.exe` を呼ぶ)
+- `<install>/allaganeye-gui.exe`: Tauri GUI (#527、CLI を同階層から直接起動し、無ければ `allaganeye.bat` にフォールバック (#646 / #1277))
 - `<install>/README.txt`: 日本語 (#749)
 - `<install>/integrity-manifest.json`: 同梱物整合性検査 manifest (#668)
 
-旧来の `python/` (embeddable interpreter) および `lib/` (`pip install --target`) ディレクトリは **v0.3.0 の #752 で廃止**。PyInstaller `--onedir` が Python interpreter + 全依存を `allaganeye/_internal/` に統合する。
+v0.5.0 (`#1277`) で旧同梱ランタイム構成を廃止し、ネイティブ `allaganeye.exe` と `allaganeye-gui.exe` の 2 実行ファイル構成に統合した。
 
 GUI Tauri Rust 側 (`gui/src-tauri/src/cli_runner/mod.rs::resolve_allaganeye_command`) は `ALLAGANEYE_BIN` → GUI 実行ファイルと同階層のネイティブ Rust CLI (`allaganeye(.exe)`) → `<resource_dir>/allaganeye(.exe)` / `<resource_dir>/allaganeye.bat` → ワークスペース `target/{release,debug}/allaganeye(.exe)` → `PATH` 上の `allaganeye(.exe)`（`resolve_path_fallback`）の順で解決する。Portable ZIP 版では `<resource_dir>/allaganeye.bat` も引き続きサポートされる (`#646` / `#1277`)。
 
