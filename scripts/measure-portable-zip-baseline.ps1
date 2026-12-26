@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-Measure Portable ZIP payload file count and size for #752 baseline / regression tracking.
+Measure Portable ZIP payload file count and size for native Rust baseline / regression tracking (#752 / #1277).
 
 .DESCRIPTION
 Recursively walks the expanded Portable ZIP payload directory and aggregates
@@ -12,9 +12,9 @@ Output is machine-parseable JSON (default) or a human-readable table.
 
 The output is used by:
   - Pester regression test (`scripts/tests/build-portable-zip.Tests.ps1`)
-    to assert the post-PyInstaller file count reduction.
-  - CI release.yml `build-windows` job artifact upload (`baseline.json`).
-  - PR body before/after comparison (#752 acceptance criterion).
+    to assert the native Rust file count ceiling and zero Python artifacts.
+  - CI release-build.yml `build-windows` job artifact upload (`baseline.json`).
+  - PR body before/after comparison (#752 / #1277).
 
 .PARAMETER PayloadDir
 Path to the expanded payload root (e.g. `build/portable/allaganeye-v0.3.0/`).
