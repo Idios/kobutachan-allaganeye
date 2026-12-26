@@ -109,7 +109,8 @@
 | 2026-12-26 | PR 3-8d4b 実装 | 残余 policy/hook テストの Node.js 移植と `repo-guards` / `repo-guards-windows` CI ジョブ追加、軽量ジョブの `setup-node` 切替を完了した。 | `PR 3-8d4b` は `#1367` でマージ済み。 | `done (#1367)` |
 | 2026-12-26 | PR 3-8e1 実装 | `CI/feature-announcement` を Node 22 + Rust CLI ビルドへ切り替え、`AGENTS.md`・`docs/l2-workflow.md`・全 7 skill・主要運用 doc 4 本（`developer-setup` / `testing-guide` / `ci-security-audit` / `release-process`）・PR テンプレート・`check-pr-checklist.js` の Python 参照撤去を完了した（`living-doc: 311 -> 68`, `total: 604 -> 357`）。 | `PR 3-8e1` は `#1368` でマージ済み。 | `done (#1368)` |
 | 2026-12-26 | PR 3-8e2 実装 | `scripts/check-python-retirement-sweep.mjs` の部分一致誤検知（`ty check` が `integrity check` / `dirty checkout` に一致）を単語境界正規表現へ修正し、不変の過去実測/監査記録 2 本（`docs/design/feasibility.md`, `docs/v030-baseline-audit.md`）を `EXCLUDED_GLOBS` へ追加。共存ロック 3 ファイル（計 4 件）を除く残余 living docs と `docs/detection-map.md`・`_config.yml`・`.github/ISSUE_TEMPLATE/bug_report.yml` を更新した（`living-doc: 68 -> 4`, `total: 357 -> 293`）。 | `PR 3-8e2` は `#1369` でマージ済み。 | `done (#1369)` |
-| 2026-12-26 | PR 3-8f1 実装 | 最終 Python 撤去 (`PR 3-8f`) を `3-8f1`（非ロック 17 living docs の `.py` パス参照を Rust / `.mjs` へ移設、`image/screenshot-manifest.json` コメント更新。実質 17 ファイル + 除外 2 ファイル、単一スコープ `l2-docs`）と `3-8f2`（全 258 Python ファイル + `scripts/codegen/README.md` 削除、`ci.yml`/`security-audit.yml`/`release*.yml`/`dependabot.yml` 切替、共存ロック 3 ファイル解除、`check-python-retirement-sweep.mjs` strict 化、ruleset `21073894` `python` → `repo-guards` 切替、`::` 形式・bare ファイル名・未リンクの旧 `.py` 言及整理）へ分割した。`gui/scripts/generate-ts.mjs` バナー更新（および `gui/src/types/metadata.generated.ts` 再生成）は 1 行コメント変更のみで full mutation run（約 10,289 mutants）を起こさないよう Phase 5 GUI 作業（`#1230` / `#1228` / `#1303`）へ引き継ぐ。俯瞰レビュー (`#945`) の `F1`–`F6`・`F8` を本 PR で修正し、`F7`（残る `::` 形式・bare ファイル名・未リンク参照）は `PR 3-8f2` へ引き継ぐ。 | `PATH_TOKEN_RE` + Markdown リンクの削除シミュレーションで残存 5 ファイルのみ（共存ロック 3 ファイル + `docs/l2-workflow.md` + `docs/v030-baseline-audit.md`）、`test:mutation:status` `FRESH`、全 Node/Markdown/共存 Python チェック通過後に PR を作成する。 | `in-progress` |
+| 2026-12-26 | PR 3-8f1〜3-8f2 / `#1372` 完了 | 最終 Python 撤去 (`PR 3-8f`) を `3-8f1`（非ロック 17 living docs の `.py` パス参照を Rust / `.mjs` へ移設、`image/screenshot-manifest.json` コメント更新）と `3-8f2`（全 258 Python ファイル + `scripts/codegen/README.md` 削除、`ci.yml`/`security-audit.yml`/`release*.yml`/`dependabot.yml` 切替、共存ロック 3 ファイル解除、`check-python-retirement-sweep.mjs` strict 化、ruleset `21073894` `python` → `repo-guards` 切替）へ分割して完了し、後続整理 PR（`#1372`）で `.gitattributes`・sweep 正規表現・`check-scope.mjs`/`docs/issue-policy.md` の旧 Python 規則削除を完了した。`gui/scripts/generate-ts.mjs` バナー更新（および `gui/src/types/metadata.generated.ts` 再生成）は Phase 5 GUI 作業（`#1230` / `#1228` / `#1303`）へ引き継ぐ。 | `PR 3-8f1`（`#1370`）・`PR 3-8f2`（`#1371`）・後続整理（`#1372`）はマージ済み。 | `done (#1372)` |
+| 2026-12-27 | PR 4-1 Windows OBS 33.0.3 PoC 実測 | `poc/l5-obs-plugin`（`ea139a1`）を Windows 11 (`10.0.26300`) + RTX 5090 (`621.47`) + Portable OBS Studio `33.0.3` で全 10 実行実測した。完結型 ZIP は `68.68 MB`（DLL `0.72 MB` + CLI `3.19 MB` + FFmpeg `n8.1.3`）、全件 `pluginLoadedNonLegacy: true` / `obs_frames_dropped: 0` / `ch_drop: 0` / callback p50 `12–18 µs`。案 2（追記追従）は MKV で `decode_ok=0`・Hybrid MP4 で検出 1/2 のため不採用。案 3（録画中 `-c copy`）は MKV で 21.00s 全長成功したが Hybrid MP4 で末尾約 6.3s 欠落したため MKV 専用切替とし Hybrid MP4/MP4 は案 3b へ自動フォールバックする。案 3b（既定）は `PR 4-2` で Pass 1 ライブサンプル注入を追加し、実験 4 で判明した連続録画 299 ms 隙間の即時起動は 3 秒デバウンス＋ステージ境界保留＋`BELOW_NORMAL_PRIORITY_CLASS` で保護する。Inno Setup `.exe`（`%ProgramData%` 例外・残骸ゼロ削除）と Portable `.zip` の併配、OBS 33.x 専用、Qt6 ネイティブ常駐ドック + Vendor Request、Windows 主体 Tier 3 を確定した。 | `docs/superpowers/specs/2026-12-27-l5-obs-integration-design.md` および `release-process.md` / `design-overview.md` / `spec-index.md` / `AGENTS.md` を同期し、`PR 4-1`（承認ゲート 2）へ提出する（`ISCC.exe` 検証は `PR 4-4` Windows CI + `M8` で実施）。 | `in-progress` |
 
 ---
 
@@ -314,9 +315,11 @@ flowchart TB
 
 ## 7. L5 OBS 統合・別配布・録画並行・自動 E2E・導入ドキュメント設計
 
+> **更新注記（2026-12-27）**: `PR 4-1` PoC 実測後の確定設計（OBS 33.x 専用、完結型 ZIP + Inno Setup `.exe` 併配、Qt6 ネイティブ常駐ドック + Vendor Request、案 2 不採用・案 3b 既定・MKV 専用案 3、連続録画 3 段保護、Windows 主体 Tier 3）は [`docs/superpowers/specs/2026-12-27-l5-obs-integration-design.md`](../specs/2026-12-27-l5-obs-integration-design.md) が正である。以下は初期計画メモとして残す。
+
 - **Phase 1 への先行反映**: `crates/allaganeye-core` の検知ロジックを入力アダプタ（`FfmpegFrameSource` / `ObsFrameSource` / `SyntheticFrameSource`）とステートフルオンライン検知器（`OnlineMatchDetector` / `OnlineIndicatorDetector` / `AreamapEstimator` / `HighlightScorer`）へ分離し、CLI へ録画並行向け負荷抑制（優先度引き下げ・NVENC 予約枠回避・`-c copy` 優先・確定済み時間区間指定切り抜き）を組み込める構造にする。
 - **録画並行アーキテクチャ**: **案 3（ハイブリッド: OBS 内非ブロッキング生フレーム検知 + 外部 Allagan Eye 本体ワーカー隔離切り抜き）** を第一候補とし、PR 4-1 PoC で **案 2（薄型プラグイン + MKV/fMP4 追記追従ワーカー）** と録画フレームドロップ率・並行切り抜き遅延・配布サイズ・導入手間を Windows 実機 OBS で比較実測する。併用が難しい環境向けの安全側フォールバック **案 3b（録画中はリアルタイム検知と `metadata.json` 記録のみを行い、録画停止直後に検知待ちゼロで即切り抜き開始）** を切替モードとして統合する。
-- **別配布パッケージング**: 同一 monorepo で管理し、同一 GitHub Release に本体 ZIP とは別の独立アセット `allaganeye-obs-plugin-v<version>-windows.zip` を公開する。バージョンは `scripts/check_version_consistency.py` の `VERSION_LOCATIONS` と `docs/versioning.md` へ登録して同期し、通常版 OBS（`%ProgramData%\obs-studio\plugins\`）と Portable 版 OBS（`<OBS>\plugins\`）の両方へ展開コピーできる構成にする。`.github/workflows/release-build.yml` への独立ジョブ `build-obs-plugin-windows`（`pwsh` / `powershell` マトリクス要否を PR 4-4 で確定）・`.github/workflows/release-publish.yml` での添付・`.github/workflows/release.yml` の `pull_request.paths` 更新・Pester・`integrity-manifest.json` を揃える。なお `docs/release-process.md` の `Portable ZIP 哲学は評価軸であり合否条件にはしない` という方針と `%ProgramData%` 配置の整合は PR 1-1 / PR 4-1 で明文化する。
+- **別配布パッケージング**: 同一 monorepo で管理し、同一 GitHub Release に本体 ZIP とは別の独立アセット `allaganeye-obs-plugin-v<version>-windows.zip`（および `PR 4-4` 確定の `-installer.exe`）を公開する。バージョンは `scripts/check-version-consistency.mjs` の `VERSION_LOCATIONS` と `docs/versioning.md` へ登録して同期する。
 - **3 層自動テスト（Tier 1〜3）**:
   - Tier 1（WSL2 / CI 毎 PR）: OBS 非依存の設定・互換判定・状態機械・UI 単体テスト。
   - Tier 2（WSL2 / CI 毎 PR）: `ObsHost` trait モック + 実 `allaganeye.exe` + 合成 MP4 によるイベント連動・中断・異常系統合テスト（`cargo-mutants --in-diff` 対象）。
@@ -362,14 +365,14 @@ flowchart TB
 - [x] **PR 3-7b**: BtbN 最新 monthly の FFmpeg `9.1` と `8.1.x` を Windows 実機で比較検証（`G1〜G7` 再実行・Layer 1 影響確認・NVIDIA ドライバ 610+ フォールバック確認）し、3 ファイル 4 箇所の SHA256（`ci.yml` x2・`release-build.yml` x1・`build-portable-zip.ps1` x1）・`build-portable-zip.Tests.ps1`・`docs/developer-setup.md`・`docs/l2-workflow.md`（WSL2 前提）を同期して Pester を通す（`#1356` マージ済み）。
 - [x] **PR 3-8a（`#1358`）**: Portable ZIP ビルド（`scripts/build-portable-zip.ps1`・`measure-portable-zip-baseline.ps1`・`build-portable-zip.Tests.ps1`・`release-build.yml`）を PyInstaller からネイティブ `allaganeye.exe` 同梱へ切り替えた。
 - [x] **PR 3-8b（`#1359`）**: `detection_params.no_audio` を任意項目化し、Rust 新規出力からの省略と pre-0.5.0 後方互換、および `AUDIO_FROZEN`/`fanfare.npz` 参照整理を完了した。
-- [x] **PR 3-8c〜3-8f（完全 Python 不使用化、`--allow-multi-scope` / destructive write audit + adversarial review 必須）**: 移行先ランタイム案 A（Node.js 22 `.mjs` + `node:test`、および `G1〜G7` の Rust 統合テスト化）に基づき、①`PR 3-8c`（`3-8c1` `#1360`・`3-8c2` `#1361`）、②`PR 3-8d`（`3-8d1` `#1362`・`3-8d2` `#1363`・`3-8d3a` `#1364`・`3-8d3b` `#1365`・`3-8d4a` `#1366`・`3-8d4b` `#1367`）、③`PR 3-8e`（`3-8e1` `#1368`・`3-8e2` `#1369`）、④`PR 3-8f`（`3-8f1` `#1370`・`3-8f2` `#1371` マージ済み、厳格 sweep 残存ゼロ達成）を完了した。あわせて GitHub Ruleset `21073894` の `python` → `repo-guards` 切替と `#957`/`#951` の `not planned` クローズ（`#865` は既クローズ）を完了した。後続整理 PR（`chore/post-3-8f-guard-and-attr-cleanup`）で `.gitattributes` 旧 `metadata_types.py` 行（`F4`）・`check-python-retirement-sweep.mjs` の `python3.11`/`python.exe` 正規表現と `gui/**` 除外解除（`F6`）・`check-scope.mjs`/`docs/issue-policy.md` の旧 `allaganeye/`・`pyproject.toml`・`constraints.txt` 規則削除を実施する。
+- [x] **PR 3-8c〜3-8f（完全 Python 不使用化、`--allow-multi-scope` / destructive write audit + adversarial review 必須）**: 移行先ランタイム案 A（Node.js 22 `.mjs` + `node:test`、および `G1〜G7` の Rust 統合テスト化）に基づき、①`PR 3-8c`（`3-8c1` `#1360`・`3-8c2` `#1361`）、②`PR 3-8d`（`3-8d1` `#1362`・`3-8d2` `#1363`・`3-8d3a` `#1364`・`3-8d3b` `#1365`・`3-8d4a` `#1366`・`3-8d4b` `#1367`）、③`PR 3-8e`（`3-8e1` `#1368`・`3-8e2` `#1369`）、④`PR 3-8f`（`3-8f1` `#1370`・`3-8f2` `#1371` マージ済み、厳格 sweep 残存ゼロ達成）を完了した。あわせて GitHub Ruleset `21073894` の `python` → `repo-guards` 切替と `#957`/`#951` の `not planned` クローズ（`#865` は既クローズ）を完了し、後続整理 PR（`#1372`）で `.gitattributes` 旧 `metadata_types.py` 行（`F4`）・`check-python-retirement-sweep.mjs` の `python3.11`/`python.exe` 正規表現と `gui/**` 除外解除（`F6`）・`check-scope.mjs`/`docs/issue-policy.md` の旧 Python 規則削除を完了した。
 
 ### Phase 4: L5 OBS プラグイン統合（`#1107`）（Windows 実 OBS 主体 + WSL2）
 
-- [ ] **PR 4-1（承認ゲート 2）**: §7 の方式比較・案 3 vs 案 2 比較・案 3b 設計・`Portable ZIP 哲学` 整合・UI 自動化フィージビリティ実証（WSL2 `Xvfb` + `llvmpipe` / Windows Portable OBS）を設計 spec へ記録し、Idios 承認を得る。
-- [ ] **PR 4-2（`--allow-multi-scope` / encoding boundary audit 必須）**: L5 プラグイン本体 MVP と Tier 1・Tier 2 自動テストを実装する（新規ディレクトリ追加時は `docs/issue-policy.md`・`scripts/check_scope.py`・`docs/l2-workflow.md`・`review-pr/SKILL.md` を同時更新）。
-- [ ] **PR 4-3**: Tier 3 実 OBS E2E 自動テスト基盤と `docs/obs-e2e-test.md` を整備する。
-- [ ] **PR 4-4**: §7 の別配布ビルド（`allaganeye-obs-plugin-v<version>-windows.zip`・`release-build.yml`・`release-publish.yml`・`release.yml`・Pester・`integrity-manifest.json`・`check_version_consistency.py` / `docs/versioning.md`）と 3 層導入ドキュメントを整備する。
+- [ ] **PR 4-1（承認ゲート 2、PR レビュー待ち）**: Windows Portable OBS `33.0.3` PoC 実測（`poc/l5-obs-plugin` / `ea139a1`、全 10 実行）・A〜D 方式比較・案 3 vs 案 2 vs 案 3b 比較・Inno Setup `.exe` + Portable `.zip` 併配・`Portable ZIP 哲学` 例外規定・MVP 分割を [`docs/superpowers/specs/2026-12-27-l5-obs-integration-design.md`](../specs/2026-12-27-l5-obs-integration-design.md) へ記録し、Idios 承認を得る（マージをもって承認）。
+- [ ] **PR 4-2（`--allow-multi-scope` / encoding & destructive write boundary audit 必須）**: L5 プラグイン本体 MVP（`crates/allaganeye-obs-core` + `obs-plugin/` C++20 Qt6 ネイティブ常駐ドック + Vendor `allaganeye` + `detect --live-samples` + 案 3b 既定 / MKV 専用案 3 + 連続録画 3 段保護 + `check_install_dir_with_paths`）と Tier 1・Tier 2 自動テストを実装する（`docs/issue-policy.md`・`scripts/check-scope.mjs`・`.github/scripts/check-pr-checklist.js`・`scripts/check-declarations.mjs` `KNOWN_ROOTS`・`ci.yml`・`scripts/check-version-consistency.mjs`・`docs/versioning.md`・`docs/cli-spec.md`・`docs/l2-workflow.md`・`review-pr/SKILL.md` を同時更新）。
+- [ ] **PR 4-3**: Tier 3 Windows Portable OBS `33.0.3` 自動 E2E ハーネス（`scripts/obs-e2e.mjs`、`masked` ケース・`windows-latest` 起動可否確認込み）と `docs/obs-e2e-test.md` を整備する。
+- [ ] **PR 4-4（destructive write boundary audit 必須）**: 別配布ビルド 2 アセット（`allaganeye-obs-plugin-v<version>-windows.zip`・`allaganeye-obs-plugin-v<version>-windows-installer.exe`、`scripts/build-obs-plugin.ps1`・`obs-plugin/installer/allaganeye-obs.iss`・`release-build.yml`・`release-publish.yml`・`release.yml`・Pester・Windows CI `ISCC.exe` 導入/削除検証・`integrity-manifest.json`・`scripts/check-version-consistency.mjs` `.iss` パーサ / `docs/versioning.md`）と 3 層導入ドキュメントを整備する。
 
 ### Phase 5: `#1230` 繰り越し改善 + `#1228` ダイジェスト結合・出力プリセット（WSL2 + Windows）
 
@@ -379,10 +382,10 @@ flowchart TB
 
 ### Phase 6: `v0.5.0` 統合検証・リリース出荷（WSL2 + Windows、`release` skill 準拠）
 
-- [ ] `gui/` の `npm run test:mutation:status` が `FRESH` であり、`#1303` 完了（未処理 `Survived` 0 件）および `python3 scripts/check_screenshot_freshness.py` exit 0 を満たすことを確認する（未確定差分がある場合のみ 1 回最終実行する）。
+- [ ] `gui/` の `npm run test:mutation:status` が `FRESH` であり、`#1303` 完了（未処理 `Survived` 0 件）および `node scripts/check-screenshot-freshness.mjs` exit 0 を満たすことを確認する（未確定差分がある場合のみ 1 回最終実行する）。
 - [ ] §9 の自動ゲート（`G1〜G7` Rust 版再実行 + 新設 `G8〜G12`）を HEAD 固定状態で全通過させ（`collect > 0` / SKIP 0）、確定内容を `docs/release-process.md` §`v0.5.0 (L5) 固有項目` へ追記して恒久化する。
 - [ ] §9 の手動検証（`M1〜M7` 相当回帰 + 新設 `M8〜M11`）を Windows 実機で確認する。
-- [ ] `release` skill（minor = hop 数 1: `develop-0.5.0` → `release/v0.5.0` → `main`）を実行する: Step 0a → **Step 0a-2（独立モデル俯瞰レビュー・数値記録）** → Step 0b → **Step 0c-2（`deferred` 本文鮮度 + `not_planned` 残タスク探索）** → Step 0c（分類結果の記録先をリリース PR 本文または v0.5.0 準備 spec へ保存、L8 `0.6.0` 確定）→ Step 2〜3（`check_version_consistency.py --tag v0.5.0`・`check_changelog_style.py`）→ Step 4〜5（当日 JST 日付確定・`security-audit.yml` 全緑・Dependabot 0 件）→ `main` マージ → annotated tag `v0.5.0` push → `release-publish.yml` 完了・本番 ZIP 二段 smoke → 完了 issue の `close-issue` 手動クローズ → `develop-0.6.0` 初期化。
+- [ ] `release` skill（minor = hop 数 1: `develop-0.5.0` → `release/v0.5.0` → `main`）を実行する: Step 0a → **Step 0a-2（独立モデル俯瞰レビュー・数値記録）** → Step 0b → **Step 0c-2（`deferred` 本文鮮度 + `not_planned` 残タスク探索）** → Step 0c（分類結果の記録先をリリース PR 本文または v0.5.0 準備 spec へ保存、L8 `0.6.0` 確定）→ Step 2〜3（`check-version-consistency.mjs --tag v0.5.0`・`check-changelog-style.mjs`）→ Step 4〜5（当日 JST 日付確定・`security-audit.yml` 全緑・Dependabot 0 件）→ `main` マージ → annotated tag `v0.5.0` push → `release-publish.yml` 完了・本番 ZIP 二段 smoke → 完了 issue の `close-issue` 手動クローズ → `develop-0.6.0` 初期化。
 
 ---
 
@@ -392,19 +395,19 @@ flowchart TB
 
 | ID | 対象・検証内容 | 実行コマンド / 手段 | 合格条件 | 拠点 |
 | --- | --- | --- | --- | --- |
-| `G1–G7`（再実行） | 既存 v0.3.0 / v0.4.0 実動画回帰（OBS 5 本・masked 2 本・areamap 9 件・VTuber 67 試合・KO/ASSIST GT・L6 スコア・clips 実書き出し）を Rust `allaganeye.exe` で実行する | `ALLAGANEYE_CLI_BIN=rust pytest -m ...`（各テストの詳細は `docs/release-process.md` 既存節） | 全 PASS、`collect > 0`、SKIP 0（KO/ASSIST recall/precision >= 0.8） | Windows |
-| `G8` | Rust ワークスペース全テスト・差分 mutation・Oracle 移行台帳ゲート | `cargo nextest run --workspace` + `python3 scripts/check_test_migration_ledger.py` + `cargo mutants --in-diff` | exit 0、移行台帳の未分類/未消化 0 件 | WSL2 / CI |
-| `G9` | Python / PyInstaller 不在と配布整合（本体 ZIP・OBS 別配布 ZIP 双方） | `build-portable-zip.ps1` + `build-obs-plugin-zip.ps1` + Pester 全件 + integrity exit 7 E2E | ZIP 内に製品 Python / PyInstaller が不在、Pester 全 pass、integrity exit 7 成立 | Windows CI |
-| `G10` | Python 製品残存掃討・doc-drift・機能告知検査 | `check_python_retirement_sweep.py` + `check_doc_code_refs.py` + `check_declarations.py` + `check_feature_announcement.py` | 全 exit 0 | WSL2 / CI |
+| `G1–G7`（再実行） | 既存 v0.3.0 / v0.4.0 実動画回帰（OBS 5 本・masked 2 本・areamap 9 件・VTuber 67 試合・KO/ASSIST GT・L6 スコア・clips 実書き出し）を Rust `allaganeye.exe` で実行する | `cargo test -p allaganeye-core -p allaganeye-cli --test gate_* -- --ignored`（詳細は `docs/release-process.md` 既存節） | 全 PASS、`collect > 0`、SKIP 0（KO/ASSIST recall/precision >= 0.8） | Windows |
+| `G8` | Rust ワークスペース全テスト・差分 mutation・repo-guards | `cargo nextest run --workspace` + `node --test scripts/tests/*.test.mjs` + `cargo mutants --in-diff` | exit 0、全件通過 | WSL2 / CI |
+| `G9` | Python / PyInstaller 不在と配布整合（本体 ZIP・OBS 別配布 ZIP / インストーラ双方） | `build-portable-zip.ps1` + `build-obs-plugin.ps1` + Pester 全件 + integrity exit 7 E2E + `ISCC.exe` 導入/削除 | ZIP 内に製品 Python / PyInstaller が不在、Pester 全 pass、残骸ゼロ、integrity exit 7 成立 | Windows CI |
+| `G10` | Python 製品残存掃討・doc-drift・機能告知検査 | `check-python-retirement-sweep.mjs` + `check-doc-code-refs.mjs` + `check-declarations.mjs` + `check-feature-announcement.mjs` | 全 exit 0 | WSL2 / CI |
 | `G11` | ヘッドレス GUI E2E（Rust 切替後・`#1230`・`#1228` シナリオ込み） | `bash scripts/wsl-gui-e2e.sh --workflow` | exit 0、全ワークフロー成果物の `ffprobe` 検証通過 | WSL2 |
-| `G12` | L5 OBS 連携 Tier 2（`ObsHost` モック + 実 `allaganeye.exe`）および PR 4-1 で CI 化可能と判定された Tier 3 実 OBS E2E | `cargo test`（Tier 2）+ `scripts/obs-e2e.*`（Tier 3） | exit 0、GUI/CLI と `metadata.json`・MP4 出力が一致 | WSL2 / Windows |
+| `G12` | L5 OBS 連携 Tier 2（`ObsHost` モック + 実 `allaganeye.exe`）および Tier 3 実機 Portable OBS `33.0.3` E2E | `cargo test`（Tier 2）+ `node scripts/obs-e2e.mjs`（Tier 3） | exit 0、GUI/CLI と `metadata.json`・MP4 出力が一致 | WSL2 / Windows |
 
 ### 9.2 手動検証（既存 `M1–M7` 相当継続 + 新設 `M8–M11`、Windows 実機）
 
 | ID | 検証内容 | 合格条件 |
 | --- | --- | --- |
 | `M1–M7`（再実行） | 本体 Portable ZIP 二段 smoke（CI artifact / Release 本番 ZIP、`allaganeye.bat` 引数なし GUI・`--version` CLI）・export 並列・minimap crop・Indicators/Clips 目視・pre-0.5.0 `metadata.json` 後方互換 | `docs/l2-e2e-checklist.md` 該当手順で全 PASS、映像/音声/尺に破綻なし |
-| `M8` | 別配布 OBS プラグイン ZIP 二段 smoke（通常版 `%ProgramData%\obs-studio\plugins\`・Portable 版 `<OBS>\plugins\` 両方での導入・起動・フォルダ削除アンインストール） | `docs/obs-plugin-guide.md` の手順どおりに導入・削除できる |
+| `M8` | 別配布 OBS プラグイン二段 smoke（通常版向け Inno Setup `.exe` の起動中ブロック・導入・OBS 33 ロード・アンインストール残骸ゼロ・`config.json` 選択削除、および Portable OBS 向け `.zip` 展開・削除） | 公開導入ガイドの手順どおりに導入・完全削除できる |
 | `M9` | 実機 OBS Studio（バージョン明記）での通し検証（録画並行モードまたは案 3b で「録画 → 試合分割 / minimap / KO・ASSIST 切り抜き」） | 録画フレームドロップ 0（または PoC 合意閾値内）、GUI/CLI と設定・出力が同一 |
 | `M10` | `#1230` 中断後始末実機確認（`copy` / `h264` NVENC 書き出し中の中断） | `.allaganeye-part.*` が即時削除され、完了済み MP4 が無傷 |
 | `M11` | `#1228` ダイジェスト結合と各出力プリセットの実動画目視確認 | 再生・音声同期・解像度・ビットレート・尺に破綻なし |

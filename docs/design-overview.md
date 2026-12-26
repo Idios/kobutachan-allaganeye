@@ -51,7 +51,7 @@ Allagan Eye は FF14 フロントラインの長時間録画動画を段階的�
 └─────────────────────────────────────────────────┘
 ```
 
-> L8 (former L6) は暫定計画。レイヤー番号の変遷（L5 = OBS プラグイン挿入に伴う繰り下げ）は `AGENTS.md` §段階的アーキテクチャ、リリース割当は `docs/release-process.md`、Rust 一本化設計は [`2026-12-20-rust-core-cli-unification-design.md`](superpowers/specs/2026-12-20-rust-core-cli-unification-design.md) を参照。
+> L8 (former L6) は暫定計画。レイヤー番号の変遷（L5 = OBS プラグイン挿入に伴う繰り下げ）は `AGENTS.md` §段階的アーキテクチャ、リリース割当は `docs/release-process.md`、Rust 一本化設計は [`2026-12-20-rust-core-cli-unification-design.md`](superpowers/specs/2026-12-20-rust-core-cli-unification-design.md)、L5 OBS 33 プラグイン統合設計は [`2026-12-27-l5-obs-integration-design.md`](superpowers/specs/2026-12-27-l5-obs-integration-design.md) を参照。
 
 ## L1: 試合分割の設計
 
