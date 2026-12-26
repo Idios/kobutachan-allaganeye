@@ -2,6 +2,7 @@
 //! and indicator scanning (port of vision matching in `allaganeye/video/indicators.py`).
 
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 use std::thread;
 
 use crate::error::Result;
@@ -135,16 +136,77 @@ pub fn prefilter_threshold() -> f64 {
     prefilter_threshold_for(&bundled_templates())
 }
 
+/// Maximum sparse-mask pixel count for overflow-free `u32` accumulation (`u32::MAX / 255^2`).
+const U32_MAX_MASK_ENTRIES: usize = (u32::MAX / (255 * 255)) as usize;
+
 struct PreparedTemplate {
     height: usize,
     width: usize,
     m_sum: f64,
     t_sum: f64,
     var_t: f64,
-    /// Sparse `(ky, kx, tpl_val)` for all pixels where `mask != 0`.
-    mask_entries: Vec<(usize, usize, f64)>,
+    /// Sparse `(ky, kx, tpl_val)` for all pixels where `mask != 0` (`tpl_val` in `0..=255`).
+    mask_entries: Vec<(usize, usize, u32)>,
     /// Sparse `(ky, kx)` for all pixels where `core != 0`.
     core_entries: Vec<(usize, usize)>,
+}
+
+/// Reusable precomputed `ko` and `assist` templates plus their brightness prefilter threshold.
+pub struct PreparedTextTemplates {
+    ko: PreparedTemplate,
+    assist: PreparedTemplate,
+    prefilter_threshold: f64,
+}
+
+impl PreparedTextTemplates {
+    /// Precompute sparse masks, core entries, and template statistics once for repeated matching.
+    pub fn from_templates(tpls: &IndicatorTemplates) -> Self {
+        let ko = PreparedTemplate::from_frame(&tpls.ko);
+        let assist = PreparedTemplate::from_frame(&tpls.assist);
+        let prefilter_threshold =
+            MIN_BRIGHT_FRACTION * (ko.core_entries.len().min(assist.core_entries.len()) as f64);
+        Self {
+            ko,
+            assist,
+            prefilter_threshold,
+        }
+    }
+}
+
+/// Process-wide cached [`PreparedTextTemplates`] for the bundled 1080p indicator templates.
+pub fn bundled_prepared_templates() -> &'static PreparedTextTemplates {
+    static PREPARED: OnceLock<PreparedTextTemplates> = OnceLock::new();
+    PREPARED.get_or_init(|| PreparedTextTemplates::from_templates(&bundled_templates()))
+}
+
+struct RowScratch {
+    bright_counts: Vec<u32>,
+    sum_p: Vec<u32>,
+    sum_p2: Vec<u32>,
+    corr: Vec<u32>,
+    ncc_out: Vec<f32>,
+}
+
+impl RowScratch {
+    fn new() -> Self {
+        Self {
+            bright_counts: Vec::new(),
+            sum_p: Vec::new(),
+            sum_p2: Vec::new(),
+            corr: Vec::new(),
+            ncc_out: Vec::new(),
+        }
+    }
+
+    fn ensure_len(&mut self, len: usize) {
+        if self.bright_counts.len() < len {
+            self.bright_counts.resize(len, 0);
+            self.sum_p.resize(len, 0);
+            self.sum_p2.resize(len, 0);
+            self.corr.resize(len, 0);
+            self.ncc_out.resize(len, 0.0);
+        }
+    }
 }
 
 impl PreparedTemplate {
@@ -159,11 +221,12 @@ impl PreparedTemplate {
             for x in 0..tpl.width {
                 let idx = y * tpl.width + x;
                 if mask[idx] != 0 {
-                    let t = f64::from(tpl.data[idx]);
+                    let t_u32 = u32::from(tpl.data[idx]);
+                    let t = f64::from(t_u32);
                     m_sum += 1.0;
                     t_sum += t;
                     t2_sum += t * t;
-                    mask_entries.push((y, x, t));
+                    mask_entries.push((y, x, t_u32));
                 }
             }
         }
@@ -191,34 +254,57 @@ impl PreparedTemplate {
         }
     }
 
-    /// Compute masked NCC map `(res_h, res_w)` over hoisted `p` and `p2` buffers.
-    ///
-    /// Accumulates sums and variance in `f64` to prevent `f32` catastrophic
-    /// cancellation on bright uniform patches (`p ≈ 255`, where `sum_p2 ≈ 6.5e7`
-    /// exceeds `f32` exact integer precision and would otherwise produce `score > 1.0`).
-    fn ncc_map(&self, p: &[f64], p2: &[f64], ph: usize, pw: usize) -> Vec<f32> {
-        if self.m_sum < 1.0 || ph < self.height || pw < self.width {
-            return Vec::new();
+    /// Accumulate exact bright-core counts (`0`/`1` bytes) for output row `y`.
+    fn bright_row(&self, bright: &[u8], y: usize, pw: usize, res_w: usize, counts: &mut [u32]) {
+        counts[..res_w].fill(0);
+        for &(ky, kx) in &self.core_entries {
+            let src = &bright[(y + ky) * pw + kx..(y + ky) * pw + kx + res_w];
+            for (d, &s) in counts[..res_w].iter_mut().zip(src) {
+                *d += u32::from(s);
+            }
         }
-        let res_h = ph - self.height + 1;
-        let res_w = pw - self.width + 1;
-        let out_len = res_h * res_w;
-        if self.var_t <= 1e-6 {
-            return vec![GATED_OUT as f32; out_len];
-        }
-        let mut sum_p = vec![0.0f64; out_len];
-        let mut sum_p2 = vec![0.0f64; out_len];
-        let mut corr = vec![0.0f64; out_len];
+    }
 
-        for &(ky, kx, tv) in &self.mask_entries {
-            for y in 0..res_h {
+    /// Finalize masked NCC in `f64` from exact integer sums, preventing `f32` cancellation.
+    fn finalize_ncc(&self, sp: f64, sp2: f64, c: f64) -> f32 {
+        let var_p = (sp2 - (sp * sp) / self.m_sum).max(0.0);
+        let denom = (var_p * self.var_t).sqrt();
+        if denom > 1e-6 {
+            ((c - sp * self.t_sum / self.m_sum) / denom).clamp(-1.0, 1.0) as f32
+        } else {
+            GATED_OUT as f32
+        }
+    }
+
+    /// Compute one row of masked NCC using overflow-free `u32` sums (or `u64` for huge masks).
+    #[allow(clippy::too_many_arguments)]
+    fn ncc_row(
+        &self,
+        p: &[u32],
+        p2: &[u32],
+        y: usize,
+        pw: usize,
+        res_w: usize,
+        sum_p: &mut [u32],
+        sum_p2: &mut [u32],
+        corr: &mut [u32],
+        out: &mut [f32],
+    ) {
+        if self.var_t <= 1e-6 {
+            out[..res_w].fill(GATED_OUT as f32);
+            return;
+        }
+        if self.mask_entries.len() <= U32_MAX_MASK_ENTRIES {
+            let dp = &mut sum_p[..res_w];
+            let dp2 = &mut sum_p2[..res_w];
+            let dc = &mut corr[..res_w];
+            dp.fill(0);
+            dp2.fill(0);
+            dc.fill(0);
+            for &(ky, kx, tv) in &self.mask_entries {
                 let src_off = (y + ky) * pw + kx;
-                let dst_off = y * res_w;
                 let sp = &p[src_off..src_off + res_w];
                 let sp2 = &p2[src_off..src_off + res_w];
-                let dp = &mut sum_p[dst_off..dst_off + res_w];
-                let dp2 = &mut sum_p2[dst_off..dst_off + res_w];
-                let dc = &mut corr[dst_off..dst_off + res_w];
                 for i in 0..res_w {
                     let v = sp[i];
                     dp[i] += v;
@@ -226,102 +312,42 @@ impl PreparedTemplate {
                     dc[i] += v * tv;
                 }
             }
-        }
-
-        let m_sum = self.m_sum;
-        let t_sum = self.t_sum;
-        let var_t = self.var_t;
-        let gated = GATED_OUT as f32;
-        let mut out = Vec::with_capacity(out_len);
-        for i in 0..out_len {
-            let sp = sum_p[i];
-            let var_p = (sum_p2[i] - (sp * sp) / m_sum).max(0.0);
-            let denom = (var_p * var_t).sqrt();
-            if denom > 1e-6 {
-                let score = ((corr[i] - sp * t_sum / m_sum) / denom).clamp(-1.0, 1.0);
-                out.push(score as f32);
-            } else {
-                out.push(gated);
+            for i in 0..res_w {
+                out[i] = self.finalize_ncc(f64::from(dp[i]), f64::from(dp2[i]), f64::from(dc[i]));
             }
-        }
-        out
-    }
-
-    /// Compute bright-core fraction map `(res_h, res_w)` in `0.0..=1.0`.
-    fn bright_map(&self, bright: &[f32], ph: usize, pw: usize) -> Vec<f32> {
-        let total = self.core_entries.len() as f32;
-        if total < 1.0 || ph < self.height || pw < self.width {
-            return Vec::new();
-        }
-        let res_h = ph - self.height + 1;
-        let res_w = pw - self.width + 1;
-        let mut sums = vec![0.0f32; res_h * res_w];
-        for &(ky, kx) in &self.core_entries {
-            for y in 0..res_h {
-                let src = &bright[(y + ky) * pw + kx..(y + ky) * pw + kx + res_w];
-                let dst = &mut sums[y * res_w..(y + 1) * res_w];
-                for (d, &s) in dst.iter_mut().zip(src) {
-                    *d += s;
+        } else {
+            let mut dp = vec![0u64; res_w];
+            let mut dp2 = vec![0u64; res_w];
+            let mut dc = vec![0u64; res_w];
+            for &(ky, kx, tv) in &self.mask_entries {
+                let src_off = (y + ky) * pw + kx;
+                let sp = &p[src_off..src_off + res_w];
+                let sp2 = &p2[src_off..src_off + res_w];
+                let tv64 = u64::from(tv);
+                for i in 0..res_w {
+                    let v = u64::from(sp[i]);
+                    dp[i] += v;
+                    dp2[i] += u64::from(sp2[i]);
+                    dc[i] += v * tv64;
                 }
             }
+            for i in 0..res_w {
+                out[i] = self.finalize_ncc(dp[i] as f64, dp2[i] as f64, dc[i] as f64);
+            }
         }
-        let inv_total = 1.0 / total;
-        for v in &mut sums {
-            *v *= inv_total;
-        }
-        sums
     }
 }
 
-fn better_match(
-    current: TextMatch,
-    score_map: &[f32],
-    scale_factor: f64,
-    bright_map: &[f32],
-) -> TextMatch {
-    let mut best_idx = 0usize;
-    let mut best_val = f32::NEG_INFINITY;
-    for (idx, &v) in score_map.iter().enumerate() {
-        if v > best_val {
-            best_val = v;
-            best_idx = idx;
-        }
-    }
-    let score = f64::from(best_val);
-    if score <= current.score {
-        return current;
-    }
-    TextMatch {
-        kind: current.kind,
-        score,
-        scale_factor,
-        bright_fraction: f64::from(bright_map[best_idx]),
-    }
-}
-
-/// Match a text-band patch against `ko` and `assist` templates across `scale_factors`.
-///
-/// Selects the best location/scale **within brightness-gated positions** first, falling back
-/// to the overall best only if no position passes `MIN_BRIGHT_FRACTION`.
-pub fn match_text(
+fn match_text_core(
     patch: &GrayFrame,
-    templates: Option<&IndicatorTemplates>,
+    prepared: &PreparedTextTemplates,
     scale: f64,
     scale_factors: &[f64],
     prefilter: bool,
+    qualified_only: bool,
 ) -> TextMatches {
-    let owned_default;
-    let tpls = match templates {
-        Some(t) => t,
-        None => {
-            owned_default = bundled_templates();
-            &owned_default
-        }
-    };
-    let prep_ko = PreparedTemplate::from_frame(&tpls.ko);
-    let prep_assist = PreparedTemplate::from_frame(&tpls.assist);
     let skip_below = if prefilter {
-        prefilter_threshold_for(tpls)
+        prepared.prefilter_threshold
     } else {
         -1.0
     };
@@ -337,49 +363,96 @@ pub fn match_text(
     let mut overall_ko = unset("ko");
     let mut overall_assist = unset("assist");
 
+    let min_bf = MIN_BRIGHT_FRACTION as f32;
+    let mut scratch = RowScratch::new();
+
     for &factor in scale_factors {
         let effective = scale * factor;
-        let dst_w = ((patch.width as f64) / effective).round_ties_even().max(8.0) as usize;
-        let dst_h = ((patch.height as f64) / effective).round_ties_even().max(8.0) as usize;
+        let dst_w = ((patch.width as f64) / effective)
+            .round_ties_even()
+            .max(8.0) as usize;
+        let dst_h = ((patch.height as f64) / effective)
+            .round_ties_even()
+            .max(8.0) as usize;
         let normalised = resize_min8(patch, dst_w, dst_h);
 
         let mut bright_count = 0usize;
-        let mut p = Vec::with_capacity(normalised.data.len());
-        let mut p2 = Vec::with_capacity(normalised.data.len());
         let mut bright = Vec::with_capacity(normalised.data.len());
         for &b in &normalised.data {
-            let vf = f64::from(b);
-            p.push(vf);
-            p2.push(vf * vf);
             if b >= BRIGHT_CORE {
                 bright_count += 1;
-                bright.push(1.0f32);
+                bright.push(1u8);
             } else {
-                bright.push(0.0f32);
+                bright.push(0u8);
             }
         }
         if (bright_count as f64) < skip_below {
             continue;
         }
 
-        let min_bf = MIN_BRIGHT_FRACTION as f32;
-        let gated_f32 = GATED_OUT as f32;
+        let mut p_and_p2: Option<(Vec<u32>, Vec<u32>)> = None;
         for (prep, overall, qualified) in [
-            (&prep_ko, &mut overall_ko, &mut qualified_ko),
-            (&prep_assist, &mut overall_assist, &mut qualified_assist),
+            (&prepared.ko, &mut overall_ko, &mut qualified_ko),
+            (&prepared.assist, &mut overall_assist, &mut qualified_assist),
         ] {
-            let ncc = prep.ncc_map(&p, &p2, normalised.height, normalised.width);
-            if ncc.is_empty() {
+            if prep.m_sum < 1.0
+                || prep.core_entries.is_empty()
+                || normalised.height < prep.height
+                || normalised.width < prep.width
+            {
                 continue;
             }
-            let bmap = prep.bright_map(&bright, normalised.height, normalised.width);
-            let gated: Vec<f32> = ncc
-                .iter()
-                .zip(bmap.iter())
-                .map(|(&s, &bf)| if bf >= min_bf { s } else { gated_f32 })
-                .collect();
-            *overall = better_match(overall.clone(), &ncc, factor, &bmap);
-            *qualified = better_match(qualified.clone(), &gated, factor, &bmap);
+            let res_h = normalised.height - prep.height + 1;
+            let res_w = normalised.width - prep.width + 1;
+            let inv_total = 1.0f32 / (prep.core_entries.len() as f32);
+            scratch.ensure_len(res_w);
+
+            for y in 0..res_h {
+                prep.bright_row(&bright, y, normalised.width, res_w, &mut scratch.bright_counts);
+                let has_qualified = scratch.bright_counts[..res_w]
+                    .iter()
+                    .any(|&c| (c as f32) * inv_total >= min_bf);
+                if qualified_only && !has_qualified {
+                    continue;
+                }
+
+                let (p, p2) = p_and_p2.get_or_insert_with(|| {
+                    let mut p = Vec::with_capacity(normalised.data.len());
+                    let mut p2 = Vec::with_capacity(normalised.data.len());
+                    for &b in &normalised.data {
+                        let v = u32::from(b);
+                        p.push(v);
+                        p2.push(v * v);
+                    }
+                    (p, p2)
+                });
+                prep.ncc_row(
+                    p,
+                    p2,
+                    y,
+                    normalised.width,
+                    res_w,
+                    &mut scratch.sum_p,
+                    &mut scratch.sum_p2,
+                    &mut scratch.corr,
+                    &mut scratch.ncc_out,
+                );
+
+                for i in 0..res_w {
+                    let bf = (scratch.bright_counts[i] as f32) * inv_total;
+                    let score = f64::from(scratch.ncc_out[i]);
+                    if !qualified_only && score > overall.score {
+                        overall.score = score;
+                        overall.scale_factor = factor;
+                        overall.bright_fraction = f64::from(bf);
+                    }
+                    if bf >= min_bf && score > qualified.score {
+                        qualified.score = score;
+                        qualified.scale_factor = factor;
+                        qualified.bright_fraction = f64::from(bf);
+                    }
+                }
+            }
         }
     }
 
@@ -397,14 +470,44 @@ pub fn match_text(
     }
 }
 
-/// Classify a text-band patch into `("ko" | "assist" | "other", score)`.
-pub fn classify_text(
+/// Match a text-band patch using precomputed templates across `scale_factors`.
+pub fn match_text_prepared(
+    patch: &GrayFrame,
+    prepared: &PreparedTextTemplates,
+    scale: f64,
+    scale_factors: &[f64],
+    prefilter: bool,
+) -> TextMatches {
+    match_text_core(patch, prepared, scale, scale_factors, prefilter, false)
+}
+
+/// Match a text-band patch against `ko` and `assist` templates across `scale_factors`.
+///
+/// Selects the best location/scale **within brightness-gated positions** first, falling back
+/// to the overall best only if no position passes `MIN_BRIGHT_FRACTION`.
+pub fn match_text(
     patch: &GrayFrame,
     templates: Option<&IndicatorTemplates>,
     scale: f64,
     scale_factors: &[f64],
-) -> (String, f64) {
-    let matches = match_text(patch, templates, scale, scale_factors, true);
+    prefilter: bool,
+) -> TextMatches {
+    match templates {
+        Some(t) => {
+            let prepared = PreparedTextTemplates::from_templates(t);
+            match_text_prepared(patch, &prepared, scale, scale_factors, prefilter)
+        }
+        None => match_text_prepared(
+            patch,
+            bundled_prepared_templates(),
+            scale,
+            scale_factors,
+            prefilter,
+        ),
+    }
+}
+
+fn select_best_kind(matches: &TextMatches) -> (String, f64) {
     let mut passed: Vec<(f64, &TextMatch)> = [&matches.ko, &matches.assist]
         .into_iter()
         .filter(|m| m.score >= min_score_for(&m.kind) && m.bright_fraction >= MIN_BRIGHT_FRACTION)
@@ -417,14 +520,29 @@ pub fn classify_text(
     (passed[0].1.kind.clone(), passed[0].1.score)
 }
 
-/// Detect an indicator directly from a cropped text-band patch (`#1140`).
-pub fn detect_indicator_patch(
+/// Classify a text-band patch into `("ko" | "assist" | "other", score)`.
+pub fn classify_text(
+    patch: &GrayFrame,
+    templates: Option<&IndicatorTemplates>,
+    scale: f64,
+    scale_factors: &[f64],
+) -> (String, f64) {
+    let matches = match_text(patch, templates, scale, scale_factors, true);
+    select_best_kind(&matches)
+}
+
+/// Detect an indicator directly from a cropped text-band patch using precomputed templates (`#1140`).
+///
+/// Skips NCC rows with zero brightness-qualified positions for scanning speed while keeping
+/// decisions identical to [`classify_text`].
+pub fn detect_indicator_patch_prepared(
     patch_gray: &GrayFrame,
     layout: &IndicatorLayout,
-    templates: Option<&IndicatorTemplates>,
+    prepared: &PreparedTextTemplates,
     scale_factors: &[f64],
 ) -> Option<IndicatorHit> {
-    let (kind, score) = classify_text(patch_gray, templates, layout.scale, scale_factors);
+    let matches = match_text_core(patch_gray, prepared, layout.scale, scale_factors, true, true);
+    let (kind, score) = select_best_kind(&matches);
     if kind == "other" {
         return None;
     }
@@ -433,6 +551,27 @@ pub fn detect_indicator_patch(
         score,
         band: layout.text_band(),
     })
+}
+
+/// Detect an indicator directly from a cropped text-band patch (`#1140`).
+pub fn detect_indicator_patch(
+    patch_gray: &GrayFrame,
+    layout: &IndicatorLayout,
+    templates: Option<&IndicatorTemplates>,
+    scale_factors: &[f64],
+) -> Option<IndicatorHit> {
+    match templates {
+        Some(t) => {
+            let prepared = PreparedTextTemplates::from_templates(t);
+            detect_indicator_patch_prepared(patch_gray, layout, &prepared, scale_factors)
+        }
+        None => detect_indicator_patch_prepared(
+            patch_gray,
+            layout,
+            bundled_prepared_templates(),
+            scale_factors,
+        ),
+    }
 }
 
 /// Detect an indicator from a full grayscale frame; returns `Err` if `layout`'s band is incompatible.
@@ -831,17 +970,29 @@ pub fn scan_indicators<'a, I>(
 where
     I: IntoIterator<Item = (f64, &'a GrayFrame)>,
 {
-    let owned_default;
-    let tpls = match templates {
-        Some(t) => t,
-        None => {
-            owned_default = bundled_templates();
-            &owned_default
+    let owned_prepared;
+    let prepared = match templates {
+        Some(t) => {
+            owned_prepared = PreparedTextTemplates::from_templates(t);
+            &owned_prepared
         }
+        None => bundled_prepared_templates(),
     };
     let mut detections = Vec::new();
     for (timestamp, frame) in frames {
-        let hit = detect_indicator(frame, layout, Some(tpls))?;
+        let (x, y, w, h) = band_crop_rect(layout, frame.width, frame.height)?;
+        let mut patch_data = Vec::with_capacity(w * h);
+        for row in y..y + h {
+            let off = row * frame.width + x;
+            patch_data.extend_from_slice(&frame.data[off..off + w]);
+        }
+        let patch = GrayFrame {
+            width: w,
+            height: h,
+            data: patch_data,
+        };
+        let hit =
+            detect_indicator_patch_prepared(&patch, layout, prepared, &SCAN_SCALE_FACTORS);
         let (kind, score) = match hit {
             Some(h) => (Some(h.kind), h.score),
             None => (None, 0.0),

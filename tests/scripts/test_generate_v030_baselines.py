@@ -311,3 +311,99 @@ def test_committed_label_matches_generator_selection() -> None:
     assert committed == selection, (
         f"committed={sorted(committed)} vs selection={sorted(selection)}"
     )
+
+
+def test_split_only_preserves_metadata_and_uses_cli_bin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sample_dir = tmp_path / "samples"
+    out_dir = tmp_path / "out"
+    sample_dir.mkdir()
+    out_dir.mkdir()
+    video = sample_dir / "obs-20260209.mkv"
+    video.write_bytes(b"source-video-bytes")
+    fake_cli = tmp_path / "allaganeye"
+    fake_cli.write_bytes(b"stub")
+
+    original_meta = {
+        "schema_version": "1",
+        "source": "obs-20260209.mkv",
+        "matches": [
+            {
+                "index": 1,
+                "start_time": 0.0,
+                "end_time": 10.0,
+                "type": "fl_match",
+                "output_file": "match_001.mp4",
+            }
+        ],
+    }
+    meta_text = json.dumps(original_meta, indent=2) + "\n"
+    meta_path = out_dir / "obs-20260209.metadata.json"
+    meta_path.write_text(meta_text, encoding="utf-8")
+
+    calls: list[tuple[list[str], str | None]] = []
+
+    def fake_run(cmd: list[str], *, check: bool = False) -> None:
+        assert check is True
+        idx = cmd.index("--from-metadata")
+        tmp_meta = json.loads(Path(cmd[idx + 1]).read_text(encoding="utf-8"))
+        out_idx = cmd.index("-o")
+        tmp_out = Path(cmd[out_idx + 1])
+        (tmp_out / "match_001.mp4").write_bytes(b"remuxed-mp4")
+        calls.append((cmd, tmp_meta["source"]))
+
+    monkeypatch.setattr(gen.subprocess, "run", fake_run)
+    baseline = {
+        "label": "obs-20260209",
+        "source_relpath": "obs-20260209.mkv",
+        "source_dir_label": "root",
+    }
+    gen._generate_one(
+        baseline,
+        sample_dir,
+        out_dir,
+        split_only=True,
+        cli_bin=fake_cli,
+    )
+
+    assert len(calls) == 1
+    cmd, tmp_source = calls[0]
+    assert cmd[0] == str(fake_cli)
+    assert cmd[1:3] == ["split", "--from-metadata"]
+    assert tmp_source == str(video.resolve())
+    assert meta_path.read_text(encoding="utf-8") == meta_text
+
+    import hashlib
+
+    split_data = gen.load_and_validate(out_dir / "obs-20260209.split.json")
+    assert split_data["source_size_bytes"] == len(b"source-video-bytes")
+    assert split_data["splits"][0]["size_bytes"] == len(b"remuxed-mp4")
+    assert (
+        split_data["splits"][0]["sha256"] == hashlib.sha256(b"remuxed-mp4").hexdigest()
+    )
+
+
+def test_split_only_raises_when_metadata_missing(tmp_path: Path) -> None:
+    sample_dir = tmp_path / "samples"
+    out_dir = tmp_path / "out"
+    sample_dir.mkdir()
+    out_dir.mkdir()
+    (sample_dir / "obs-20260209.mkv").write_bytes(b"source")
+
+    baseline = {
+        "label": "obs-20260209",
+        "source_relpath": "obs-20260209.mkv",
+        "source_dir_label": "root",
+    }
+    with pytest.raises(FileNotFoundError, match="existing metadata baseline"):
+        gen._generate_one(baseline, sample_dir, out_dir, split_only=True)
+
+
+def test_main_rejects_missing_cli_bin(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = tmp_path / "does-not-exist"
+    rc = gen.main(["--cli-bin", str(missing)])
+    assert rc == 2
+    assert "--cli-bin is not a file" in capsys.readouterr().err

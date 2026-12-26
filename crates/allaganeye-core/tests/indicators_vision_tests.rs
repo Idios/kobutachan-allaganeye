@@ -3,12 +3,13 @@
 
 use allaganeye_core::video::frames::GrayFrame;
 use allaganeye_core::video::indicators::{
-    band_crop_rect, bundled_templates, calibrate_layout, classify_text, detect_indicator,
-    detect_indicator_patch, glyph_core, match_text, prefilter_threshold, prefilter_threshold_for,
-    resize_min8, resolve_layout, scan_indicators, IndicatorLayout, IndicatorTemplates, TextMatches,
-    BRIGHT_CORE, DEFAULT_MAX_GAP, DEFAULT_MIN_SAMPLES, DEFAULT_SCALES, DEFAULT_SCALE_FACTORS,
-    GATED_OUT, MIN_BRIGHT_FRACTION, MIN_CONFIDENCE, MIN_SCORE_ASSIST, MIN_SCORE_KO, MIN_SUPPORT,
-    SCAN_SCALE_FACTORS,
+    band_crop_rect, bundled_prepared_templates, bundled_templates, calibrate_layout, classify_text,
+    detect_indicator, detect_indicator_patch, detect_indicator_patch_prepared, glyph_core,
+    match_text, match_text_prepared, prefilter_threshold, prefilter_threshold_for, resize_min8,
+    resolve_layout, scan_indicators, IndicatorLayout, IndicatorTemplates, PreparedTextTemplates,
+    TextMatches, BRIGHT_CORE, DEFAULT_MAX_GAP, DEFAULT_MIN_SAMPLES, DEFAULT_SCALES,
+    DEFAULT_SCALE_FACTORS, GATED_OUT, MIN_BRIGHT_FRACTION, MIN_CONFIDENCE, MIN_SCORE_ASSIST,
+    MIN_SCORE_KO, MIN_SUPPORT, SCAN_SCALE_FACTORS,
 };
 
 /// Deterministic LCG pseudo-noise image in `[0, level)`.
@@ -472,4 +473,229 @@ fn uniform_and_near_uniform_bright_patches_never_exceed_unit_ncc() {
     let (kind, score) = classify_text(&patch, None, 1.0, &[1.0]);
     assert_eq!(kind, "other");
     assert!((-1.0..=1.0).contains(&score));
+}
+
+#[test]
+fn prepared_templates_match_and_detect_bit_exact_parity() {
+    let tpls = bundled_templates();
+    let bundled_prep = bundled_prepared_templates();
+    let custom_prep = PreparedTextTemplates::from_templates(&tpls);
+    let lay = IndicatorLayout::new(1.0, 618.0, 614.0);
+
+    let mut cases = vec![
+        band_patch(1.0, Some("ko"), 101),
+        band_patch(1.0, Some("assist"), 102),
+        band_patch(1.0, None, 103),
+        noise(54, 252, 104, 30),
+        GrayFrame { width: 180, height: 36, data: vec![255u8; 180 * 36] },
+    ];
+
+    let mut noisy_bright = noise(54, 252, 105, 90);
+    for px in &mut noisy_bright.data {
+        *px = px.saturating_add(165);
+    }
+    cases.push(noisy_bright);
+
+    let mut faded = band_patch(1.0, Some("ko"), 106);
+    for px in &mut faded.data {
+        *px = (f32::from(*px) * 0.5) as u8;
+    }
+    cases.push(faded);
+
+    for (idx, patch) in cases.iter().enumerate() {
+        for prefilter in [true, false] {
+            let unprep = match_text(patch, Some(&tpls), 1.0, &SCAN_SCALE_FACTORS, prefilter);
+            let p_bundled = match_text_prepared(patch, bundled_prep, 1.0, &SCAN_SCALE_FACTORS, prefilter);
+            let p_custom = match_text_prepared(patch, &custom_prep, 1.0, &SCAN_SCALE_FACTORS, prefilter);
+            assert_eq!(p_bundled, unprep, "bundled parity mismatch case={idx} prefilter={prefilter}");
+            assert_eq!(p_custom, unprep, "custom parity mismatch case={idx} prefilter={prefilter}");
+            assert!(p_bundled.ko.score <= 1.0 && p_bundled.assist.score <= 1.0);
+        }
+
+        let (cls_kind, cls_score) = classify_text(patch, None, 1.0, &SCAN_SCALE_FACTORS);
+        let hit = detect_indicator_patch_prepared(patch, &lay, bundled_prep, &SCAN_SCALE_FACTORS);
+        match hit {
+            Some(h) => {
+                assert_eq!(h.kind, cls_kind, "kind mismatch case={idx}");
+                assert_eq!(h.score, cls_score, "score mismatch case={idx}");
+                assert!(h.score <= 1.0);
+            }
+            None => assert_eq!(cls_kind, "other", "expected other case={idx}"),
+        }
+    }
+
+    // Custom templates parity between uncached and prepared paths.
+    let mut ko_data = vec![0u8; 10 * 10];
+    let mut assist_data = vec![0u8; 10 * 10];
+    for i in 0..100 {
+        ko_data[i] = if i % 2 == 0 { 255 } else { 10 };
+        assist_data[i] = if i % 3 == 0 { 240 } else { 20 };
+    }
+    let custom = IndicatorTemplates {
+        anchor: tpls.anchor.clone(),
+        ko: GrayFrame { width: 10, height: 10, data: ko_data },
+        assist: GrayFrame { width: 10, height: 10, data: assist_data },
+    };
+    let custom_tpl_prep = PreparedTextTemplates::from_templates(&custom);
+    let mut cp = noise(40, 80, 9, 25);
+    paste(&mut cp, &custom.ko, 25, 18);
+    assert_eq!(
+        match_text_prepared(&cp, &custom_tpl_prep, 1.0, &SCAN_SCALE_FACTORS, true),
+        match_text(&cp, Some(&custom), 1.0, &SCAN_SCALE_FACTORS, true)
+    );
+    assert_eq!(
+        detect_indicator_patch_prepared(&cp, &lay, &custom_tpl_prep, &SCAN_SCALE_FACTORS),
+        detect_indicator_patch(&cp, &lay, Some(&custom), &SCAN_SCALE_FACTORS)
+    );
+}
+
+#[test]
+fn large_mask_uses_u64_accumulation_without_overflow() {
+    // 260x260 = 67,600 mask entries > U32_MAX_MASK_ENTRIES (66,051).
+    let dim = 260usize;
+    let mut data = vec![255u8; dim * dim];
+    data[0] = 0; // ensure var_t > 1e-6 while sum_p2 ~ 4.4e9 exceeds u32::MAX
+    let tpl = GrayFrame { width: dim, height: dim, data: data.clone() };
+    let dummy = GrayFrame { width: 8, height: 8, data: vec![0u8; 64] };
+    let custom = IndicatorTemplates {
+        anchor: dummy.clone(),
+        ko: tpl.clone(),
+        assist: dummy,
+    };
+    let prepared = PreparedTextTemplates::from_templates(&custom);
+    let matches = match_text_prepared(&tpl, &prepared, 1.0, &[1.0], false);
+    assert!(
+        matches.ko.score > 0.999 && matches.ko.score <= 1.0,
+        "large u64 mask self-match should be ~1.0 without overflow, got {}",
+        matches.ko.score
+    );
+    // Inverted 260x260 patch must yield exact NCC ~ -1.0 (kills `dp[i] *= v` in u64 branch,
+    // which zeroes sum_p and breaks mean subtraction on high-brightness masks).
+    let inverted = GrayFrame {
+        width: dim,
+        height: dim,
+        data: data.iter().map(|&b| 255 - b).collect(),
+    };
+    let inv_matches = match_text_prepared(&inverted, &prepared, 1.0, &[1.0], false);
+    assert!(
+        inv_matches.ko.score < -0.999 && inv_matches.ko.score >= -1.0,
+        "large u64 mask inverted match should be ~-1.0, got {}",
+        inv_matches.ko.score
+    );
+}
+
+#[test]
+fn bright_fraction_boundary_and_lower_row_skip_invariance() {
+    // Build a 4x5 template where all 20 pixels are bright (>= 150) with non-zero variance.
+    let mut ko_data = Vec::with_capacity(20);
+    for i in 0..20u8 {
+        ko_data.push(if i % 2 == 0 { 255 } else { 160 });
+    }
+    let ko_tpl = GrayFrame { width: 5, height: 4, data: ko_data.clone() };
+    let assist_tpl = GrayFrame { width: 5, height: 4, data: vec![0u8; 20] };
+    let anchor = GrayFrame { width: 8, height: 8, data: vec![0u8; 64] };
+    let custom = IndicatorTemplates { anchor, ko: ko_tpl.clone(), assist: assist_tpl };
+    let prepared = PreparedTextTemplates::from_templates(&custom);
+    let lay = IndicatorLayout::new(1.0, 618.0, 614.0);
+
+    // 20-pixel core: 9 bright = 0.45 passes MIN_BRIGHT_FRACTION; 8 bright = 0.40 fails.
+    let make_patch = |bright_keep: usize| -> GrayFrame {
+        let mut p = vec![20u8; 5 * 4];
+        let mut kept = 0usize;
+        for i in 0..20 {
+            if kept < bright_keep {
+                p[i] = ko_data[i];
+                kept += 1;
+            } else {
+                p[i] = if i % 2 == 0 { 140 } else { 40 };
+            }
+        }
+        GrayFrame { width: 5, height: 4, data: p }
+    };
+    let pass_patch = make_patch(9);
+    let fail_patch = make_patch(8);
+    // Exact boundary check on match_text_prepared + qualified_only path (scale >= 8 via resize_min8:
+    // use 8x8 patch by padding below with zeros -> first rows unqualified, tested explicitly below).
+    let mut pad_pass = GrayFrame { width: 10, height: 12, data: vec![10u8; 10 * 12] };
+    paste(&mut pad_pass, &pass_patch, 2, 7);
+    let mut pad_fail = GrayFrame { width: 10, height: 12, data: vec![10u8; 10 * 12] };
+    paste(&mut pad_fail, &fail_patch, 2, 7);
+
+    // On pad_pass, rows 0..6 are dark (skipped by qualified_only) and row 7 hits exactly 9/20 = 0.45.
+    let m_pass = match_text_prepared(&pad_pass, &prepared, 1.0, &[1.0], true);
+    assert!(m_pass.ko.bright_fraction >= MIN_BRIGHT_FRACTION);
+    assert_eq!(
+        detect_indicator_patch_prepared(&pad_pass, &lay, &prepared, &[1.0]).map(|h| (h.kind, h.score)),
+        {
+            let (k, s) = classify_text(&pad_pass, Some(&custom), 1.0, &[1.0]);
+            (k != "other").then_some((k, s))
+        }
+    );
+
+    let m_fail = match_text_prepared(&pad_fail, &prepared, 1.0, &[1.0], true);
+    assert!(m_fail.ko.bright_fraction < MIN_BRIGHT_FRACTION);
+    assert!(detect_indicator_patch_prepared(&pad_fail, &lay, &prepared, &[1.0]).is_none());
+
+    // Lower-row hit invariance: rows 0..19 are completely dark, real KO sits on row 20.
+    let mut lower = GrayFrame { width: 20, height: 28, data: vec![10u8; 20 * 28] };
+    paste(&mut lower, &ko_tpl, 5, 20);
+    let hit = detect_indicator_patch_prepared(&lower, &lay, &prepared, &[1.0])
+        .expect("lower-row bright template must still be detected");
+    let (cls_kind, cls_score) = classify_text(&lower, Some(&custom), 1.0, &[1.0]);
+    assert_eq!(hit.kind, cls_kind);
+    assert_eq!(hit.score, cls_score);
+    assert!(hit.score > 0.999 && hit.score <= 1.0);
+
+    // Kills prefilter_threshold `*` -> `/`: 10 bright pixels exceeds 0.45 / ~700 but is far below
+    // bundled prefilter_threshold(), so prefilter=true must return GATED_OUT while prefilter=false
+    // returns a real NCC score > GATED_OUT.
+    let mut sparse_bright = noise(54, 252, 33, 30);
+    for i in 0..10 {
+        sparse_bright.data[i * 5] = 240;
+    }
+    let bp = bundled_prepared_templates();
+    let skipped = match_text_prepared(&sparse_bright, bp, 1.0, &[1.0], true);
+    let unskipped = match_text_prepared(&sparse_bright, bp, 1.0, &[1.0], false);
+    assert_eq!(skipped.ko.score, GATED_OUT);
+    assert_eq!(skipped.assist.score, GATED_OUT);
+    assert!(unskipped.ko.score.max(unskipped.assist.score) > GATED_OUT);
+
+    // Kills `normalised.height < prep.height || normalised.width < prep.width` (`||` -> `&&`):
+    // each patch violates exactly one dimension against bundled KO (81x18) / ASSIST (154x15).
+    let short_wide = noise(10, 180, 35, 240);
+    let tall_narrow = noise(30, 10, 37, 240);
+    assert_eq!(
+        match_text_prepared(&short_wide, bp, 1.0, &[1.0], false).ko.score,
+        GATED_OUT
+    );
+    assert_eq!(
+        match_text_prepared(&tall_narrow, bp, 1.0, &[1.0], false).ko.score,
+        GATED_OUT
+    );
+
+    // Kills `>=` -> `<` in `has_qualified` row check: single-column row (res_w == 1) where the sole
+    // position satisfies bright_fraction >= MIN_BRIGHT_FRACTION.
+    let mut exact_8 = Vec::with_capacity(64);
+    for i in 0..64u8 {
+        exact_8.push(if i % 2 == 0 { 255 } else { 160 });
+    }
+    let sq8 = GrayFrame {
+        width: 8,
+        height: 8,
+        data: exact_8,
+    };
+    let sq_tpls = IndicatorTemplates {
+        anchor: sq8.clone(),
+        ko: sq8.clone(),
+        assist: GrayFrame {
+            width: 8,
+            height: 8,
+            data: vec![0u8; 64],
+        },
+    };
+    let sq_prep = PreparedTextTemplates::from_templates(&sq_tpls);
+    assert!(
+        detect_indicator_patch_prepared(&sq8, &lay, &sq_prep, &[1.0]).is_some(),
+        "single-column qualified row must not be skipped"
+    );
 }

@@ -14,12 +14,13 @@ pub use layout::{
     MIN_BAND_PX, REF_BAR, REGION_ASPECT_TOLERANCE, REGION_MIN_HEIGHT_PX, REGION_MIN_WIDTH_PX,
 };
 pub use matcher::{
-    calibrate_layout, classify_text, detect_indicator, detect_indicator_patch, glyph_core,
-    glyph_mask, high_pass, match_text, peak_candidates, prefilter_threshold,
-    prefilter_threshold_for, resize_min8, resolve_layout, scan_indicators, TextMatches,
-    BRIGHT_CORE, CONSENSUS_DS, CONSENSUS_DX, CONSENSUS_DY, DEFAULT_SCALES, DEFAULT_SCALE_FACTORS,
-    GATED_OUT, HIGH_PASS_KERNEL, MIN_BRIGHT_FRACTION, MIN_CONFIDENCE, MIN_SCORE_ASSIST,
-    MIN_SCORE_KO, MIN_SUPPORT, PEAKS_PER_FRAME, PEAK_NMS_PX, SCAN_SCALE_FACTORS,
+    bundled_prepared_templates, calibrate_layout, classify_text, detect_indicator,
+    detect_indicator_patch, detect_indicator_patch_prepared, glyph_core, glyph_mask, high_pass,
+    match_text, match_text_prepared, peak_candidates, prefilter_threshold, prefilter_threshold_for,
+    resize_min8, resolve_layout, scan_indicators, PreparedTextTemplates, TextMatches, BRIGHT_CORE,
+    CONSENSUS_DS, CONSENSUS_DX, CONSENSUS_DY, DEFAULT_SCALES, DEFAULT_SCALE_FACTORS, GATED_OUT,
+    HIGH_PASS_KERNEL, MIN_BRIGHT_FRACTION, MIN_CONFIDENCE, MIN_SCORE_ASSIST, MIN_SCORE_KO,
+    MIN_SUPPORT, PEAKS_PER_FRAME, PEAK_NMS_PX, SCAN_SCALE_FACTORS,
 };
 
 const BUNDLED_TEMPLATES_BIN: &[u8] = include_bytes!("../../../assets/indicators.bin");

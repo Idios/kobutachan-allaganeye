@@ -821,6 +821,7 @@ def test_vtuber_gt_match(gt_path, tmp_path):
             str(video),
             "--vtuber",
             "--no-cache",
+            "--no-indicators",
             "-o",
             str(out),
         ),

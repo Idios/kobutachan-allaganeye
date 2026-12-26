@@ -38,12 +38,14 @@ def test_class_a_bit_exact(label, relpath, sample_video_dir, tmp_output_dir):
         pytest.skip(f"video not found: {video}")
 
     out_meta = tmp_output_dir / "metadata.json"
+    # compare-baseline.py compares matches + gaps only (v0.3.0 baseline).
     cmd = build_cli_cmd(
         "detect",
         str(video),
         "-o",
         str(tmp_output_dir),
         "--no-cache",
+        "--no-indicators",
     )
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
     assert result.returncode == 0, f"detect failed: {result.stderr}"
@@ -82,6 +84,7 @@ def test_class_b_regenerated(sample_video_dir, tmp_output_dir):
             "-o",
             str(tmp_output_dir),
             "--no-cache",
+            "--no-indicators",
         ),
         check=True,
         capture_output=True,

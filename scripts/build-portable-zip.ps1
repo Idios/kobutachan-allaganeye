@@ -75,7 +75,7 @@ $ProgressPreference = 'SilentlyContinue'
 #   3. Update the win64 SHA256 below and `$FFmpegBuildTag` / `$FFmpegAsset`,
 #      and update the matching linux64 SHA256 + URL in
 #      `.github/workflows/ci.yml` (3 steps: Cache, Download, Install) and the
-#      win64 SHA256 in `.github/workflows/release.yml` (Cache step). All these
+#      win64 SHA256 in `.github/workflows/release-build.yml` (Cache step). All these
 #      locations (4 SHA256 sites across 3 files + 1 URL in ci.yml Download)
 #      must move together — drift is caught by the cache key mismatch. See
 #      `docs/developer-setup.md` § 9 for the full checklist.
@@ -83,10 +83,10 @@ $ProgressPreference = 'SilentlyContinue'
 #        Invoke-Pester -Path scripts/tests/build-portable-zip.Tests.ps1
 #        pwsh -File scripts/build-portable-zip.ps1 -Version 0.2.0-test -SkipArchive
 $FFmpegVersion = '8.1'
-$FFmpegBuildTag = 'autobuild-2026-04-30-13-44'
-$FFmpegAsset = 'ffmpeg-n8.1-11-g75d37c499d-win64-lgpl-shared-8.1'
+$FFmpegBuildTag = 'autobuild-2026-11-30-12-45'
+$FFmpegAsset = 'ffmpeg-n8.1.3-1018-g945159fc5b-win64-lgpl-shared-8.1'
 $FFmpegUrl = "https://github.com/BtbN/FFmpeg-Builds/releases/download/$FFmpegBuildTag/$FFmpegAsset.zip"
-$FFmpegSha256 = 'E27598E612078F25D3E9CF245CE5042990F2602146E5A6F8287B143B0DCE0E95'
+$FFmpegSha256 = 'EE25BBE9F737686B2184FF119CADA3F3DB3371E73D9A5839C63FEAEE84537D4E'
 
 function Invoke-Download {
   param(
