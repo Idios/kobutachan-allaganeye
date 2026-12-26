@@ -12,7 +12,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 export const PATH_SCOPE_MAP = Object.freeze([
-  [/^allaganeye\//, 'l1-cli'], [/^crates\//, 'l1-cli'], [/^Cargo\.toml$/, 'l1-cli'],
+  [/^crates\//, 'l1-cli'], [/^Cargo\.toml$/, 'l1-cli'],
   [/^Cargo\.lock$/, 'l1-cli'], [/^tests\//, 'l1-cli'], [/^schemas\//, 'l1-cli'],
   [/^gui\/src\//, 'l2a-gui'], [/^gui\/src-tauri\//, 'l2a-gui'], [/^gui\/scripts\//, 'l2a-gui'],
   [/^gui\/[^/]+$/, 'l2a-gui'], [/^scripts\//, 'l2b-installer'],
@@ -23,7 +23,7 @@ export const PATH_SCOPE_MAP = Object.freeze([
   [/^assets\//, 'l2-docs'], [/^_includes\//, 'l2-docs'], [/^_layouts\//, 'l2-docs'],
   [/^_config\.yml$/, 'l2-docs'], [/^404\.md$/, 'l2-docs'], [/^AGENTS\.md$/, 'l2-docs'],
   [/^README\.md$/, 'l2-docs'], [/^CHANGELOG\.md$/, 'l2-docs'], [/^LICENSE$/, 'l2-docs'],
-  [/^pyproject\.toml$/, 'l1-cli'], [/^constraints\.txt$/, 'l1-cli'], [/^\.rumdl\.toml$/, 'l2-ci'],
+  [/^\.rumdl\.toml$/, 'l2-ci'],
   [/^\.gitignore$/, 'l2-workflow'], [/^\.gitattributes$/, 'l2-workflow'],
 ]);
 

@@ -86,7 +86,6 @@ issue の優先度を示すラベル。全 issue に必須ではなく、優先�
 
 | path glob (regex 風) | scope label | 該当 prefix label |
 | --- | --- | --- |
-| `^allaganeye/` | l1-cli | bug / refactor / task |
 | `^crates/` | l1-cli | feat / refactor / task |
 | `^Cargo\.toml$` / `^Cargo\.lock$` | l1-cli | chore |
 | `^tests/` | l1-cli | test |
@@ -106,7 +105,6 @@ issue の優先度を示すラベル。全 issue に必須ではなく、優先�
 | `^docs/` | l2-docs | doc |
 | `^image/` / `^assets/` / `^_includes/` / `^_layouts/` / `^_config\.yml$` / `^404\.md$` | l2-docs | doc |
 | `^AGENTS\.md$` / `^README\.md$` / `^CHANGELOG\.md$` / `^LICENSE$` | l2-docs | doc |
-| `^pyproject\.toml$` / `^constraints\.txt$` | l1-cli | chore |
 | `^\.rumdl\.toml$` | l2-ci | chore(ci) |
 | `^\.gitignore$` / `^\.gitattributes$` | l2-workflow | chore |
 
