@@ -36,11 +36,8 @@ pub struct EnumerateEncodersRequest {
     pub gpu_models: Vec<String>,
 }
 
-/// #761 -- Spawn `python -m allaganeye encoder-slots --vendors=... \
+/// #761 -- Spawn `allaganeye encoder-slots --vendors=... \
 /// --preference=... --gpu-models=...` and parse the JSON array on stdout.
-///
-/// Codex review #2: enforce `PYTHONIOENCODING=utf-8:replace` to match
-/// `start_detect` cp932 mitigation pattern.
 #[tauri::command]
 pub async fn enumerate_h264_encoders(
     app: tauri::AppHandle,
@@ -58,7 +55,6 @@ pub async fn enumerate_h264_encoders(
         .arg(req.preference.join(","))
         .arg("--gpu-models")
         .arg(req.gpu_models.join(","))
-        .env("PYTHONIOENCODING", "utf-8:replace")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -163,8 +159,7 @@ pub async fn start_export(
     if let Some(cwd) = &cmd_spec.cwd {
         cmd.current_dir(cwd);
     }
-    cmd.env("PYTHONIOENCODING", "utf-8:replace")
-        .stdin(std::process::Stdio::piped())
+    cmd.stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     process_util::apply_no_window(&mut cmd);
@@ -275,10 +270,8 @@ pub async fn start_export(
     let mut summary_capture: Option<ExportSummary> = None;
     let mut planning_error: Option<String> = None;
     if let Some(stdout) = stdout {
-        // #761 / #656 -- defensive byte-level read with lossy UTF-8 decode
-        // to mirror start_detect's pattern. PYTHONIOENCODING=utf-8:replace
-        // (above) is the primary guarantee; this defensive layer catches the
-        // case where the env var fails to apply (e.g. exotic Python launcher).
+        // #761 / #656 -- Native Rust CLI always emits UTF-8; keep defensive
+        // byte-level read with lossy UTF-8 decode for stray non-UTF-8 bytes.
         let mut reader = BufReader::new(stdout);
         let mut line_buf: Vec<u8> = Vec::with_capacity(1024);
 

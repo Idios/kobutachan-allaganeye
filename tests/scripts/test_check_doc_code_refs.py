@@ -393,7 +393,7 @@ def test_spawn_site_helper_extraction_ignores_the_resolver_itself() -> None:
     """`resolve_allaganeye_command` の宣言そのものは site ではないこと."""
     source = """
 fn resolve_allaganeye_command(app: &tauri::AppHandle) -> AllaganeyeCommand {
-    resolve_python_fallback(None)
+    resolve_path_fallback(None)
 }
 """
     assert guard.rust_cli_spawn_sites(source) == []
@@ -427,11 +427,11 @@ def test_allagan_command_leak_allows_the_resolver_family() -> None:
 fn resolve_from_env(env_value: Option<String>) -> Option<AllaganeyeCommand> {
     None
 }
-fn resolve_python_fallback(cwd: Option<PathBuf>) -> AllaganeyeCommand {
+fn resolve_path_fallback(cwd: Option<PathBuf>) -> AllaganeyeCommand {
     todo!()
 }
 """
-    allowed = frozenset({"resolve_from_env", "resolve_python_fallback"})
+    allowed = frozenset({"resolve_from_env", "resolve_path_fallback"})
     assert guard.allagan_command_signature_leaks(source, allowed=allowed) == []
 
 
@@ -648,10 +648,10 @@ def test_dollar_is_a_boundary_so_template_prefixes_are_checkable() -> None:
 
 _SYNTHETIC_LIB_RS = """
 fn resolve_allaganeye_command(app: &tauri::AppHandle) -> AllaganeyeCommand {
-    resolve_python_fallback(None)
+    resolve_path_fallback(None)
 }
 
-fn resolve_python_fallback(cwd: Option<PathBuf>) -> AllaganeyeCommand {
+fn resolve_path_fallback(cwd: Option<PathBuf>) -> AllaganeyeCommand {
     todo!()
 }
 

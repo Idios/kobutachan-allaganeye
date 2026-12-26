@@ -7,11 +7,8 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	/**
-	 * #761 -- Spawn `python -m allaganeye encoder-slots --vendors=... \
+	 * #761 -- Spawn `allaganeye encoder-slots --vendors=... \
 	 * --preference=... --gpu-models=...` and parse the JSON array on stdout.
-	 * 
-	 * Codex review #2: enforce `PYTHONIOENCODING=utf-8:replace` to match
-	 * `start_detect` cp932 mitigation pattern.
 	 */
 	enumerate_h264_encoders: (req: EnumerateEncodersRequest, options?: InvokeOptions) => __TAURI_INVOKE<EncoderSlotJson[]>("enumerate_h264_encoders", { req }, options),
 	start_export: (req: StartExportRequest, options?: InvokeOptions) => __TAURI_INVOKE<ExportSummary>("start_export", { req }, options),

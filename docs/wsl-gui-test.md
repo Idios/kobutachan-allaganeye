@@ -70,7 +70,7 @@ cargo install tauri-driver --locked
 - `x11-utils` は Xvfb 起動確認に使う `xdpyinfo` を提供する。
 - `ffmpeg` は apt 版で動くが、検出精度の byte-exact 比較をする場合は CI と同じ
   BtbN linux64 LGPL を `ALLAGANEYE_FFMPEG` で指定する。
-- `--workflow` は Python CLI (`detect` / `export` / `minimap` / `clips`) を実際に起動するため、WSL2 側に `.venv` が必要。リポジトリ直下で `uv venv --python 3.11.18 --seed .venv`（または `python3 -m venv .venv`）→ `.venv/bin/pip install -e ".[dev]" -c constraints.txt` を済ませておく。`wsl-gui-e2e.sh` の `resolve_venv_bin` は `$REPO_ROOT/.venv/bin/python3` を参照して `PATH` 先頭に置く（Rust の `resolve_python_fallback` が Linux で `python3` を使う経路に解決させる）。
+- `--workflow` はネイティブ Rust CLI（`allaganeye`）をビルドして GUI バイナリの同階層へステージングして起動する（Rust 側 `resolve_python_fallback` は廃止済み）。ただしワークフロー準備スクリプト `scripts/e2e/prepare_workflow.py` は `PR 3-8d` で Node.js へ移行するまで Python を使用するため、現時点では `$REPO_ROOT/.venv` を残しておくこと。
 - WSL2 日常開発で併せて導入する `pwsh`（PowerShell 7 Linux 版）・`shellcheck`・Python 3.11.18 (`uv`) の手順は [`docs/developer-setup.md`](developer-setup.md) §1 を参照。
 
 ## 2. WSL 側の作業チェックアウト

@@ -168,8 +168,7 @@ pub async fn start_minimap(
     if let Some(cwd) = &cmd_spec.cwd {
         cmd.current_dir(cwd);
     }
-    cmd.env("PYTHONIOENCODING", "utf-8:replace")
-        .stdin(std::process::Stdio::null())
+    cmd.stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     process_util::apply_no_window(&mut cmd);
@@ -251,10 +250,8 @@ pub async fn start_minimap(
     let mut summary_capture: Option<ExportSummary> = None;
     let mut planning_error: Option<String> = None;
     if let Some(stdout) = stdout {
-        // #761 / #656 -- defensive byte-level read with lossy UTF-8 decode
-        // to mirror start_detect / start_export pattern. PYTHONIOENCODING=utf-8:replace
-        // (above) is the primary guarantee; this defensive layer catches the
-        // case where the env var fails to apply (e.g. exotic Python launcher).
+        // #761 / #656 -- Native Rust CLI always emits UTF-8; keep defensive
+        // byte-level read with lossy UTF-8 decode for stray non-UTF-8 bytes.
         let mut reader = BufReader::new(stdout);
         let mut line_buf: Vec<u8> = Vec::with_capacity(1024);
 
@@ -466,8 +463,7 @@ pub async fn detect_minimap_regions(
     if let Some(cwd) = &cmd_spec.cwd {
         cmd.current_dir(cwd);
     }
-    cmd.env("PYTHONIOENCODING", "utf-8:replace")
-        .stdin(std::process::Stdio::null())
+    cmd.stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     process_util::apply_no_window(&mut cmd);

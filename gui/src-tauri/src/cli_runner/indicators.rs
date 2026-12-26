@@ -246,8 +246,7 @@ pub async fn start_indicators(
     if let Some(cwd) = &cmd_spec.cwd {
         cmd.current_dir(cwd);
     }
-    cmd.env("PYTHONIOENCODING", "utf-8:replace")
-        .stdin(std::process::Stdio::null())
+    cmd.stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     process_util::apply_no_window(&mut cmd);
@@ -318,8 +317,8 @@ pub async fn start_indicators(
     let mut complete_capture: Option<IndicatorsResult> = None;
     let mut cli_error: Option<String> = None;
     if let Some(stdout) = stdout {
-        // #656 -- PYTHONIOENCODING=utf-8:replace を primary の保証とし、ここでも
-        // lossy UTF-8 で decode する defensive 層を重ねる (start_minimap と同じ)。
+        // #656 -- Native Rust CLI always emits UTF-8; keep lossy UTF-8 decoding
+        // defensively in case a wrapper/legacy launcher emits non-UTF-8 bytes.
         let mut reader = BufReader::new(stdout);
         let mut line_buf: Vec<u8> = Vec::with_capacity(1024);
 
