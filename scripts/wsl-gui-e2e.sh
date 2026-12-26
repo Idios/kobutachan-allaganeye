@@ -13,8 +13,8 @@
 #      restores any pre-existing gui/dist, and removes its temp directory.
 #
 # With --workflow, runs the detect -> export -> minimap crop -> clip cut
-# workflow through the real GUI and Python CLI against a generated synthetic
-# fixture (requires .venv in the checkout; see docs/wsl-gui-test.md).
+# workflow through the real GUI and Rust CLI against a generated synthetic
+# fixture (prepared with Node.js; see docs/wsl-gui-test.md).
 #
 # Ownership: every child spawned for the test inherits AE_E2E_RUN_ID=$RUN_DIR.
 # Cleanup only signals PIDs verified by PID+starttime, run-id environment match,
@@ -29,7 +29,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
-if [[ ! -f "$REPO_ROOT/pyproject.toml" || ! -d "$REPO_ROOT/allaganeye" ||
+if [[ ! -f "$REPO_ROOT/Cargo.toml" || ! -d "$REPO_ROOT/crates/allaganeye-cli" ||
   ! -d "$REPO_ROOT/gui/src-tauri" ]]; then
   printf 'ERROR: %s does not look like an Allaganeye checkout\n' "$REPO_ROOT" >&2
   exit 1
@@ -38,41 +38,11 @@ fi
 DIST_DIR="$REPO_ROOT/gui/dist"
 DIST_MARKER="$REPO_ROOT/gui/.dist-e2e-active"
 
-resolve_venv_bin() {
-  local repo_root="$1"
-  if [[ -x "$repo_root/.venv/bin/python3" ]]; then
-    printf '%s\n' "$repo_root/.venv/bin"
-    return 0
-  fi
-  if [[ -e "$repo_root/.git" ]]; then
-    local common_git_dir common_root
-    common_git_dir="$(
-      env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR \
-        git -C "$repo_root" rev-parse --git-common-dir 2>/dev/null || true
-    )"
-    if [[ -n "$common_git_dir" ]]; then
-      if [[ "$common_git_dir" != /* ]]; then
-        common_git_dir="$repo_root/$common_git_dir"
-      fi
-      if [[ -d "$common_git_dir" ]] &&
-        common_root="$(cd -- "$common_git_dir/.." 2>/dev/null && pwd -P)"; then
-        if [[ -f "$common_root/pyproject.toml" && -d "$common_root/allaganeye" &&
-          -x "$common_root/.venv/bin/python3" ]]; then
-          printf '%s\n' "$common_root/.venv/bin"
-          return 0
-        fi
-      fi
-    fi
-  fi
-  printf '%s\n' "$repo_root/.venv/bin"
-}
-
 SKIP_BUILD=0
 KEEP_TEMP=0
 WORKFLOW=0
 FIXTURE_EXPLICIT=0
 FIXTURE="$REPO_ROOT/tests/fixtures/smoke_3s.mp4"
-VENV_BIN="$(resolve_venv_bin "$REPO_ROOT")"
 
 while (( $# > 0 )); do
   case "$1" in
@@ -129,18 +99,7 @@ if [[ ! "$NODE_MAJOR" =~ ^[0-9]+$ ]] || (( NODE_MAJOR < 22 )); then
 fi
 
 EXPECTED_RESOLUTION=""
-if (( WORKFLOW )); then
-  if [[ ! -x "$VENV_BIN/python3" ]]; then
-    printf 'ERROR: --workflow requires %s/python3 (create the venv first; see docs/wsl-gui-test.md)\n' \
-      "$VENV_BIN" >&2
-    exit 127
-  fi
-  if ! "$VENV_BIN/python3" -c 'import cv2, numpy, typer' >/dev/null 2>&1; then
-    printf 'ERROR: --workflow requires Python dependencies in %s (pip install -e . -c constraints.txt)\n' \
-      "$VENV_BIN" >&2
-    exit 127
-  fi
-else
+if (( ! WORKFLOW )); then
   if [[ ! -f "$FIXTURE" ]]; then
     printf 'ERROR: fixture not found or not a regular file: %s\n' "$FIXTURE" >&2
     exit 1
@@ -553,7 +512,7 @@ if (( WORKFLOW )); then
       exit 1
     fi
     FIXTURE="$(cd "$(dirname "$FIXTURE")" && pwd -P)/$(basename "$FIXTURE")"
-    # prepare_workflow.py writes metadata/cache beside its input video; stage
+    # prepare-workflow.mjs writes metadata/cache beside its input video; stage
     # the explicit fixture inside RUN_DIR so external recordings are untouched.
     STAGED_FIXTURE="$WORKFLOW_DIR/$(basename "$FIXTURE")"
     if [[ -e "$STAGED_FIXTURE" || -L "$STAGED_FIXTURE" ]]; then
@@ -565,11 +524,11 @@ if (( WORKFLOW )); then
       exit 1
     fi
     FIXTURE="$STAGED_FIXTURE"
-    "$VENV_BIN/python3" "$REPO_ROOT/scripts/e2e/prepare_workflow.py" \
+    node "$REPO_ROOT/scripts/e2e/prepare-workflow.mjs" \
       --video "$FIXTURE"
   else
     FIXTURE="$WORKFLOW_DIR/workflow.mp4"
-    "$VENV_BIN/python3" "$REPO_ROOT/scripts/e2e/prepare_workflow.py" \
+    node "$REPO_ROOT/scripts/e2e/prepare-workflow.mjs" \
       --video "$FIXTURE" --generate
   fi
   VIDEO_SIZE="$(ffprobe -v error -select_streams v:0 \
@@ -603,6 +562,10 @@ BUILT_BIN="$REPO_ROOT/target/debug/allaganeye-gui"
 BUILT_CLI_BIN="$REPO_ROOT/target/debug/allaganeye"
 if [[ ! -x "$BUILT_BIN" ]]; then
   printf 'ERROR: built binary not found: %s\n' "$BUILT_BIN" >&2
+  exit 1
+fi
+if (( WORKFLOW )) && [[ ! -x "$BUILT_CLI_BIN" ]]; then
+  printf 'ERROR: --workflow requires built Rust CLI binary: %s\n' "$BUILT_CLI_BIN" >&2
   exit 1
 fi
 
@@ -651,9 +614,6 @@ export WEBKIT_DISABLE_DMABUF_RENDERER=1
 export LIBGL_ALWAYS_SOFTWARE=1
 unset AE_E2E_WORKFLOW AE_E2E_WORKFLOW_DIR
 if (( WORKFLOW )); then
-  # The Rust fallback spawns `python3 -m allaganeye`; prepend the venv so the
-  # CLI subprocess resolves the project dependencies installed there.
-  export PATH="$VENV_BIN:$PATH"
   export AE_E2E_WORKFLOW=1
   export AE_E2E_WORKFLOW_DIR="$WORKFLOW_DIR"
 fi

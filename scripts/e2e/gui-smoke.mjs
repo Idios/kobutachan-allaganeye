@@ -579,7 +579,7 @@ async function main() {
       // #1255 / #1256: 詳細設定の時間 control を実 Tauri バイナリで操作する。
       // 境界値 (0 / 1) と異常値 (負値 / 下限未満 / 空文字) の受理・拒否、
       // reset による既定値復帰、そして非既定値 (0.5 / 60) が detect の
-      // detection_params に届くことを確認する。prepare_workflow.py は同じ
+      // detection_params に届くことを確認する。prepare-workflow.mjs は同じ
       // 0.5 / 60 で cache を seed する。
       const minBlackoutSel = '[data-testid="detection-params-min-blackout"]';
       const minMatchSel = '[data-testid="detection-params-min-match"]';

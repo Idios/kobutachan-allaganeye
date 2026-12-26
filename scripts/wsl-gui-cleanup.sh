@@ -12,7 +12,7 @@
 #
 # Safety contract:
 #   - Repo-scoped actions require this script to live inside an Allaganeye
-#     checkout (pyproject.toml + allaganeye/ + gui/src-tauri). A copy placed in
+#     checkout (Cargo.toml + crates/allaganeye-cli + gui/src-tauri). A copy placed in
 #     /tmp is valid only for --workspace; --build-cache fails closed there.
 #   - Processes are only signalled when identity is proven by PID+starttime,
 #     AE_E2E_RUN_ID=$run_dir environment, or the staged binary path inside the
@@ -65,7 +65,7 @@ while (( $# > 0 )); do
 done
 
 REPO_VALID=0
-if [[ -f "$REPO_ROOT/pyproject.toml" && -d "$REPO_ROOT/allaganeye" &&
+if [[ -f "$REPO_ROOT/Cargo.toml" && -d "$REPO_ROOT/crates/allaganeye-cli" &&
   -d "$REPO_ROOT/gui/src-tauri" ]]; then
   REPO_VALID=1
 fi
@@ -590,9 +590,9 @@ if [[ -n "$WORKSPACE" ]]; then
       "$resolved" >&2
     exit 1
   fi
-  if [[ ! -e "$resolved/.git" || ! -f "$resolved/pyproject.toml" ||
-    -L "$resolved/pyproject.toml" || ! -d "$resolved/allaganeye" ]]; then
-    printf 'ERROR: refusing non-Allaganeye workspace (missing .git/pyproject.toml/allaganeye): %s\n' \
+  if [[ ! -e "$resolved/.git" || ! -f "$resolved/Cargo.toml" ||
+    -L "$resolved/Cargo.toml" || ! -d "$resolved/crates/allaganeye-cli" ]]; then
+    printf 'ERROR: refusing non-Allaganeye workspace (missing .git/Cargo.toml/crates/allaganeye-cli): %s\n' \
       "$resolved" >&2
     exit 1
   fi

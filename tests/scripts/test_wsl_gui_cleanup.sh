@@ -51,8 +51,8 @@ FAKE_HOME="$WORK/home"
 FAKE_TMP="$WORK/tmp"
 FAKE_REPO="$WORK/repo"
 mkdir -p "$FAKE_HOME" "$FAKE_TMP" "$FAKE_REPO/scripts" \
-  "$FAKE_REPO/allaganeye" "$FAKE_REPO/gui/src-tauri"
-printf '[project]\nname = "allaganeye"\n' > "$FAKE_REPO/pyproject.toml"
+  "$FAKE_REPO/crates/allaganeye-cli" "$FAKE_REPO/gui/src-tauri"
+printf '[workspace]\n' > "$FAKE_REPO/Cargo.toml"
 cp "$ORIG_SCRIPT" "$FAKE_REPO/scripts/wsl-gui-cleanup.sh"
 REPO_SCRIPT="$FAKE_REPO/scripts/wsl-gui-cleanup.sh"
 cp "$PROJECT_ROOT/scripts/wsl-gui-e2e.sh" "$FAKE_REPO/scripts/wsl-gui-e2e.sh"
@@ -495,8 +495,8 @@ rm -rf -- "$COPY_ROOT/gui"
 # 10. Workspace guards (using /tmp copy so REPO_ROOT is not the target).
 # ---------------------------------------------------------------------------
 WS="$FAKE_HOME/valid-ws"
-mkdir -p "$WS/.git" "$WS/allaganeye"
-printf '[project]\n' > "$WS/pyproject.toml"
+mkdir -p "$WS/.git" "$WS/crates/allaganeye-cli"
+printf '[workspace]\n' > "$WS/Cargo.toml"
 if bash "$COPY_SCRIPT" --workspace "$WS" > "$OUT" 2>&1; then
   check "valid workspace dry-run keeps dir" '[[ -d "$WS" ]]'
   check "valid workspace dry-run reported" 'grep -q "would remove workspace" "$OUT"'
@@ -510,8 +510,8 @@ else
 fi
 
 WS_LINK="$FAKE_HOME/ws-link"
-mkdir -p "$WS_LINK/.git" "$WS_LINK/allaganeye"
-printf '[project]\n' > "$WS_LINK/pyproject.toml"
+mkdir -p "$WS_LINK/.git" "$WS_LINK/crates/allaganeye-cli"
+printf '[workspace]\n' > "$WS_LINK/Cargo.toml"
 ln -s "$WS_LINK" "$FAKE_HOME/ws-symlink"
 if bash "$COPY_SCRIPT" --apply --workspace "$FAKE_HOME/ws-symlink" > "$OUT" 2>&1; then
   fail "symlink workspace should fail"
@@ -527,11 +527,11 @@ rm -f -- "$FAKE_HOME/ws-symlink"
 
 BAD_WS="$FAKE_HOME/not-checkout"
 mkdir -p "$BAD_WS/.git"
-printf '[project]\n' > "$BAD_WS/pyproject.toml"
+printf '[workspace]\n' > "$BAD_WS/Cargo.toml"
 if bash "$COPY_SCRIPT" --apply --workspace "$BAD_WS" > "$OUT" 2>&1; then
-  fail "workspace missing allaganeye/ should fail"
+  fail "workspace missing crates/allaganeye-cli should fail"
 else
-  check "workspace missing allaganeye/ rejected" 'grep -q "missing .git/pyproject.toml/allaganeye" "$OUT" && [[ -d "$BAD_WS" ]]'
+  check "workspace missing crates/allaganeye-cli rejected" 'grep -q "missing .git/Cargo.toml/crates/allaganeye-cli" "$OUT" && [[ -d "$BAD_WS" ]]'
 fi
 rm -rf -- "$BAD_WS"
 
@@ -571,51 +571,53 @@ fi
 E2E_WORK="$WORK/e2e-stub"
 E2E_REPO="$E2E_WORK/repo"
 STUB_BIN="$E2E_WORK/bin"
-mkdir -p "$E2E_REPO/scripts/e2e" "$E2E_REPO/.venv/bin" \
+mkdir -p "$E2E_REPO/scripts/e2e" \
   "$E2E_REPO/gui/src-tauri" "$E2E_REPO/target/debug" "$E2E_REPO/gui/node_modules" \
-  "$E2E_REPO/tests/fixtures" "$E2E_REPO/allaganeye" "$STUB_BIN" \
+  "$E2E_REPO/tests/fixtures" "$E2E_REPO/crates/allaganeye-cli" "$STUB_BIN" \
   "$E2E_WORK/outside"
-printf '[project]\n' > "$E2E_REPO/pyproject.toml"
+printf '[workspace]\n' > "$E2E_REPO/Cargo.toml"
 cp "$PROJECT_ROOT/scripts/wsl-gui-e2e.sh" "$E2E_REPO/scripts/wsl-gui-e2e.sh"
-cp "$PROJECT_ROOT/scripts/e2e/prepare_workflow.py" \
-  "$E2E_REPO/scripts/e2e/prepare_workflow.py"
+cp "$PROJECT_ROOT/scripts/e2e/prepare-workflow.mjs" \
+  "$E2E_REPO/scripts/e2e/prepare-workflow.mjs"
 printf 'dummy' > "$E2E_REPO/target/debug/allaganeye-gui"
 chmod +x "$E2E_REPO/target/debug/allaganeye-gui"
+printf 'dummy' > "$E2E_REPO/target/debug/allaganeye"
+chmod +x "$E2E_REPO/target/debug/allaganeye"
 printf 'dummy' > "$E2E_REPO/tests/fixtures/smoke_3s.mp4"
 printf 'real-fixture' > "$E2E_WORK/outside/video.mp4"
 
-cat > "$E2E_REPO/.venv/bin/python3" <<'PY' || true
-#!/usr/bin/env bash
-if [[ "${1:-}" == "-c" ]]; then
-  exit 0
-fi
-video=""
-while (( $# > 0 )); do
-  if [[ "$1" == "--video" ]]; then
-    shift
-    video="${1:-}"
-  fi
-  shift || true
-done
-if [[ -n "$video" ]]; then
-  exists=0
-  if [[ -f "$video" ]]; then exists=1; fi
-  printf '%s exists=%s\n' "$video" "$exists" > "$E2E_TEST_LOG.prepare_video"
-fi
-exit 0
-PY
-chmod +x "$E2E_REPO/.venv/bin/python3"
 cat > "$STUB_BIN/node" <<'SH' || true
 #!/usr/bin/env bash
 if [[ "${1:-}" == "-p" ]]; then
   printf '22\n'
   exit 0
 fi
-printf 'workflow=%s\nworkflow_dir=%s\nfixture=%s\npython3=%s\n' \
+if [[ "${1:-}" == *prepare-workflow.mjs ]]; then
+  shift
+  video=""
+  while (( $# > 0 )); do
+    if [[ "$1" == "--video" ]]; then
+      shift
+      video="${1:-}"
+    fi
+    shift || true
+  done
+  if [[ -n "$video" ]]; then
+    exists=0
+    if [[ -f "$video" ]]; then exists=1; fi
+    printf '%s exists=%s\n' "$video" "$exists" > "$E2E_TEST_LOG.prepare_video"
+  fi
+  exit 0
+fi
+cli_staged=0
+if [[ -n "${AE_E2E_APP_BIN:-}" && -x "$(dirname "$AE_E2E_APP_BIN")/allaganeye" ]]; then
+  cli_staged=1
+fi
+printf 'workflow=%s\nworkflow_dir=%s\nfixture=%s\ncli_staged=%s\n' \
   "${AE_E2E_WORKFLOW-__unset__}" \
   "${AE_E2E_WORKFLOW_DIR-__unset__}" \
   "${AE_E2E_FIXTURE-__unset__}" \
-  "$(command -v python3 2>/dev/null || printf '__missing__')" > "$E2E_TEST_LOG.node_env"
+  "$cli_staged" > "$E2E_TEST_LOG.node_env"
 exit 0
 SH
 cat > "$STUB_BIN/ffprobe" <<'SH' || true
@@ -662,6 +664,8 @@ if PATH="$STUB_BIN:$PATH" E2E_TEST_LOG="$E2E_TEST_LOG" \
     'grep -q "^workflow_dir=$FAKE_TMP/allaganeye-wsl-e2e\..*/workflow$" "$E2E_TEST_LOG.node_env"'
   check "workflow passes staged fixture to node" \
     'grep -q "^fixture=$FAKE_TMP/allaganeye-wsl-e2e\..*/video\.mp4$" "$E2E_TEST_LOG.node_env"'
+  check "workflow stages Rust CLI beside GUI binary" \
+    'grep -qx "cli_staged=1" "$E2E_TEST_LOG.node_env"'
   check "workflow leaves source fixture directory untouched" \
     '[[ ! -e "$E2E_WORK/outside/video_allaganeye" ]]'
 else
@@ -681,81 +685,55 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 13. wsl-gui-e2e.sh resolves .venv from main repo when run in a git worktree.
+# 13. wsl-gui-e2e.sh runs --workflow without .venv and requires Rust CLI.
 # ---------------------------------------------------------------------------
 WT_MAIN="$E2E_WORK/wt main"
 WT_LINKED="$E2E_WORK/wt linked"
-mkdir -p "$WT_MAIN/scripts/e2e" "$WT_MAIN/.venv/bin" \
+mkdir -p "$WT_MAIN/scripts/e2e" \
   "$WT_MAIN/gui/src-tauri" "$WT_MAIN/target/debug" "$WT_MAIN/gui/node_modules" \
-  "$WT_MAIN/tests/fixtures" "$WT_MAIN/allaganeye"
-printf '[project]\n' > "$WT_MAIN/pyproject.toml"
+  "$WT_MAIN/tests/fixtures" "$WT_MAIN/crates/allaganeye-cli"
+printf '[workspace]\n' > "$WT_MAIN/Cargo.toml"
 cp "$PROJECT_ROOT/scripts/wsl-gui-e2e.sh" "$WT_MAIN/scripts/wsl-gui-e2e.sh"
-cp "$PROJECT_ROOT/scripts/e2e/prepare_workflow.py" \
-  "$WT_MAIN/scripts/e2e/prepare_workflow.py"
+cp "$PROJECT_ROOT/scripts/e2e/prepare-workflow.mjs" \
+  "$WT_MAIN/scripts/e2e/prepare-workflow.mjs"
 printf 'dummy' > "$WT_MAIN/tests/fixtures/smoke_3s.mp4"
-cp "$E2E_REPO/.venv/bin/python3" "$WT_MAIN/.venv/bin/python3"
-chmod +x "$WT_MAIN/.venv/bin/python3"
 
 git -C "$WT_MAIN" init -q
 git -C "$WT_MAIN" config user.email "test@example.com"
 git -C "$WT_MAIN" config user.name "Test"
-git -C "$WT_MAIN" add pyproject.toml scripts/wsl-gui-e2e.sh \
-  scripts/e2e/prepare_workflow.py tests/fixtures/smoke_3s.mp4
+git -C "$WT_MAIN" add Cargo.toml scripts/wsl-gui-e2e.sh \
+  scripts/e2e/prepare-workflow.mjs tests/fixtures/smoke_3s.mp4
 git -C "$WT_MAIN" commit -q -m "init"
 git -C "$WT_MAIN" worktree add -q -b wt-branch "$WT_LINKED"
-mkdir -p "$WT_LINKED/allaganeye" "$WT_LINKED/gui/src-tauri" "$WT_LINKED/target/debug" \
+mkdir -p "$WT_LINKED/crates/allaganeye-cli" "$WT_LINKED/gui/src-tauri" "$WT_LINKED/target/debug" \
   "$WT_LINKED/gui/node_modules"
 printf 'dummy' > "$WT_LINKED/target/debug/allaganeye-gui"
 chmod +x "$WT_LINKED/target/debug/allaganeye-gui"
+printf 'dummy' > "$WT_LINKED/target/debug/allaganeye"
+chmod +x "$WT_LINKED/target/debug/allaganeye"
 
-# shellcheck disable=SC2034 # referenced inside eval'd check() expressions below.
-WT_MAIN_REAL="$(cd -- "$WT_MAIN" && pwd -P)"
-# shellcheck disable=SC2034 # referenced inside eval'd check() expressions below.
-WT_LINKED_REAL="$(cd -- "$WT_LINKED" && pwd -P)"
-
-# 13a: worktree falls back to main repo .venv even with spaces & bogus GIT_DIR.
+# 13a: linked worktree runs --workflow cleanly with zero .venv.
 E2E_TEST_LOG="$E2E_WORK/run-worktree.log"
 if PATH="$STUB_BIN:$PATH" E2E_TEST_LOG="$E2E_TEST_LOG" \
   GIT_DIR="$E2E_WORK/nonexistent.git" GIT_COMMON_DIR="$E2E_WORK/nonexistent.git" \
   bash "$WT_LINKED/scripts/wsl-gui-e2e.sh" --workflow \
   --fixture "$E2E_WORK/outside/video.mp4" --skip-build > "$OUT" 2>&1; then
-  check "worktree resolves main repo .venv for workflow" \
+  check "worktree runs workflow without .venv" \
     'grep -qx "workflow=1" "$E2E_TEST_LOG.node_env"'
-  check "worktree puts main repo .venv/bin/python3 first on PATH" \
-    'grep -qxF "python3=$WT_MAIN_REAL/.venv/bin/python3" "$E2E_TEST_LOG.node_env"'
-  check "worktree does not require local .venv" \
-    '[[ ! -e "$WT_LINKED/.venv" ]]'
+  check "worktree stages Rust CLI beside GUI binary" \
+    'grep -qx "cli_staged=1" "$E2E_TEST_LOG.node_env"'
 else
   fail "worktree e2e workflow stub exited non-zero: $(cat "$OUT")"
 fi
 
-# 13b: worktree-local .venv takes precedence over main repo .venv.
-mkdir -p "$WT_LINKED/.venv/bin"
-cp "$E2E_REPO/.venv/bin/python3" "$WT_LINKED/.venv/bin/python3"
-chmod +x "$WT_LINKED/.venv/bin/python3"
-E2E_TEST_LOG="$E2E_WORK/run-worktree-local.log"
-if PATH="$STUB_BIN:$PATH" E2E_TEST_LOG="$E2E_TEST_LOG" \
-  bash "$WT_LINKED/scripts/wsl-gui-e2e.sh" --workflow \
-  --fixture "$E2E_WORK/outside/video.mp4" --skip-build > "$OUT" 2>&1; then
-  check "worktree local .venv overrides main repo .venv" \
-    'grep -qxF "python3=$WT_LINKED_REAL/.venv/bin/python3" "$E2E_TEST_LOG.node_env"'
-else
-  fail "worktree-local e2e workflow stub exited non-zero: $(cat "$OUT")"
-fi
-rm -rf -- "$WT_LINKED/.venv"
-
-# 13c: non-git subdir inside a git repo does NOT inherit parent repo's .venv.
-NESTED_NONGIT="$WT_MAIN/nested-copy"
-mkdir -p "$NESTED_NONGIT/scripts/e2e" "$NESTED_NONGIT/allaganeye" \
-  "$NESTED_NONGIT/gui/src-tauri" "$NESTED_NONGIT/target/debug" "$NESTED_NONGIT/gui/node_modules"
-printf '[project]\n' > "$NESTED_NONGIT/pyproject.toml"
-cp "$PROJECT_ROOT/scripts/wsl-gui-e2e.sh" "$NESTED_NONGIT/scripts/wsl-gui-e2e.sh"
+# 13b: --workflow --skip-build fails closed when Rust CLI binary is missing.
+rm -f -- "$WT_LINKED/target/debug/allaganeye"
 if PATH="$STUB_BIN:$PATH" \
-  bash "$NESTED_NONGIT/scripts/wsl-gui-e2e.sh" --workflow --skip-build > "$OUT" 2>&1; then
-  fail "non-git copy under git repo should not inherit parent .venv"
+  bash "$WT_LINKED/scripts/wsl-gui-e2e.sh" --workflow --skip-build > "$OUT" 2>&1; then
+  fail "workflow without Rust CLI binary should fail"
 else
-  check "non-git copy rejects missing local .venv instead of walking up" \
-    'grep -q "ERROR: --workflow requires .*nested-copy/.venv/bin/python3" "$OUT"'
+  check "workflow rejects missing Rust CLI binary" \
+    'grep -q "ERROR: --workflow requires built Rust CLI binary" "$OUT"'
 fi
 
 for pid in "${LIVE_PIDS[@]:-}"; do
