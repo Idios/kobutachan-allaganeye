@@ -2882,12 +2882,13 @@ describe('ClipsScreen digest and video options (#1228)', () => {
     const user = userEvent.setup();
     renderWithDigestHighlights();
     await user.selectOptions(screen.getByTestId('clips-digest-order'), 'score');
-    cleanup();
 
-    renderClips(
-      {},
-      { metadataPatch: { highlights: undefined } },
-    );
+    // Keep the same mounted component so local digestOrder stays 'score'.
+    act(() => {
+      useMetadataStore.setState((s) => ({
+        metadata: s.metadata ? { ...s.metadata, highlights: undefined } : null,
+      }));
+    });
     expect(screen.getByTestId('clips-digest-row')).toBeInTheDocument();
     expect(screen.queryByTestId('clips-digest-order')).not.toBeInTheDocument();
 
@@ -2952,6 +2953,21 @@ describe('ClipsScreen digest and video options (#1228)', () => {
       },
     );
     expect(screen.getByTestId('clips-top-empty')).toBeInTheDocument();
+    expect(screen.getByTestId('clips-cut-digest')).toBeDisabled();
+
+    cleanup();
+    renderClips({}, { events: [] });
+    expect(screen.queryByTestId('clips-digest-row')).not.toBeInTheDocument();
+
+    cleanup();
+    renderWithDigestHighlights();
+    act(() => {
+      useMetadataStore.setState({ dirty: true });
+    });
+    expect(screen.getByTestId('clips-cut-digest')).toBeDisabled();
+
+    cleanup();
+    renderWithDigestHighlights({ status: 'running' });
     expect(screen.getByTestId('clips-cut-digest')).toBeDisabled();
   });
 

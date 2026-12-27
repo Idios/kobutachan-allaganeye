@@ -571,14 +571,14 @@ export function ClipsScreen() {
     }
   }
 
-  async function cutOne(
+  function cutOne(
     position: number,
     rank: boolean,
     top: number | null = null,
-  ): Promise<void> {
+  ): void {
     // ボタンは formError / 実行中で無効なので、ここでの検証は行わない
     // (到達しない分岐を残すと mutation の未到達コードになる、ae-eval4 N24)。
-    await executeCut(
+    void executeCut(
       {
         type: 'one',
         position,
@@ -594,9 +594,9 @@ export function ClipsScreen() {
    * 上位 N 件をまとめて切り抜く (#1229 review 1-2)。CLI の `--rank --top N` に
    * 委ねるので、GUI の一覧と同じハイライトが同じ順で選ばれる (T1.9)。
    */
-  async function cutTop(): Promise<void> {
+  function cutTop(): void {
     if (topCount === null) return;
-    await executeCut(
+    void executeCut(
       {
         type: 'top',
         count: topCount,
@@ -611,8 +611,8 @@ export function ClipsScreen() {
    * `hasHighlights` 時は `topCount` の有無に関わらず `rank: true` を送り、
    * 画面表示と CLI の計画単位を一致させる (#1230 A1)。
    */
-  async function cutDigest(): Promise<void> {
-    await executeCut(
+  function cutDigest(): void {
+    void executeCut(
       {
         type: 'digest',
         rank: hasHighlights,
@@ -940,7 +940,7 @@ export function ClipsScreen() {
             <button
               type="button"
               className={screenLayout.secondaryButtonCompact}
-              onClick={() => void cutTop()}
+              onClick={() => cutTop()}
               disabled={runDisabled || runningHere || topCount === null}
               data-testid="clips-cut-top"
             >
@@ -979,7 +979,7 @@ export function ClipsScreen() {
             <button
               type="button"
               className={screenLayout.secondaryButtonCompact}
-              onClick={() => void cutDigest()}
+              onClick={() => cutDigest()}
               disabled={
                 runDisabled ||
                 runningHere ||
@@ -1339,7 +1339,7 @@ export function ClipsScreen() {
                           type="button"
                           className={styles.cutButton}
                           onClick={() =>
-                            void cutOne(
+                            cutOne(
                               position,
                               highlightView !== null,
                               topCount,
