@@ -882,13 +882,16 @@ describe('ClipRangeView', () => {
     expect(screen.queryByTestId('clip-range-clear-override')).not.toBeInTheDocument();
     third.unmount();
 
-    // unlinked (not editable) hides it
+    // unlinked (not editable) hides it even when scopePositions carries an override
+    setupMetadata({ clip_start: 3010, clip_end: 3031.5 });
     useAppStateStore.getState().setClipRange({
       start: CLIP_START,
       end: CLIP_END,
       matchIndex: MATCH_INDEX,
       position: null,
       baseline: null,
+      scope: 'highlight',
+      scopePositions: [1],
     });
     render(<ClipRangeView />);
     expect(screen.queryByTestId('clip-range-clear-override')).not.toBeInTheDocument();

@@ -1988,6 +1988,9 @@ describe('ClipsScreen L6 scores (#135)', () => {
     ];
     renderClips({}, { events, metadataPatch: { highlights: tied } });
     // highlightView sorts equal-score units by start ascending (pos 2 @ 100 is #1).
+    expect(
+      screen.getAllByTestId(/clips-candidate-/).map((el) => el.getAttribute('data-testid')),
+    ).toEqual(['clips-candidate-2', 'clips-candidate-1']);
     expect(screen.getByTestId('clips-score-2')).toHaveTextContent('#1');
     expect(screen.getByTestId('clips-score-1')).toHaveTextContent('#2');
   });
@@ -2014,14 +2017,16 @@ describe('ClipsScreen L6 scores (#135)', () => {
     await user.type(gapInput, '-1');
     await user.click(screen.getByTestId('clips-preview-1'));
     expect(screen.getByTestId('clips-margins-error')).toBeInTheDocument();
-    await user.clear(preInput);
-    await user.type(preInput, '6');
-    expect(useAppStateStore.getState().clipMargins.pre).toBe(5);
-
-    // Editing gap clears marginsError.
+    // Editing gap clears marginsError directly (before touching pre).
     await user.clear(gapInput);
     await user.type(gapInput, '8');
     expect(screen.queryByTestId('clips-margins-error')).not.toBeInTheDocument();
+
+    await user.clear(gapInput);
+    await user.type(gapInput, '-1');
+    await user.clear(preInput);
+    await user.type(preInput, '6');
+    expect(useAppStateStore.getState().clipMargins.pre).toBe(5);
 
     // With highlights and invalid hidden gap, pre updates while gap keeps prior valid value,
     // and both cut and preview stay usable.
@@ -2043,14 +2048,39 @@ describe('ClipsScreen L6 scores (#135)', () => {
   it('snapshots single-clip numbering with bundled events, multi-match order, and identical starts', async () => {
     const user = userEvent.setup();
     const events: HighlightEvent[] = [
-      // Match 2 event first in events[] (match 2 spans 1129.5 - 2089.375)
-      { ...EVENTS[0], match_index: 2, timestamp: 1200, end: 1201 },
-      // Match 1: two events bundled into one clip [190, 211]
-      { ...EVENTS[0], match_index: 1, timestamp: 200, end: 201 },
-      { ...EVENTS[0], match_index: 1, timestamp: 202, end: 203 },
-      // Match 1: two manual clips with identical start 400 and distinct ends 430 vs 420
-      { ...EVENTS[0], match_index: 1, timestamp: 405, end: 406, clip_start: 400, clip_end: 430 },
-      { ...EVENTS[0], match_index: 1, timestamp: 405, end: 406, clip_start: 400, clip_end: 420 },
+      // Match 2 sits earlier on the timeline (0-400) than Match 1 (500-900) so matchIndex vs start differ.
+      { ...EVENTS[0], match_index: 2, timestamp: 100, end: 101 },
+      // Match 1: two events bundled into one clip [540, 561]
+      { ...EVENTS[0], match_index: 1, timestamp: 550, end: 551 },
+      { ...EVENTS[0], match_index: 1, timestamp: 552, end: 553 },
+      // Match 1: clip [600, 800] (earlier start, later end), [650, 700] (later start, earlier end), and [600, 750] (same start 600, earlier end)
+      { ...EVENTS[0], match_index: 1, timestamp: 655, end: 656, clip_start: 600, clip_end: 800 },
+      { ...EVENTS[0], match_index: 1, timestamp: 655, end: 656, clip_start: 650, clip_end: 700 },
+      { ...EVENTS[0], match_index: 1, timestamp: 655, end: 656, clip_start: 600, clip_end: 750 },
+    ];
+    const customMatches = [
+      {
+        index: 1,
+        start_time: 500,
+        end_time: 900,
+        start_display: '08:20',
+        end_display: '15:00',
+        duration: 400,
+        duration_display: '6m40s',
+        type: 'fl_match' as const,
+        output_file: 'output/match_001.mp4',
+      },
+      {
+        index: 2,
+        start_time: 0,
+        end_time: 400,
+        start_display: '00:00',
+        end_display: '06:40',
+        duration: 400,
+        duration_display: '6m40s',
+        type: 'fl_match' as const,
+        output_file: 'output/match_002.mp4',
+      },
     ];
     mockInvoke.mockImplementation((cmd: string) => {
       if (cmd === 'get_metadata_mtime') return Promise.resolve(42);
@@ -2059,8 +2089,8 @@ describe('ClipsScreen L6 scores (#135)', () => {
       }
       return Promise.resolve(undefined);
     });
-    renderClips({}, { events, metadataPatch: { highlights: undefined } });
-    // Order: match1 [190,211] (#1, bundled pos 2+3), match1 [400,420] (#2, pos 5), match1 [400,430] (#3, pos 4), match2 (#4, pos 1).
+    renderClips({}, { events, metadataPatch: { highlights: undefined, matches: customMatches } });
+    // Order: match1 [540,561] (#1, pos 2+3), [600,750] (#2, pos 6), [600,800] (#3, pos 4), [650,700] (#4, pos 5), match2 [90,111] (#5, pos 1).
     await user.click(screen.getByTestId('clips-cut-4'));
     await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('start_clips', expect.anything()));
     act(() => {
@@ -2071,7 +2101,7 @@ describe('ClipsScreen L6 scores (#135)', () => {
         failures: [{ matchIndex: 3, message: 'err3' }],
       });
     });
-    expect(screen.getByTestId('clips-failures')).toHaveTextContent('クリップ #3（KO 00:06:45）: err3');
+    expect(screen.getByTestId('clips-failures')).toHaveTextContent('クリップ #3（KO 00:10:55）: err3');
 
     await user.click(screen.getByTestId('clips-cut-1'));
     await waitFor(() =>
@@ -2087,10 +2117,10 @@ describe('ClipsScreen L6 scores (#135)', () => {
         status: 'complete',
         metadataPath: METADATA_PATH,
         result: { success: 0, failure: 1, skipped: 0, cancelled: false, output_paths: [] },
-        failures: [{ matchIndex: 4, message: 'err4' }],
+        failures: [{ matchIndex: 5, message: 'err5' }],
       });
     });
-    expect(screen.getByTestId('clips-failures')).toHaveTextContent('クリップ #4（KO 00:20:00）: err4');
+    expect(screen.getByTestId('clips-failures')).toHaveTextContent('クリップ #5（KO 00:01:40）: err5');
   });
 
   it('passes top limit into failure label snapshot for single highlight cut', async () => {
