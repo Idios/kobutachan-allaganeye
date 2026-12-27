@@ -97,7 +97,7 @@ cd gui && find src -name '*.test.ts' -o -name '*.test.tsx' | wc -l
 
 ## CI 構成
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) に 17 ジョブが定義されている:
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) に 18 ジョブが定義されている:
 
 | ジョブ | OS | 役割 |
 | --- | --- | --- |
@@ -118,6 +118,7 @@ cd gui && find src -name '*.test.ts' -o -name '*.test.tsx' | wc -l
 | `changelog-style` | ubuntu-latest | CHANGELOG entry の記述規約検査 (内部用語 / `### Internal` 節、#952) |
 | `shellcheck` | ubuntu-latest | シェルスクリプトの静的検査 |
 | `installer-pester` | windows-latest | `scripts/build-portable-zip.ps1` の Pester テスト |
+| `obs-plugin-windows` | windows-latest | `obs-plugin/` の MSVC `/W4` CMake ビルド検証（および `--probe-startup` 実測） |
 
 `gui-rust` が Windows runner なのは **L2 の Windows 専用ターゲット (#451) に合わせるため**。`gui-frontend` を ubuntu 分離しているのはコスト最適化 (Windows runner は低速)。
 
