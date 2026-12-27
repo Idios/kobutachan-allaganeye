@@ -66,3 +66,77 @@ test('obs-plugin/scripts/Setup-Obs33Deps.ps1 pins immutable deps and avoids shel
   assert.ok(!cmdLines[0].includes('$defPath'));
   assert.ok(!cmdLines[0].includes('$DepsRoot'));
 });
+
+test('obs-plugin/CMakeLists.txt derives version from manifest.json and targets C++20 production core', () => {
+  const cmake = readUtf8('obs-plugin/CMakeLists.txt');
+  assert.match(cmake, /string\(JSON\s+AE_OBS_VERSION\s+GET\s+"\$\{AE_MANIFEST_JSON\}"\s+version\)/);
+  assert.match(cmake, /project\(allaganeye-obs\s+VERSION\s+"\$\{AE_OBS_NUMERIC_VERSION\}"\s+LANGUAGES\s+CXX\)/);
+  assert.match(cmake, /set\(CMAKE_CXX_STANDARD\s+20\)/);
+  assert.match(cmake, /\.\.\/crates\/allaganeye-obs-core\/include/);
+  assert.match(cmake, /Qt6::Widgets/);
+  assert.match(cmake, /obs\.lib/);
+  assert.match(cmake, /obs-frontend-api\.lib/);
+  assert.match(cmake, /\$\{RUST_CORE_LIB\}/);
+  assert.match(cmake, /\/utf-8\s+\/W4/);
+  assert.doesNotMatch(cmake, /\bpoc\b/i);
+});
+
+test('obs-plugin/src matches all ae_obs_* C-ABI declarations and drops PoC/Option 2 artifacts', () => {
+  const header = readUtf8('crates/allaganeye-obs-core/include/allaganeye_obs.h');
+  const declared = new Set([...header.matchAll(/\b(ae_obs_[a-z0-9_]+)\s*\(/g)].map((m) => m[1]));
+  assert.equal(declared.size, 14);
+
+  const mainCpp = readUtf8('obs-plugin/src/plugin-main.cpp');
+  const dockHpp = readUtf8('obs-plugin/src/dock-widget.hpp');
+  const dockCpp = readUtf8('obs-plugin/src/dock-widget.cpp');
+  const combined = [mainCpp, dockHpp, dockCpp].join('\n');
+
+  const used = new Set([...combined.matchAll(/\b(ae_obs_[a-z0-9_]+)\s*\(/g)].map((m) => m[1]));
+  for (const sym of used) {
+    assert.ok(declared.has(sym), `undeclared symbol used in obs-plugin/src: ${sym}`);
+  }
+  for (const sym of declared) {
+    assert.ok(used.has(sym), `declared C-ABI symbol unused in obs-plugin/src: ${sym}`);
+  }
+
+  for (const banned of [
+    'ae_poc',
+    'AePocHandle',
+    'allaganeye_obs_poc',
+    'get_poc_metrics',
+    'option2',
+    'g_last_callback_us',
+    'PR 4-1 PoC',
+  ]) {
+    assert.ok(!combined.includes(banned), `forbidden PoC residue found: ${banned}`);
+  }
+
+  for (const token of [
+    'std::max<long long>',
+    'VIDEO_FORMAT_Y800',
+    'VIDEO_RANGE_FULL',
+    'ae_obs_record_callback_us',
+    'QPointer<AllaganEyeDock>',
+  ]) {
+    assert.ok(mainCpp.includes(token), `missing in plugin-main.cpp: ${token}`);
+  }
+
+  for (const vendorReq of ['get_state', 'set_config', 'process_file', 'cancel_all', 'get_metrics']) {
+    assert.match(mainCpp, new RegExp(`obs_websocket_vendor_register_request\\(g_vendor, "${vendorReq}"`));
+    assert.match(mainCpp, new RegExp(`obs_websocket_vendor_unregister_request\\(g_vendor, "${vendorReq}"`));
+  }
+
+  for (const token of [
+    'integrity_error',
+    'sizeMismatch',
+    'logPath',
+    'manifestError',
+    'mode_fallback_notice',
+    'add_chapters',
+    'setRange(1, 50)',
+  ]) {
+    assert.ok(dockCpp.includes(token), `missing in dock-widget.cpp: ${token}`);
+  }
+  assert.match(dockCpp, /takeCoreString\(ae_obs_set_config_json\(/);
+  assert.match(dockCpp, /takeCoreString\(ae_obs_process_file_json\(/);
+});
