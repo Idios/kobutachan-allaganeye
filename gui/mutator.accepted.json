@@ -27,6 +27,10 @@
     "reason": "unreachable: drag 終了時の setDragCur(null) は観測不能。dragCur は dragStart が非 null の間しか読まれず、次の mousedown ハンドラが dragStart と dragCur を同時に上書きする。#1180 はこの箇所を「残す」に分類している（削除予定ではない）",
     "where": "src/screens/MinimapScreen.tsx:317:5 setDragCur(null); -> ;"
   },
+  "138sgmfhm52": {
+    "reason": "equivalent: canOverwriteRetry は displayedStatus === 'error' の描画ブロック内でのみ参照されるため true にしても観測結果が変わらない",
+    "where": "src/screens/ClipsScreen.tsx:386:5 displayedStatus === 'error' -> true"
+  },
   "13xpd8erbpi": {
     "reason": "synthesizeFrames: count<=0 を false / count<0 にしても for (i<count) が走らないので結果は [] のまま (equivalent)",
     "where": "src/components/FrameStrip.tsx:77:7 count <= 0 -> false"
@@ -59,6 +63,10 @@
     "reason": "equivalent: workers の onChange は parseInt 後に n >= 0 と n > 0 のどちらでも n === 0 のときに 0 を渡すため挙動が同じ（'-0' 入力の -0 差も UI 表示・JSON 出力では '0' として同一）",
     "where": "src/screens/DetectionParamsPanel.tsx:326:50 n >= 0 -> n > 0"
   },
+  "17cufws3k1y": {
+    "reason": "unreachable defensive: canSave が Number.isFinite(startT) && Number.isFinite(endT) を検査し保存ボタンが disabled={!canSave} のため、初期 useState や handleReset が applyStart/applyEnd を経由しなくても UI から handleSave の早期リターンには到達しない",
+    "where": "src/screens/ClipRangeView.tsx:317:9 !Number.isFinite(startT) || !Number.isFinite(endT) -> (!Number.isFinite(startT) && !Number.isFinite(endT))"
+  },
   "17iqwnrczgv": {
     "reason": "equivalent: with the original a.end <= b.start skip, boundary can equal both a.end and b.start only when they are equal, which is already skipped, so the clause is unreachable.",
     "where": "src/utils/clipWindow.ts:893:35 a.end === boundary && b.start === boundary -> false"
@@ -67,9 +75,21 @@
     "reason": "unreachable: the apply button is disabled whenever filePath is null - isSample (filePath === null and metadata !== null) is part of applyDisabled, and a null metadata returns early - so handleApply's if (filePath) false branch cannot be entered from the UI.",
     "where": "src/screens/PreviewScreen.tsx:615:9 filePath -> true"
   },
+  "17kk6zecqs1": {
+    "reason": "equivalent: hasHighlights が真のときは highlightView が常に非 null になり、hasHighlights が偽のときは normalizedHighlights も空になって highlightScores.get(position) が undefined になるためこの title 分岐には到達しない",
+    "where": "src/screens/ClipsScreen.tsx:1281:35 `ハイライトスコア ${score.score.toFixed(3)} / ハイライト順位 #${score.rank}` -> ``"
+  },
+  "17qv4nogshm": {
+    "reason": "equivalent: isSample が偽で editable も真のとき editDisabledReason は参照されない（disable される操作自体が存在しない）ため真にしても観測されない",
+    "where": "src/screens/ClipRangeView.tsx:200:7 !editable -> true"
+  },
   "17sjb13s3fp": {
     "reason": "equivalent: finite で後続の Number.isFinite が number 以外（undefined/null/string 等）に false を返すため、typeof 判定を除いても戻り値は変わらない",
     "where": "src/utils/clipWindow.ts:37:10 typeof value === 'number' -> true"
+  },
+  "17w6pkrbjbx": {
+    "reason": "unreachable defensive: targetGroup は ordered 内に必ず存在するため clipNumber は常に 1 以上になり早期リターンへ到達しない",
+    "where": "src/screens/ClipsScreen.tsx:492:9 clipNumber <= 0 -> false"
   },
   "17znbtsl0ub": {
     "reason": "equivalent: handleCloseRequested は空依存の useCallback で初回から不変のため useEffect の依存配列を空にしても購読の再登録は変わらない",
@@ -79,9 +99,17 @@
     "reason": "equivalent: server is only read via .length>0 and rest.slice(0,idx) is non-empty whenever idx>0 (the only reachable case), same as rest",
     "where": "src/utils/path.ts:82:20 rest.slice(0, idx) -> rest"
   },
+  "197ze74ynh8": {
+    "reason": "unreachable defensive: targetGroup は ordered 内に必ず存在するため clipNumber は常に 1 以上になり <= 0 と < 0 の差は観測されない",
+    "where": "src/screens/ClipsScreen.tsx:492:9 clipNumber <= 0 -> clipNumber < 0"
+  },
   "1b4cu2ygqj2": {
     "reason": "unreachable defensive: ログフォルダを開くボタンは logDir が真のブロック内でのみ描画されるため、!logDir の早期 return は UI 上で到達しない",
     "where": "src/components/ErrorModal.tsx:140:9 !logDir -> false"
+  },
+  "1blrny678yg": {
+    "reason": "equivalent: stepLabel は value === 0 を渡すことがないため value > 0 と value >= 0 の挙動が同じ",
+    "where": "src/screens/ClipRangeView.tsx:59:13 value > 0 -> value >= 0"
   },
   "1c324d0z86y": {
     "reason": "equivalent: pickAndProbe 開始時に phase が selecting へ遷移し ErrorCard がアンマウントされ、次のエラー表示は catch が errorHint を必ず上書きするため観測結果が変わらない",
@@ -119,6 +147,10 @@
     "reason": "unreachable defensive: status === 'running' の間は start() と reset() がともに ClipsRunActiveError で拒否されるため、listen 解決前の runId !== runSeq 経路は通常操作で到達しない",
     "where": "src/state/clipsStore.ts:267:7 unlisten(); -> ;"
   },
+  "1g5mrg88jhi": {
+    "reason": "equivalent: stale な clips-overwrite-retry 経由等で targetGroup または ev が undefined になっても、ordered.findIndex が一致せず clipNumber === 0 となり後段の clipNumber <= 0 ガードが同じ空 Map を返す",
+    "where": "src/screens/ClipsScreen.tsx:477:38 ev === undefined -> false"
+  },
   "1gaytqnvit8": {
     "reason": "equivalent: in deriveDefaultOutDir, when idx === 0, slice(0, 0) returns the same empty string as the early return, so idx <= 0 and idx < 0 produce identical output.",
     "where": "src/utils/batchProgress.ts:82:7 idx <= 0 -> idx < 0"
@@ -135,6 +167,10 @@
     "reason": "masked: removing the clip-mode guard in handleKey has no observable effect. commitStart and commitEnd return early on clipMode, PreviewScreen's panes are unmounted so Space finds null video refs, and ClipRangeView's own window keydown handler preventDefaults the same keys.",
     "where": "src/screens/PreviewScreen.tsx:566:11 clipMode -> false"
   },
+  "1gs1re0b0ue": {
+    "reason": "equivalent: cancelled は displayedStatus === 'error' の描画ブロック内でのみ参照されるため true にしても観測結果が変わらない",
+    "where": "src/screens/ClipsScreen.tsx:382:5 displayedStatus === 'error' -> true"
+  },
   "1h89a2jbdm0": {
     "reason": "equivalent: pickAndProbe の末尾は await probeAndDispatch(selected) の戻り値を使わず、probeAndDispatch 内部で例外を捕捉するため await の有無で観測結果が変わらない",
     "where": "src/screens/DropScreen.tsx:216:5 await probeAndDispatch(selected) -> probeAndDispatch(selected)"
@@ -146,6 +182,10 @@
   "1hdfa5qr8v1": {
     "reason": "equivalent: fmtMatchDuration で seconds が 0 のとき 0 にクランプしても値は変わらない",
     "where": "src/utils/time.ts:114:36 seconds < 0 -> seconds <= 0"
+  },
+  "1hxm3u6se7p": {
+    "reason": "equivalent: plan.groups は整数の match_index を持つ有効イベントのみを保持するため undefined が混入しない",
+    "where": "src/screens/ClipsScreen.tsx:487:53 matchIndex === undefined -> false"
   },
   "1if6ax8najm": {
     "reason": "equivalent: when crypto is missing or randomUUID is unavailable inside generateRunId, calling crypto.randomUUID throws inside the try block and falls through to the identical fallback.",
@@ -178,6 +218,10 @@
   "1m8kew9bm2b": {
     "reason": "equivalent: after flushUpdate commits, pendingPatchRef is null, so the leftover timer callback is a no-op; any later edit clears the stale handle because the schedule effect clears debounceTimerRef.current whenever it is non-null. No observable difference.",
     "where": "src/screens/PreviewScreen.tsx:205:44 { clearTimeout(debounceTimerRef.current); debounceTimerRef.… -> {}"
+  },
+  "1mfazfhpiyp": {
+    "reason": "equivalent: diskMtime と knownMtime のどちらか一方だけ null でも直後の diskMtime !== knownMtime が真になり同じく再読込分岐へ入るため結果が同じ",
+    "where": "src/screens/ClipsScreen.tsx:640:9 diskMtime === null || knownMtime === null -> (diskMtime === null && knownMtime === null)"
   },
   "1nz903n9vox": {
     "reason": "unreachable defensive: status === 'running' の間は start() と reset() がともに IndicatorsRunActiveError で拒否されるため、listen 解決前の runId !== runSeq 経路は通常操作で到達しない",
@@ -251,6 +295,10 @@
     "reason": "equivalent: disabled=false 時に返る reason の空文字列は DisabledTooltip に無視されるため観測されない",
     "where": "src/components/RestoreButton.tsx:73:11 '' -> 'Stryker was here!'"
   },
+  "1upc44tocv1": {
+    "reason": "equivalent: stale な clips-overwrite-retry 経由等で targetGroup または ev が undefined になっても、ordered.findIndex が一致せず clipNumber === 0 となり後段の clipNumber <= 0 ガードが同じ空 Map を返す",
+    "where": "src/screens/ClipsScreen.tsx:477:9 targetGroup === undefined || ev === undefined -> (targetGroup === undefined && ev === undefined)"
+  },
   "1uu953mv9kx": {
     "reason": "equivalent: editable already implies filePath is non-null, so checking filePath separately cannot change the clear-override button visibility",
     "where": "src/screens/ClipRangeView.tsx:603:28 filePath !== null -> true"
@@ -271,6 +319,10 @@
     "reason": "unreachable defensive: status === 'running' の間は start() と reset() がともに ClipsRunActiveError で拒否されるため、listen 解決前の runId !== runSeq 経路は通常操作で到達しない",
     "where": "src/state/clipsStore.ts:265:9 runId !== runSeq -> false"
   },
+  "1y1zzs51vx": {
+    "reason": "equivalent: plan.groups に登録された pos は allEvents の有効範囲内であるためオプショナルチェーンを外しても挙動が変わらない",
+    "where": "src/screens/ClipsScreen.tsx:486:44 ?. -> ."
+  },
   "1y70py0mnzb": {
     "reason": "equivalent: cancelSelection は phase を idle へ戻すため SelectedCard はアンマウントされ、次回 selected 遷移前に probeAndDispatch が probeInfo を上書きするため変化しない",
     "where": "src/screens/DropScreen.tsx:311:5 setProbeInfo(null); -> ;"
@@ -283,9 +335,17 @@
     "reason": "equivalent: isTenSec = kind==='sec' && |value|===10. The only rows with |value|===10 are already kind 'sec', so forcing the first operand true yields identical isTenSec for every row.",
     "where": "src/screens/PreviewScreen.tsx:790:28 step.kind === 'sec' -> true"
   },
+  "1zkne3ceuqj": {
+    "reason": "equivalent: index が null または undefined のときでも matches.find は一致する match を見つけられず ?? null で null を返すため結果が同じ",
+    "where": "src/screens/ClipRangeView.tsx:134:9 index === null || index === undefined -> (index === null && index === undefined)"
+  },
   "205bqyqngv9": {
     "reason": "HTML select の先頭 option が 'original' のため、空文字を指定しても表示値・DOM value とも 'original' に解決される equivalent mutant",
     "where": "src/screens/ClipsScreen.tsx:860:54 'original' -> ''"
+  },
+  "21frs43jwpj": {
+    "reason": "equivalent: stale な clips-overwrite-retry 経由等で targetGroup または ev が undefined になっても、ordered.findIndex が一致せず clipNumber === 0 となり後段の clipNumber <= 0 ガードが同じ空 Map を返す",
+    "where": "src/screens/ClipsScreen.tsx:477:56 { return buildClipFailureLabels({}); } -> {}"
   },
   "21tut3axjyk": {
     "reason": "unreachable defensive: the indicators event list only renders after detection with metadata loaded; even with null metadata an empty array yields position null, identical to the mutant failing to match.",
@@ -299,6 +359,14 @@
     "reason": "equivalent: exportStartMs is set in the same batch as START_CLICKED and never reset, so whenever it is null the phase is idle and the `phase !== 'running'` guard in ExportScreen's elapsed-tick effect returns anyway.",
     "where": "src/screens/ExportScreen.tsx:181:9 exportStartMs === null -> false"
   },
+  "230vws7ih1d": {
+    "reason": "unreachable defensive: planRankedHighlightClips が返す clip.positions は allEvents 内の有効な 1 始まり位置のみを含むため event === undefined には到達しない",
+    "where": "src/screens/ClipsScreen.tsx:320:11 event === undefined -> false"
+  },
+  "24075s3mo31": {
+    "reason": "equivalent: stale な clips-overwrite-retry 経由等で targetGroup または ev が undefined になっても、ordered.findIndex が一致せず clipNumber === 0 となり後段の clipNumber <= 0 ガードが同じ空 Map を返す",
+    "where": "src/screens/ClipsScreen.tsx:477:9 targetGroup === undefined || ev === undefined -> false"
+  },
   "24225mneje6": {
     "reason": "unreachable defensive: clear-override button is disabled while applying is true, so the synchronous store guard only prevents same-tick re-entry before re-render",
     "where": "src/screens/ClipRangeView.tsx:382:9 prev.applying -> false"
@@ -306,6 +374,10 @@
   "24ns1zgtssn": {
     "reason": "unreachable defensive: save button is disabled while applying is true, so the synchronous store guard only prevents same-tick re-entry before re-render",
     "where": "src/screens/ClipRangeView.tsx:319:9 prev.applying -> false"
+  },
+  "24u1sfwmpe1": {
+    "reason": "equivalent: index === null でも matches.find が一致せず ?? null で null を返すため結果が同じ",
+    "where": "src/screens/ClipRangeView.tsx:134:9 index === null -> false"
   },
   "24z7hynuyhg": {
     "reason": "unreachable: same cancel-effect guard - 'cancelling' never returns to 'running' via CANCEL_CONFIRMED and post-unmount dispatch is ignored, so the flag value is unobservable (the detecting reducer).",
@@ -338,6 +410,14 @@
   "26uz7t10b3b": {
     "reason": "equivalent: items の fallback を非空配列にしても種別が文字列要素で it.kind === 'file' を満たさず over-invalid 判定のまま変化しない",
     "where": "src/screens/DropScreen.tsx:280:55 [] -> [\"Stryker was here!\"]"
+  },
+  "2700a6wz3c": {
+    "reason": "equivalent: diskMtime === null で knownMtime が数値のときは diskMtime !== knownMtime が真になり同じく再読込分岐へ入るため結果が同じ",
+    "where": "src/screens/ClipsScreen.tsx:640:9 diskMtime === null -> false"
+  },
+  "272wn3ssq7c": {
+    "reason": "equivalent: index === undefined でも matches.find が一致せず ?? null で null を返すため結果が同じ",
+    "where": "src/screens/ClipRangeView.tsx:134:27 index === undefined -> false"
   },
   "2731zmdo5ws": {
     "reason": "equivalent: sec step values are +/-1 or +/-10, never 0, so '> 0' and '>= 0' select the same keyHint.",
@@ -407,6 +487,10 @@
     "reason": "equivalent: fmtClockTime で seconds が 0 のとき 0 にクランプしても値は変わらない",
     "where": "src/utils/time.ts:33:47 seconds > 0 -> seconds >= 0"
   },
+  "2elutepbfuf": {
+    "reason": "equivalent: index が null または undefined のときでも matches.find は一致する match を見つけられず ?? null で null を返すため結果が同じ",
+    "where": "src/screens/ClipRangeView.tsx:134:9 index === null || index === undefined -> false"
+  },
   "2f20o986yqo": {
     "reason": "equivalent: every Unit has positive width and splitOverlapBoundary enforces boundary > a.start and boundary < b.end (core clamp plus centisecond rounding), so the positive-width guard never evaluates false.",
     "where": "src/utils/clipWindow.ts:902:13 a.end > a.start && b.end > b.start -> true"
@@ -422,6 +506,10 @@
   "2fssng32tr6": {
     "reason": "equivalent: probeAndDispatch は呼び出し直後の catch まで errorHint を表示しないため、先行する setErrorHint(null) を消しても観測結果が変わらない",
     "where": "src/screens/DropScreen.tsx:171:5 setErrorHint(null); -> ;"
+  },
+  "2pz2u6mem1": {
+    "reason": "unreachable defensive: canSave が Number.isFinite(startT) && Number.isFinite(endT) を検査し保存ボタンが disabled={!canSave} のため、初期 useState や handleReset が applyStart/applyEnd を経由しなくても UI から handleSave の早期リターンには到達しない",
+    "where": "src/screens/ClipRangeView.tsx:317:9 !Number.isFinite(startT) || !Number.isFinite(endT) -> false"
   },
   "336nd0ww4n": {
     "reason": "equivalent: same try/catch fallback in generateRunId — non-function crypto.randomUUID throws a TypeError inside the try block and reaches the identical fallback.",
@@ -450,6 +538,18 @@
   "4q8j9frwtf": {
     "reason": "unreachable defensive: status === 'running' の間は start() と reset() が拒否されるため、start_indicators 実行後の runId === runSeq は常に真となる",
     "where": "src/state/indicatorsStore.ts:298:11 runId === runSeq -> true"
+  },
+  "4qci7dmgjt": {
+    "reason": "equivalent: stale な clips-overwrite-retry 経由等で targetGroup または ev が undefined になっても、ordered.findIndex が一致せず clipNumber === 0 となり後段の clipNumber <= 0 ガードが同じ空 Map を返す",
+    "where": "src/screens/ClipsScreen.tsx:477:9 targetGroup === undefined -> false"
+  },
+  "4qeql3qyik": {
+    "reason": "equivalent: editDisabledReason の空文字は editable === true のときに DisabledTooltip が無視するため観測されない",
+    "where": "src/screens/ClipRangeView.tsx:202:9 '' -> 'Stryker was here!'"
+  },
+  "59i7f8enr0": {
+    "reason": "equivalent: metadata.source_fps が 0 のときは falsy で前段の && が偽になるため > 0 と >= 0 で結果が変わらない",
+    "where": "src/screens/ClipRangeView.tsx:159:29 metadata.source_fps > 0 -> metadata.source_fps >= 0"
   },
   "6574ec15vm": {
     "reason": "overlayPath の空文字 fallback は brightnessSamples が falsy のときだけ選ばれ、その場合 SVG ブロック自体が描画されない (unreachable)",
@@ -546,6 +646,10 @@
   "ijnxjk8uh7": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し、消費者はいずれも frameW > 0 && frameH > 0 を再テストする。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる",
     "where": "src/screens/MinimapScreen.tsx:299:23 frameH > 0 -> frameH >= 0"
+  },
+  "ilktwa12c5": {
+    "reason": "unreachable defensive: handleReset は disabled={!canReset} のボタンからのみ呼ばれるため !canReset の早期リターンには到達しない",
+    "where": "src/screens/ClipRangeView.tsx:309:9 !canReset -> false"
   },
   "k8fz3fb23n": {
     "reason": "equivalent: constant dependency on DetectingErrorView's focus effect; a literal string never changes so the effect still runs once.",
@@ -670,6 +774,10 @@
   "v9bsuikw05": {
     "reason": "synthesizeFrames: times[length] は undefined で d が NaN になり NaN<closestDist は常に false のため、余分な 1 周は closestIdx を変えない (equivalent)",
     "where": "src/components/FrameStrip.tsx:88:19 i < times.length -> i <= times.length"
+  },
+  "vhxro32lye": {
+    "reason": "equivalent: knownMtime === null で diskMtime が数値のときは diskMtime !== knownMtime が真になり同じく再読込分岐へ入るため結果が同じ",
+    "where": "src/screens/ClipsScreen.tsx:640:31 knownMtime === null -> false"
   },
   "vtr8fogr3r": {
     "reason": "equivalent: every Unit has positive width and splitOverlapBoundary enforces boundary > a.start and boundary < b.end (core clamp plus centisecond rounding), so the positive-width guard never evaluates false.",
