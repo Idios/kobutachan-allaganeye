@@ -3,7 +3,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use allaganeye_core::integrity::check_install_dir_with_log_root;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use allaganeye_core::integrity::{check_install_dir_with_log_root, IntegrityErrorPayload};
 use allaganeye_obs_core::config::{
     derive_output_dir, resolve_effective_mode, validate_output_dir, validate_video_file,
     write_config_atomic, PluginConfig,
@@ -12,7 +15,12 @@ use allaganeye_obs_core::detector::{
     compute_mean_brightness_y800, summarize_latency_us, LiveDetectorConfig, LiveDetectorWorker,
     LiveMatchBoundary, LiveMatchState,
 };
-use allaganeye_obs_core::host::{resolve_bundled_tools, JobCancellation, ObsHost, SystemObsHost};
+use allaganeye_obs_core::host::{
+    resolve_bundled_tools, BundledTools, CliRunSpec, JobCancellation, ObsHost, Option3CutMetric,
+    SystemObsHost,
+};
+use allaganeye_obs_core::session::{JobStage, JobStatus, SessionManager};
+use serde_json::Value;
 
 #[test]
 fn y800_brightness_stride_and_latency_percentiles() {
@@ -451,4 +459,373 @@ fn job_cancellation_tracks_and_cancels_flag() {
     assert!(cancel.take_child().is_none());
     cancel.cancel();
     assert!(cancel.is_cancelled());
+}
+
+#[derive(Default)]
+struct MockState {
+    calls: Vec<(String, Vec<String>)>,
+    on_detect_complete: Option<Box<dyn Fn() + Send>>,
+    write_match_count: Option<usize>,
+}
+
+struct MockHost {
+    tools: BundledTools,
+    debounce: Duration,
+    integrity: Option<IntegrityErrorPayload>,
+    state: Arc<Mutex<MockState>>,
+    cut_calls: Arc<Mutex<Vec<LiveMatchBoundary>>>,
+}
+
+impl ObsHost for MockHost {
+    fn tools(&self) -> &BundledTools {
+        &self.tools
+    }
+
+    fn verify_integrity(
+        &self,
+        _plugin_dir: &Path,
+        _log_root: &Path,
+    ) -> Option<IntegrityErrorPayload> {
+        self.integrity.clone()
+    }
+
+    fn run_cli_step(
+        &self,
+        spec: &CliRunSpec,
+        cancel: &JobCancellation,
+        on_progress: &mut dyn FnMut(u32),
+    ) -> Result<i32, String> {
+        if cancel.is_cancelled() {
+            return Ok(-1);
+        }
+        on_progress(spec.pct_end);
+        let args: Vec<String> = spec
+            .args
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        let (cb, match_count) = {
+            let mut st = self.state.lock().unwrap();
+            st.calls.push((spec.phase.clone(), args.clone()));
+            let cb = if spec.phase == "detecting" {
+                st.on_detect_complete.take()
+            } else {
+                None
+            };
+            (cb, st.write_match_count)
+        };
+        if spec.phase == "detecting" {
+            if let (Some(n), Some(pos)) = (match_count, args.iter().position(|a| a == "-o")) {
+                if let Some(out_dir) = args.get(pos + 1) {
+                    let matches: Vec<Value> = (0..n)
+                        .map(|i| serde_json::json!({"index": i + 1}))
+                        .collect();
+                    let body = serde_json::json!({ "matches": matches }).to_string();
+                    fs::create_dir_all(out_dir).unwrap();
+                    fs::write(Path::new(out_dir).join("metadata.json"), body).unwrap();
+                }
+            }
+        }
+        if let Some(f) = cb {
+            f();
+        }
+        Ok(0)
+    }
+
+    fn run_option3_cut(
+        &self,
+        session_id: u64,
+        _recording_path: &Path,
+        out_dir: &Path,
+        boundary: &LiveMatchBoundary,
+        _cancel: &JobCancellation,
+    ) -> Option3CutMetric {
+        self.cut_calls.lock().unwrap().push(boundary.clone());
+        Option3CutMetric {
+            session_id,
+            match_index: boundary.match_index,
+            start_s: boundary.start_s,
+            end_s: boundary.end_s,
+            output_path: out_dir.join("cut.mp4").to_string_lossy().into_owned(),
+            success: true,
+            ..Default::default()
+        }
+    }
+
+    fn debounce_duration(&self) -> Duration {
+        self.debounce
+    }
+}
+
+fn wait_until(timeout: Duration, mut pred: impl FnMut() -> bool) {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if pred() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    panic!("condition not met within {timeout:?}");
+}
+
+#[test]
+fn continuous_recording_debounce_fifo_and_stage_deferral() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = Arc::new(Mutex::new(MockState {
+        write_match_count: Some(2),
+        ..Default::default()
+    }));
+    let cuts = Arc::new(Mutex::new(Vec::new()));
+    let host = Arc::new(MockHost {
+        tools: resolve_bundled_tools(dir.path()),
+        debounce: Duration::from_millis(250),
+        integrity: None,
+        state: Arc::clone(&state),
+        cut_calls: Arc::clone(&cuts),
+    });
+    let mgr = Arc::new(SessionManager::new_with_host(dir.path(), None, host));
+    let _ = mgr
+        .set_config_json(r#"{"auto_clips":true,"auto_minimap":true,"clips_top":5}"#)
+        .unwrap();
+
+    // (a) Debounce prevents Job #1 from starting during Recording 2 and preserves FIFO order.
+    let rec1 = dir.path().join("rec1.mkv");
+    let rec2 = dir.path().join("rec2.mkv");
+    mgr.on_recording_start(rec1.to_str().unwrap());
+    let bright = vec![140u8; 16 * 16];
+    assert!(mgr.push_frame_y800(&bright, 16, 16, 16, 0));
+    mgr.on_recording_stop(rec1.to_str().unwrap(), 0, 100);
+    let temp_live = mgr.snapshot_jobs()[0].live_samples_path.clone().unwrap();
+    assert!(temp_live.is_file(), "temp live samples must be written");
+    let payload: Value = serde_json::from_str(&fs::read_to_string(&temp_live).unwrap()).unwrap();
+    assert_eq!(payload["schema_version"], 1);
+    assert_eq!(payload["samples"].as_array().unwrap().len(), 1);
+
+    std::thread::sleep(Duration::from_millis(50));
+    mgr.on_recording_start(rec2.to_str().unwrap());
+    std::thread::sleep(Duration::from_millis(280));
+    assert!(
+        state.lock().unwrap().calls.is_empty(),
+        "debounce must suppress Job #1 during rec2"
+    );
+    mgr.on_recording_stop(rec2.to_str().unwrap(), 0, 50);
+
+    wait_until(Duration::from_secs(3), || {
+        let jobs = mgr.snapshot_jobs();
+        jobs.len() == 2 && jobs.iter().all(|j| j.status == JobStatus::Completed)
+    });
+    let jobs = mgr.snapshot_jobs();
+    assert_eq!(jobs[0].job_id, 1);
+    assert_eq!(jobs[1].job_id, 2);
+    assert_eq!(jobs[0].match_count, 2);
+    assert_eq!(jobs[0].completed_stage, JobStage::ClipsDone);
+    assert!(
+        !temp_live.exists(),
+        "temp live samples must be removed after detect"
+    );
+
+    let calls = state.lock().unwrap().calls.clone();
+    assert!(
+        calls[0].1.iter().any(|a| a.ends_with("rec1.mkv")),
+        "FIFO must finish rec1 before rec2"
+    );
+    assert!(calls[0].1.iter().any(|a| a == "--live-samples"));
+    assert!(!calls[0].1.iter().any(|a| a == "--no-indicators"));
+    assert_eq!(calls[1].0, "exporting");
+    assert!(calls[1].1.windows(2).any(|w| w == ["--codec", "copy"]));
+    assert!(calls[1].1.iter().any(|a| a == "--json"));
+    assert_eq!(calls[2].0, "minimap");
+    assert!(calls[2].1.iter().any(|a| a == "--json"));
+    assert_eq!(calls[3].0, "clips");
+    assert!(calls[3].1.windows(2).any(|w| w == ["--top", "5"]));
+
+    // (b) Stage-boundary deferral pauses after detect when rec4 starts and resumes at export.
+    state.lock().unwrap().calls.clear();
+    let mgr_cb = Arc::clone(&mgr);
+    let rec4 = dir.path().join("rec4.mkv");
+    let rec4_c = rec4.clone();
+    state.lock().unwrap().on_detect_complete = Some(Box::new(move || {
+        mgr_cb.on_recording_start(rec4_c.to_str().unwrap());
+    }));
+    let rec3 = dir.path().join("rec3.mkv");
+    mgr.on_recording_start(rec3.to_str().unwrap());
+    mgr.on_recording_stop(rec3.to_str().unwrap(), 0, 100);
+
+    wait_until(Duration::from_secs(3), || {
+        let j = &mgr.snapshot_jobs()[2];
+        j.phase == "deferred_recording" && j.completed_stage == JobStage::DetectDone
+    });
+    let after_pause = state.lock().unwrap().calls.clone();
+    assert_eq!(after_pause.len(), 1);
+    assert_eq!(after_pause[0].0, "detecting");
+
+    mgr.on_recording_stop(rec4.to_str().unwrap(), 0, 100);
+    wait_until(Duration::from_secs(3), || {
+        mgr.snapshot_jobs()[2].status == JobStatus::Completed
+    });
+    let final_calls = state.lock().unwrap().calls.clone();
+    assert_eq!(
+        final_calls
+            .iter()
+            .filter(|(p, a)| p == "detecting" && a.iter().any(|x| x.ends_with("rec3.mkv")))
+            .count(),
+        1
+    );
+    assert!(final_calls.iter().any(|(p, _)| p == "exporting"));
+
+    // (c) With auto_process=false, a manual process_file enqueued during recording wakes on stop.
+    mgr.set_config_json(r#"{"auto_process":false,"auto_clips":false,"auto_minimap":false}"#)
+        .unwrap();
+    let manual = dir.path().join("manual.mkv");
+    fs::write(&manual, b"vid").unwrap();
+    let rec5 = dir.path().join("rec5.mkv");
+    mgr.on_recording_start(rec5.to_str().unwrap());
+    let manual_id = mgr.process_file(manual.to_str().unwrap()).unwrap();
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(
+        mgr.snapshot_jobs()
+            .iter()
+            .find(|j| j.job_id == manual_id)
+            .unwrap()
+            .status,
+        JobStatus::PendingDeferred
+    );
+    mgr.on_recording_stop(rec5.to_str().unwrap(), 0, 10);
+    wait_until(Duration::from_secs(3), || {
+        mgr.snapshot_jobs()
+            .iter()
+            .find(|j| j.job_id == manual_id)
+            .unwrap()
+            .status
+            == JobStatus::Completed
+    });
+}
+
+#[test]
+fn session_integrity_chapters_option3_cut_routes_and_fallback_notice() {
+    let dir = tempfile::tempdir().unwrap();
+    let plugin_dir = dir.path().join("readonly_plugin");
+    let config_dir = dir.path().join("user_config");
+    fs::create_dir_all(&plugin_dir).unwrap();
+    fs::create_dir_all(&config_dir).unwrap();
+    fs::write(
+        plugin_dir.join("integrity-manifest.json"),
+        r#"{"version":1,"files":[{"path":"allaganeye-obs.dll","size":10}]}"#,
+    )
+    .unwrap();
+    let cfg_path = config_dir.join("config.json");
+    let integrity_mgr = SessionManager::new(&plugin_dir, Some(&cfg_path));
+    if std::env::var("ALLAGANEYE_INTEGRITY_SKIP").ok().as_deref() != Some("1") {
+        let state: Value = serde_json::from_str(&integrity_mgr.get_state_json()).unwrap();
+        let metrics: Value = serde_json::from_str(&integrity_mgr.get_metrics_json()).unwrap();
+        assert_eq!(state["integrity_error"]["missing"][0], "allaganeye-obs.dll");
+        assert_eq!(
+            metrics["integrity_error"]["missing"][0],
+            "allaganeye-obs.dll"
+        );
+        assert!(state["integrity_error"]["logPath"]
+            .as_str()
+            .unwrap()
+            .starts_with(config_dir.to_str().unwrap()));
+        assert!(!plugin_dir.join("logs").exists());
+    }
+
+    // Invalid set_config_json leaves previous config intact.
+    assert!(integrity_mgr
+        .set_config_json(r#"{"mode":"option2"}"#)
+        .is_err());
+    let cur_cfg: Value = serde_json::from_str(&integrity_mgr.get_config_json()).unwrap();
+    assert_eq!(cur_cfg["mode"], "option3b");
+
+    // MKV + option3 + add_chapters fires run_option3_cut and emits chapter markers + latency.
+    let state = Arc::new(Mutex::new(MockState::default()));
+    let cuts = Arc::new(Mutex::new(Vec::new()));
+    let host = Arc::new(MockHost {
+        tools: resolve_bundled_tools(dir.path()),
+        debounce: Duration::from_millis(10),
+        integrity: None,
+        state: Arc::clone(&state),
+        cut_calls: Arc::clone(&cuts),
+    });
+    let mgr = SessionManager::new_with_host(dir.path(), None, host);
+    mgr.set_config_json(
+        r#"{"mode":"option3","add_chapters":true,"min_match_duration_s":2.0,"min_blackout_duration_s":1.0}"#,
+    )
+    .unwrap();
+    let mkv = dir.path().join("cap.mkv");
+    mgr.on_recording_start(mkv.to_str().unwrap());
+    let bright = vec![140u8; 16 * 16];
+    let dark = vec![5u8; 16 * 16];
+    for s in 0..=3u64 {
+        assert!(mgr.push_frame_y800(&bright, 16, 16, 16, s * 1_000_000_000));
+        mgr.record_callback_us(15);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(mgr.push_frame_y800(&dark, 16, 16, 16, 4 * 1_000_000_000));
+    std::thread::sleep(Duration::from_millis(5));
+    assert!(mgr.push_frame_y800(&dark, 16, 16, 16, 5 * 1_000_000_000));
+    mgr.on_recording_stop(mkv.to_str().unwrap(), 0, 6);
+
+    wait_until(Duration::from_secs(3), || {
+        mgr.snapshot_jobs()[0].status == JobStatus::Completed && !cuts.lock().unwrap().is_empty()
+    });
+    let chapters: Value = serde_json::from_str(&mgr.take_pending_chapters_json()).unwrap();
+    assert_eq!(chapters.as_array().unwrap().len(), 1);
+    let metrics: Value = serde_json::from_str(&mgr.get_metrics_json()).unwrap();
+    assert_eq!(
+        metrics["sessions"][0]["live"]["callback_latency"]["count"],
+        4
+    );
+    assert!(state
+        .lock()
+        .unwrap()
+        .calls
+        .iter()
+        .any(|(p, a)| p == "detecting" && a.iter().any(|x| x == "--no-indicators")));
+
+    // MP4 + option3 falls back to option3b with notice and 0 option3 cuts.
+    let cuts_before = cuts.lock().unwrap().len();
+    let mp4 = dir.path().join("cap.mp4");
+    mgr.on_recording_start(mp4.to_str().unwrap());
+    for s in 0..=3u64 {
+        assert!(mgr.push_frame_y800(&bright, 16, 16, 16, s * 1_000_000_000));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(mgr.push_frame_y800(&dark, 16, 16, 16, 4 * 1_000_000_000));
+    std::thread::sleep(Duration::from_millis(5));
+    assert!(mgr.push_frame_y800(&dark, 16, 16, 16, 5 * 1_000_000_000));
+    mgr.on_recording_stop(mp4.to_str().unwrap(), 0, 6);
+    let st_mp4: Value = serde_json::from_str(&mgr.get_state_json()).unwrap();
+    assert!(st_mp4["mode_fallback_notice"].is_string());
+    wait_until(Duration::from_secs(3), || {
+        mgr.snapshot_jobs()[1].status == JobStatus::Completed
+    });
+    assert_eq!(cuts.lock().unwrap().len(), cuts_before);
+
+    // masked / vtuber routes do not attach raw hook and pass --masked / --vtuber without --live-samples.
+    for (route, flag) in [("masked", "--masked"), ("vtuber", "--vtuber")] {
+        state.lock().unwrap().calls.clear();
+        mgr.set_config_json(&format!(r#"{{"detect_route":"{route}"}}"#))
+            .unwrap();
+        let path = dir.path().join(format!("{route}.mkv"));
+        mgr.on_recording_start(path.to_str().unwrap());
+        assert!(!mgr.push_frame_y800(&bright, 16, 16, 16, 0));
+        mgr.on_recording_stop(path.to_str().unwrap(), 0, 1);
+        wait_until(Duration::from_secs(3), || {
+            mgr.snapshot_jobs()
+                .last()
+                .is_some_and(|j| j.status == JobStatus::Completed)
+        });
+        let detect_args = state
+            .lock()
+            .unwrap()
+            .calls
+            .iter()
+            .find(|(p, _)| p == "detecting")
+            .unwrap()
+            .1
+            .clone();
+        assert!(detect_args.iter().any(|a| a == flag));
+        assert!(!detect_args.iter().any(|a| a == "--live-samples"));
+    }
 }
