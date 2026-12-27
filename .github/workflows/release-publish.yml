@@ -36,15 +36,25 @@ jobs:
           name: allaganeye-windows-v${{ needs.build.outputs.version }}
           path: dist/allaganeye-v${{ needs.build.outputs.version }}
 
+      - uses: actions/download-artifact@v7
+        with:
+          name: allaganeye-obs-plugin-windows-v${{ needs.build.outputs.version }}
+          path: dist/obs-plugin/allaganeye-obs
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: allaganeye-obs-plugin-installer-v${{ needs.build.outputs.version }}
+          path: dist
+
       # Re-create the single release archive from the payload folder. Keeping
       # the top-level allaganeye-v<version>/ directory inside the zip preserves
       # the extraction layout users have relied on since v0.1.0.
-      - name: Create release archive
+      - name: Create release archives
         shell: bash
         run: |
           set -euo pipefail
-          cd dist
-          zip -r "allaganeye-v${{ needs.build.outputs.version }}-windows.zip" "allaganeye-v${{ needs.build.outputs.version }}"
+          (cd dist && zip -r "allaganeye-v${{ needs.build.outputs.version }}-windows.zip" "allaganeye-v${{ needs.build.outputs.version }}")
+          (cd dist/obs-plugin && zip -r "../allaganeye-obs-plugin-v${{ needs.build.outputs.version }}-windows.zip" "allaganeye-obs")
 
       - name: Extract release notes from CHANGELOG
         shell: bash
@@ -52,6 +62,9 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/allaganeye-v*-windows.zip
+          files: |
+            dist/allaganeye-v*-windows.zip
+            dist/allaganeye-obs-plugin-v*-windows.zip
+            dist/allaganeye-obs-plugin-v*-windows-installer.exe
           body_path: release-notes.md
           generate_release_notes: false

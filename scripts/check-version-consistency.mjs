@@ -24,6 +24,7 @@ export const VERSION_LOCATIONS = Object.freeze([
   { path: 'Cargo.lock', fmt: 'toml', keys: [['version']], select: ['package', 'name', 'allaganeye-cli'], consumer: 'cargo が workspace Cargo.toml から同期 (allaganeye-cli)' },
   { path: 'Cargo.lock', fmt: 'toml', keys: [['version']], select: ['package', 'name', 'allaganeye-obs-core'], consumer: 'cargo が workspace Cargo.toml から同期 (allaganeye-obs-core)' },
   { path: 'obs-plugin/data/manifest.json', fmt: 'json', keys: [['version']], consumer: 'OBS Studio 33+ プラグイン manifest' },
+  { path: 'obs-plugin/installer/allaganeye-obs.iss', fmt: 'iss', keys: [['MyAppVersion']], consumer: 'OBS プラグイン Inno Setup インストーラ' },
 ]);
 
 export const CHANGELOG_PATH = 'CHANGELOG.md';
@@ -229,6 +230,21 @@ export function parseToml(text) {
   return root;
 }
 
+export function parseIssDefines(text) {
+  const src = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  const defines = {};
+  for (const line of src.split('\n')) {
+    const m = /^[ \t]*#define[ \t]+([A-Za-z_][A-Za-z0-9_]*)[ \t]+"([^"]*)"[ \t]*(?:;.*)?$/.exec(line);
+    if (!m) continue;
+    const [, name, value] = m;
+    if (Object.hasOwn(defines, name)) {
+      throw new VersionProbeError(`ISS duplicate #define '${name}'`);
+    }
+    setProp(defines, name, value);
+  }
+  return defines;
+}
+
 export function maskFencedBlocks(text) {
   const out = [];
   let fenceChar = null, fenceLength = 0;
@@ -352,7 +368,7 @@ export function fieldLabel(location, keys) {
 function loadStructuredFile(filePath, fmt) {
   let raw;
   try { raw = fs.readFileSync(filePath, 'utf8'); } catch (err) { throw new VersionProbeError(`${filePath}: 読み込めません (${err.message})`); }
-  try { return fmt === 'toml' ? parseToml(raw) : JSON.parse(raw); } catch (err) {
+  try { return fmt === 'toml' ? parseToml(raw) : fmt === 'iss' ? parseIssDefines(raw) : JSON.parse(raw); } catch (err) {
     throw new VersionProbeError(`${filePath}: パースできません (${err.message})`);
   }
 }

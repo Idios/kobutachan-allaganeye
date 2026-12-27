@@ -47,6 +47,7 @@ function writeSyntheticRepo(root, versions = {}) {
     `# generated\nversion = 4\n\n[[package]]\nname = "allaganeye-gui"\nversion = "${v('cargo_lock_gui')}"\n\n[[package]]\nname = "allaganeye-core"\nversion = "${v('cargo_lock_core')}"\n\n[[package]]\nname = "allaganeye-cli"\nversion = "${v('cargo_lock_cli')}"\n\n[[package]]\nname = "allaganeye-obs-core"\nversion = "${v('cargo_lock_obs_core')}"\n\n[[package]]\nname = "serde"\nversion = "1.0.230"\n`,
   );
   writeFile(root, 'obs-plugin/data/manifest.json', JSON.stringify({ id: 'allaganeye-obs', version: v('obs_manifest') }));
+  writeFile(root, 'obs-plugin/installer/allaganeye-obs.iss', `\uFEFF#define MyAppName "Allagan Eye OBS Plugin"\n#define MyAppVersion "${v('obs_iss')}" ; comment\n`);
 }
 
 function writeChangelog(root, entries, { crlf = false, extra = '' } = {}) {
@@ -72,7 +73,7 @@ test('all locations agree returns 0 and matching tag returns 0', () => {
     writeChangelog(dir, [['0.3.0', '2026-08-04'], ['0.2.1', '2026-05-17']]);
     const ok = runMain(['--repo-root', dir]);
     assert.equal(ok.code, 0, ok.out);
-    assert.match(ok.out, /OK: 全 10 箇所が 0\.3\.0 で一致しています/);
+    assert.match(ok.out, /OK: 全 11 箇所が 0\.3\.0 で一致しています/);
 
     const tagOk = runMain(['--repo-root', dir, '--tag', 'v0.3.0']);
     assert.equal(tagOk.code, 0, tagOk.out);
@@ -91,6 +92,7 @@ test('each location mismatch returns 1 and reports every offending location', ()
     'cargo_lock_cli',
     'cargo_lock_obs_core',
     'obs_manifest',
+    'obs_iss',
   ];
   for (const key of keys) {
     withTempDir((dir) => {
@@ -181,6 +183,26 @@ test('parseToml handles inline tables, multiline arrays, comments, and rejects b
   }
 });
 
+test('parseIssDefines supports BOM, trailing comment, and rejects duplicates or invalid MyAppVersion', () => {
+  const parsed = cvc.parseIssDefines('\uFEFF#define MyAppVersion "0.5.0" ; trailing\r\n#define MyAppName "Test"\r\n');
+  assert.equal(parsed.MyAppVersion, '0.5.0');
+  assert.equal(parsed.MyAppName, 'Test');
+  assert.equal(cvc.parseIssDefines('#define MyAppVersion "1.2.3"\n').MyAppVersion, '1.2.3');
+  assert.throws(() => cvc.parseIssDefines('#define MyAppVersion "0.5.0"\n#define MyAppVersion "0.5.1"\n'), cvc.VersionProbeError);
+
+  withTempDir((dir) => {
+    writeSyntheticRepo(dir);
+    writeFile(dir, 'obs-plugin/installer/allaganeye-obs.iss', '#define MyAppVersion "0.5.0"\n#define MyAppVersion "0.5.0"\n');
+    assert.equal(runMain(['--repo-root', dir]).code, 2);
+  });
+
+  withTempDir((dir) => {
+    writeSyntheticRepo(dir);
+    writeFile(dir, 'obs-plugin/installer/allaganeye-obs.iss', '#define MyAppVersion 0.5.0\n');
+    assert.equal(runMain(['--repo-root', dir]).code, 2);
+  });
+});
+
 test('--list-paths emits deduped LF-only paths without reading files; --github-output works', () => {
   withTempDir((dir) => {
     const res = runMain(['--repo-root', dir, '--list-paths']);
@@ -259,7 +281,7 @@ test('CHANGELOG date, JST midnight, timezone parity, and doc check', () => {
 test('CHANGELOG heading validation, bump direction, pre-release, fences, and CRLF', () => {
   const prep = (dir, ver, date, prev = ['0.0.1', '2020-01-01'], extraOpts = {}) => {
     writeSyntheticRepo(dir, Object.fromEntries(
-      ['tauri', 'cargo_toml', 'pkg_json', 'pkg_lock_root', 'pkg_lock_nested', 'cargo_lock_gui', 'cargo_lock_core', 'cargo_lock_cli', 'cargo_lock_obs_core', 'obs_manifest']
+      ['tauri', 'cargo_toml', 'pkg_json', 'pkg_lock_root', 'pkg_lock_nested', 'cargo_lock_gui', 'cargo_lock_core', 'cargo_lock_cli', 'cargo_lock_obs_core', 'obs_manifest', 'obs_iss']
         .map((k) => [k, ver]),
     ));
     writeChangelog(dir, [[ver, date], prev], extraOpts);
@@ -347,9 +369,14 @@ test('release workflows preserve taggerdate, explicit refspec, and job separatio
   assert.ok(!build.includes('head_commit'));
   assert.ok(build.includes('refs/tags/${TAG}:refs/tags/${TAG}'));
   assert.ok(!build.includes('fetch-tags: true'));
+  assert.ok(build.includes('  build-obs-plugin-windows:'));
+  assert.ok(build.includes('allaganeye-obs-plugin-windows-v${{ needs.version-check.outputs.version }}'));
+  assert.ok(build.includes('allaganeye-obs-plugin-installer-v${{ needs.version-check.outputs.version }}'));
 
-  const releaseRaw = fs.readFileSync(path.join(REPO_ROOT, '.github/workflows/release.yml'), 'utf8');
+  const releaseRaw = fs.readFileSync(path.join(REPO_ROOT, '.github/workflows', 'release.yml'), 'utf8');
   assert.ok(releaseRaw.includes('Cargo.lock'));
+  assert.ok(releaseRaw.includes('scripts/build-obs-plugin.ps1'));
+  assert.ok(releaseRaw.includes('obs-plugin/**'));
   assert.ok(!releaseRaw.includes('constraints.txt'));
   assert.ok(!releaseRaw.includes('pyproject.toml'));
   const prFacing = effective('release.yml');
@@ -362,4 +389,6 @@ test('release workflows preserve taggerdate, explicit refspec, and job separatio
   assert.ok(publish.includes('  release:'));
   assert.ok(publish.includes('needs: [build]'));
   assert.ok(publish.includes('uses: ./.github/workflows/release-build.yml'));
+  assert.ok(publish.includes('allaganeye-obs-plugin-v*-windows.zip'));
+  assert.ok(publish.includes('allaganeye-obs-plugin-v*-windows-installer.exe'));
 });
