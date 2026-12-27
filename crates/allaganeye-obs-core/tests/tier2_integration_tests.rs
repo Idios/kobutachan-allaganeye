@@ -4,10 +4,95 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
 use allaganeye_core::error::ErrorKind;
-use allaganeye_core::ffmpeg_path::find_ffmpeg;
+use allaganeye_core::ffmpeg_path::{find_ffmpeg, find_ffprobe};
 use allaganeye_core::integrity::check_cli;
-use allaganeye_obs_core::detector::compute_mean_brightness_y800;
+use allaganeye_obs_core::detector::{compute_mean_brightness_y800, LiveMatchBoundary};
+use allaganeye_obs_core::host::{
+    resolve_bundled_tools, BundledTools, CliRunSpec, JobCancellation, ObsHost, Option3CutMetric,
+    SystemObsHost,
+};
+use allaganeye_obs_core::session::{JobStatus, SessionManager};
+use serde_json::Value;
+
+struct FastDebounceHost {
+    inner: SystemObsHost,
+}
+
+impl ObsHost for FastDebounceHost {
+    fn tools(&self) -> &BundledTools {
+        self.inner.tools()
+    }
+    fn verify_integrity(
+        &self,
+        plugin_dir: &Path,
+        log_root: &Path,
+    ) -> Option<allaganeye_core::integrity::IntegrityErrorPayload> {
+        self.inner.verify_integrity(plugin_dir, log_root)
+    }
+    fn run_cli_step(
+        &self,
+        spec: &CliRunSpec,
+        cancel: &JobCancellation,
+        on_progress: &mut dyn FnMut(u32),
+    ) -> Result<i32, String> {
+        self.inner.run_cli_step(spec, cancel, on_progress)
+    }
+    fn run_option3_cut(
+        &self,
+        session_id: u64,
+        recording_path: &Path,
+        out_dir: &Path,
+        boundary: &LiveMatchBoundary,
+        cancel: &JobCancellation,
+    ) -> Option3CutMetric {
+        self.inner
+            .run_option3_cut(session_id, recording_path, out_dir, boundary, cancel)
+    }
+    fn debounce_duration(&self) -> Duration {
+        Duration::from_millis(200)
+    }
+}
+
+fn wait_until(timeout: Duration, mut pred: impl FnMut() -> bool) {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if pred() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    panic!("condition not met within {timeout:?}");
+}
+
+fn synthesize_36s_mp4(ffmpeg: &Path, path: &Path) {
+    let enc = detect_encoder(ffmpeg);
+    let filter = "color=c=#80a080:s=320x180:r=10:d=16[m1];color=c=black:s=320x180:r=10:d=4[b1];color=c=#6080b0:s=320x180:r=10:d=16[m2];[m1][b1][m2]concat=n=3:v=1:a=0[v]";
+    let status = Command::new(ffmpeg)
+        .args([
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-filter_complex",
+            filter,
+            "-map",
+            "[v]",
+            "-c:v",
+            enc,
+            "-pix_fmt",
+            "yuv420p",
+            "-g",
+            "10",
+        ])
+        .arg(path)
+        .status()
+        .expect("spawn ffmpeg");
+    assert!(status.success(), "ffmpeg synthesize 36s failed");
+}
 
 fn find_built_cli() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
@@ -182,4 +267,115 @@ fn cli_version_checks_plugin_manifest_exit7() {
         .status()
         .unwrap();
     assert_eq!(bad.code(), Some(7));
+}
+
+#[test]
+fn option3b_live_samples_parity_and_temp_cleanup() {
+    let (Ok(ffmpeg), Ok(_), Some(cli_bin)) = (find_ffmpeg(), find_ffprobe(), find_built_cli())
+    else {
+        return; // skip cleanly when ffmpeg or built CLI binary is absent in CI
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let video = dir.path().join("synth.mp4");
+    synthesize_36s_mp4(&ffmpeg, &video);
+
+    let base_out = dir.path().join("baseline");
+    let st = Command::new(&cli_bin)
+        .args([
+            "detect",
+            video.to_str().unwrap(),
+            "-o",
+            base_out.to_str().unwrap(),
+            "--min-match-duration",
+            "10",
+            "--min-blackout-duration",
+            "1.5",
+            "--no-indicators",
+            "--no-cache",
+            "--no-gpu",
+        ])
+        .status()
+        .unwrap();
+    assert!(st.success());
+    let base_meta: Value =
+        serde_json::from_str(&fs::read_to_string(base_out.join("metadata.json")).unwrap()).unwrap();
+
+    let tools = resolve_bundled_tools(dir.path()).with_cli_override(cli_bin);
+    let host = Arc::new(FastDebounceHost {
+        inner: SystemObsHost::new(tools),
+    });
+    let mgr = SessionManager::new_with_host(dir.path(), None, host);
+    mgr.set_config_json(&format!(
+        r#"{{"output_dir":{},"min_match_duration_s":10.0,"min_blackout_duration_s":1.5}}"#,
+        serde_json::to_string(dir.path().join("obs_out").to_str().unwrap()).unwrap()
+    ))
+    .unwrap();
+
+    mgr.on_recording_start(video.to_str().unwrap());
+    let bright = vec![140u8; 320 * 180];
+    let dark = vec![0u8; 320 * 180];
+    for s in 0..=36u64 {
+        let buf = if (16..20).contains(&s) {
+            &dark
+        } else {
+            &bright
+        };
+        assert!(mgr.push_frame_y800(buf, 320, 180, 320, s * 1_000_000_000));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    mgr.on_recording_stop(video.to_str().unwrap(), 0, 37);
+
+    // Immediately verify temp --live-samples JSON exists before debounce expires.
+    let temp_live = mgr.snapshot_jobs()[0].live_samples_path.clone().unwrap();
+    assert!(
+        temp_live.is_file(),
+        "expected temp live samples file: {}",
+        temp_live.display()
+    );
+
+    wait_until(Duration::from_secs(30), || {
+        matches!(
+            mgr.snapshot_jobs()[0].status,
+            JobStatus::Completed | JobStatus::Failed
+        )
+    });
+    let job = &mgr.snapshot_jobs()[0];
+    assert_eq!(job.status, JobStatus::Completed, "job={job:?}");
+
+    let obs_meta_path = dir
+        .path()
+        .join("obs_out")
+        .join("synth_allaganeye")
+        .join("metadata.json");
+    let obs_meta: Value =
+        serde_json::from_str(&fs::read_to_string(obs_meta_path).unwrap()).unwrap();
+    assert_eq!(obs_meta["matches"], base_meta["matches"]);
+    assert!(
+        !temp_live.exists(),
+        "temp live samples file must be deleted: {}",
+        temp_live.display()
+    );
+}
+
+#[test]
+fn process_file_and_cancel_all_stops_job_cleanly() {
+    let (Ok(ffmpeg), Ok(_), Some(cli_bin)) = (find_ffmpeg(), find_ffprobe(), find_built_cli())
+    else {
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let video = dir.path().join("cancel.mp4");
+    synthesize_mp4(&ffmpeg, &video);
+    let mgr = SessionManager::new_with_host(
+        dir.path(),
+        None,
+        Arc::new(FastDebounceHost {
+            inner: SystemObsHost::new(resolve_bundled_tools(dir.path()).with_cli_override(cli_bin)),
+        }),
+    );
+    let _job_id = mgr.process_file(video.to_str().unwrap()).unwrap();
+    mgr.cancel_all();
+    wait_until(Duration::from_secs(5), || {
+        mgr.snapshot_jobs()[0].status == JobStatus::Cancelled
+    });
 }
