@@ -815,25 +815,33 @@ where
     }
 }
 
-/// Spawn one real FFmpeg process and wait for completion with bounded stderr and cancel support.
-pub fn run_single_attempt(
+/// Spawn one real FFmpeg process (optionally inside `current_dir`) with bounded stderr and cancel support.
+pub fn run_single_attempt_in_dir(
     args: &[OsString],
+    current_dir: Option<&Path>,
     duration_s: f64,
     progress_cb: &mut ProgressCb<'_>,
     cancel_flag: &AtomicBool,
 ) -> Result<AttemptOutcome, ExportError> {
     let Some((program, rest)) = args.split_first() else {
-        return Err(ExportError::new(
-            "ffmpeg.spawn_failed",
-            "empty ffmpeg argv",
-            None::<&str>,
-        ));
+        return Err(ExportError::new("ffmpeg.spawn_failed", "empty ffmpeg argv", None::<&str>));
     };
-    let mut cmd = Command::new(program);
-    cmd.args(rest)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
+    let prog_path = Path::new(program);
+    let resolved_prog: OsString = if current_dir.is_some()
+        && prog_path.is_relative()
+        && prog_path.components().count() > 1
+    {
+        std::env::current_dir()
+            .map(|cwd| cwd.join(prog_path).into_os_string())
+            .unwrap_or_else(|_| program.clone())
+    } else {
+        program.clone()
+    };
+    let mut cmd = Command::new(&resolved_prog);
+    cmd.args(rest).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    if let Some(dir) = current_dir {
+        cmd.current_dir(os_path(dir));
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -888,6 +896,11 @@ pub fn run_single_attempt(
         },
     );
     Ok(outcome)
+}
+
+/// Spawn one real FFmpeg process and wait for completion with bounded stderr and cancel support.
+pub fn run_single_attempt(args: &[OsString], duration_s: f64, progress_cb: &mut ProgressCb<'_>, cancel_flag: &AtomicBool) -> Result<AttemptOutcome, ExportError> {
+    run_single_attempt_in_dir(args, None, duration_s, progress_cb, cancel_flag)
 }
 
 /// Request parameters for [`run_export_attempt`] and [`run_export_attempt_with`].
@@ -956,6 +969,80 @@ fn finish_published(
     })
 }
 
+/// Encode directly into a caller-reserved `partial` path with 3-tier fallback (no double-wrap or publish).
+pub fn run_export_into_partial_with<P, F>(
+    req: &ExportAttemptRequest<'_>,
+    partial: &Path,
+    ffmpeg_bin: &OsStr,
+    progress_cb: &mut P,
+    fallback_cb: Option<&mut FallbackCb<'_>>,
+    cancel_flag: &AtomicBool,
+    runner: &mut F,
+) -> Result<ExportResult, ExportError>
+where
+    P: FnMut(f64, &str) + ?Sized,
+    F: FnMut(&[OsString], f64, &mut P, &AtomicBool) -> Result<AttemptOutcome, ExportError>,
+{
+    if let Err(err) = validate_request(req) {
+        unlink_partial(partial);
+        return Err(err);
+    }
+    let (duration, started) = (req.end - req.start, Instant::now());
+    let args_for = |encoder: H264Encoder, force_software_decode: bool| {
+        build_ffmpeg_args(&FfmpegArgsParams {
+            ffmpeg: ffmpeg_bin, video: req.video, start: req.start, end: req.end,
+            output: partial, codec: req.codec, encoder, video_filter: req.video_filter,
+            force_software_decode,
+        })
+    };
+    let result_for = |encoder_used: String, fallback_from: Option<String>| ExportResult {
+        match_index: 0, output_path: partial.to_path_buf(),
+        duration_ms: started.elapsed().as_millis() as u64, encoder_used, fallback_from,
+    };
+
+    let mut outcome = invoke_and_check_cancel(runner, &args_for(req.encoder, false), duration, progress_cb, cancel_flag, partial)?;
+    if outcome.returncode == 0 {
+        let used = if req.codec == "copy" { "copy" } else { req.encoder.as_ffmpeg_codec() };
+        return Ok(result_for(used.to_string(), None));
+    }
+    // #899 Tier 2: filtered NVENC NVDEC decode-stage failure -> silent software decode + NVENC retry.
+    if req.codec == "h264" && req.encoder == H264Encoder::Nvenc && req.video_filter.is_some() && is_nvenc_decode_stage_failure(&outcome.stderr_tail) {
+        outcome = invoke_and_check_cancel(runner, &args_for(req.encoder, true), duration, progress_cb, cancel_flag, partial)?;
+        if outcome.returncode == 0 {
+            return Ok(result_for(req.encoder.as_ffmpeg_codec().to_string(), None));
+        }
+    }
+    // Tier 3: GPU encoder init failure -> libx264 retry (overwriting `partial` in place via `-y`).
+    if req.codec == "h264" && req.encoder != H264Encoder::Libx264 && is_gpu_encoder_failure(&outcome.stderr_tail, req.encoder) {
+        if let Some(cb) = fallback_cb {
+            cb(req.encoder, H264Encoder::Libx264, &format!("{} init failed; retrying with libx264", req.encoder.display_label()));
+        }
+        let retry = invoke_and_check_cancel(runner, &args_for(H264Encoder::Libx264, false), duration, progress_cb, cancel_flag, partial)?;
+        if retry.returncode == 0 {
+            return Ok(result_for(H264Encoder::Libx264.as_ffmpeg_codec().to_string(), Some(req.encoder.as_ffmpeg_codec().to_string())));
+        }
+        unlink_partial(partial);
+        return Err(ExportError::new("ffmpeg.exit_failed", format!("libx264 retry exited with {}: {}", retry.returncode, retry.stderr_tail.trim()), Some("Check ffmpeg/codec installation or verify the input video.")));
+    }
+    let codec_label = if req.codec == "copy" { "copy" } else { req.encoder.as_ffmpeg_codec() };
+    unlink_partial(partial);
+    Err(ExportError::new("ffmpeg.exit_failed", format!("ffmpeg ({codec_label}) exited with {}: {}", outcome.returncode, outcome.stderr_tail.trim()), Some("Check ffmpeg/codec installation or verify the input video.")))
+}
+
+/// Encode directly into a caller-reserved `partial` path using auto-discovered `ffmpeg`.
+pub fn run_export_into_partial(req: &ExportAttemptRequest<'_>, partial: &Path, progress_cb: &mut ProgressCb<'_>, fallback_cb: Option<&mut FallbackCb<'_>>, cancel_flag: &AtomicBool) -> Result<ExportResult, ExportError> {
+    if let Err(err) = validate_request(req) {
+        unlink_partial(partial);
+        return Err(err);
+    }
+    let ffmpeg = find_ffmpeg().map_err(|err| {
+        unlink_partial(partial);
+        ExportError::new("ffmpeg.not_found", err.to_string(), Some("Install ffmpeg or set ALLAGANEYE_FFMPEG."))
+    })?;
+    let mut runner = |args: &[OsString], dur: f64, cb: &mut ProgressCb<'_>, cancel: &AtomicBool| run_single_attempt(args, dur, cb, cancel);
+    run_export_into_partial_with(req, partial, ffmpeg.as_os_str(), progress_cb, fallback_cb, cancel_flag, &mut runner)
+}
+
 /// Execute one match export with atomic partial publishing, optional temp-path notification,
 /// and 3-tier fallback using an injectable runner.
 pub fn run_export_attempt_with_partial<P, F>(
@@ -972,126 +1059,12 @@ where
     F: FnMut(&[OsString], f64, &mut P, &AtomicBool) -> Result<AttemptOutcome, ExportError>,
 {
     validate_request(req)?;
-    let duration = req.end - req.start;
     let started = Instant::now();
     assert_output_replaceable(req.output)?;
     let partial = reserve_partial_output_path(req.output, Some(req.video))?;
-    if let Some(cb) = partial_cb {
-        cb(&partial);
-    }
-
-    let args_for = |encoder: H264Encoder, force_software_decode: bool| {
-        build_ffmpeg_args(&FfmpegArgsParams {
-            ffmpeg: ffmpeg_bin,
-            video: req.video,
-            start: req.start,
-            end: req.end,
-            output: &partial,
-            codec: req.codec,
-            encoder,
-            video_filter: req.video_filter,
-            force_software_decode,
-        })
-    };
-
-    let mut outcome = invoke_and_check_cancel(
-        runner,
-        &args_for(req.encoder, false),
-        duration,
-        progress_cb,
-        cancel_flag,
-        &partial,
-    )?;
-    if outcome.returncode == 0 {
-        let used = if req.codec == "copy" {
-            "copy"
-        } else {
-            req.encoder.as_ffmpeg_codec()
-        };
-        return finish_published(&partial, req.output, started, used.to_string(), None);
-    }
-
-    // #899 Tier 2: filtered NVENC NVDEC decode-stage failure -> silent software decode + NVENC retry.
-    if req.codec == "h264"
-        && req.encoder == H264Encoder::Nvenc
-        && req.video_filter.is_some()
-        && is_nvenc_decode_stage_failure(&outcome.stderr_tail)
-    {
-        outcome = invoke_and_check_cancel(
-            runner,
-            &args_for(req.encoder, true),
-            duration,
-            progress_cb,
-            cancel_flag,
-            &partial,
-        )?;
-        if outcome.returncode == 0 {
-            return finish_published(
-                &partial,
-                req.output,
-                started,
-                req.encoder.as_ffmpeg_codec().to_string(),
-                None,
-            );
-        }
-    }
-
-    // Tier 3: GPU encoder init failure -> libx264 retry (overwriting `partial` in place via `-y`).
-    if req.codec == "h264"
-        && req.encoder != H264Encoder::Libx264
-        && is_gpu_encoder_failure(&outcome.stderr_tail, req.encoder)
-    {
-        if let Some(cb) = fallback_cb {
-            let msg = format!(
-                "{} init failed; retrying with libx264",
-                req.encoder.display_label()
-            );
-            cb(req.encoder, H264Encoder::Libx264, &msg);
-        }
-        let retry = invoke_and_check_cancel(
-            runner,
-            &args_for(H264Encoder::Libx264, false),
-            duration,
-            progress_cb,
-            cancel_flag,
-            &partial,
-        )?;
-        if retry.returncode == 0 {
-            return finish_published(
-                &partial,
-                req.output,
-                started,
-                H264Encoder::Libx264.as_ffmpeg_codec().to_string(),
-                Some(req.encoder.as_ffmpeg_codec().to_string()),
-            );
-        }
-        unlink_partial(&partial);
-        return Err(ExportError::new(
-            "ffmpeg.exit_failed",
-            format!(
-                "libx264 retry exited with {}: {}",
-                retry.returncode,
-                retry.stderr_tail.trim()
-            ),
-            Some("Check ffmpeg/codec installation or verify the input video."),
-        ));
-    }
-
-    let codec_label = if req.codec == "copy" {
-        "copy"
-    } else {
-        req.encoder.as_ffmpeg_codec()
-    };
-    unlink_partial(&partial);
-    Err(ExportError::new(
-        "ffmpeg.exit_failed",
-        format!(
-            "ffmpeg ({codec_label}) exited with {}: {}",
-            outcome.returncode,
-            outcome.stderr_tail.trim()
-        ),
-        Some("Check ffmpeg/codec installation or verify the input video."),
-    ))
+    if let Some(cb) = partial_cb { cb(&partial); }
+    let res = run_export_into_partial_with(req, &partial, ffmpeg_bin, progress_cb, fallback_cb, cancel_flag, runner)?;
+    finish_published(&partial, req.output, started, res.encoder_used, res.fallback_from)
 }
 
 /// Execute one match export with atomic partial publishing and 3-tier fallback using an injectable runner.
