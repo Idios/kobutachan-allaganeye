@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-27T14:59:04.902Z",
-  "head": "56d49056295d54cec32b929de456790739a89d47",
+  "completedAt": "2026-12-27T15:22:19.346Z",
+  "head": "69dc434b4c2939fb386d09fc25d134a0ce27cc0b",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 159,
-    "hash": "2f8741f49a391ad4e1cc0813bcf1edb718345d7bddb6ffb5a5e9153636145dda"
+    "hash": "149b2cf0efe29229e6400fb018e30a3ba7bffacd87a05651d9139a35f6f70701"
   },
   "config": {
     "hash": "ab69e09922afb715b995680bfd46dd946d85b803d3cafbd631a627c985d715ce"
@@ -14,7 +14,7 @@
   "entries": [
     {
       "path": "mutator.accepted.json",
-      "sha256": "5e0e4bc3a46de7ae99a1c0b758ebf8464e473a3874273c1cc1b4346064451efc"
+      "sha256": "37cc8b9d20e97432653f6244093078483fb48266b26287f870b3ff500368d487"
     },
     {
       "path": "mutator.config.ts",
@@ -450,7 +450,7 @@
     },
     {
       "path": "src/screens/DetectionParamsPanel.test.tsx",
-      "sha256": "e8676791a22fde7bf9279acde2176875d0f2bf27c1b63bb666787475244a2b4c"
+      "sha256": "be79c0266cd27980b1df5b607ed4b6e75c335a0bf88a1f6ba80fe1d30075555d"
     },
     {
       "path": "src/screens/DetectionParamsPanel.tsx",
@@ -462,7 +462,7 @@
     },
     {
       "path": "src/screens/DropScreen.test.tsx",
-      "sha256": "56d09e559640d9e764969bcc265c930e9b7c1acbda322dd10b26a650573a871e"
+      "sha256": "4f3d6c382c910fb3d0a72dafd3fa4fb435291edfbb8f31a47fa67a83aef688ef"
     },
     {
       "path": "src/screens/DropScreen.tsx",
@@ -542,11 +542,11 @@
     },
     {
       "path": "src/screens/reducers/drop.test.ts",
-      "sha256": "7411704e9040623d6686940f3f6394763da0c3a42a48c02855c7dc78af58d9e1"
+      "sha256": "3f69325e03033f0621e1d4f9618e1f0aceba6d94425cdf422df66c8d539234dc"
     },
     {
       "path": "src/screens/reducers/drop.ts",
-      "sha256": "55cafab0e4770b37adc5ca13a2abedc72f2c0e44aa8bf3f2840c3419c837025e"
+      "sha256": "5d0ba4c73b9d4c757f134c7437407a9d363a5c21cb80bf0e5640a4f2a1518243"
     },
     {
       "path": "src/screens/reducers/export.test.ts",
@@ -830,10 +830,10 @@
     "RuntimeError": 7,
     "NoCoverage": 87
   },
-  "carriedFrom": "2026-12-27T14:52:36.207Z",
+  "carriedFrom": "2026-12-27T14:59:04.902Z",
   "gate": {
     "applied": true,
-    "base": "01762b66b75912f1291f2ab26706a0d0a622da7f",
+    "base": "01b65fe4d918f5fa817ccefacbfb2f52df9e8a82",
     "source": "diff",
     "notice": null,
     "skippedReason": null
