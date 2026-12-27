@@ -142,6 +142,15 @@ v0.5.0 (`#1277`) で旧同梱ランタイム構成を廃止し、ネイティブ
 
 GUI Tauri Rust 側 (`gui/src-tauri/src/cli_runner/mod.rs::resolve_allaganeye_command`) は `ALLAGANEYE_BIN` → GUI 実行ファイルと同階層のネイティブ Rust CLI (`allaganeye(.exe)`) → `<resource_dir>/allaganeye(.exe)` / `<resource_dir>/allaganeye.bat` → ワークスペース `target/{release,debug}/allaganeye(.exe)` → `PATH` 上の `allaganeye(.exe)`（`resolve_path_fallback`）の順で解決する。Portable ZIP 版では `<resource_dir>/allaganeye.bat` も引き続きサポートされる (`#646` / `#1277`)。
 
+### 2.7 L5 OBS プラグイン構成（別配布、v0.5.0+）
+
+OBS Studio 33 以降向けの L5 プラグイン（`#1107`）は、本体 Portable ZIP から分離した独立アセット（`allaganeye-obs-plugin-v<version>-windows.zip` / `-installer.exe`）として配布される。
+
+- **ネイティブ構成**: `obs-plugin/`（C++20 Qt6 常駐ドック・Vendor `allaganeye`・OBS 33 `data/manifest.json`）が `crates/allaganeye-obs-core` の Rust `staticlib` をリンクし、録画停止後の検知・書き出し・ミニマップ提案・切り抜きでは同梱 `allaganeye.exe` を独立したサブプロセス（Windows では `BELOW_NORMAL_PRIORITY_CLASS` + `CREATE_NO_WINDOW`）として起動する。
+- **ライセンス境界**: GPLv2+（libobs・`obs-websocket-api.h`）および Qt6（LGPLv3 / GPLv3）を含む `allaganeye-obs.dll` を本体 ZIP と別配布にし、MIT の `allaganeye.exe` を別プロセスで呼ぶことで境界を維持する。
+- **整合性検査のログ出力先**: `C:\ProgramData\obs-studio\plugins\allaganeye-obs\` は標準権限で書き込み不可のため、プラグイン側は `obs_module_config_path("config.json")` の親ディレクトリ（取得できない場合はプラグインディレクトリ）を `log_root` として `crates/allaganeye-core/src/integrity.rs::check_install_dir_with_log_root` へ渡し、`logs/error-YYYYMMDD.log` へ失敗ログを書き出す。
+- **データ契約の共有**: 出力形式は GUI / CLI と共通の `<録画名>_allaganeye\metadata.json` であり、境界の微調整やミニマップ枠編集はそのまま `allaganeye-gui.exe` へ引き継げる。導入手順は [OBS プラグイン導入ガイド](obs-plugin-guide.md)、Tier 3 E2E は [OBS プラグイン自動 E2E テスト](obs-e2e-test.md) を参照。
+
 ## 3. データフロー
 
 ### 3.1 detect → preview → export の典型フロー
@@ -211,4 +220,4 @@ sequenceDiagram
 - [#451](https://github.com/Idios/kobutachan-allaganeye/issues/451) / [#452](https://github.com/Idios/kobutachan-allaganeye/issues/452) L2b installer (bundle 形態 / 配布)
 - [#619](https://github.com/Idios/kobutachan-allaganeye/issues/619) Tauri Commands リファレンス新設 ([tauri-commands.md](tauri-commands.md))
 - [#668](https://github.com/Idios/kobutachan-allaganeye/issues/668) Portable ZIP integrity check (manifest + exit code 7)
-- [cli-spec.md](cli-spec.md) / [ui-architecture.md](ui-architecture.md) / [tauri-commands.md](tauri-commands.md) / [metadata-spec.md](metadata-spec.md) / [release-process.md](release-process.md)
+- [cli-spec.md](cli-spec.md) / [ui-architecture.md](ui-architecture.md) / [tauri-commands.md](tauri-commands.md) / [metadata-spec.md](metadata-spec.md) / [release-process.md](release-process.md) / [obs-plugin-guide.md](obs-plugin-guide.md) / [obs-e2e-test.md](obs-e2e-test.md)

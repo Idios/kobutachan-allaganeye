@@ -3,6 +3,7 @@
 Allagan Eye は FF14 フロントラインの長時間録画動画を、試合ごとに自動で分割する Windows 向けツールです。
 
 > ソースコードから動かしたい開発者の方は [Developer Setup Guide](developer-setup.md) を参照してください。
+> OBS Studio 33 以降で録画分割を自動実行したい方は [OBS プラグイン導入ガイド](obs-plugin-guide.md) を参照してください。
 
 ## 1. ダウンロードと展開
 

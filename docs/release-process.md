@@ -83,17 +83,18 @@ claude/<scope>-* → 実機検証 → PR → review-pr (受け入れ条件チェ
   - 機械検査は [`scripts/check-version-consistency.mjs`](../scripts/check-version-consistency.mjs) の `--tag` 指定時のみ発火する。基準日は **annotated tag の `taggerdate` のみ**を `--changelog-date-from` で渡す。`head_commit.timestamp` へ fallback しない — あれは「タグが指す commit の日時」であってタグを打った日時ではなく、commit とタグ push が日を跨ぐと規約とズレた値を「正」として通してしまうため。`taggerdate` が取れない場合 (lightweight tag) は fail させ、`git tag -a` で打ち直す
   - **検査対象外の集合**は同スクリプトの `checkChangelogHeading()` 実装を参照する
 - コマンド: `git tag -a v0.x.0 -m "Release v0.x.0: <レイヤー名>"` (**annotated tag**。`taggerdate` が日付検査の**唯一の基準**になるため lightweight tag は使わない (取れなければ fail し、commit 日時へは fallback しない))
-- `git push origin v0.x.0` すると [`.github/workflows/release-publish.yml`](../.github/workflows/release-publish.yml) が発火し、Windows Portable ZIP (`allaganeye-v<version>-windows.zip`) のビルドと GitHub Release への成果物自動添付を実行する (#461)
-  - ビルドと version 整合検査の実体は reusable workflow [`.github/workflows/release-build.yml`](../.github/workflows/release-build.yml) にある (`workflow_call`)。**タグ push 専用の公開 job を `release.yml` に戻してはいけない** — PR / ブランチ push の run に skipped job が現れ、マージ欄が赤く描画されるため (#1103)
-  - ビルドは [`scripts/build-portable-zip.ps1`](../scripts/build-portable-zip.ps1) でネイティブ Rust バイナリ（`allaganeye.exe` と `allaganeye-gui.exe`）と FFmpeg LGPLv3 shared (BtbN FFmpeg-Builds win64-lgpl-shared、libdav1d 入り) を同梱する
+- `git push origin v0.x.0` すると [`.github/workflows/release-publish.yml`](../.github/workflows/release-publish.yml) が発火し、本体 Portable ZIP (`allaganeye-v<version>-windows.zip`) および別配布 OBS プラグイン 2 アセット（`allaganeye-obs-plugin-v<version>-windows.zip`・`allaganeye-obs-plugin-v<version>-windows-installer.exe`）のビルドと GitHub Release への成果物自動添付を実行する (#461 / #1107)
+  - ビルドと version 整合検査の実体は reusable workflow [`.github/workflows/release-build.yml`](../.github/workflows/release-build.yml) にある (`workflow_call`。本体は `build-windows`、OBS プラグインは `build-obs-plugin-windows` ジョブが担当)。**タグ push 専用の公開 job を `release.yml` に戻してはいけない** — PR / ブランチ push の run に skipped job が現れ、マージ欄が赤く描画されるため (#1103)
+  - 本体ビルドは [`scripts/build-portable-zip.ps1`](../scripts/build-portable-zip.ps1) でネイティブ Rust バイナリ（`allaganeye.exe` と `allaganeye-gui.exe`）と FFmpeg LGPLv3 shared (BtbN FFmpeg-Builds win64-lgpl-shared、libdav1d 入り) を同梱する
+  - OBS プラグインビルドは [`scripts/build-obs-plugin.ps1`](../scripts/build-obs-plugin.ps1) と [`obs-plugin/installer/allaganeye-obs.iss`](../obs-plugin/installer/allaganeye-obs.iss) で、`allaganeye-obs.dll`・`allaganeye.exe`・FFmpeg LGPLv3 shared・`integrity-manifest.json` を同梱した Portable 用 `.zip` と通常版向け Inno Setup `.exe` を生成する（`build-obs-plugin-windows` ジョブで integrity exit 7 およびサイレント導入・`obs64` 起動中ブロック・アンインストール残骸ゼロ・`/DELETECONFIG=1` も自動検証される）
     - ダウンロードする外部バイナリ (FFmpeg) はスクリプト内に **SHA256 ダイジェストをハードコードして検証** する。ダイジェスト不一致時はビルドを fail。FFmpeg は BtbN の **monthly snapshot タグ** (`autobuild-YYYY-MM-{28,29,30,31}-*`、~24 ヶ月 retention) と特定アセット名を URL にピン留めして再現性を確保する (`latest` タグは日次更新の可動ポインタなので不可、daily 中間タグは ~14 日で GC されるため不可。詳細 #705)
-    - 外部バイナリを更新する場合はスクリプト先頭の `$FFmpegBuildTag` / `$FFmpegAssetName` / `$*Sha256` 定数を更新する
+    - 外部バイナリを更新する場合は `build-portable-zip.ps1` と `build-obs-plugin.ps1` の双方で `$FFmpegBuildTag` / `$FFmpegAsset` / `$FFmpegSha256`（`build-obs-plugin.ps1` は `$ObsFFmpeg*`）定数を同期更新する
   - Release 本文は [`scripts/extract-release-notes.mjs`](../scripts/extract-release-notes.mjs) が CHANGELOG.md から該当バージョンのセクションを抽出する
   - タグ名と[バージョン保持箇所](versioning.md#バージョン管理場所)が 1 つでも一致しない場合、workflow の `version-check` job は fail する (#911)。突合対象の正は [`scripts/check-version-consistency.mjs`](../scripts/check-version-consistency.mjs) の `VERSION_LOCATIONS`
   - 同 job は tag push 時に **CHANGELOG 見出し日付**と**バンプ方向** (直前のリリースより新しいこと) も検査する (#948 / #918)。いずれも `--tag` 指定時のみ発火するため、**PR / `workflow_dispatch` / branch push では 1 度も走らない**
 - Actions タブから `Release` workflow を `workflow_dispatch` で起動すると、**ビルド + smoke test の検証**ができる。**Release も ZIP artifact も生成されない** (#922)
-  - dispatch でも走るのは build に加えて baseline 計測 / launcher `--version` smoke / fixture への detect smoke / integrity fall-through (exit 7) の 4 step (それぞれ `|| github.event_name == 'workflow_dispatch'` を持つ)。「build が通るか」だけではない
-  - `actions/upload-artifact@v4` の 2 step はいずれも `if: matrix.shell == 'pwsh' && (github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')))` で gate されており、`workflow_dispatch` はどちらの条件にも該当しない (`.github/workflows/release-build.yml`)。build 自体は走るが成果物は upload されない
+  - dispatch でも走るのは `build-windows` の baseline 計測 / launcher `--version` smoke / fixture への detect smoke / integrity fall-through (exit 7) の 4 step と、`build-obs-plugin-windows` の OBS plugin integrity exit 7 smoke / Inno Setup 導入・`obs64` 起動中ブロック・アンインストール検証の 2 step（いずれも `|| github.event_name == 'workflow_dispatch'` を持つ）。「build が通るか」だけではない
+  - `actions/upload-artifact@v7` の各 upload step はいずれも `github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))` で gate されており（本体 2 step は加えて `matrix.shell == 'pwsh'`）、`workflow_dispatch` はどちらの条件にも該当しない (`.github/workflows/release-build.yml`)。build 自体は走るが成果物は upload されない
   - **Portable ZIP を実際に手に入れたい場合の経路は 3 つ**:
     1. **ローカルで作る** — §手動リリース手順 (CI 迂回) の [`scripts/build-portable-zip.ps1`](../scripts/build-portable-zip.ps1) を直接実行する
     2. **リリース PR の CI から取る** — `release.yml` の `pull_request` trigger は base…head の全 diff で評価されるため、リリース PR では起動し `upload-artifact` の `pull_request` 分岐が成立する (実測: PR #924 の `build / build-windows (pwsh)` job。job 名は reusable workflow 化 (#1103) により `<呼び出し job id> / <job 名>` の形で表示される)。取るのは `allaganeye-windows-v<version>` の方 (同時に上がる `allaganeye-baseline-v<version>` は `baseline.json` のみ)。**ただしこの artifact は展開済み payload で、1 / 3 の ZIP が持つ最上位 `allaganeye-v<version>/` ディレクトリを含まない** — 「展開 = インストール」の確認に使うときは形が違う点に注意 (`release` job が再 zip して wrapper を復元している)
@@ -366,6 +367,14 @@ gh api 'repos/Idios/kobutachan-allaganeye/rulesets?includes_parents=true'
 
    `dist/allaganeye-vx.y.z-windows.zip` が生成される (ネイティブ Rust `allaganeye.exe` + `allaganeye-gui.exe` + BtbN LGPLv3 FFmpeg n8.1.3 + 各 LICENSE 同梱。FFmpeg は SHA256 検証付き)。
 
+1. **ローカル OBS プラグイン 2 アセットビルド**（`cargo build --release -p allaganeye-cli -p allaganeye-obs-core`、[`obs-plugin/scripts/Setup-Obs33Deps.ps1`](../obs-plugin/scripts/Setup-Obs33Deps.ps1)、CMake Release ビルド、および Inno Setup 6 導入済み環境で [`scripts/build-obs-plugin.ps1`](../scripts/build-obs-plugin.ps1) を呼び出し）:
+
+   ```powershell
+   pwsh ./scripts/build-obs-plugin.ps1 -Version 'x.y.z' -PluginDllPath '<path-to-allaganeye-obs.dll>' -RequireInstaller
+   ```
+
+   `dist/allaganeye-obs-plugin-vx.y.z-windows.zip` と `dist/allaganeye-obs-plugin-vx.y.z-windows-installer.exe` が生成される。
+
 1. **Release notes の抽出**:
 
    ```bash
@@ -382,10 +391,13 @@ gh api 'repos/Idios/kobutachan-allaganeye/rulesets?includes_parents=true'
    git push origin vx.y.z
    ```
 
-1. **GitHub Release を手動作成 + ZIP 添付**:
+1. **GitHub Release を手動作成 + 3 アセット添付**:
 
    ```bash
-   gh release create vx.y.z dist/allaganeye-vx.y.z-windows.zip \
+   gh release create vx.y.z \
+     dist/allaganeye-vx.y.z-windows.zip \
+     dist/allaganeye-obs-plugin-vx.y.z-windows.zip \
+     dist/allaganeye-obs-plugin-vx.y.z-windows-installer.exe \
      --title "vx.y.z" \
      --notes-file release-notes.md
    ```
@@ -395,7 +407,7 @@ gh api 'repos/Idios/kobutachan-allaganeye/rulesets?includes_parents=true'
 
 ### 注意事項
 
-- 手動リリース後、次回の通常 push で `release.yml` の `pull_request` トリガーと `release-build.yml` の `version-check` / `build-windows` ジョブが正常動作するか確認する (Actions タブから `Release` workflow を `workflow_dispatch` で dry-run 起動すると **ビルドの通過だけ**を確認できる。artifact は上がらない — §タグ運用 参照)
+- 手動リリース後、次回の通常 push で `release.yml` の `pull_request` トリガーと `release-build.yml` の `version-check` / `build-windows` / `build-obs-plugin-windows` ジョブが正常動作するか確認する (Actions タブから `Release` workflow を `workflow_dispatch` で dry-run 起動すると **ビルドと smoke 検証の通過**を確認できる。artifact は上がらない — §タグ運用 参照)
 - 同梱バイナリ (Rust バイナリ / FFmpeg) の更新は手動ビルドでも自動ビルドでも更新箇所が同じ ([`docs/developer-setup.md` §9](developer-setup.md) のチェックリストに従う)
 - 手動 Release は通常時は不要。CI 復旧後は `release-publish.yml` 経由に戻す
 
