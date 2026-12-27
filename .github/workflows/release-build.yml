@@ -427,3 +427,203 @@ jobs:
           name: allaganeye-baseline-v${{ needs.version-check.outputs.version }}
           path: build/portable/baseline.json
           if-no-files-found: error
+
+  build-obs-plugin-windows:
+    needs: version-check
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      ALLAGANEYE_BUILD_CACHE_DIR: ${{ github.workspace }}/build-cache
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "obs-plugin-windows"
+
+      - name: Cache OBS 33.0.3 and Qt6 dependency archives
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/obs-deps/cache
+          key: obs33-deps-33.0.3-qt6-2026-10-23
+
+      - name: Cache FFmpeg archive
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/build-cache
+          key: btbn-ffmpeg-win64-lgpl-shared-8.1-ee25bbe9f737686b2184ff119cada3f3db3371e73d9a5839c63feaee84537d4e
+
+      - name: Setup OBS 33.0.3 and Qt6 build dependencies
+        run: pwsh -File obs-plugin/scripts/Setup-Obs33Deps.ps1 -DepsRoot "$env:RUNNER_TEMP\obs-deps"
+
+      - name: Ensure Inno Setup 6 (ISCC.exe)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $candidates = @(
+            (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
+            (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe'),
+            (Join-Path $env:RUNNER_TEMP 'inno-setup-6\ISCC.exe')
+          )
+          $iscc = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            $setupUrl = 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe'
+            $setupSha = 'A549929319F9120716677C685535CA4671E4B937B5FDC87E2585F32D8EB30E8C'
+            $partFile = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe.part'
+            $setupExe = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+            $innoDir = Join-Path $env:RUNNER_TEMP 'inno-setup-6'
+            try {
+              Invoke-WebRequest -Uri $setupUrl -OutFile $partFile -UseBasicParsing
+              $actual = (Get-FileHash -Algorithm SHA256 -Path $partFile).Hash
+              if ($actual -ne $setupSha) {
+                throw "Inno Setup SHA256 mismatch: expected $setupSha, actual $actual"
+              }
+              Move-Item -Force -LiteralPath $partFile -Destination $setupExe
+            } finally {
+              if (Test-Path -LiteralPath $partFile) { Remove-Item -Force -LiteralPath $partFile -ErrorAction SilentlyContinue }
+            }
+            $proc = Start-Process -FilePath $setupExe -ArgumentList @('/CURRENTUSER', "/DIR=`"$innoDir`"", '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-') -Wait -PassThru
+            if ($proc.ExitCode -ne 0) { throw "Inno Setup install failed ($($proc.ExitCode))" }
+            $iscc = Join-Path $innoDir 'ISCC.exe'
+          }
+          if (-not (Test-Path -LiteralPath $iscc)) { throw "ISCC.exe not found: $iscc" }
+          "ISCC_EXE=$iscc" >> $env:GITHUB_ENV
+          Write-Host "Using ISCC: $iscc"
+
+      - name: Build Rust CLI and OBS plugin core staticlib
+        run: cargo build --release -p allaganeye-cli -p allaganeye-obs-core
+
+      - name: Build obs-plugin DLL (MSVC /W4)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $deps = Join-Path $env:RUNNER_TEMP 'obs-deps'
+          $buildDir = Join-Path $env:RUNNER_TEMP 'obs-plugin-build'
+          cmake -S obs-plugin -B $buildDir -A x64 `
+            "-DCMAKE_PREFIX_PATH=$deps\qt6" `
+            "-DOBS_SOURCE_DIR=$deps\obs-src\obs-studio-33.0.3-sources" `
+            "-DOBS_LIB_DIR=$deps\obs-libs" `
+            "-DOBS_CONFIG_INCLUDE_DIR=$deps\generated-include" `
+            "-DRUST_CORE_LIB=$env:GITHUB_WORKSPACE\target\release\allaganeye_obs_core.lib"
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed ($LASTEXITCODE)" }
+          cmake --build $buildDir --config Release
+          if ($LASTEXITCODE -ne 0) { throw "CMake build failed ($LASTEXITCODE)" }
+          $dll = Get-ChildItem -Path $buildDir -Recurse -Filter 'allaganeye-obs.dll' | Select-Object -First 1
+          if (-not $dll) { throw "allaganeye-obs.dll not found under $buildDir" }
+          "OBS_PLUGIN_DLL=$($dll.FullName)" >> $env:GITHUB_ENV
+
+      - name: Package OBS plugin payload and Inno Setup installer
+        run: ./scripts/build-obs-plugin.ps1 -Version '${{ needs.version-check.outputs.version }}' -PluginDllPath "$env:OBS_PLUGIN_DLL" -IsccPath "$env:ISCC_EXE" -SkipArchive -RequireInstaller
+
+      - name: Verify OBS plugin payload and zero legacy runtime artifacts
+        run: |
+          $payload = 'build/obs-plugin/allaganeye-obs'
+          foreach ($rel in @('allaganeye-obs.dll', 'data/manifest.json', 'allaganeye.exe', 'ffmpeg/ffmpeg.exe', 'ffmpeg/ffprobe.exe', 'ffmpeg/LICENSE.txt', 'LICENSE', 'LICENSE-OBS-PLUGIN.txt', 'README-obs-plugin.txt', 'integrity-manifest.json')) {
+            $p = Join-Path $payload $rel
+            if (-not (Test-Path -LiteralPath $p)) { throw "Missing OBS plugin payload file: $p" }
+          }
+          $all = @(Get-ChildItem -LiteralPath $payload -Recurse -Force)
+          $bad = @($all | Where-Object { -not $_.PSIsContainer -and ($_.Name -like '*.py' -or $_.Name -like '*.pyc' -or $_.Name -like '*.pyd' -or $_.Name -like 'python*.dll') })
+          if ($bad.Count -gt 0) { throw "Unexpected runtime artifacts found: $(($bad.FullName) -join ', ')" }
+
+      - name: Smoke test (OBS plugin integrity exit 7)
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || github.event_name == 'workflow_dispatch'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $verifyRoot = 'verify-obs'
+          $verifyDir = Join-Path $verifyRoot 'allaganeye-obs'
+          if (Test-Path -LiteralPath $verifyRoot) { Remove-Item -Recurse -Force -LiteralPath $verifyRoot }
+          New-Item -ItemType Directory -Force -Path $verifyRoot | Out-Null
+          Copy-Item -Recurse -Force -LiteralPath 'build/obs-plugin/allaganeye-obs' -Destination $verifyDir
+          try {
+            Remove-Item -Force -LiteralPath (Join-Path $verifyDir 'allaganeye-obs.dll')
+            Push-Location $verifyDir
+            try {
+              & .\allaganeye.exe --version 2>&1 | Out-Host
+              $rc = $LASTEXITCODE
+              $LASTEXITCODE = 0
+              if ($rc -ne 7) { throw "Expected integrity exit 7 on missing allaganeye-obs.dll, got $rc" }
+            } finally {
+              Pop-Location
+            }
+          } finally {
+            if (Test-Path -LiteralPath $verifyRoot) { Remove-Item -Recurse -Force -LiteralPath $verifyRoot }
+          }
+
+      - name: Verify Inno Setup install, obs64 running block, and uninstall cleanup
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || github.event_name == 'workflow_dispatch'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '${{ needs.version-check.outputs.version }}'
+          $installer = (Resolve-Path -LiteralPath "dist/allaganeye-obs-plugin-v$version-windows-installer.exe").Path
+          $installDir = 'C:\ProgramData\obs-studio\plugins\allaganeye-obs'
+          $configDir = Join-Path $env:APPDATA 'obs-studio\plugin_config\allaganeye-obs'
+          $configFile = Join-Path $configDir 'config.json'
+          $dummyDir = Join-Path $env:RUNNER_TEMP 'dummy-obs64'
+          $dummyExe = Join-Path $dummyDir 'obs64.exe'
+          function Invoke-TimedProcess {
+            param([string]$FilePath, [string[]]$ArgumentList, [int]$TimeoutMs = 60000)
+            $p = Start-Process -FilePath $FilePath -ArgumentList $ArgumentList -PassThru
+            if (-not $p.WaitForExit($TimeoutMs)) {
+              $p.Kill()
+              throw "Timed out waiting for $FilePath"
+            }
+            return $p.ExitCode
+          }
+          function Wait-DirRemoved {
+            param([string]$DirPath, [int]$TimeoutSec = 15)
+            $deadline = (Get-Date).AddSeconds($TimeoutSec)
+            while ((Get-Date) -lt $deadline) {
+              if (-not (Test-Path -LiteralPath $DirPath)) { return }
+              Start-Sleep -Milliseconds 500
+            }
+            throw "Install directory still exists after uninstall: $DirPath"
+          }
+          $rc1 = Invoke-TimedProcess -FilePath $installer -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+          if ($rc1 -ne 0) { throw "Initial silent install failed ($rc1)" }
+          foreach ($req in @('allaganeye-obs.dll', 'unins000.exe')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $installDir $req))) { throw "Missing after install: $req" }
+          }
+          New-Item -ItemType Directory -Force -Path $dummyDir | Out-Null
+          Copy-Item -Force -LiteralPath 'C:\Windows\System32\ping.exe' -Destination $dummyExe
+          $obsProc = Start-Process -FilePath $dummyExe -ArgumentList @('127.0.0.1', '-n', '120') -WindowStyle Hidden -PassThru
+          try {
+            Start-Sleep -Seconds 1
+            if (-not (Get-Process -Name obs64 -ErrorAction SilentlyContinue)) { throw 'Dummy obs64 process not visible' }
+            $rcInstBlk = Invoke-TimedProcess -FilePath $installer -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+            if ($rcInstBlk -eq 0) { throw 'Installer was expected to block while obs64 is running' }
+            $rcUninstBlk = Invoke-TimedProcess -FilePath (Join-Path $installDir 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+            if ($rcUninstBlk -eq 0) { throw 'Uninstaller was expected to block while obs64 is running' }
+            if (-not (Test-Path -LiteralPath (Join-Path $installDir 'allaganeye-obs.dll'))) { throw 'Blocked uninstall removed DLL' }
+          } finally {
+            if ($obsProc -and -not $obsProc.HasExited) { $obsProc.Kill(); $obsProc.WaitForExit(5000) | Out-Null }
+            if (Test-Path -LiteralPath $dummyDir) { Remove-Item -Recurse -Force -LiteralPath $dummyDir -ErrorAction SilentlyContinue }
+          }
+          New-Item -ItemType Directory -Force -Path $configDir | Out-Null
+          [System.IO.File]::WriteAllText($configFile, '{"codec":"copy"}', [System.Text.UTF8Encoding]::new($false))
+          $rcUninstKeep = Invoke-TimedProcess -FilePath (Join-Path $installDir 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+          if ($rcUninstKeep -ne 0) { throw "Silent uninstall (keep config) failed ($rcUninstKeep)" }
+          Wait-DirRemoved -DirPath $installDir
+          if (-not (Test-Path -LiteralPath $configFile)) { throw 'config.json was unexpectedly deleted on default silent uninstall' }
+          $rc2 = Invoke-TimedProcess -FilePath $installer -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+          if ($rc2 -ne 0) { throw "Second silent install failed ($rc2)" }
+          $rcUninstDel = Invoke-TimedProcess -FilePath (Join-Path $installDir 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/DELETECONFIG=1')
+          if ($rcUninstDel -ne 0) { throw "Silent uninstall (/DELETECONFIG=1) failed ($rcUninstDel)" }
+          Wait-DirRemoved -DirPath $installDir
+          if (Test-Path -LiteralPath $configDir) { throw "config dir still exists after /DELETECONFIG=1: $configDir" }
+
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+        with:
+          name: allaganeye-obs-plugin-windows-v${{ needs.version-check.outputs.version }}
+          path: build/obs-plugin/allaganeye-obs
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+        with:
+          name: allaganeye-obs-plugin-installer-v${{ needs.version-check.outputs.version }}
+          path: dist/allaganeye-obs-plugin-v${{ needs.version-check.outputs.version }}-windows-installer.exe
+          if-no-files-found: error

@@ -44,6 +44,7 @@ on:
       - '.github/workflows/release-build.yml'
       - '.github/workflows/release-publish.yml'
       - 'scripts/build-portable-zip.ps1'
+      - 'scripts/build-obs-plugin.ps1'
       - 'scripts/extract-release-notes.mjs'
       # #911: version-check job が呼ぶバージョン突合スクリプト。単独変更でも
       # release CI で実際に走らせて、ガードが壊れたまま merge されるのを防ぐ。
@@ -55,7 +56,7 @@ on:
       - 'gui/package-lock.json'
       - 'Cargo.toml'
       - 'Cargo.lock'
-      - 'obs-plugin/data/manifest.json'
+      - 'obs-plugin/**'
       - 'crates/**'
       - 'gui/src-tauri/**'
       - 'gui/src/**'
