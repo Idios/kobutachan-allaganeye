@@ -31,6 +31,7 @@
 | `gui/src-tauri/Cargo.lock` | `package[name=allaganeye-gui].version` | cargo が `Cargo.toml` から同期 |
 | `README.md` | `https://clip.allaganeye.cc/downloads/allaganeye-v<version>-windows.zip` | トップページの配布 ZIP ダウンロードリンク |
 | `docs/quickstart.md` | `https://clip.allaganeye.cc/downloads/allaganeye-v<version>-windows.zip` | Quick Start Guide の配布 ZIP ダウンロードリンク |
+| `_layouts/default.html` | `https://clip.allaganeye.cc/downloads/allaganeye-v<version>-windows.zip` | サイト共通ヘッダー・フッターの配布 ZIP ダウンロードリンク |
 
 タグ push 時は [`.github/workflows/release-build.yml`](../.github/workflows/release-build.yml) の `version-check` job が
 全箇所と tag の一致を検証し、1 つでも不一致なら fail する (#911)。
