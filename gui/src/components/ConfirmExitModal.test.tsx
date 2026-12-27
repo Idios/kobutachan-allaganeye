@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -423,7 +423,9 @@ describe('ConfirmExitModal catch (#678)', () => {
     const user = userEvent.setup();
     render(<ConfirmExitModal />);
     await waitFor(() => expect(listenMock).toHaveBeenCalled());
-    handler();
+    act(() => {
+      handler();
+    });
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
 
     await user.click(screen.getByRole('button', { name: '終了' }));
@@ -438,7 +440,9 @@ describe('ConfirmExitModal catch (#678)', () => {
     expect(screen.queryByText('kill failed 1')).toBeNull();
     expect(screen.queryByText(/hint 1/)).toBeNull();
 
-    resolveKill();
+    await act(async () => {
+      resolveKill();
+    });
     await waitFor(() => {
       expect(screen.getByText('force exit failed')).toBeInTheDocument();
     });
@@ -450,7 +454,9 @@ describe('ConfirmExitModal catch (#678)', () => {
     // Cancel clears error and reopening shows clean dialog
     await user.click(screen.getByRole('button', { name: 'キャンセル' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    handler();
+    act(() => {
+      handler();
+    });
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
     expect(screen.queryByText('force exit failed')).toBeNull();
   });

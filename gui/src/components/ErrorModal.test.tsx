@@ -15,8 +15,10 @@ vi.mock('@tauri-apps/api/core', () => ({
 
 describe('ErrorModal', () => {
   let writeTextSpy: ReturnType<typeof vi.fn>;
+  let origClipboard: PropertyDescriptor | undefined;
 
   beforeEach(() => {
+    origClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     useErrorStore.getState().dismissError();
     useErrorStore.getState().setLogDir(null);
     invokeMock.mockReset();
@@ -30,6 +32,13 @@ describe('ErrorModal', () => {
   });
 
   afterEach(() => {
+    useErrorStore.getState().dismissError();
+    useMetadataStore.getState().clear();
+    if (origClipboard) {
+      Object.defineProperty(navigator, 'clipboard', origClipboard);
+    } else {
+      delete (navigator as unknown as { clipboard?: unknown }).clipboard;
+    }
     vi.restoreAllMocks();
   });
 
@@ -364,8 +373,10 @@ describe('ErrorModal integrity category (#668)', () => {
 
 describe('ErrorModal Issue 本文をコピー button (#669, Plan B clipboard)', () => {
   let writeTextSpy: ReturnType<typeof vi.fn>;
+  let origClipboard: PropertyDescriptor | undefined;
 
   beforeEach(() => {
+    origClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     useErrorStore.getState().dismissError();
     useErrorStore.getState().setLogDir('C:\\install\\logs');
     useMetadataStore.setState({
@@ -404,6 +415,16 @@ describe('ErrorModal Issue 本文をコピー button (#669, Plan B clipboard)', 
       writable: true,
       configurable: true,
     });
+  });
+
+  afterEach(() => {
+    useErrorStore.getState().dismissError();
+    useMetadataStore.getState().clear();
+    if (origClipboard) {
+      Object.defineProperty(navigator, 'clipboard', origClipboard);
+    } else {
+      delete (navigator as unknown as { clipboard?: unknown }).clipboard;
+    }
   });
 
   it('"Issue で報告する" link points to the base bug_report.yml URL (no pre-fill query)', () => {
@@ -608,7 +629,7 @@ describe('ErrorModal Issue 本文をコピー button (#669, Plan B clipboard)', 
     expect(body).not.toContain('## ログファイル');
   });
 
-  it('guards concurrent Issue 本文をコピー clicks while busy and handles null errorMessage', async () => {
+  it('disables Issue 本文をコピー while busy (preventing concurrent clicks) and handles null errorMessage', async () => {
     let resolveProbe!: (v: null) => void;
     invokeMock.mockImplementation((cmd: string) => {
       if (cmd === 'probe_environment_info') {
@@ -643,7 +664,6 @@ describe('ErrorModal Issue 本文をコピー button (#669, Plan B clipboard)', 
     expect(writeTextSpy).toHaveBeenCalledOnce();
     const body = writeTextSpy.mock.calls[0][0] as string;
     expect(body).toContain('## 実際の動作\n\n(なし)');
-    expect(body).not.toContain('Stryker was here!');
 
     // Second click after completion must be allowed (busy reset in finally)
     invokeMock.mockImplementation(async (cmd: string) => {
@@ -670,11 +690,15 @@ describe('ErrorModal Issue 本文をコピー button (#669, Plan B clipboard)', 
       writeTextSpy.mockResolvedValueOnce(undefined);
       fireEvent.click(screen.getByRole('button', { name: '詳細をコピー' }));
       await act(async () => {
-        await Promise.resolve();
+        await vi.advanceTimersByTimeAsync(0);
       });
       expect(screen.getByText('コピー完了')).toBeInTheDocument();
       act(() => {
-        vi.advanceTimersByTime(1500);
+        vi.advanceTimersByTime(1499);
+      });
+      expect(screen.getByText('コピー完了')).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(1);
       });
       expect(screen.queryByText('コピー完了')).toBeNull();
 
@@ -682,14 +706,13 @@ describe('ErrorModal Issue 本文をコピー button (#669, Plan B clipboard)', 
       writeTextSpy.mockResolvedValueOnce(undefined);
       fireEvent.click(screen.getByRole('button', { name: '詳細をコピー' }));
       await act(async () => {
-        await Promise.resolve();
+        await vi.advanceTimersByTimeAsync(0);
       });
       expect(screen.getByText('コピー完了')).toBeInTheDocument();
       writeTextSpy.mockRejectedValueOnce(new Error('denied'));
       fireEvent.click(screen.getByRole('button', { name: '詳細をコピー' }));
       await act(async () => {
-        await Promise.resolve();
-        await Promise.resolve();
+        await vi.advanceTimersByTimeAsync(0);
       });
       expect(screen.queryByText('コピー完了')).toBeNull();
 
@@ -697,11 +720,15 @@ describe('ErrorModal Issue 本文をコピー button (#669, Plan B clipboard)', 
       writeTextSpy.mockResolvedValueOnce(undefined);
       fireEvent.click(screen.getByRole('button', { name: 'Issue 本文をコピー' }));
       await act(async () => {
-        for (let i = 0; i < 8; i += 1) await Promise.resolve();
+        await vi.advanceTimersByTimeAsync(0);
       });
       expect(screen.getByText('Issue 本文をコピーしました')).toBeInTheDocument();
       act(() => {
-        vi.advanceTimersByTime(1500);
+        vi.advanceTimersByTime(1499);
+      });
+      expect(screen.getByText('Issue 本文をコピーしました')).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(1);
       });
       expect(screen.queryByText('Issue 本文をコピーしました')).toBeNull();
 
@@ -709,13 +736,13 @@ describe('ErrorModal Issue 本文をコピー button (#669, Plan B clipboard)', 
       writeTextSpy.mockResolvedValueOnce(undefined);
       fireEvent.click(screen.getByRole('button', { name: 'Issue 本文をコピー' }));
       await act(async () => {
-        for (let i = 0; i < 8; i += 1) await Promise.resolve();
+        await vi.advanceTimersByTimeAsync(0);
       });
       expect(screen.getByText('Issue 本文をコピーしました')).toBeInTheDocument();
       writeTextSpy.mockRejectedValueOnce(new Error('denied'));
       fireEvent.click(screen.getByRole('button', { name: 'Issue 本文をコピー' }));
       await act(async () => {
-        for (let i = 0; i < 8; i += 1) await Promise.resolve();
+        await vi.advanceTimersByTimeAsync(0);
       });
       expect(screen.queryByText('Issue 本文をコピーしました')).toBeNull();
     } finally {

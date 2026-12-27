@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -220,6 +220,7 @@ describe('RestoreButton', () => {
   });
 
   it('awaits confirmFn and restore before invoking onRestored, and skips onRestored on error', async () => {
+    const origRestore = useMetadataStore.getState().restore;
     let resolveConfirm!: (ok: boolean) => void;
     let resolveRestore!: () => void;
     const onRestored = vi.fn();
@@ -241,38 +242,54 @@ describe('RestoreButton', () => {
       restoring: false,
       restore: restoreMock,
     });
-    const { rerender } = render(<RestoreButton onRestored={onRestored} confirmFn={confirmFn} />);
+    try {
+      const { rerender } = render(<RestoreButton onRestored={onRestored} confirmFn={confirmFn} />);
 
-    const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: '元に戻す' }));
-    expect(restoreMock).not.toHaveBeenCalled();
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: '元に戻す' }));
+      expect(restoreMock).not.toHaveBeenCalled();
 
-    resolveConfirm(true);
-    await waitFor(() => expect(restoreMock).toHaveBeenCalledTimes(1));
-    expect(onRestored).not.toHaveBeenCalled();
-
-    resolveRestore();
-    await waitFor(() => expect(onRestored).toHaveBeenCalledTimes(1));
-
-    // Busy classes and ellipsis label
-    useMetadataStore.setState({ restoring: true });
-    rerender(<RestoreButton onRestored={onRestored} confirmFn={confirmFn} />);
-    const busyBtn = screen.getByRole('button', { name: '元に戻す' });
-    expect(busyBtn.className).toBe(`${styles.button} ${styles.busy}`);
-    expect(busyBtn.textContent).toBe('… 元に戻す');
-
-    // Error suppresses onRestored
-    onRestored.mockClear();
-    const failingRestore = vi.fn(async () => {
-      useMetadataStore.setState({
-        restoreErrorState: { message: 'fail', hint: null, code: null },
+      await act(async () => {
+        resolveConfirm(true);
       });
-    });
-    useMetadataStore.setState({ restoring: false, restore: failingRestore });
-    const okConfirm = vi.fn(() => true);
-    rerender(<RestoreButton onRestored={onRestored} confirmFn={okConfirm} />);
-    await user.click(screen.getByRole('button', { name: '元に戻す' }));
-    await waitFor(() => expect(failingRestore).toHaveBeenCalledTimes(1));
-    expect(onRestored).not.toHaveBeenCalled();
+      await waitFor(() => expect(restoreMock).toHaveBeenCalledTimes(1));
+      expect(onRestored).not.toHaveBeenCalled();
+
+      await act(async () => {
+        resolveRestore();
+      });
+      await waitFor(() => expect(onRestored).toHaveBeenCalledTimes(1));
+
+      // Busy classes and ellipsis label
+      useMetadataStore.setState({ restoring: true });
+      rerender(<RestoreButton onRestored={onRestored} confirmFn={confirmFn} />);
+      const busyBtn = screen.getByRole('button', { name: '元に戻す' });
+      expect(busyBtn.className).toBe(`${styles.button} ${styles.busy}`);
+      expect(busyBtn.textContent).toBe('… 元に戻す');
+
+      // Error suppresses onRestored
+      onRestored.mockClear();
+      let restorePromise: Promise<void> | undefined;
+      const failingRestore = vi.fn(() => {
+        restorePromise = Promise.resolve().then(() => {
+          useMetadataStore.setState({
+            restoreErrorState: { message: 'fail', hint: null, code: null },
+          });
+        });
+        return restorePromise;
+      });
+      useMetadataStore.setState({ restoring: false, restore: failingRestore });
+      const okConfirm = vi.fn(() => true);
+      rerender(<RestoreButton onRestored={onRestored} confirmFn={okConfirm} />);
+      await user.click(screen.getByRole('button', { name: '元に戻す' }));
+      await waitFor(() => expect(failingRestore).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        await restorePromise;
+        await Promise.resolve();
+      });
+      expect(onRestored).not.toHaveBeenCalled();
+    } finally {
+      useMetadataStore.setState({ restore: origRestore });
+    }
   });
 });

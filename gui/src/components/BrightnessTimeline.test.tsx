@@ -150,7 +150,7 @@ describe('BrightnessTimeline', () => {
     expect(onSelect).toHaveBeenCalledWith(1);
   });
 
-  it('renders exact viewBox, grid, threshold, blackout, match, and tick geometry and reacts to prop changes', async () => {
+  it('renders exact viewBox, grid, threshold, blackout, match, and tick geometry and reacts to prop changes', () => {
     const onSelect = vi.fn();
     const matches: Match[] = [
       {

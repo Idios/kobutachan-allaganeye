@@ -120,7 +120,7 @@
     "where": "src/screens/PreviewScreen.tsx:566:11 clipMode -> false"
   },
   "1haocdmb37q": {
-    "reason": "uninstrumentable: StateSwitcher.test.tsx で vi.stubEnv により DEV=true/false の両経路を検証済みだが、import.meta.env.DEV 条件の網羅を mutator が計測できないため受け入れる",
+    "reason": "uninstrumentable: StateSwitcher.test.tsx で DEV=true の既定テストと vi.stubEnv('DEV', false) による PROD 経路の両方を検証済みだが、import.meta.env.DEV 条件の網羅を mutator が計測できないため受け入れる",
     "where": "src/components/StateSwitcher.tsx:46:7 !import.meta.env.DEV -> import.meta.env.DEV"
   },
   "1hdfa5qr8v1": {

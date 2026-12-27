@@ -97,8 +97,8 @@ describe('App routing', () => {
     expect(screen.queryByTestId('preview-screen')).toBeNull();
     expect(screen.queryByTestId('export-screen')).toBeNull();
 
-    useMetadataStore.getState().loadSample();
     act(() => {
+      useMetadataStore.getState().loadSample();
       useAppStateStore.getState().navigate('complete');
     });
     rerender(<App />);

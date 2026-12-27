@@ -102,9 +102,14 @@ describe('MatchThumb', () => {
     expect(invokeMock).not.toHaveBeenCalled();
     expect(getByTestId('match-thumb').getAttribute('data-real')).toBe('false');
 
-    invokeMock.mockResolvedValueOnce([]);
+    const emptyResult = Promise.resolve([]);
+    invokeMock.mockReturnValueOnce(emptyResult);
     rerender(<MatchThumb index={5} videoPath="C:/videos/x.mkv" startTime={1} />);
     await waitFor(() => expect(invokeMock).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await emptyResult;
+      await Promise.resolve();
+    });
     expect(getByTestId('match-thumb').getAttribute('data-real')).toBe('false');
   });
 
@@ -138,7 +143,8 @@ describe('MatchThumb', () => {
 
     await act(async () => {
       resolveFirst([{ t_seconds: 10, file_path: 'C:/cache/stale.webp' }]);
-      await new Promise((r) => setTimeout(r, 0));
+      await Promise.resolve();
+      await Promise.resolve();
     });
     const el = getByTestId('match-thumb') as HTMLElement;
     expect(el.style.backgroundImage).toContain('C:/cache/new.webp');
@@ -150,7 +156,6 @@ describe('MatchThumb', () => {
   it('computes deterministic fallback hue, gradient, shimmer, and 5 HUD cells for index=8', () => {
     const origSetProp = CSSStyleDeclaration.prototype.setProperty;
     const assignedBg: string[] = [];
-    const desc = Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, 'backgroundImage');
     const spy = vi.spyOn(CSSStyleDeclaration.prototype, 'setProperty').mockImplementation(function (
       this: CSSStyleDeclaration,
       prop: string,
@@ -169,7 +174,6 @@ describe('MatchThumb', () => {
       expect(shimmer.style.background).toContain('54% 56%');
       const bg = el.style.backgroundImage || assignedBg.join(' ');
       expect(bg).toContain('linear-gradient(135deg, oklch(0.25 0.08 16), oklch(0.15 0.05 76))');
-      void desc;
     } finally {
       spy.mockRestore();
     }
