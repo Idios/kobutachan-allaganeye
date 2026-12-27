@@ -3,6 +3,7 @@ members = [
   "gui/src-tauri",
   "crates/allaganeye-core",
   "crates/allaganeye-cli",
+  "crates/allaganeye-obs-core",
 ]
 resolver = "2"
 

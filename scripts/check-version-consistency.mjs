@@ -16,12 +16,13 @@ export class VersionProbeError extends Error {
 
 export const VERSION_LOCATIONS = Object.freeze([
   { path: 'gui/src-tauri/tauri.conf.json', fmt: 'json', keys: [['version']], consumer: 'Tauri bundle metadata / exe ファイルバージョン' },
-  { path: 'Cargo.toml', fmt: 'toml', keys: [['workspace', 'package', 'version']], consumer: '[workspace.package].version -> allaganeye-gui / allaganeye-core / allaganeye-cli' },
+  { path: 'Cargo.toml', fmt: 'toml', keys: [['workspace', 'package', 'version']], consumer: '[workspace.package].version -> allaganeye-gui / allaganeye-core / allaganeye-cli / allaganeye-obs-core' },
   { path: 'gui/package.json', fmt: 'json', keys: [['version']], consumer: 'npm package metadata' },
   { path: 'gui/package-lock.json', fmt: 'json', keys: [['version'], ['packages', '', 'version']], consumer: 'npm が package.json から同期' },
   { path: 'Cargo.lock', fmt: 'toml', keys: [['version']], select: ['package', 'name', 'allaganeye-gui'], consumer: 'cargo が workspace Cargo.toml から同期 (allaganeye-gui)' },
   { path: 'Cargo.lock', fmt: 'toml', keys: [['version']], select: ['package', 'name', 'allaganeye-core'], consumer: 'cargo が workspace Cargo.toml から同期 (allaganeye-core)' },
   { path: 'Cargo.lock', fmt: 'toml', keys: [['version']], select: ['package', 'name', 'allaganeye-cli'], consumer: 'cargo が workspace Cargo.toml から同期 (allaganeye-cli)' },
+  { path: 'Cargo.lock', fmt: 'toml', keys: [['version']], select: ['package', 'name', 'allaganeye-obs-core'], consumer: 'cargo が workspace Cargo.toml から同期 (allaganeye-obs-core)' },
 ]);
 
 export const CHANGELOG_PATH = 'CHANGELOG.md';

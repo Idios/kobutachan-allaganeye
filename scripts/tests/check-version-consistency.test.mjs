@@ -29,7 +29,7 @@ function writeFile(root, rel, content) {
 function writeSyntheticRepo(root, versions = {}) {
   const v = (k) => (Object.hasOwn(versions, k) ? versions[k] : '0.3.0');
   writeFile(root, 'gui/src-tauri/tauri.conf.json', JSON.stringify({ productName: 'Allagan Eye', version: v('tauri') }));
-  writeFile(root, 'Cargo.toml', `[workspace]\nmembers = ["gui/src-tauri", "crates/allaganeye-core", "crates/allaganeye-cli"]\n\n[workspace.package]\nversion = "${v('cargo_toml')}"\nedition = "2021"\n`);
+  writeFile(root, 'Cargo.toml', `[workspace]\nmembers = ["gui/src-tauri", "crates/allaganeye-core", "crates/allaganeye-cli", "crates/allaganeye-obs-core"]\n\n[workspace.package]\nversion = "${v('cargo_toml')}"\nedition = "2021"\n`);
   writeFile(root, 'gui/package.json', JSON.stringify({ name: 'allaganeye-gui', version: v('pkg_json') }));
   writeFile(
     root,
@@ -44,7 +44,7 @@ function writeSyntheticRepo(root, versions = {}) {
   writeFile(
     root,
     'Cargo.lock',
-    `# generated\nversion = 4\n\n[[package]]\nname = "allaganeye-gui"\nversion = "${v('cargo_lock_gui')}"\n\n[[package]]\nname = "allaganeye-core"\nversion = "${v('cargo_lock_core')}"\n\n[[package]]\nname = "allaganeye-cli"\nversion = "${v('cargo_lock_cli')}"\n\n[[package]]\nname = "serde"\nversion = "1.0.230"\n`,
+    `# generated\nversion = 4\n\n[[package]]\nname = "allaganeye-gui"\nversion = "${v('cargo_lock_gui')}"\n\n[[package]]\nname = "allaganeye-core"\nversion = "${v('cargo_lock_core')}"\n\n[[package]]\nname = "allaganeye-cli"\nversion = "${v('cargo_lock_cli')}"\n\n[[package]]\nname = "allaganeye-obs-core"\nversion = "${v('cargo_lock_obs_core')}"\n\n[[package]]\nname = "serde"\nversion = "1.0.230"\n`,
   );
 }
 
@@ -71,7 +71,7 @@ test('all locations agree returns 0 and matching tag returns 0', () => {
     writeChangelog(dir, [['0.3.0', '2026-08-04'], ['0.2.1', '2026-05-17']]);
     const ok = runMain(['--repo-root', dir]);
     assert.equal(ok.code, 0, ok.out);
-    assert.match(ok.out, /OK: 全 8 箇所が 0\.3\.0 で一致しています/);
+    assert.match(ok.out, /OK: 全 9 箇所が 0\.3\.0 で一致しています/);
 
     const tagOk = runMain(['--repo-root', dir, '--tag', 'v0.3.0']);
     assert.equal(tagOk.code, 0, tagOk.out);
@@ -88,6 +88,7 @@ test('each location mismatch returns 1 and reports every offending location', ()
     'cargo_lock_gui',
     'cargo_lock_core',
     'cargo_lock_cli',
+    'cargo_lock_obs_core',
   ];
   for (const key of keys) {
     withTempDir((dir) => {
@@ -256,7 +257,7 @@ test('CHANGELOG date, JST midnight, timezone parity, and doc check', () => {
 test('CHANGELOG heading validation, bump direction, pre-release, fences, and CRLF', () => {
   const prep = (dir, ver, date, prev = ['0.0.1', '2020-01-01'], extraOpts = {}) => {
     writeSyntheticRepo(dir, Object.fromEntries(
-      ['tauri', 'cargo_toml', 'pkg_json', 'pkg_lock_root', 'pkg_lock_nested', 'cargo_lock_gui', 'cargo_lock_core', 'cargo_lock_cli']
+      ['tauri', 'cargo_toml', 'pkg_json', 'pkg_lock_root', 'pkg_lock_nested', 'cargo_lock_gui', 'cargo_lock_core', 'cargo_lock_cli', 'cargo_lock_obs_core']
         .map((k) => [k, ver]),
     ));
     writeChangelog(dir, [[ver, date], prev], extraOpts);

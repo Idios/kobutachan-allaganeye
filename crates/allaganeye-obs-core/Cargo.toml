@@ -1,0 +1,17 @@
+[package]
+name = "allaganeye-obs-core"
+version.workspace = true
+edition.workspace = true
+description = "Allagan Eye L5 OBS Studio 33 plugin core"
+
+[lib]
+name = "allaganeye_obs_core"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+allaganeye-core = { path = "../allaganeye-core" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

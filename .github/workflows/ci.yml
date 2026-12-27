@@ -245,7 +245,7 @@ jobs:
       # asset_resolver / AssetResolver を参照しないことを grep で確認済。
       # build 時間短縮 + cargo dependency graph 縮小に寄与する。
       - name: Cargo nextest (core / cli)
-        run: cargo nextest run -p allaganeye-core -p allaganeye-cli
+        run: cargo nextest run -p allaganeye-core -p allaganeye-cli -p allaganeye-obs-core
 
       - name: Cargo nextest (gui lib)
         run: cargo nextest run --lib --no-default-features -p allaganeye-gui
@@ -290,7 +290,7 @@ jobs:
       # Same flags as gui-rust (Windows): --no-default-features excludes the
       # custom-protocol feature, so the frontend dist is not needed.
       - name: Cargo nextest (core / cli, Linux)
-        run: cargo nextest run -p allaganeye-core -p allaganeye-cli
+        run: cargo nextest run -p allaganeye-core -p allaganeye-cli -p allaganeye-obs-core
 
       - name: Cargo nextest (gui lib, Linux)
         run: cargo nextest run --lib --no-default-features -p allaganeye-gui
