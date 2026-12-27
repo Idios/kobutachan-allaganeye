@@ -59,6 +59,7 @@ _REQUIRED_CHECKS_HEADING = "ブランチ保護と required status checks"
 _KNOWN_ROOTS = {
     "allaganeye",
     "docs",
+    "functions",
     "gui",
     "scripts",
     "tests",

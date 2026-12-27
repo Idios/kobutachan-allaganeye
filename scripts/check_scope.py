@@ -54,6 +54,7 @@ _PATH_SCOPE_MAP: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"^docs/"), "l2-docs"),
     (re.compile(r"^image/"), "l2-docs"),
     (re.compile(r"^assets/"), "l2-docs"),
+    (re.compile(r"^functions/"), "l2-docs"),
     (re.compile(r"^_includes/"), "l2-docs"),
     (re.compile(r"^_layouts/"), "l2-docs"),
     (re.compile(r"^_config\.yml$"), "l2-docs"),

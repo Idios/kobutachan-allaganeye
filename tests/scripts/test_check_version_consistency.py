@@ -96,6 +96,18 @@ def _write_synthetic_repo(root: Path, version: str = "1.2.3") -> None:
         'dependencies = [\n "serde",\n]\n',
         encoding="utf-8",
     )
+    url = f"https://clip.allaganeye.cc/downloads/allaganeye-v{version}-windows.zip"
+    (root / "README.md").write_text(
+        f'<a href="{url}"><b><code>allaganeye-v{version}-windows.zip</code></b></a>\n',
+        encoding="utf-8",
+    )
+    docs_dir = root / "docs"
+    docs_dir.mkdir(parents=True, exist_ok=True)
+    (docs_dir / "quickstart.md").write_text(
+        f"## 1.1\n\n[allaganeye-v{version}-windows.zip]({url})\n\n"
+        f"## 7.\n\n1. [allaganeye-v{version}-windows.zip]({url})\n",
+        encoding="utf-8",
+    )
 
 
 def _error_lines(captured: str) -> list[str]:
@@ -125,7 +137,15 @@ def _set_version_at(root: Path, location: Any, version: str) -> None:
     """
     assert isinstance(location, cvc.VersionLocation)
     path = root / location.path
-    if location.fmt == "json":
+    if location.fmt == "download-doc":
+        text = path.read_text(encoding="utf-8")
+        path.write_text(
+            cvc._DOWNLOAD_FILENAME_VERSION_RE.sub(
+                f"allaganeye-v{version}-windows.zip", text
+            ),
+            encoding="utf-8",
+        )
+    elif location.fmt == "json":
         data = json.loads(path.read_text(encoding="utf-8"))
         for keys in location.keys:
             node = data
@@ -213,6 +233,76 @@ def test_package_lock_nested_field_mismatch_returns_1(tmp_path: Path) -> None:
     lock.write_text(json.dumps(data), encoding="utf-8")
 
     assert cvc.main(["--repo-root", str(tmp_path)]) == 1
+
+
+def test_readme_url_and_label_mismatch_returns_1(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """README.md で URL だけ新バージョンにして表示ファイル名が古い場合も検知すること。"""
+    _write_synthetic_repo(tmp_path, "1.2.3")
+    readme = tmp_path / "README.md"
+    readme.write_text(
+        '<a href="https://clip.allaganeye.cc/downloads/allaganeye-v1.2.3-windows.zip">'
+        "<b><code>allaganeye-v1.2.2-windows.zip</code></b></a>\n",
+        encoding="utf-8",
+    )
+
+    rc = cvc.main(["--repo-root", str(tmp_path)])
+    errors = _error_lines(capsys.readouterr().out)
+
+    assert rc == 1
+    assert any('"1.2.2"' in line and "README.md" in line for line in errors)
+
+
+def test_quickstart_partial_url_mismatch_returns_1(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """docs/quickstart.md で 1 箇所目だけ更新し 2 箇所目が古い場合も検知すること。"""
+    _write_synthetic_repo(tmp_path, "1.2.3")
+    quickstart = tmp_path / "docs" / "quickstart.md"
+    new_url = "https://clip.allaganeye.cc/downloads/allaganeye-v1.2.3-windows.zip"
+    old_url = "https://clip.allaganeye.cc/downloads/allaganeye-v1.2.2-windows.zip"
+    quickstart.write_text(
+        f"## 1.1\n\n[allaganeye-v1.2.3-windows.zip]({new_url})\n\n"
+        f"## 7.\n\n1. [allaganeye-v1.2.2-windows.zip]({old_url})\n",
+        encoding="utf-8",
+    )
+
+    rc = cvc.main(["--repo-root", str(tmp_path)])
+    errors = _error_lines(capsys.readouterr().out)
+
+    assert rc == 1
+    assert any('"1.2.2"' in line and "docs/quickstart.md" in line for line in errors)
+
+
+def test_readme_missing_download_url_returns_2(tmp_path: Path) -> None:
+    """README.md に clip.allaganeye.cc/downloads URL が無い場合は exit 2 に倒すこと。"""
+    _write_synthetic_repo(tmp_path, "1.2.3")
+    (tmp_path / "README.md").write_text(
+        "ファイル名のみ: allaganeye-v1.2.3-windows.zip\n", encoding="utf-8"
+    )
+
+    assert cvc.main(["--repo-root", str(tmp_path)]) == 2
+
+
+def test_readme_url_with_bad_suffix_returns_2(tmp_path: Path) -> None:
+    """末尾に余計な拡張子文字が付く URL (.zipx 等) は一致扱いせず exit 2 に倒すこと。"""
+    _write_synthetic_repo(tmp_path, "1.2.3")
+    (tmp_path / "README.md").write_text(
+        '<a href="https://clip.allaganeye.cc/downloads/allaganeye-v1.2.3-windows.zipx">'
+        "download</a>\n",
+        encoding="utf-8",
+    )
+
+    assert cvc.main(["--repo-root", str(tmp_path)]) == 2
+
+
+def test_quickstart_missing_file_returns_2(tmp_path: Path) -> None:
+    """docs/quickstart.md が欠損している場合は exit 2 に倒すこと。"""
+    _write_synthetic_repo(tmp_path, "1.2.3")
+    (tmp_path / "docs" / "quickstart.md").unlink()
+
+    assert cvc.main(["--repo-root", str(tmp_path)]) == 2
 
 
 def test_cargo_lock_ignores_lockfile_format_and_dependency_versions(
@@ -805,7 +895,7 @@ def test_downgrade_returns_1(
 ) -> None:
     """直前のリリースより小さいバージョンを打とうとしたら落とすこと (発火実証)。
 
-    #911 のガードは「7 フィールドが互いに一致し、タグとも一致する」しか見ないので、
+    #911 のガードは「全バージョン保持フィールドが互いに一致し、タグとも一致する」しか見ないので、
     全箇所を揃えて v0.2.9 を打つとダウングレードでも全ゲートが緑になる。
     """
     _write_synthetic_repo(tmp_path, "0.2.9")

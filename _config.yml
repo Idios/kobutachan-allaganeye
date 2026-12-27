@@ -112,6 +112,10 @@ exclude:
   - tmp
   - vendor
 
+  # Cloudflare Pages Functions are bundled by Wrangler from the repository
+  # root during Direct Upload, so exclude them from Jekyll's static `_site`.
+  - functions
+
   # Dot-directories and dotfiles are ignored by Jekyll automatically.  They are
   # listed here so the GitHub link redirect list in `assets/js/site.js` stays in
   # sync with the site's published surface.

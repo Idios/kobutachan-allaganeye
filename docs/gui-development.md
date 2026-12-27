@@ -90,7 +90,7 @@ cd gui && find src -name '*.test.ts' -o -name '*.test.tsx' | wc -l
 
 ## CI 構成
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) に 17 ジョブが定義されている:
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) に 18 ジョブが定義されている:
 
 | ジョブ | OS | 役割 |
 | --- | --- | --- |
@@ -99,6 +99,7 @@ cd gui && find src -name '*.test.ts' -o -name '*.test.tsx' | wc -l
 | `hook-test` | ubuntu-latest | `tests/hooks/`（ブランチ掃除スクリプト）・`schemas/cleanup-output.schema.json`・`tests/scripts/test_*.sh`（shell harness）検証 |
 | `gui-frontend` | ubuntu-latest | npm ci → lint → typecheck → build → `gui/dist/` をアーティファクト保存 |
 | `mutation-baseline` | ubuntu-latest | mutation baseline が現行 GUI source をカバーしているか検査 |
+| `pages-functions` | ubuntu-latest | `functions/downloads/[[path]].js` の構文検査と `tests/functions-downloads.test.mjs` の実行 |
 | `gui-rust` | windows-latest | `cargo test --lib --no-default-features` |
 | `gui-rust-linux` | ubuntu-latest | Linux WebKitGTK 依存を入れて `cargo test --lib --no-default-features`（WSL2 E2E と同経路） |
 | `doc-tauri-commands-drift` | ubuntu-latest | Tauri command 一覧と doc の drift 検出 |

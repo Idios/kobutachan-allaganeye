@@ -326,6 +326,21 @@ jobs:
             exit 1
           fi
 
+  pages-functions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Syntax check
+        run: node --check 'functions/downloads/[[path]].js'
+
+      - name: Unit tests
+        run: node --test tests/functions-downloads.test.mjs
+
   gui-rust:
     runs-on: windows-latest
     # #767 -- needs: gui-frontend を削除して並列実行可能に (~60s wall clock 短縮)。
