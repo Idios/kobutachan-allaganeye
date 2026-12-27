@@ -539,10 +539,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
@@ -585,17 +581,3 @@ jobs:
           Copy-Item -Force -LiteralPath $dll.FullName -Destination (Join-Path $stage 'allaganeye-obs.dll')
           Copy-Item -Force -LiteralPath 'obs-plugin\data\manifest.json' -Destination (Join-Path $stage 'data\manifest.json')
           Copy-Item -Force -LiteralPath 'target\release\allaganeye.exe' -Destination (Join-Path $stage 'allaganeye.exe')
-
-      - name: Probe OBS 33.0.3 startup on windows-latest (empirical check)
-        id: obs_probe
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $deps = Join-Path $env:RUNNER_TEMP 'obs-deps'
-          $stagePlugins = Join-Path $env:RUNNER_TEMP 'obs-stage\plugins'
-          $probeWork = Join-Path $env:RUNNER_TEMP 'obs-probe'
-          node scripts/obs-e2e.mjs --probe-startup --encoder x264 `
-            --obs-dir "$deps\obs-studio-33.0.3" `
-            --plugins-dir $stagePlugins `
-            --work-dir $probeWork
-          exit $LASTEXITCODE

@@ -79,7 +79,12 @@ node scripts/obs-e2e.mjs --probe-startup --encoder x264
 
 ## `windows-latest` CI 実測結果
 
-CI ジョブ `obs-plugin-windows`（[`.github/workflows/ci.yml`](../.github/workflows/ci.yml)）でビルドと `--probe-startup` の実測を実施中である。結果を確認した後に本節とワークフロー設定を確定させる。
+CI ジョブ `obs-plugin-windows`（[`.github/workflows/ci.yml`](../.github/workflows/ci.yml)）でビルドと `--probe-startup` を実測した結果、以下の状態を確認した（run `52061560390` / job `160975551892`、2026-12-27）。
+
+- **MSVC `/W4` CMake ビルド**: `allaganeye-obs.dll` のコンパイル・リンク（`synchronization` 追加後）・ステージングが成功した（自作ソースファイルの警告 0 件）。
+- **`--probe-startup` 起動実測**: `port=51269` で OBS `33.0.3` が起動されたが、40 秒経過しても `obs-websocket` の接続確立に失敗し exit 1 で終了した（`Timed out connecting to obs-websocket at ws://127.0.0.1:51269: Error: Received network error or non-101 status code. (exitInfo=null)`）。
+
+この結果に基づき、`windows-latest` の CI ジョブからは `--probe-startup` ステップ（および未使用となった `actions/setup-node@v7`）を削除し、MSVC `/W4` CMake DLL ビルド検証のみを維持している。実 OBS 起動・プラグインロード・全 7 シナリオの `G12` 検証は、設計 spec §6.2 に従い Windows ローカル必須ゲートで実行する。
 
 ## 分離保証
 
