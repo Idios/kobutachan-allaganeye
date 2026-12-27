@@ -98,6 +98,7 @@ def _write_synthetic_repo(root: Path, version: str = "1.2.3") -> None:
     )
     url = f"https://clip.allaganeye.cc/downloads/allaganeye-v{version}-windows.zip"
     (root / "README.md").write_text(
+        f'<a href="{url}"><img alt="Latest release" src="https://img.shields.io/github/v/release/Idios/kobutachan-allaganeye"/></a>\n'
         f'<a href="{url}"><b><code>allaganeye-v{version}-windows.zip</code></b></a>\n',
         encoding="utf-8",
     )
@@ -106,6 +107,13 @@ def _write_synthetic_repo(root: Path, version: str = "1.2.3") -> None:
     (docs_dir / "quickstart.md").write_text(
         f"## 1.1\n\n[allaganeye-v{version}-windows.zip]({url})\n\n"
         f"## 7.\n\n1. [allaganeye-v{version}-windows.zip]({url})\n",
+        encoding="utf-8",
+    )
+    layouts_dir = root / "_layouts"
+    layouts_dir.mkdir(parents=True, exist_ok=True)
+    (layouts_dir / "default.html").write_text(
+        f'<nav><a href="{url}">ダウンロード</a></nav>\n'
+        f'<footer><a href="{url}">Download</a></footer>\n',
         encoding="utf-8",
     )
 
@@ -273,6 +281,56 @@ def test_quickstart_partial_url_mismatch_returns_1(
 
     assert rc == 1
     assert any('"1.2.2"' in line and "docs/quickstart.md" in line for line in errors)
+
+
+def test_readme_badge_url_mismatch_returns_1(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """README.md でバッジ側 URL だけ古い場合も検知すること。"""
+    _write_synthetic_repo(tmp_path, "1.2.3")
+    new_url = "https://clip.allaganeye.cc/downloads/allaganeye-v1.2.3-windows.zip"
+    old_url = "https://clip.allaganeye.cc/downloads/allaganeye-v1.2.2-windows.zip"
+    (tmp_path / "README.md").write_text(
+        f'<a href="{old_url}"><img alt="Latest release" src="https://img.shields.io/github/v/release/Idios/kobutachan-allaganeye"/></a>\n'
+        f'<a href="{new_url}"><b><code>allaganeye-v1.2.3-windows.zip</code></b></a>\n',
+        encoding="utf-8",
+    )
+
+    rc = cvc.main(["--repo-root", str(tmp_path)])
+    errors = _error_lines(capsys.readouterr().out)
+
+    assert rc == 1
+    assert any('"1.2.2"' in line and "README.md" in line for line in errors)
+
+
+def test_layout_partial_url_mismatch_returns_1(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """_layouts/default.html でヘッダーだけ更新しフッターが古い場合も検知すること。"""
+    _write_synthetic_repo(tmp_path, "1.2.3")
+    new_url = "https://clip.allaganeye.cc/downloads/allaganeye-v1.2.3-windows.zip"
+    old_url = "https://clip.allaganeye.cc/downloads/allaganeye-v1.2.2-windows.zip"
+    (tmp_path / "_layouts" / "default.html").write_text(
+        f'<nav><a href="{new_url}">ダウンロード</a></nav>\n'
+        f'<footer><a href="{old_url}">Download</a></footer>\n',
+        encoding="utf-8",
+    )
+
+    rc = cvc.main(["--repo-root", str(tmp_path)])
+    errors = _error_lines(capsys.readouterr().out)
+
+    assert rc == 1
+    assert any('"1.2.2"' in line and "_layouts/default.html" in line for line in errors)
+
+
+def test_layout_missing_download_url_returns_2(tmp_path: Path) -> None:
+    """_layouts/default.html にダウンロード URL が無い場合は exit 2 に倒すこと。"""
+    _write_synthetic_repo(tmp_path, "1.2.3")
+    (tmp_path / "_layouts" / "default.html").write_text(
+        "<nav><a href='/'>ホーム</a></nav>\n", encoding="utf-8"
+    )
+
+    assert cvc.main(["--repo-root", str(tmp_path)]) == 2
 
 
 def test_readme_missing_download_url_returns_2(tmp_path: Path) -> None:

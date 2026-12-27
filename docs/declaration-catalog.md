@@ -12,6 +12,7 @@
 
 ## 台帳
 
+<!-- markdownlint-disable MD037 -->
 | id | 事実 | SSoT | 複製 spot | mode | gate | status |
 | --- | --- | --- | --- | --- | --- | --- |
 | exit-codes | exit code と実装の対応 | allaganeye/exceptions.py | AGENTS.md | checked | script:scripts/check_declarations.py::check_exit_codes | active |
@@ -39,7 +40,7 @@
 | layer-model | レイヤー構成（L1〜L8 の名称・目的） | AGENTS.md | docs/release-process.md, docs/design-overview.md, docs/issue-policy.md, docs/superpowers/plans/2026-09-04-v040-roadmap.md | prose-only | none | active |
 | mutation-gate-scope | mutation wrapper で差分 / full モードの判定と、変更ソースのゲートが掛かる run / 掛からない run の条件（squash 後の内容一致祖先・rebase 分岐点フォールバック・既測定時 fail-closed を含む） | gui/scripts/mutation.mjs | AGENTS.md, docs/testing-guide.md | prose-only | none | active |
 | gui-eval | GUI 評価の標準機構 (WSL headless GUI E2E) と非実施時の記録義務 | AGENTS.md | docs/l2-workflow.md, .agents/skills/gui-eval/SKILL.md, docs/wsl-gui-test.md, docs/testing-guide.md, docs/l2-e2e-checklist.md | prose-only | none | active |
-| pages-site | Cloudflare Pages の公開 URL / デプロイ元 branch / 公開対象 | docs/cloudflare-pages.md | .github/workflows/pages.yml, _config.yml, README.md, assets/js/site.js, functions/, docs/quickstart.md, .github/workflows/ci.yml | prose-only | none | active |
+| pages-site | Cloudflare Pages の公開 URL / デプロイ元 branch / 公開対象 | docs/cloudflare-pages.md | .github/workflows/pages.yml, _config.yml, README.md, assets/js/site.js, functions/, docs/quickstart.md, _layouts/default.html, .github/workflows/ci.yml | prose-only | none | active |
 | convergence-gate | レビュー収束の定義と変更時検証（再現・差分・層間一致・OS境界・Codex最終レビュー・ID トリアージ） | AGENTS.md | .agents/skills/review-pr/SKILL.md | prose-only | none | active |
 | dual-env-workflow | WSL2 + Windows 二拠点並列開発の責務分担と開発環境前提 | docs/l2-workflow.md | AGENTS.md, docs/developer-setup.md, docs/gui-development.md, docs/wsl-gui-test.md, docs/testing-guide.md, docs/release-process.md | prose-only | none | active |
 | change-convergence-workflow | 変更収束ワークフロー（影響確認 → 文書化 → 実装・テスト → 波及立ち戻り → 収束、S2 適用境界、Iron Law 3 波及拡大境界） | docs/l2-workflow.md | AGENTS.md, .agents/skills/impact-converge/SKILL.md, .agents/skills/scope-guard/SKILL.md, .agents/skills/review-pr/SKILL.md, docs/issue-policy.md, .github/pull_request_template.md | prose-only | none | active |
@@ -53,6 +54,7 @@
 | gui-artifact-finalize-once | GUI の mutation 台帳更新と README スクリーンショット再撮影は PR マージ直前の最終コミット前に 1 回だけ行う（修正中は `--reporter` での差分確認のみ） | docs/testing-guide.md | AGENTS.md, docs/l2-workflow.md, .agents/skills/impact-converge/SKILL.md, .github/pull_request_template.md, scripts/capture-readme-screens.mjs | prose-only | none | active |
 | mutation-accept-reason-no-line-refs | `gui/mutator.accepted.json` の `reason` にソース行番号を書かない（関数名・条件式・シンボル名で書く） | docs/testing-guide.md | AGENTS.md, tests/scripts/test_mutator_accepted_reasons.py | prose-only | none | active |
 | cli-gui-parity | CLI オプションと GUI 到達性（公開 / 非公開と理由）の対応表 | docs/ui-interaction-spec.md | docs/gui-development.md, docs/tuning-guide.md, docs/l2-workflow.md, .github/pull_request_template.md | prose-only | none | active |
+<!-- markdownlint-enable MD037 -->
 
 ## 備考
 
@@ -64,7 +66,7 @@
 
 ### prose-only の理由
 
-- `pages-site`: SSoT は `docs/cloudflare-pages.md`。公開 URL / デプロイ元 branch / 公開対象の一覧と初回セットアップ手順を同 doc に集約し、workflow / `_config.yml` / README は設定値またはポインタのみを持つ。`assets/js/site.js` の除外 path リダイレクト対象は `_config.yml` の `exclude` と同期する。`functions/` の Pages Functions、`docs/quickstart.md` の公開ダウンロード URL、CI の `pages-functions` job も公開構成と連動する。**gate を持たない理由**: Cloudflare Pages と Cloudflare ゾーン側の設定、および自然言語の説明が対象で、repo 内に機械可読な正が無い。**再確認トリガー**: repository rename / project 名・custom domain 設定・deploy branch の変更 / 公開対象の追加・除外。
+- `pages-site`: SSoT は `docs/cloudflare-pages.md`。公開 URL / デプロイ元 branch / 公開対象の一覧と初回セットアップ手順を同 doc に集約し、workflow / `_config.yml` / README は設定値またはポインタのみを持つ。`assets/js/site.js` の除外 path リダイレクト対象は `_config.yml` の `exclude` と同期する。`functions/` の Pages Functions、`docs/quickstart.md`・`_layouts/default.html` の公開ダウンロード URL、CI の `pages-functions` job も公開構成と連動する。**gate を持たない理由**: Cloudflare Pages と Cloudflare ゾーン側の設定、および自然言語の説明が対象で、repo 内に機械可読な正が無い。**再確認トリガー**: repository rename / project 名・custom domain 設定・deploy branch の変更 / 公開対象の追加・除外。
 - `mutation-gate-scope`: SSoT は `gui/scripts/mutation.mjs`（モード判定・基準解決・fail-closed と `gate` 記録）。**gate を持たない理由**: 実行時の分岐自体は `tests/scripts/test_mutation_wrapper_base_fallback.py` と CI `mutation-baseline` が検査するが、doc 側の散文説明との一致は自然言語の判定であり機械化しない。**再確認トリガー**: `runs` の組み立て / モード判定（差分 vs full）/ 基準解決（履歴・squash 祖先・rebase フォールバック・fail-closed）を変えたとき (#1179 / #1203 / #1204)
 - `gui-eval`: SSoT は `AGENTS.md` §Iron Law 6。**gate を持たない理由**: GUI 評価を実施したか / 未実施理由を記録したかは自然言語の判断で機械化できない。**再確認トリガー**: `scripts/wsl-gui-e2e.sh` のオプション・workflow の操作対象を変えたとき / GUI 評価ルールの条文を変えたとき
 

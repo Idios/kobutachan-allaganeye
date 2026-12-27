@@ -132,6 +132,12 @@ VERSION_LOCATIONS: tuple[VersionLocation, ...] = (
         keys=((DOWNLOAD_URL_FIELD,),),
         consumer="Quick Start Guide の配布 ZIP ダウンロードリンク",
     ),
+    VersionLocation(
+        path="_layouts/default.html",
+        fmt="download-doc",
+        keys=((DOWNLOAD_URL_FIELD,),),
+        consumer="サイト共通ヘッダー・フッターの配布 ZIP ダウンロードリンク",
+    ),
 )
 
 

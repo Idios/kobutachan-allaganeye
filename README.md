@@ -24,7 +24,7 @@
 </div>
 
 <p align="center">
-  <a href="https://github.com/Idios/kobutachan-allaganeye/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Idios/kobutachan-allaganeye?style=for-the-badge&label=%E2%97%87%20RELEASE&labelColor=0a0e14&color=c8a35c"/></a>
+  <a href="https://clip.allaganeye.cc/downloads/allaganeye-v0.4.1-windows.zip"><img alt="Latest release" src="https://img.shields.io/github/v/release/Idios/kobutachan-allaganeye?style=for-the-badge&label=%E2%97%87%20RELEASE&labelColor=0a0e14&color=c8a35c"/></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/%E2%97%87%20LICENSE-MIT-c8a35c?style=for-the-badge&labelColor=0a0e14"/></a>
   <img alt="Platform Windows" src="https://img.shields.io/badge/%E2%97%87%20PLATFORM-WINDOWS-4ac3d9?style=for-the-badge&labelColor=0a0e14"/>
   <img alt="For FFXIV / Frontline" src="https://img.shields.io/badge/%E2%97%87%20FFXIV-%E3%83%95%E3%83%AD%E3%83%B3%E3%83%88%E3%83%A9%E3%82%A4%E3%83%B3-c8a35c?style=for-the-badge&labelColor=0a0e14"/>
