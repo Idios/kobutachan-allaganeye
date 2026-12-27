@@ -90,7 +90,7 @@ codex review "Review the diff against <base> (run: git diff <base>...HEAD). Focu
 focus は**固定の例示リストから選ぶのではなく、本 PR の diff から導出する**。**focus に必ず含める 1 項目**: 本 PR が新設・変更した**外部入力境界**と、そこから到達する**不可逆操作**の対応ペア。以下の `CODE` は code path だけを入れて実行する（doc を含めると本節が self-hit する）。
 
 ```bash
-CODE="crates/** gui/src/** gui/src-tauri/** scripts/** .github/scripts/**"
+CODE="crates/** gui/src/** gui/src-tauri/** obs-plugin/** scripts/** .github/scripts/**"
 # 1. 外部入力境界を列挙する
 git diff origin/<base>...HEAD -U0 -- $CODE | grep -nE '^\+.*(#\[arg\(|std::env::|process\.env|invoke\()'
 git diff --name-only origin/<base>...HEAD | grep -E 'schemas/.*\.json|gui/src/screens/.*\.tsx'

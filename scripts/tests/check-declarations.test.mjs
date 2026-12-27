@@ -168,12 +168,13 @@ test('line-refs, bulk-threshold, required-checks, path-refs, indicator-events, a
     assert.equal(lineProbs.length, 2);
 
     fs.writeFileSync(path.join(tmp, 'docs', 'v030-baseline-audit.md'), '`scripts/audit-compare.py`\n');
-    fs.writeFileSync(path.join(tmp, 'AGENTS.md'), '- 3 件以上の issue 編集\n`docs/no_such_doc.md` `crates/no_such.rs` `output/x.json`\n');
+    fs.writeFileSync(path.join(tmp, 'AGENTS.md'), '- 3 件以上の issue 編集\n`docs/no_such_doc.md` `crates/no_such.rs` `obs-plugin/no_such.json` `output/x.json`\n');
     fs.writeFileSync(path.join(tmp, 'docs', 'l2-workflow.md'), 'bulk 閾値 (3 件)\nbulk 閾値 (5 件)\n');
     assert.ok(cd.check_bulk_threshold(tmp).some((p) => p.includes('5 件') && p.includes('3 件')));
     const pathProbs = cd.check_path_refs(tmp);
     assert.ok(pathProbs.some((p) => p.includes('docs/no_such_doc.md')));
     assert.ok(pathProbs.some((p) => p.includes('crates/no_such.rs')));
+    assert.ok(pathProbs.some((p) => p.includes('obs-plugin/no_such.json')));
     assert.ok(!pathProbs.some((p) => p.includes('output/x.json')));
     assert.ok(!pathProbs.some((p) => p.includes('v030-baseline-audit.md')));
 

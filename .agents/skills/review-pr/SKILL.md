@@ -152,6 +152,7 @@ Step 6「1 行記録」に必ずどちらか 1 行を書く（CI `validate-check
 | --- | --- |
 | `crates/**/*.rs` | Rust コア・CLI 実装（サブディレクトリ含む） |
 | `gui/src-tauri/src/**/*.rs` | Tauri command 境界（IPC write 境界、サブディレクトリ含む） |
+| `obs-plugin/src/**/*.{cpp,hpp}` | OBS C++20 Qt6 シム・Vendor API / FFI 境界 |
 
 ##### Codex 起動・出力読み取り・fallback 記録
 

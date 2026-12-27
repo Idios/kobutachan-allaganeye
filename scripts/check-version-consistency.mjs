@@ -23,6 +23,7 @@ export const VERSION_LOCATIONS = Object.freeze([
   { path: 'Cargo.lock', fmt: 'toml', keys: [['version']], select: ['package', 'name', 'allaganeye-core'], consumer: 'cargo が workspace Cargo.toml から同期 (allaganeye-core)' },
   { path: 'Cargo.lock', fmt: 'toml', keys: [['version']], select: ['package', 'name', 'allaganeye-cli'], consumer: 'cargo が workspace Cargo.toml から同期 (allaganeye-cli)' },
   { path: 'Cargo.lock', fmt: 'toml', keys: [['version']], select: ['package', 'name', 'allaganeye-obs-core'], consumer: 'cargo が workspace Cargo.toml から同期 (allaganeye-obs-core)' },
+  { path: 'obs-plugin/data/manifest.json', fmt: 'json', keys: [['version']], consumer: 'OBS Studio 33+ プラグイン manifest' },
 ]);
 
 export const CHANGELOG_PATH = 'CHANGELOG.md';
