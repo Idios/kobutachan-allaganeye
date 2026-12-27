@@ -116,7 +116,7 @@
     "where": "src/screens/ClipsScreen.tsx:492:9 clipNumber <= 0 -> clipNumber < 0"
   },
   "19q79gcbcp1": {
-    "reason": "equivalent: handleApply は戻り値 Promise を破棄する onClick のみに渡され、apply() が末尾文であり内部ですべての例外を捕捉する",
+    "reason": "equivalent: handleApply は戻り値 Promise を破棄する onClick のみに渡され、apply() が末尾文であり通常の I/O・パース例外は内部で捕捉される",
     "where": "src/screens/PreviewScreen.tsx:616:7 await apply() -> apply()"
   },
   "19vznd55ytl": {
@@ -492,7 +492,7 @@
     "where": "src/screens/ExportScreen.tsx:486:5 setOpenFolderErrorHint(null); -> ;"
   },
   "26n5zbov8l2": {
-    "reason": "equivalent: frameMatchIndex が null のときは eligible も空で select に option がないため DOM value は常に空文字になり、いずれの fallback 文字列も数値の試合 index に一致しない",
+    "reason": "equivalent: マウント後に eligible が非空になり frameMatchIndex が null のまま残る場合を含め、空文字と Stryker 文字列のいずれも数値の試合 index option に一致しないため表示結果は変わらない",
     "where": "src/screens/MinimapScreen.tsx:627:37 '' -> 'Stryker was here!'"
   },
   "26of6kxt7a6": {
@@ -568,7 +568,7 @@
     "where": "src/components/ErrorModal.tsx:106:9 copyBodyBusy -> false"
   },
   "2bn5q6z6muq": {
-    "reason": "equivalent: runIndicators は void 付きでのみ呼ばれ、refreshFromDiskPreservingEdits() は try の末尾文であり内部ですべての例外を捕捉する",
+    "reason": "equivalent: runIndicators は void 付きでのみ呼ばれ、refreshFromDiskPreservingEdits() は try の末尾文であり通常の I/O・パース例外は内部で捕捉される",
     "where": "src/screens/IndicatorsScreen.tsx:351:11 await metadataStore.refreshFromDiskPreservingEdits() -> metadataStore.refreshFromDiskPreservingEdits()"
   },
   "2c1uls2ddd1": {
@@ -912,7 +912,7 @@
     "where": "src/state/clipsStore.ts:309:5 unsubscribe(); -> ;"
   },
   "tmndq2ai1b": {
-    "reason": "equivalent: handleStartCrop は void 付きでのみ呼ばれ、reloadFromDisk() は finally の末尾文であり内部ですべての例外を捕捉する",
+    "reason": "equivalent: handleStartCrop は void 付きでのみ呼ばれ、reloadFromDisk() は finally の末尾文であり通常の I/O・パース例外は内部で捕捉される",
     "where": "src/screens/MinimapScreen.tsx:456:7 await useMetadataStore.getState().reloadFromDisk() -> useMetadataStore.getState().reloadFromDisk()"
   },
   "tos6z6itzw": {

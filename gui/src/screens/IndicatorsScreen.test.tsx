@@ -1109,29 +1109,38 @@ describe('IndicatorsScreen mutation coverage (#1303)', () => {
       start: startMock,
     });
 
-    expect(screen.queryByTestId('indicators-region-error')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'この領域で再実行' }));
-    expect(screen.getByTestId('indicators-region-error')).toBeInTheDocument();
-    await user.type(screen.getByLabelText('region x'), '1');
-    expect(screen.queryByTestId('indicators-region-error')).toBeNull();
+    try {
+      expect(screen.queryByTestId('indicators-region-error')).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'この領域で再実行' }));
+      expect(screen.getByTestId('indicators-region-error')).toBeInTheDocument();
+      await user.type(screen.getByLabelText('region x'), '1');
+      expect(screen.queryByTestId('indicators-region-error')).toBeNull();
 
-    await user.clear(screen.getByLabelText('region x'));
-    await user.type(screen.getByLabelText('region x'), '640');
-    await user.type(screen.getByLabelText('region y'), '980');
-    await user.type(screen.getByLabelText('region width'), '320');
-    await user.type(screen.getByLabelText('region height'), '40');
-    await user.click(screen.getByRole('button', { name: 'この領域で再実行' }));
-    expect(screen.getByTestId('indicators-region-form')).toBeInTheDocument();
+      await user.clear(screen.getByLabelText('region x'));
+      await user.type(screen.getByLabelText('region x'), '640');
+      await user.type(screen.getByLabelText('region y'), '980');
+      await user.type(screen.getByLabelText('region width'), '320');
+      await user.type(screen.getByLabelText('region height'), '40');
+      await user.click(screen.getByRole('button', { name: 'この領域で再実行' }));
+      expect(screen.getByTestId('indicators-region-form')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: '再試行' }));
-    expect(screen.queryByTestId('indicators-region-form')).toBeNull();
+      await user.click(screen.getByRole('button', { name: '再試行' }));
+      expect(screen.queryByTestId('indicators-region-form')).toBeNull();
+    } finally {
+      idleState();
+    }
 
     cleanup();
-    idleState();
     mockInvoke.mockClear();
+    mockInvoke.mockImplementation((cmd: string) =>
+      cmd === 'start_indicators'
+        ? Promise.resolve({ ...COMPLETE_RESULT, wrote_metadata: false })
+        : Promise.resolve(undefined),
+    );
     renderIndicators();
     useMetadataStore.setState({ loadedMtimeMs: null });
     await user.click(screen.getByRole('button', { name: '検出を開始' }));
+    await screen.findByTestId('indicators-summary');
     const call = mockInvoke.mock.calls.find((c) => c[0] === 'start_indicators');
     expect(call).toBeDefined();
     const req = (call![1] as { req: Record<string, unknown> }).req;
@@ -1181,8 +1190,14 @@ describe('IndicatorsScreen mutation coverage (#1303)', () => {
       error: { message: 'cancelled', hint: null, code: 'subprocess.cancelled' },
     };
     mockInvoke.mockClear();
+    mockInvoke.mockImplementation((cmd: string) =>
+      cmd === 'start_indicators'
+        ? Promise.resolve({ ...COMPLETE_RESULT, wrote_metadata: false })
+        : Promise.resolve(undefined),
+    );
     renderIndicators(cancelPatch);
     await user.click(screen.getByRole('button', { name: '検出を開始' }));
+    await screen.findByTestId('indicators-summary');
     expect(mockInvoke).toHaveBeenCalledWith('start_indicators', expect.anything());
     cleanup();
 
@@ -1199,6 +1214,7 @@ describe('IndicatorsScreen mutation coverage (#1303)', () => {
     mockInvoke.mockClear();
     renderIndicators(errPatch);
     await user.click(screen.getByRole('button', { name: '再試行' }));
+    await screen.findByTestId('indicators-summary');
     expect(mockInvoke).toHaveBeenCalledWith('start_indicators', expect.anything());
     cleanup();
 
