@@ -25,6 +25,10 @@ describe('dropReducer', () => {
     expect(dropReducer('selecting', { type: 'FILE_PICKED' })).toBe('probing');
   });
 
+  it('goes selecting -> probeError on PROBE_FAIL (dialog open rejection)', () => {
+    expect(dropReducer('selecting', { type: 'PROBE_FAIL' })).toBe('probeError');
+  });
+
   it('goes probing -> selected on PROBE_OK', () => {
     expect(dropReducer('probing', { type: 'PROBE_OK' })).toBe('selected');
   });
@@ -51,6 +55,8 @@ describe('dropReducer', () => {
 
   it('ignores unknown events per state (no-op)', () => {
     expect(dropReducer('idle', { type: 'CONFIRM_SELECTION' })).toBe('idle');
+    expect(dropReducer('selecting', { type: 'CONFIRM_SELECTION' })).toBe('selecting');
     expect(dropReducer('probing', { type: 'BROWSE_CLICKED' })).toBe('probing');
+    expect(dropReducer('probeError', { type: 'CONFIRM_SELECTION' })).toBe('probeError');
   });
 });

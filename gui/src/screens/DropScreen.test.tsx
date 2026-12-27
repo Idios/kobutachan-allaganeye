@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -65,6 +65,7 @@ vi.mock('@tauri-apps/api/webview', () => ({
 
 import { open as pluginOpen } from '@tauri-apps/plugin-dialog';
 import { DropScreen, type TauriDragDropEvent } from './DropScreen';
+import styles from './DropScreen.module.css';
 import { useAppStateStore } from '../state/appStateStore';
 import { useRecentStore } from '../state/recentStore';
 import type { VideoProbeInfo } from './types';
@@ -831,18 +832,137 @@ describe('DropScreen', () => {
 
     it('reflects HTML5 onDragOver fallback in dragState (jsdom path)', async () => {
       // No dragSubscriber here — only HTML5 fallback should fire because the
-      // default subscriber mock returns no-op. fireEvent.dragOver with valid
-      // mime should still highlight the drop zone (test-only fallback).
-      render(<DropScreen />);
+      // default subscriber mock returns no-op.
+      const parentDrop = vi.fn();
+      render(
+        <div onDrop={parentDrop}>
+          <DropScreen />
+        </div>,
+      );
       const zone = screen.getByTestId('drop-zone');
-      fireEvent.dragOver(zone, {
-        dataTransfer: {
-          items: [{ kind: 'file', type: 'video/mp4' }],
-        },
+
+      const dispatchDragOver = (dataTransfer?: { items: Array<{ kind: string; type: string }> }) => {
+        const ev = createEvent.dragOver(zone);
+        if (dataTransfer !== undefined) {
+          Object.defineProperty(ev, 'dataTransfer', { value: dataTransfer });
+        }
+        fireEvent(zone, ev);
+        return ev;
+      };
+
+      const validEv = dispatchDragOver({ items: [{ kind: 'file', type: 'video/mp4' }] });
+      expect(validEv.defaultPrevented).toBe(true);
+      expect(zone.dataset.dragState).toBe('over-valid');
+      expect(zone.className).toBe(`${styles.dropZone} ${styles.dropZoneDragOverValid}`);
+
+      // Empty MIME type file item is accepted
+      dispatchDragOver({ items: [{ kind: 'file', type: '' }] });
+      expect(zone.dataset.dragState).toBe('over-valid');
+
+      // Missing dataTransfer / empty items / mixed / non-file / non-video -> over-invalid
+      dispatchDragOver(undefined);
+      expect(zone.dataset.dragState).toBe('over-invalid');
+      expect(zone.className).toBe(`${styles.dropZone} ${styles.dropZoneDragOverInvalid}`);
+
+      dispatchDragOver({ items: [] });
+      expect(zone.dataset.dragState).toBe('over-invalid');
+
+      dispatchDragOver({
+        items: [
+          { kind: 'file', type: 'video/mp4' },
+          { kind: 'file', type: 'text/plain' },
+        ],
       });
+      expect(zone.dataset.dragState).toBe('over-invalid');
+
+      dispatchDragOver({ items: [{ kind: 'string', type: 'video/mp4' }] });
+      expect(zone.dataset.dragState).toBe('over-invalid');
+
+      dispatchDragOver({ items: [{ kind: 'file', type: 'text/plain' }] });
+      expect(zone.dataset.dragState).toBe('over-invalid');
+
+      // Valid dragOver -> HTML5 drop prevents default, stops propagation, and resets dragState
+      dispatchDragOver({ items: [{ kind: 'file', type: 'video/mp4' }] });
+      expect(zone.dataset.dragState).toBe('over-valid');
+      const dropEv = createEvent.drop(zone);
+      fireEvent(zone, dropEv);
+      expect(dropEv.defaultPrevented).toBe(true);
+      expect(parentDrop).not.toHaveBeenCalled();
+      expect(zone.dataset.dragState).toBe('idle');
+      expect(zone.className).toBe(styles.dropZone);
+
+      dispatchDragOver({ items: [{ kind: 'file', type: 'video/mp4' }] });
       expect(zone.dataset.dragState).toBe('over-valid');
       fireEvent.dragLeave(zone);
       expect(zone.dataset.dragState).toBe('idle');
+    });
+
+    it('ignores HTML5 dragOver/dragLeave while phase is selecting', async () => {
+      let resolveDialog!: (v: string | null) => void;
+      const openDialog = vi.fn(
+        () =>
+          new Promise<string | null>((res) => {
+            resolveDialog = res;
+          }),
+      );
+      const { unmount } = render(<DropScreen openDialogFn={openDialog} />);
+      const zone = screen.getByTestId('drop-zone');
+      const user = userEvent.setup();
+
+      // idle dragState remains idle on dragOver while selecting
+      await user.click(screen.getByTestId('browse-button'));
+      await waitFor(() => expect(screen.getByTestId('drop-screen').dataset.phase).toBe('selecting'));
+      fireEvent.dragOver(zone, { dataTransfer: { items: [{ kind: 'file', type: 'video/mp4' }] } });
+      expect(zone.dataset.dragState).toBe('idle');
+      await act(async () => {
+        resolveDialog(null);
+      });
+      await waitFor(() => expect(screen.getByTestId('drop-screen').dataset.phase).toBe('idle'));
+      unmount();
+
+      // over-valid dragState is preserved on dragLeave while selecting
+      let resolveDialog2!: (v: string | null) => void;
+      const openDialog2 = vi.fn(
+        () =>
+          new Promise<string | null>((res) => {
+            resolveDialog2 = res;
+          }),
+      );
+      render(<DropScreen openDialogFn={openDialog2} />);
+      const zone2 = screen.getByTestId('drop-zone');
+      fireEvent.dragOver(zone2, { dataTransfer: { items: [{ kind: 'file', type: 'video/mp4' }] } });
+      expect(zone2.dataset.dragState).toBe('over-valid');
+      await user.click(screen.getByTestId('browse-button'));
+      await waitFor(() => expect(screen.getByTestId('drop-screen').dataset.phase).toBe('selecting'));
+      fireEvent.dragLeave(zone2);
+      expect(zone2.dataset.dragState).toBe('over-valid');
+      await act(async () => {
+        resolveDialog2(null);
+      });
+      await waitFor(() => expect(screen.getByTestId('drop-screen').dataset.phase).toBe('idle'));
+    });
+
+    it('resets invalid dragState on invalid Tauri drop', async () => {
+      const mock = createMockDragSubscriber();
+      render(<DropScreen dragSubscriber={mock.subscribe} />);
+      await waitFor(() => expect(mock.isSubscribed()).toBe(true));
+      act(() =>
+        mock.fire({
+          type: 'enter',
+          paths: ['C:/foo.txt'],
+          position: { x: 0, y: 0 },
+        }),
+      );
+      expect(screen.getByTestId('drop-zone').dataset.dragState).toBe('over-invalid');
+      act(() =>
+        mock.fire({
+          type: 'drop',
+          paths: ['C:/foo.txt'],
+          position: { x: 0, y: 0 },
+        }),
+      );
+      expect(screen.getByTestId('drop-zone').dataset.dragState).toBe('idle');
+      expect(screen.getByTestId('drop-screen').dataset.phase).toBe('idle');
     });
   });
 
@@ -1118,5 +1238,225 @@ describe('#944 DropScreen app metadata', () => {
     const meta = screen.getByTestId('drop-app-meta');
     expect(meta).toHaveTextContent(/Allagan Eye v\d+\.\d+\.\d+/);
     expect(meta).toHaveTextContent('github.com/Idios/kobutachan-allaganeye');
+  });
+});
+
+describe('DropScreen mutation coverage (#1303)', () => {
+  function makeRecent(path: string, fileName: string, mtimeMs: number, sizeBytes = 38 * 1024 ** 3) {
+    return { path, fileName, sizeBytes, mtimeMs, addedAtMs: mtimeMs };
+  }
+
+  it('shows loading text while recent list hydrates, skips when loaded, and re-fetches on reset', async () => {
+    let resolveRead!: (v: unknown[]) => void;
+    let readCalls = 0;
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'read_recent') {
+        readCalls += 1;
+        return new Promise((res) => {
+          resolveRead = res;
+        });
+      }
+      return defaultInvokeImpl(cmd);
+    });
+
+    const { unmount } = render(<DropScreen />);
+    expect(screen.getByTestId('recent-empty').textContent).toBe('読み込み中…');
+    await act(async () => {
+      resolveRead([]);
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('recent-empty').textContent).toBe('履歴はまだありません');
+    });
+    expect(readCalls).toBe(1);
+    unmount();
+
+    readCalls = 0;
+    useRecentStore.setState({ loaded: true, entries: [] });
+    render(<DropScreen />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(readCalls).toBe(0);
+
+    act(() => {
+      useRecentStore.getState().reset();
+    });
+    await waitFor(() => expect(readCalls).toBe(1));
+    await act(async () => {
+      resolveRead([]);
+    });
+  });
+
+  it('formats recent entry size, padded local date, invalid mtime dates, and button className', () => {
+    useRecentStore.setState({
+      loaded: true,
+      entries: [
+        makeRecent('E:/v/ok.mkv', 'ok.mkv', new Date(2026, 2, 5).getTime()),
+        makeRecent('E:/v/inf.mkv', 'inf.mkv', Number.POSITIVE_INFINITY),
+        makeRecent('E:/v/zero.mkv', 'zero.mkv', 0),
+        makeRecent('E:/v/neg.mkv', 'neg.mkv', -1000),
+      ],
+    });
+    render(<DropScreen />);
+    const items = screen.getAllByTestId('recent-item');
+    expect(items).toHaveLength(4);
+    expect(items[0].className).toBe(`${styles.recentItem} ${styles.recentItemButton}`);
+    expect(items[0].querySelector(`.${styles.recentSize}`)?.textContent).toBe('38.0 GB');
+    expect(items[0].querySelector(`.${styles.recentDur}`)?.textContent).toBe('2026-03-05');
+    expect(items[1].querySelector(`.${styles.recentDur}`)?.textContent).toBe('');
+    expect(items[2].querySelector(`.${styles.recentDur}`)?.textContent).toBe('');
+    expect(items[3].querySelector(`.${styles.recentDur}`)?.textContent).toBe('');
+  });
+
+  it('renders static sigil, frame inline styles, idle dropZone class, and or hint prefix', () => {
+    render(<DropScreen />);
+    const sigil = screen.getByRole('img', { name: 'Allagan observation sigil' });
+    const svgs = Array.from(sigil.querySelectorAll('svg'));
+    expect(svgs).toHaveLength(3);
+    for (const svg of svgs) {
+      expect(svg.getAttribute('class') ?? '').not.toMatch(/rotate/i);
+    }
+    const zone = screen.getByTestId('drop-zone');
+    expect(zone.className).toBe(styles.dropZone);
+    const frame = zone.parentElement as HTMLElement;
+    expect(frame.style.width).toBe('78%');
+    expect(frame.style.padding).toBe('2px');
+    expect(frame.style.zIndex).toBe('2');
+    const browseBtn = screen.getByTestId('browse-button');
+    expect(browseBtn.parentElement?.textContent?.startsWith('or ')).toBe(true);
+  });
+
+  it('disables browse and recent buttons and toggles spinners during selecting and probing', async () => {
+    useRecentStore.setState({
+      loaded: true,
+      entries: [makeRecent('E:/v/a.mkv', 'a.mkv', new Date(2026, 2, 5).getTime())],
+    });
+    let resolveDialog!: (v: string | null) => void;
+    let resolveProbe!: (v: VideoProbeInfo) => void;
+    const openDialog = vi.fn(
+      () =>
+        new Promise<string | null>((res) => {
+          resolveDialog = res;
+        }),
+    );
+    const probeFn = vi.fn(
+      () =>
+        new Promise<VideoProbeInfo>((res) => {
+          resolveProbe = res;
+        }),
+    );
+    render(<DropScreen openDialogFn={openDialog} probeFn={probeFn} />);
+    const user = userEvent.setup();
+    const browseBtn = screen.getByTestId('browse-button');
+    const recentBtn = screen.getByTestId('recent-item');
+
+    expect(browseBtn).not.toBeDisabled();
+    expect(recentBtn).not.toBeDisabled();
+    expect(screen.queryByText('選択中')).toBeNull();
+    expect(screen.queryByText('解析中')).toBeNull();
+
+    await user.click(browseBtn);
+    await waitFor(() => expect(screen.getByText('選択中')).toBeInTheDocument());
+    expect(browseBtn).toBeDisabled();
+    expect(recentBtn).toBeDisabled();
+    expect(screen.queryByText('解析中')).toBeNull();
+
+    await act(async () => {
+      resolveDialog('E:/v/a.mkv');
+    });
+    await waitFor(() => expect(screen.getByText('解析中')).toBeInTheDocument());
+    expect(browseBtn).toBeDisabled();
+    expect(recentBtn).toBeDisabled();
+    expect(screen.queryByText('選択中')).toBeNull();
+
+    await act(async () => {
+      resolveProbe(PROBE_FIXTURE);
+    });
+    await waitFor(() => expect(screen.getByTestId('drop-selected-card')).toBeInTheDocument());
+  });
+
+  it('shows ErrorCard with hint and traps focus when openDialog rejects', async () => {
+    const openDialog = vi.fn().mockRejectedValue({
+      code: 'dialog.failed',
+      message: 'dialog open failed',
+      hint: 'check dialog',
+    });
+    render(<DropScreen openDialogFn={openDialog} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId('browse-button'));
+    const card = await screen.findByTestId('drop-error-card');
+    expect(screen.getByTestId('drop-screen').dataset.phase).toBe('probeError');
+    expect(within(card).getByText('dialog open failed')).toBeInTheDocument();
+    expect(within(card).getByText('💡 check dialog')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(card.contains(document.activeElement)).toBe(true);
+    });
+  });
+
+  it('passes exact filters to plugin-dialog open and handles array and empty-array results', async () => {
+    const probeFn = vi.fn().mockResolvedValue(PROBE_FIXTURE);
+    vi.mocked(pluginOpen).mockResolvedValueOnce(['C:/videos/arr.mkv']);
+    const { unmount } = render(<DropScreen probeFn={probeFn} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId('browse-button'));
+    await waitFor(() => expect(probeFn).toHaveBeenCalledWith('C:/videos/arr.mkv'));
+    expect(pluginOpen).toHaveBeenCalledWith({
+      multiple: false,
+      filters: [{ name: 'Video', extensions: ['mp4', 'mkv', 'avi', 'mov'] }],
+    });
+    unmount();
+
+    probeFn.mockClear();
+    vi.mocked(pluginOpen).mockResolvedValueOnce([]);
+    render(<DropScreen probeFn={probeFn} />);
+    await user.click(screen.getByTestId('browse-button'));
+    await waitFor(() => expect(pluginOpen).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByTestId('drop-screen').dataset.phase).toBe('idle'));
+    expect(probeFn).not.toHaveBeenCalled();
+  });
+
+  it('formats SelectedCard size, duration with/without hours, and path edge cases', async () => {
+    const fixtureA: VideoProbeInfo = {
+      path: 'solo.mkv',
+      fileName: 'solo.mkv',
+      sizeBytes: 2.5 * 1024 ** 3,
+      durationSeconds: 3665,
+      width: 1920,
+      height: 1080,
+      fps: 60,
+      codec: 'h264',
+    };
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <DropScreen
+        openDialogFn={vi.fn().mockResolvedValue(fixtureA.path)}
+        probeFn={vi.fn().mockResolvedValue(fixtureA)}
+      />,
+    );
+    await user.click(screen.getByTestId('browse-button'));
+    await waitFor(() => expect(screen.getByTestId('drop-selected-card')).toBeInTheDocument());
+    expect(screen.getByText('2.5 GB')).toBeInTheDocument();
+    expect(screen.getByText('1:01:05')).toBeInTheDocument();
+    const pathElA = screen.getByTestId('drop-selected-path');
+    expect(pathElA.children).toHaveLength(1);
+    expect(pathElA.textContent).toBe('solo.mkv');
+    unmount();
+
+    const fixtureB: VideoProbeInfo = {
+      ...fixtureA,
+      path: '',
+      fileName: '',
+      durationSeconds: 65,
+    };
+    render(
+      <DropScreen
+        openDialogFn={vi.fn().mockResolvedValue('dummy.mkv')}
+        probeFn={vi.fn().mockResolvedValue(fixtureB)}
+      />,
+    );
+    await user.click(screen.getByTestId('browse-button'));
+    await waitFor(() => expect(screen.getByTestId('drop-selected-card')).toBeInTheDocument());
+    expect(screen.getByText('01:05')).toBeInTheDocument();
+    expect(within(screen.getByTestId('drop-selected-path')).getByText('(video)')).toBeInTheDocument();
   });
 });

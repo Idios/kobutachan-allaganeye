@@ -1,4 +1,8 @@
 {
+  "10dev5gv9a6": {
+    "reason": "uninstrumentable: DropScreen.test.tsx で VITE_E2E_SEAM=1 と未設定の両方を検証済みだが、import.meta.env.VITE_E2E_SEAM 条件の網羅を mutator が計測できないため受け入れる",
+    "where": "src/screens/DropScreen.tsx:77:7 import.meta.env.VITE_E2E_SEAM === '1' -> import.meta.env.VITE_E2E_SEAM !== '1'"
+  },
   "10ktybmxzbr": {
     "reason": "equivalent: result が空配列のときにガードを素通りしても result[0].file_path が try/catch 内で例外になりプレースホルダ描画のまま変化しない",
     "where": "src/components/MatchThumb.tsx:72:13 result.length > 0 -> true"
@@ -27,6 +31,10 @@
     "reason": "synthesizeFrames: count<=0 を false / count<0 にしても for (i<count) が走らないので結果は [] のまま (equivalent)",
     "where": "src/components/FrameStrip.tsx:77:7 count <= 0 -> false"
   },
+  "151im0yo8yy": {
+    "reason": "equivalent: phase === 'selected' を true にしても probeInfo が非 null になるまで後続の && 条件が偽となり、cancelSelection が probeInfo を null に戻すため selected 以外では SelectedCard を描画しない（setProbeInfo(null) 側と対になる等価変異）",
+    "where": "src/screens/DropScreen.tsx:349:8 phase === 'selected' -> true"
+  },
   "15br4hnk6lg": {
     "reason": "equivalent: when b == current end, b > and b >= leave the end unchanged",
     "where": "src/utils/clipWindow.ts:131:16 b > current[1] -> b >= current[1]"
@@ -46,6 +54,10 @@
   "16335asbw98": {
     "reason": "equivalent: fmtTime で seconds が 0 のとき 0 にクランプしても値は変わらない",
     "where": "src/utils/time.ts:9:36 seconds < 0 -> seconds <= 0"
+  },
+  "16dlrdv5mqc": {
+    "reason": "equivalent: workers の onChange は parseInt 後に n >= 0 と n > 0 のどちらでも n === 0 のときに 0 を渡すため挙動が同じ（'-0' 入力の -0 差も UI 表示・JSON 出力では '0' として同一）",
+    "where": "src/screens/DetectionParamsPanel.tsx:326:50 n >= 0 -> n > 0"
   },
   "17iqwnrczgv": {
     "reason": "equivalent: with the original a.end <= b.start skip, boundary can equal both a.end and b.start only when they are equal, which is already skipped, so the clause is unreachable.",
@@ -70,6 +82,10 @@
   "1b4cu2ygqj2": {
     "reason": "unreachable defensive: ログフォルダを開くボタンは logDir が真のブロック内でのみ描画されるため、!logDir の早期 return は UI 上で到達しない",
     "where": "src/components/ErrorModal.tsx:140:9 !logDir -> false"
+  },
+  "1c324d0z86y": {
+    "reason": "equivalent: pickAndProbe 開始時に phase が selecting へ遷移し ErrorCard がアンマウントされ、次のエラー表示は catch が errorHint を必ず上書きするため観測結果が変わらない",
+    "where": "src/screens/DropScreen.tsx:200:5 setErrorHint(null); -> ;"
   },
   "1cg2086i63y": {
     "reason": "equivalent: at exponent 0 both the shift path (scaled << 0n) and the denominator path (denominator = 1n) produce the same scaled integer, so the boundary comparison does not change the result (same mutants as 276ofkx46ol / 1ioe0f4vuv3 before round2 -> roundToDigits rename)",
@@ -119,6 +135,10 @@
     "reason": "masked: removing the clip-mode guard in handleKey has no observable effect. commitStart and commitEnd return early on clipMode, PreviewScreen's panes are unmounted so Space finds null video refs, and ClipRangeView's own window keydown handler preventDefaults the same keys.",
     "where": "src/screens/PreviewScreen.tsx:566:11 clipMode -> false"
   },
+  "1h89a2jbdm0": {
+    "reason": "equivalent: pickAndProbe の末尾は await probeAndDispatch(selected) の戻り値を使わず、probeAndDispatch 内部で例外を捕捉するため await の有無で観測結果が変わらない",
+    "where": "src/screens/DropScreen.tsx:216:5 await probeAndDispatch(selected) -> probeAndDispatch(selected)"
+  },
   "1haocdmb37q": {
     "reason": "uninstrumentable: StateSwitcher.test.tsx で DEV=true の既定テストと vi.stubEnv('DEV', false) による PROD 経路の両方を検証済みだが、import.meta.env.DEV 条件の網羅を mutator が計測できないため受け入れる",
     "where": "src/components/StateSwitcher.tsx:46:7 !import.meta.env.DEV -> import.meta.env.DEV"
@@ -134,6 +154,10 @@
   "1ifwd670ayp": {
     "reason": "equivalent: with total = 0 in buildLogText scan branch, completed / 0 yields NaN or Infinity and the modulo comparison is false, so no log line is produced either way; negative totals are below both thresholds.",
     "where": "src/utils/detectProgress.ts:107:73 event.total > 0 -> event.total >= 0"
+  },
+  "1ja4vxq6x10": {
+    "reason": "unreachable defensive: ErrorCard を描画するすべての経路で toErrorState が文字列 message を設定するため error ?? 'probe failed' の右側には到達しない",
+    "where": "src/screens/DropScreen.tsx:600:47 'probe failed' -> ''"
   },
   "1jc2z5fazjp": {
     "reason": "unreachable: confirmRange only runs from the rendered screen, which requires non-null metadata with a defined matches array; the fallback is never evaluated",
@@ -207,6 +231,10 @@
     "reason": "equivalent: hasBackup が真のときは disabled=false となり DisabledTooltip が reason を無視して title=undefined とするため分岐結果は観測されない",
     "where": "src/components/RestoreButton.tsx:71:9 !hasBackup -> true"
   },
+  "1tdlnwoyd12": {
+    "reason": "unreachable defensive: recent の button には disabled={phase !== 'idle'} が付いているため、非 idle 時に selectRecent 内の早期リターンには到達しない",
+    "where": "src/screens/DropScreen.tsx:192:9 phase !== 'idle' -> false"
+  },
   "1tol8s2p61a": {
     "reason": "equivalent: the early return becomes if (!outputDir); when rows is empty and outputDir is non-empty, every remaining loop iterates over zero rows and still returns an empty issues array",
     "where": "src/utils/namePatternSandbox.ts:182:21 rows.length === 0 -> false"
@@ -227,6 +255,10 @@
     "reason": "equivalent: editable already implies filePath is non-null, so checking filePath separately cannot change the clear-override button visibility",
     "where": "src/screens/ClipRangeView.tsx:603:28 filePath !== null -> true"
   },
+  "1uy1qvzhpam": {
+    "reason": "equivalent: dismissError は phase を idle へ戻して ErrorCard をアンマウントし、次回エラー表示前に catch が error を必ず上書きするため観測結果が変わらない",
+    "where": "src/screens/DropScreen.tsx:316:5 setError(null); -> ;"
+  },
   "1vr6ms1jt0l": {
     "reason": "equivalent: touching pairs (a.end == b.start) always get boundary == a.end == b.start and the next guard skips the no-op assignment.",
     "where": "src/utils/clipWindow.ts:884:13 a.end <= b.start -> a.end < b.start"
@@ -238,6 +270,10 @@
   "1wt6ltvuncd": {
     "reason": "unreachable defensive: status === 'running' の間は start() と reset() がともに ClipsRunActiveError で拒否されるため、listen 解決前の runId !== runSeq 経路は通常操作で到達しない",
     "where": "src/state/clipsStore.ts:265:9 runId !== runSeq -> false"
+  },
+  "1y70py0mnzb": {
+    "reason": "equivalent: cancelSelection は phase を idle へ戻すため SelectedCard はアンマウントされ、次回 selected 遷移前に probeAndDispatch が probeInfo を上書きするため変化しない",
+    "where": "src/screens/DropScreen.tsx:311:5 setProbeInfo(null); -> ;"
   },
   "1yo0ib3afvq": {
     "reason": "equivalent: deriveDetectOutputDir で lastSlash が -1 のとき normalized.slice(lastSlash + 1) は normalized.slice(0) となり normalized と同一の文字列を返す",
@@ -298,6 +334,10 @@
   "26of6kxt7a6": {
     "reason": "equivalent: mid is at most bEnd-0.01 (positive overlap) and when validLow reaches bEnd the positive-width guard rejects the zero-width right clip, so capping validHigh at bEnd-0.01 versus bEnd+0.01 is unobservable.",
     "where": "src/utils/clipWindow.ts:193:5 bEndC - 1 -> bEndC + 1"
+  },
+  "26uz7t10b3b": {
+    "reason": "equivalent: items の fallback を非空配列にしても種別が文字列要素で it.kind === 'file' を満たさず over-invalid 判定のまま変化しない",
+    "where": "src/screens/DropScreen.tsx:280:55 [] -> [\"Stryker was here!\"]"
   },
   "2731zmdo5ws": {
     "reason": "equivalent: sec step values are +/-1 or +/-10, never 0, so '> 0' and '>= 0' select the same keyHint.",
@@ -378,6 +418,10 @@
   "2frwk0urdwv": {
     "reason": "equivalent: with absPath empty the normalized string is empty, so the idx < 0 fallback still returns {fileName:'', parentDir:''}; skipping the guard is unobservable. Pre-existing line, unchanged by #1194.",
     "where": "src/utils/path.ts:48:7 !absPath -> false"
+  },
+  "2fssng32tr6": {
+    "reason": "equivalent: probeAndDispatch は呼び出し直後の catch まで errorHint を表示しないため、先行する setErrorHint(null) を消しても観測結果が変わらない",
+    "where": "src/screens/DropScreen.tsx:171:5 setErrorHint(null); -> ;"
   },
   "336nd0ww4n": {
     "reason": "equivalent: same try/catch fallback in generateRunId — non-function crypto.randomUUID throws a TypeError inside the try block and reaches the identical fallback.",
@@ -467,6 +511,10 @@
     "reason": "equivalent: adjacent intervals split vs merged yield the same total length",
     "where": "src/utils/clipWindow.ts:128:29 a > current[1] -> a >= current[1]"
   },
+  "f92t8rjj16": {
+    "reason": "uninstrumentable: DropScreen.test.tsx で VITE_E2E_SEAM=1 と未設定の dialog seam 経路を両方検証済みだが、import.meta.env.VITE_E2E_SEAM 条件の網羅を mutator が計測できないため受け入れる",
+    "where": "src/screens/DropScreen.tsx:488:7 import.meta.env.VITE_E2E_SEAM === '1' -> import.meta.env.VITE_E2E_SEAM !== '1'"
+  },
   "g35zp94v0s": {
     "reason": "overlayWindowSeconds は findBlackoutRegions の duration と x 軸スケールの両方に同じ係数で効くため、帯の正規化位置は変わらない (equivalent)",
     "where": "src/components/FrameStrip.tsx:150:59 windowSec * 2 -> windowSec / 2"
@@ -482,6 +530,14 @@
   "hn91xeswb7": {
     "reason": "equivalent: any match span with end<=start yields clamped windows with end<=start and is dropped by the later end<=start / windowSurvives checks; invalid spans cannot produce output either way",
     "where": "src/utils/clipWindow.ts:638:7 match.end_time > match.start_time -> match.end_time >= match.start_time"
+  },
+  "hqjxlgqvow": {
+    "reason": "equivalent: probeAndDispatch は呼び出し直後の catch まで error を表示しないため、先行する setError(null) を消しても観測結果が変わらない",
+    "where": "src/screens/DropScreen.tsx:170:5 setError(null); -> ;"
+  },
+  "htk5lq3o8g": {
+    "reason": "uninstrumentable: DropScreen.test.tsx で seam 有効時と無効化後の unmount 両経路を検証済みだが、import.meta.env.VITE_E2E_SEAM 条件の網羅を mutator が計測できないため受け入れる",
+    "where": "src/screens/DropScreen.tsx:82:7 import.meta.env.VITE_E2E_SEAM === '1' -> import.meta.env.VITE_E2E_SEAM !== '1'"
   },
   "i1xrvwo4q4": {
     "reason": "equivalent: server.length>=0 is always true and server is non-empty whenever reached, so the result is unchanged",
@@ -551,6 +607,10 @@
     "reason": "equivalent: in computeRepresentativeMap, the second loop skips candidates missing from windows, so inserting a windowless candidate into keyToFirst in the first loop cannot affect the returned map when planGroups only groups windowed candidates.",
     "where": "src/utils/clipsHelpers.ts:267:9 !windows.has(candidate.position) -> false"
   },
+  "r440i4qj8g": {
+    "reason": "uninstrumentable: DropScreen.test.tsx で unmount 時のフック後始末と他コールバック保護の両方を検証済みだが、import.meta.env.VITE_E2E_SEAM を含む条件を mutator が計測できないため受け入れる",
+    "where": "src/screens/DropScreen.tsx:82:7 import.meta.env.VITE_E2E_SEAM === '1' && e2eWindow().__ALLAGANEYE_E2E_EMIT_DRAG__ === cb -> (import.meta.env.VITE_E2E_SEAM === '1' || e2eWindow().__ALLAGANEYE_E2E_EMIT_DRAG__ === cb)"
+  },
   "rydd9fi66a": {
     "reason": "equivalent: useCallback の依存配列へ定数文字列を入れても参照値は不変のため再生成タイミングは変わらない",
     "where": "src/components/ConfirmExitModal.tsx:76:6 [] -> [\"Stryker was here!\"]"
@@ -619,6 +679,10 @@
     "reason": "equivalent: the log updater's `next.length > MAX_LOG_LINES` can only branch differently when next.length === 80; the normal arm then returns the same 80-element array while the >= arm returns slice(0), an identical copy.",
     "where": "src/screens/DetectingScreen.tsx:652:24 next.length > MAX_LOG_LINES -> next.length >= MAX_LOG_LINES"
   },
+  "w6va8l26sc": {
+    "reason": "equivalent: pickAndProbe 開始時に phase が selecting へ遷移し ErrorCard がアンマウントされ、次のエラー表示は catch が error を必ず上書きするため観測結果が変わらない",
+    "where": "src/screens/DropScreen.tsx:199:5 setError(null); -> ;"
+  },
   "wnps1kgjz2": {
     "reason": "unreachable: the detecting reducer only leaves 'cancelling' for terminal 'cancelled', which ignores CANCEL_CONFIRMED, and a dispatch after unmount is a no-op, so clearing 'active' in the cleanup cannot change the phase.",
     "where": "src/screens/DetectingScreen.tsx:419:18 { active = false; } -> {}"
@@ -634,6 +698,10 @@
   "xxhq89j5s1": {
     "reason": "equivalent: constant dependency in the mount-once detect-progress effect - the effect still runs exactly once because a literal string never changes across renders.",
     "where": "src/screens/DetectingScreen.tsx:726:6 [] -> [\"Stryker was here!\"]"
+  },
+  "yx6v1j6ym3": {
+    "reason": "equivalent: dismissError は phase を idle へ戻して ErrorCard をアンマウントし、次回エラー表示前に catch が errorHint を必ず上書きするため観測結果が変わらない",
+    "where": "src/screens/DropScreen.tsx:317:5 setErrorHint(null); -> ;"
   },
   "z219yfjtmj": {
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (`load` / `loadDraft` / `reloadFromDisk` / `refreshFromDiskPreservingEdits` call `MetadataSchema.parse`) require the field via `SystemInfoSchema`, and the only unparsed ingress (`loadSample`) loads `sampleMetadata`, which carries no `system_info`, so ExportScreen's `if (!metadata)` early return returns before the field is read.",

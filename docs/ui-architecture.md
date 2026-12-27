@@ -254,6 +254,7 @@ stateDiagram-v2
     [*] --> drop_idle
     drop_idle --> drop_selecting: [参照...] 押下
     drop_selecting --> drop_idle: dialog cancel
+    drop_selecting --> drop_probeError: dialog fail
     drop_selecting --> drop_probing: ファイル選択
     drop_idle --> drop_probing: D&D
     drop_idle --> drop_probing: 直近録画クリック (#571)
@@ -261,7 +262,8 @@ stateDiagram-v2
     drop_probing --> drop_probeError: probe fail
     drop_selected --> drop_idle: [キャンセル]
     drop_selected --> [*]: [OK] → navigate('detecting')
-    drop_probeError --> drop_idle: [再試行]
+    drop_probeError --> drop_idle: [閉じる] / Escape
+    drop_probeError --> drop_selecting: [再試行]
 ```
 
 - `drop_idle` 初期 — [参照...] / D&D エリア / 直近録画リスト (#571) を表示
