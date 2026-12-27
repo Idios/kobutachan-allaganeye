@@ -32,7 +32,7 @@
     "where": "src/components/FrameStrip.tsx:77:7 count <= 0 -> false"
   },
   "151im0yo8yy": {
-    "reason": "equivalent: phase === 'selected' を true にしても probeInfo が非 null になるまで後続の && 条件が偽となり、selected 以外では SelectedCard を描画しない",
+    "reason": "equivalent: phase === 'selected' を true にしても probeInfo が非 null になるまで後続の && 条件が偽となり、cancelSelection が probeInfo を null に戻すため selected 以外では SelectedCard を描画しない（setProbeInfo(null) 側と対になる等価変異）",
     "where": "src/screens/DropScreen.tsx:349:8 phase === 'selected' -> true"
   },
   "15br4hnk6lg": {
@@ -56,7 +56,7 @@
     "where": "src/utils/time.ts:9:36 seconds < 0 -> seconds <= 0"
   },
   "16dlrdv5mqc": {
-    "reason": "equivalent: workers の onChange は parseInt 後に n >= 0 と n > 0 のどちらでも n === 0 のときに 0 を渡すため挙動が同じ",
+    "reason": "equivalent: workers の onChange は parseInt 後に n >= 0 と n > 0 のどちらでも n === 0 のときに 0 を渡すため挙動が同じ（'-0' 入力の -0 差も UI 表示・JSON 出力では '0' として同一）",
     "where": "src/screens/DetectionParamsPanel.tsx:326:50 n >= 0 -> n > 0"
   },
   "17iqwnrczgv": {

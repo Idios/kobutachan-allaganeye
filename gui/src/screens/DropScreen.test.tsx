@@ -1311,7 +1311,9 @@ describe('DropScreen mutation coverage (#1303)', () => {
   it('renders static sigil, frame inline styles, idle dropZone class, and or hint prefix', () => {
     render(<DropScreen />);
     const sigil = screen.getByRole('img', { name: 'Allagan observation sigil' });
-    for (const svg of Array.from(sigil.querySelectorAll('svg'))) {
+    const svgs = Array.from(sigil.querySelectorAll('svg'));
+    expect(svgs).toHaveLength(3);
+    for (const svg of svgs) {
       expect(svg.getAttribute('class') ?? '').not.toMatch(/rotate/i);
     }
     const zone = screen.getByTestId('drop-zone');
@@ -1408,6 +1410,7 @@ describe('DropScreen mutation coverage (#1303)', () => {
     vi.mocked(pluginOpen).mockResolvedValueOnce([]);
     render(<DropScreen probeFn={probeFn} />);
     await user.click(screen.getByTestId('browse-button'));
+    await waitFor(() => expect(pluginOpen).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByTestId('drop-screen').dataset.phase).toBe('idle'));
     expect(probeFn).not.toHaveBeenCalled();
   });
@@ -1447,7 +1450,6 @@ describe('DropScreen mutation coverage (#1303)', () => {
     };
     render(
       <DropScreen
-        dragSubscriber={createMockDragSubscriber().subscribe}
         openDialogFn={vi.fn().mockResolvedValue('dummy.mkv')}
         probeFn={vi.fn().mockResolvedValue(fixtureB)}
       />,
