@@ -412,21 +412,49 @@ pub(crate) fn format_wire_error(
 ///   detail に載せるので、`allaganeye indicators` を先に実行する等の
 ///   案内は GUI にそのまま届く)
 fn name_pattern_error(detail: &str) -> Option<AppError> {
-    let message = if detail.contains("--name-pattern must stay inside") {
-        "名前パターンが出力フォルダの外（またはフォルダ自身）を指しています。"
-    } else if detail.contains("--name-pattern would overwrite the source video") {
-        "名前パターンが元の動画と同じファイルを指しています。"
+    let message = if detail.contains("--name-pattern must stay inside")
+        || detail.contains("--digest-name must stay inside")
+        || detail.contains("escapes output directory in concat list")
+        || detail.contains("outside output directory")
+    {
+        "名前パターンまたはダイジェスト名が出力フォルダの外（またはフォルダ自身）を指しています。"
+    } else if detail.contains("--name-pattern would overwrite the source video")
+        || detail.contains("--digest-name would overwrite the source video")
+    {
+        "名前パターンまたはダイジェスト名が元の動画と同じファイルを指しています。"
     } else if detail.contains("duplicate output filenames")
         || detail.contains("maps two matches onto the same output file")
     {
         "複数の試合が同じファイル名に書き出されます。"
-    } else if detail.contains("hardlink") {
+    } else if detail.contains("collides with an individual clip output filename") {
+        "ダイジェストの出力ファイル名が個別クリップのファイル名と重複しています。"
+    } else if detail.contains("two exported matches landed on the same file")
+        || detail.contains("share one filesystem identity")
+    {
+        "複数の書き出し先が同じファイル（ハードリンク / 別名）を指しています。"
+    } else if detail.contains("hardlink alias of the source video")
+        || detail.contains("shares filesystem identity with the source video")
+    {
         "書き出し先が元の動画と同じファイル（ハードリンク）を指しています。"
+    } else if detail.contains("reserved temporary-file name") {
+        "出力ファイル名が一時ファイル用の予約名と衝突しています。"
     } else if detail.contains("invalid Windows filename") || detail.contains("reserved device name")
     {
-        "名前パターンに Windows で使えない名前が含まれています。"
+        "名前パターンまたはダイジェスト名に Windows で使えない名前が含まれています。"
+    } else if detail.contains("newline/control character")
+        || detail.contains("disallowed control character for concat list")
+    {
+        "出力ファイル名に改行や制御文字は使えません。"
+    } else if detail.contains("must be a file name without path separators") {
+        "ダイジェストのファイル名にはパス区切り文字（/ や \\）を含められません。"
+    } else if detail.contains("must end with .mp4") {
+        "ダイジェストのファイル名は空でない名前で .mp4 を付けて指定してください。"
+    } else if detail.contains("--digest-name is too long") {
+        "ダイジェストのファイル名が長すぎます。"
+    } else if detail.contains("contains non-UTF-8 bytes") {
+        "出力ファイル名に UTF-8 として扱えない文字が含まれています。"
     } else if detail.contains("produced an unusable output path") {
-        "名前パターンから出力パスを作れませんでした。"
+        "名前パターンまたはダイジェスト名から出力パスを作れませんでした。"
     } else {
         return None;
     };
@@ -1051,5 +1079,40 @@ mod tests {
         let err = cli_exit_error("export", Some(1), None, b"boom");
         assert_eq!(err.code, "subprocess.exit_failed");
         assert!(err.message.contains("python export subprocess"));
+    }
+
+    #[test]
+    fn digest_name_and_reserved_temp_rejections_map_to_japanese_path_invalid() {
+        let cases = [
+            ("--digest-name must stay inside the output directory: '..'", "出力フォルダの外"),
+            ("--digest-name would overwrite the source video: 'src.mp4'", "元の動画と同じ"),
+            ("--digest-name collides with an individual clip output filename: 'clip.mp4'", "重複"),
+            ("--digest-name output x shares filesystem identity with the source video", "ハードリンク"),
+            ("--name-pattern produced a reserved temporary-file name 'x'", "予約名"),
+            ("--digest-name produced a reserved temporary-file name 'x'", "予約名"),
+            ("--digest-name produced an invalid Windows filename 'CON.mp4'", "Windows"),
+            ("--digest-name contains a newline/control character: 'a\\nb.mp4'", "改行や制御文字"),
+            ("--digest-name must be a file name without path separators: 'a/b.mp4'", "パス区切り"),
+            ("--digest-name must end with .mp4 and have a non-empty stem: 'x.mkv'", "空でない名前で .mp4"),
+            ("--digest-name must end with .mp4 and have a non-empty stem: 'hardlink.mkv'", "空でない名前で .mp4"),
+            ("--digest-name is too long (260 UTF-16 units)", "長すぎます"),
+            ("--digest-name produced an unusable output path ''", "作れませんでした"),
+            ("--name-pattern output x is a hardlink alias of the source video y", "元の動画と同じファイル（ハードリンク）"),
+            ("two exported matches landed on the same file: a and b share one filesystem identity (dev=1, ino=2)", "複数の書き出し先が同じファイル"),
+            ("clip path contains disallowed control character for concat list: 'a\\nb'", "改行や制御文字"),
+            ("clip path is empty or escapes output directory in concat list: '../a.mp4'", "出力フォルダの外"),
+            ("clip output path '/x/a.mp4' is outside output directory '/out'", "出力フォルダの外"),
+            ("clip output path contains non-UTF-8 bytes: 'x'", "UTF-8"),
+        ];
+        for (detail, expected_substr) in cases {
+            let err = cli_exit_error("clips", Some(5), Some(detail), b"");
+            assert_eq!(err.code, "validation.path_invalid", "detail={detail}");
+            assert!(
+                err.message.contains(expected_substr),
+                "detail={detail} message={}",
+                err.message
+            );
+            assert!(err.hint.is_some());
+        }
     }
 }

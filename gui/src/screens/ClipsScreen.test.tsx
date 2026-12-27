@@ -1279,6 +1279,9 @@ describe('ClipsScreen running / result / error', () => {
     expect(screen.getByTestId('clips-cancelled')).toHaveTextContent(
       '保存先（C:\\x\\clips）',
     );
+    expect(screen.getByTestId('clips-cancelled')).toHaveTextContent(
+      '.allaganeye-part.*.part.txt',
+    );
   });
 
 
@@ -2592,8 +2595,11 @@ describe('ClipsScreen field help (#1137)', () => {
     ['clips-pre-help', '前 (秒)の説明'],
     ['clips-post-help', '後 (秒)の説明'],
     ['clips-codec-help', '形式の説明'],
+    ['clips-resolution-help', '解像度の説明'],
+    ['clips-fps-help', 'fps 上限の説明'],
     ['clips-sort-help', '並び順の説明'],
     ['clips-top-help', '上位 N 件の説明'],
+    ['clips-digest-order-help', 'ダイジェスト並び順の説明'],
   ];
 
   it('renders a help trigger for each visible setting (gap shown only without highlights)', () => {
@@ -2605,6 +2611,7 @@ describe('ClipsScreen field help (#1137)', () => {
     cleanup();
     renderClips({}, { metadataPatch: { highlights: undefined } });
     expect(screen.getByTestId('clips-gap-help-trigger')).toHaveAccessibleName('束ね (秒)の説明');
+    expect(screen.queryByTestId('clips-digest-order-help-trigger')).not.toBeInTheDocument();
   });
 
   it('reveals each explanation on hover', async () => {
@@ -2636,6 +2643,21 @@ describe('ClipsScreen field help (#1137)', () => {
     await user.hover(screen.getByTestId('clips-top-help-trigger'));
     expect(screen.getByTestId('clips-top-help-popover')).toHaveTextContent(
       '1 ハイライト = 1 クリップ',
+    );
+
+    await user.hover(screen.getByTestId('clips-resolution-help-trigger'));
+    expect(screen.getByTestId('clips-resolution-help-popover')).toHaveTextContent(
+      '縦長 9:16 は 1080×1920 固定',
+    );
+
+    await user.hover(screen.getByTestId('clips-fps-help-trigger'));
+    expect(screen.getByTestId('clips-fps-help-popover')).toHaveTextContent(
+      'フレームレート上限',
+    );
+
+    await user.hover(screen.getByTestId('clips-digest-order-help-trigger'));
+    expect(screen.getByTestId('clips-digest-order-help-popover')).toHaveTextContent(
+      '既定の発生順は元録画の時刻順',
     );
 
     cleanup();
@@ -2693,6 +2715,371 @@ describe('ClipsScreen field help (#1137)', () => {
     act(() => {
       screen.getByTestId('clips-pre-help-trigger').focus();
     });
+    expect(await axe(container)).toHaveNoViolations();
+  }, 15000);
+});
+
+describe('ClipsScreen digest and video options (#1228)', () => {
+  const DIGEST_HIGHLIGHTS: Highlight[] = [
+    {
+      index: 1,
+      match_index: 1,
+      start: 490,
+      end: 500,
+      score: 0.9,
+      event_positions: [1],
+      signal_ids: ['ko_indicator'],
+    },
+    {
+      index: 2,
+      match_index: 1,
+      start: 560,
+      end: 570,
+      score: 0.7,
+      event_positions: [4],
+      signal_ids: ['assist_indicator'],
+    },
+  ];
+
+  function renderWithDigestHighlights(
+    storePatch: Parameters<typeof renderClips>[0] = {},
+    opts: Parameters<typeof renderClips>[1] = {},
+  ): HTMLElement {
+    return renderClips(storePatch, {
+      ...opts,
+      metadataPatch: { highlights: DIGEST_HIGHLIGHTS, ...opts.metadataPatch },
+    });
+  }
+
+  it('disables resolution and fps on copy, preserves values across toggles, and omits them on copy or original', async () => {
+    const user = userEvent.setup();
+    renderWithDigestHighlights();
+
+    const codecSelect = screen.getByTestId('clips-codec');
+    const resSelect = screen.getByTestId('clips-resolution');
+    const fpsSelect = screen.getByTestId('clips-fps');
+
+    expect(resSelect).toBeDisabled();
+    expect(resSelect).toHaveValue('original');
+    expect(fpsSelect).toBeDisabled();
+    expect(fpsSelect).toHaveValue('original');
+    expect(screen.getByTestId('clips-copy-note')).toHaveTextContent('結合境界');
+    expect(screen.queryByTestId('clips-vertical-note')).not.toBeInTheDocument();
+
+    await user.selectOptions(codecSelect, 'h264');
+    expect(resSelect).toBeEnabled();
+    expect(fpsSelect).toBeEnabled();
+    expect(screen.queryByTestId('clips-copy-note')).not.toBeInTheDocument();
+
+    await user.selectOptions(resSelect, '1080x1920');
+    await user.selectOptions(fpsSelect, '30');
+    expect(screen.getByTestId('clips-vertical-note')).toHaveTextContent('上下にぼかし背景');
+
+    await user.selectOptions(codecSelect, 'copy');
+    expect(resSelect).toBeDisabled();
+    expect(resSelect).toHaveValue('original');
+    expect(fpsSelect).toBeDisabled();
+    expect(fpsSelect).toHaveValue('original');
+    expect(screen.queryByTestId('clips-vertical-note')).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId('clips-cut-1'));
+    const copyCutReq = mockInvoke.mock.calls.at(-1)?.[1]?.req;
+    expect(copyCutReq).not.toHaveProperty('resolution');
+    expect(copyCutReq).not.toHaveProperty('fps');
+
+    await user.selectOptions(codecSelect, 'h264');
+    expect(resSelect).toHaveValue('1080x1920');
+    expect(fpsSelect).toHaveValue('30');
+    expect(screen.getByTestId('clips-vertical-note')).toBeInTheDocument();
+
+    await user.click(screen.getByTestId('clips-cut-1'));
+    expect(mockInvoke).toHaveBeenLastCalledWith('start_clips', {
+      req: expect.objectContaining({
+        codec: 'h264',
+        resolution: '1080x1920',
+        fps: '30',
+        eventIndexes: [1],
+      }),
+    });
+
+    await user.type(screen.getByTestId('clips-top'), '1');
+    await user.click(screen.getByTestId('clips-cut-top'));
+    expect(mockInvoke).toHaveBeenLastCalledWith('start_clips', {
+      req: expect.objectContaining({
+        codec: 'h264',
+        resolution: '1080x1920',
+        fps: '30',
+        rank: true,
+        top: 1,
+      }),
+    });
+
+    await user.selectOptions(resSelect, 'original');
+    await user.selectOptions(fpsSelect, 'original');
+    expect(screen.queryByTestId('clips-vertical-note')).not.toBeInTheDocument();
+    await user.click(screen.getByTestId('clips-cut-digest'));
+    const lastReq = mockInvoke.mock.calls.at(-1)?.[1]?.req;
+    expect(lastReq).not.toHaveProperty('resolution');
+    expect(lastReq).not.toHaveProperty('fps');
+  });
+
+  it('sends rank: true with highlights even without top or score order, and sends options on digest', async () => {
+    const user = userEvent.setup();
+    renderWithDigestHighlights();
+
+    expect(screen.getByTestId('clips-digest-order')).toHaveValue('chronological');
+    expect(screen.getByTestId('clips-keep-clips')).not.toBeChecked();
+
+    await user.click(screen.getByTestId('clips-cut-digest'));
+    expect(mockInvoke).toHaveBeenLastCalledWith('start_clips', {
+      req: {
+        metadataPath: METADATA_PATH,
+        pre: 10,
+        post: 10,
+        gap: 0,
+        codec: 'copy',
+        rank: true,
+        digest: true,
+        digestOrder: 'chronological',
+        overwrite: false,
+        expectedMtime: 42,
+      },
+    });
+
+    await user.selectOptions(screen.getByTestId('clips-digest-order'), 'score');
+    expect(screen.getByTestId('clips-digest-order')).toHaveValue('score');
+    await user.selectOptions(screen.getByTestId('clips-digest-order'), 'chronological');
+    expect(screen.getByTestId('clips-digest-order')).toHaveValue('chronological');
+    await user.selectOptions(screen.getByTestId('clips-digest-order'), 'score');
+    await user.type(screen.getByTestId('clips-top'), '1');
+    await user.click(screen.getByTestId('clips-keep-clips'));
+    await user.selectOptions(screen.getByTestId('clips-codec'), 'h264');
+    await user.selectOptions(screen.getByTestId('clips-resolution'), '720p');
+    await user.selectOptions(screen.getByTestId('clips-fps'), '60');
+
+    await user.click(screen.getByTestId('clips-cut-digest'));
+    expect(mockInvoke).toHaveBeenLastCalledWith('start_clips', {
+      req: {
+        metadataPath: METADATA_PATH,
+        pre: 10,
+        post: 10,
+        gap: 0,
+        codec: 'h264',
+        resolution: '720p',
+        fps: '60',
+        rank: true,
+        top: 1,
+        digest: true,
+        digestOrder: 'score',
+        keepClips: true,
+        overwrite: false,
+        expectedMtime: 42,
+      },
+    });
+  });
+
+  it('hides digest order without highlights, forces chronological without rank/top, and renders digest failure without labels', async () => {
+    const user = userEvent.setup();
+    renderWithDigestHighlights();
+    await user.selectOptions(screen.getByTestId('clips-digest-order'), 'score');
+    cleanup();
+
+    renderClips(
+      {},
+      { metadataPatch: { highlights: undefined } },
+    );
+    expect(screen.getByTestId('clips-digest-row')).toBeInTheDocument();
+    expect(screen.queryByTestId('clips-digest-order')).not.toBeInTheDocument();
+
+    // Even if score was selected earlier while highlights existed, hidden digestOrder reverts.
+    await user.click(screen.getByTestId('clips-cut-digest'));
+    const lastReq = mockInvoke.mock.calls.at(-1)?.[1]?.req;
+    expect(lastReq).toEqual({
+      metadataPath: METADATA_PATH,
+      pre: 10,
+      post: 10,
+      gap: 0,
+      codec: 'copy',
+      digest: true,
+      digestOrder: 'chronological',
+      overwrite: false,
+      expectedMtime: 42,
+    });
+    expect(lastReq).not.toHaveProperty('rank');
+    expect(lastReq).not.toHaveProperty('top');
+
+    act(() => {
+      useClipsStore.setState({
+        status: 'complete',
+        result: { success: 0, failure: 2, skipped: 0, cancelled: false, output_paths: [] },
+        failures: [
+          { matchIndex: 1, message: 'stage1 fail', hint: null },
+          { matchIndex: 0, message: 'concat fail', hint: null },
+        ],
+      });
+    });
+    const list = screen.getByTestId('clips-failures');
+    expect(list).toHaveTextContent('クリップ 1: stage1 fail');
+    expect(list).toHaveTextContent('ダイジェスト: concat fail');
+  });
+
+  it('disables digest button on topError and when visibleCandidates is empty', async () => {
+    const user = userEvent.setup();
+    renderWithDigestHighlights();
+
+    await user.type(screen.getByTestId('clips-top'), '0');
+    expect(screen.getByTestId('clips-top-error')).toBeInTheDocument();
+    expect(screen.getByTestId('clips-cut-digest')).toBeDisabled();
+
+    cleanup();
+    renderClips(
+      {},
+      {
+        events: [{ ...EVENTS[0], timestamp: 1000, end: 1000 }],
+        metadataPatch: {
+          highlights: [
+            {
+              index: 1,
+              match_index: 1,
+              start: 1000,
+              end: 1000,
+              score: 0.9,
+              event_positions: [1],
+              signal_ids: ['ko_indicator'],
+            },
+          ],
+        },
+      },
+    );
+    expect(screen.getByTestId('clips-top-empty')).toBeInTheDocument();
+    expect(screen.getByTestId('clips-cut-digest')).toBeDisabled();
+  });
+
+  it('shows ダイジェスト結合中 and digest target for concat progress and match_index 0', () => {
+    renderWithDigestHighlights({
+      status: 'running',
+      progress: { match_index: 0, percent: 42, stage: 'concat' },
+    });
+    expect(screen.getByTestId('clips-progress')).toHaveTextContent('ダイジェスト結合中');
+    expect(screen.getByTestId('clips-progress')).toHaveTextContent('digest ・ 42% ・ concat');
+
+    cleanup();
+    renderWithDigestHighlights({
+      status: 'running',
+      progress: { match_index: 2, percent: 15, stage: 'concat' },
+    });
+    expect(screen.getByTestId('clips-progress')).toHaveTextContent('ダイジェスト結合中');
+    expect(screen.getByTestId('clips-progress')).toHaveTextContent('digest ・ 15% ・ concat');
+
+    cleanup();
+    renderWithDigestHighlights({
+      status: 'running',
+      progress: { match_index: 0, percent: 80, stage: 'encoding' },
+    });
+    expect(screen.getByTestId('clips-progress')).toHaveTextContent('ダイジェスト結合中');
+    expect(screen.getByTestId('clips-progress')).toHaveTextContent('digest ・ 80% ・ encoding');
+  });
+
+  it('snapshots ranked failure labels when cutDigest runs with highlights', async () => {
+    const user = userEvent.setup();
+    renderWithDigestHighlights();
+    await user.click(screen.getByTestId('clips-cut-digest'));
+    act(() => {
+      useClipsStore.setState({
+        status: 'complete',
+        result: { success: 1, failure: 1, skipped: 0, cancelled: false, output_paths: [] },
+        failures: [
+          { matchIndex: 1, message: 'enc fail', hint: null },
+          { matchIndex: 0, message: 'concat fail', hint: 'check disk' },
+        ],
+      });
+    });
+    const list = screen.getByTestId('clips-failures');
+    expect(list).toHaveTextContent('クリップ #1（KO 00:08:13）: enc fail');
+    expect(list).toHaveTextContent('ダイジェスト: concat fail');
+    expect(screen.getByTestId('clips-failure-hint-0-1')).toHaveTextContent('check disk');
+  });
+
+  it('resends full digest options on overwrite retry', async () => {
+    const user = userEvent.setup();
+    renderWithDigestHighlights();
+
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'get_metadata_mtime') return Promise.resolve(42);
+      if (cmd === 'start_clips') {
+        return Promise.reject({
+          code: 'io.already_exists',
+          message: '1 clip output(s) already exist',
+          hint: '上書きしてください',
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+
+    await user.selectOptions(screen.getByTestId('clips-codec'), 'h264');
+    await user.selectOptions(screen.getByTestId('clips-resolution'), '1080x1920');
+    await user.selectOptions(screen.getByTestId('clips-fps'), '30');
+    await user.selectOptions(screen.getByTestId('clips-digest-order'), 'score');
+    await user.click(screen.getByTestId('clips-keep-clips'));
+    await user.type(screen.getByTestId('clips-top'), '2');
+
+    await user.click(screen.getByTestId('clips-cut-digest'));
+    const retryBtn = await screen.findByTestId('clips-overwrite-retry');
+    // Mutate form controls after rejection to ensure retry replays the rejected snapshot.
+    await user.selectOptions(screen.getByTestId('clips-codec'), 'copy');
+    await user.click(retryBtn);
+
+    expect(mockInvoke).toHaveBeenLastCalledWith('start_clips', {
+      req: {
+        metadataPath: METADATA_PATH,
+        pre: 10,
+        post: 10,
+        gap: 0,
+        codec: 'h264',
+        resolution: '1080x1920',
+        fps: '30',
+        rank: true,
+        top: 2,
+        digest: true,
+        digestOrder: 'score',
+        keepClips: true,
+        overwrite: true,
+        expectedMtime: 42,
+      },
+    });
+  });
+
+  it('omits resolution and fps on copy-mode digest overwrite retry', async () => {
+    const user = userEvent.setup();
+    renderWithDigestHighlights();
+
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'get_metadata_mtime') return Promise.resolve(42);
+      if (cmd === 'start_clips') {
+        return Promise.reject({
+          code: 'io.already_exists',
+          message: '1 clip output(s) already exist',
+          hint: '上書きしてください',
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+
+    await user.click(screen.getByTestId('clips-cut-digest'));
+    const retryBtn = await screen.findByTestId('clips-overwrite-retry');
+    await user.click(retryBtn);
+
+    const retryReq = mockInvoke.mock.calls.at(-1)?.[1]?.req;
+    expect(retryReq).toMatchObject({ codec: 'copy', digest: true, overwrite: true });
+    expect(retryReq).not.toHaveProperty('resolution');
+    expect(retryReq).not.toHaveProperty('fps');
+  });
+
+  it('has no axe violations with h264 vertical options and digest row visible', async () => {
+    const user = userEvent.setup();
+    const container = renderWithDigestHighlights();
+    await user.selectOptions(screen.getByTestId('clips-codec'), 'h264');
+    await user.selectOptions(screen.getByTestId('clips-resolution'), '1080x1920');
     expect(await axe(container)).toHaveNoViolations();
   }, 15000);
 });

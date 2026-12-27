@@ -26,6 +26,7 @@ import { toErrorState, type ErrorState } from '../lib/appError';
  * - `stage === 'error'` — そのクリップが失敗した (`message` に理由)
  * - `stage === 'fallback'` — GPU エンコーダ初期化失敗で libx264 に切り替えた
  *   (`fallback_from` に `h264_nvenc -> libx264` 等)
+ * - `stage === 'concat'` (`match_index === 0`) — ダイジェスト Stage 2 の結合進捗
  * - それ以外 — エンコード中の進捗 (percent)
  */
 export interface ClipsProgressPayload {
@@ -36,6 +37,10 @@ export interface ClipsProgressPayload {
   hint?: string;
   fallback_from?: string;
 }
+
+export type ClipResolution = 'original' | '1080p' | '720p' | '1080x1920';
+export type ClipFpsCap = 'original' | '60' | '30';
+export type ClipDigestOrder = 'chronological' | 'score';
 
 /** `start_clips` の戻り値 (CLI `--json` 最終行 `summary` + 書き出したパス)。 */
 export interface ClipsResult {
@@ -63,6 +68,18 @@ export interface ClipsRequest {
   gap?: number | null;
   /** CLI `--codec`。既定は `copy` (無劣化・キーフレーム丸め)。 */
   codec?: 'copy' | 'h264' | null;
+  /** CLI `--resolution` (`h264` 選択時のみ指定する)。 */
+  resolution?: ClipResolution | null;
+  /** CLI `--fps` (`h264` 選択時のみ指定する上限 fps)。 */
+  fps?: ClipFpsCap | null;
+  /** CLI `--digest`。計画されたクリップを 1 本の MP4 へ結合する。 */
+  digest?: boolean;
+  /** CLI `--digest-order` (`chronological` / `score`)。 */
+  digestOrder?: ClipDigestOrder | null;
+  /** CLI `--digest-name`。ダイジェスト出力ファイル名。 */
+  digestName?: string | null;
+  /** CLI `--keep-clips`。`digest` 実行時も個別クリップを残す。 */
+  keepClips?: boolean;
   /** CLI `--name-pattern` (トークン: `{idx}` / `{idx:03}` / `{type}` / `{start}` / `{date}`)。 */
   namePattern?: string | null;
   /**
