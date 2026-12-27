@@ -99,4 +99,39 @@ describe('formatSystemInfo (#669)', () => {
     // header should be a degraded form
     expect(out).toMatch(/^allaganeye \(unknown version\)/);
   });
+
+  it('formats whitespace-only OS/CPU as unknown and joins lines with newlines', () => {
+    const blankProbe: EnvironmentProbe = {
+      ...FULL_PROBE,
+      os_name: '   ',
+      cpu_info: '   ',
+    };
+    expect(formatSystemInfo(blankProbe, FULL_GPU)).toBe(
+      [
+        'allaganeye 0.2.0 ((unknown OS))',
+        '  CPU: (unknown)',
+        '  GPU: nvidia',
+        '  Memory: 61.6 GB',
+        '  Disk: 1359.5 / 3726.0 GB free on E:',
+      ].join('\n'),
+    );
+  });
+
+  it('skips Memory and Disk lines when fields are undefined or disk_drive is empty', () => {
+    const undefMem = {
+      ...FULL_PROBE,
+      memory_total_gb: undefined,
+    } as unknown as EnvironmentProbe;
+    expect(formatSystemInfo(undefMem, FULL_GPU)).not.toContain('Memory:');
+
+    for (const patch of [
+      { disk_free_gb: undefined },
+      { disk_total_gb: undefined },
+      { disk_drive: undefined },
+      { disk_drive: '' },
+    ]) {
+      const probe = { ...FULL_PROBE, ...patch } as unknown as EnvironmentProbe;
+      expect(formatSystemInfo(probe, FULL_GPU)).not.toContain('Disk:');
+    }
+  });
 });

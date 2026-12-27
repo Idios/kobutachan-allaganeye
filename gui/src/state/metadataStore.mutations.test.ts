@@ -518,4 +518,102 @@ describe('metadataStore (mutation coverage, #1164)', () => {
     expect(state.metadata).toBeNull();
     expect(state.loadErrorState).not.toBeNull();
   });
+
+  it('awaits trailing backup status, draft load, and clear_draft calls before settling', async () => {
+    const flushMicrotasks = async () => {
+      for (let i = 0; i < 12; i += 1) {
+        await Promise.resolve();
+      }
+    };
+    const assertWaitsFor = async <T>(
+      cmd: string,
+      run: () => Promise<void>,
+      gate: { promise: Promise<T>; resolve: (value: T) => void },
+      value: T,
+    ) => {
+      const before = callsOf(cmd).length;
+      let settled = false;
+      const promise = run().then(() => {
+        settled = true;
+      });
+      await flushMicrotasks();
+      expect(callsOf(cmd).length).toBeGreaterThan(before);
+      expect(settled).toBe(false);
+      gate.resolve(value);
+      await promise;
+      expect(settled).toBe(true);
+    };
+
+    // load -> refreshBackupStatus
+    const loadBackupGate = deferred<boolean>();
+    configure({ check_backup_exists: loadBackupGate.promise });
+    await assertWaitsFor(
+      'check_backup_exists',
+      () => useMetadataStore.getState().load('p'),
+      loadBackupGate,
+      true,
+    );
+    expect(useMetadataStore.getState().hasBackup).toBe(true);
+
+    // load -> loadDraft
+    const loadDraftGate = deferred<unknown>();
+    configure({ load_draft: loadDraftGate.promise });
+    await assertWaitsFor(
+      'load_draft',
+      () => useMetadataStore.getState().load('p'),
+      loadDraftGate,
+      null,
+    );
+
+    // apply -> refreshBackupStatus
+    const applyBackupGate = deferred<boolean>();
+    configure({ check_backup_exists: applyBackupGate.promise });
+    await assertWaitsFor(
+      'check_backup_exists',
+      () => useMetadataStore.getState().apply(),
+      applyBackupGate,
+      true,
+    );
+
+    // reloadFromDisk -> refreshBackupStatus
+    const reloadBackupGate = deferred<boolean>();
+    configure({ check_backup_exists: reloadBackupGate.promise });
+    await assertWaitsFor(
+      'check_backup_exists',
+      () => useMetadataStore.getState().reloadFromDisk(),
+      reloadBackupGate,
+      true,
+    );
+
+    // loadDraft (mismatched source) -> clear_draft
+    const staleClearGate = deferred<null>();
+    const otherSource = { ...metadata(), source: 'C:/videos/other.mkv' };
+    configure({ load_draft: otherSource, clear_draft: staleClearGate.promise });
+    await assertWaitsFor(
+      'clear_draft',
+      () => useMetadataStore.getState().loadDraft(),
+      staleClearGate,
+      null,
+    );
+
+    // clearDraft -> clear_draft
+    const clearGate = deferred<null>();
+    configure({ clear_draft: clearGate.promise });
+    await assertWaitsFor(
+      'clear_draft',
+      () => useMetadataStore.getState().clearDraft(),
+      clearGate,
+      null,
+    );
+
+    // discardDraft -> clearDraft
+    const discardGate = deferred<null>();
+    configure({ clear_draft: discardGate.promise });
+    await assertWaitsFor(
+      'clear_draft',
+      () => useMetadataStore.getState().discardDraft(),
+      discardGate,
+      null,
+    );
+  });
 });

@@ -87,4 +87,38 @@ describe('buildIssueReportBody (#669, Plan B clipboard)', () => {
     expect(body).toContain('日本語の環境情報');
     expect(body).toContain('日本語のログ');
   });
+
+  it('formats exact markdown output with blank separator lines', () => {
+    expect(
+      buildIssueReportBody({
+        actual: 'err',
+        environment: 'env',
+        logExcerpt: 'log line',
+      }),
+    ).toBe(
+      [
+        '## 実際の動作',
+        '',
+        'err',
+        '',
+        '## 環境情報',
+        '',
+        'env',
+        '',
+        '## ログファイル (末尾抜粋)',
+        '',
+        '```text',
+        'log line',
+        '```',
+      ].join('\n'),
+    );
+
+    expect(
+      buildIssueReportBody({
+        actual: 'err',
+        environment: 'env',
+        logExcerpt: '',
+      }),
+    ).toBe(['## 実際の動作', '', 'err', '', '## 環境情報', '', 'env'].join('\n'));
+  });
 });

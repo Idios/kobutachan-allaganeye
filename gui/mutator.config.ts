@@ -23,6 +23,8 @@ export default defineConfig({
     'src/types/metadata.generated.ts',
     'src/types/tauri-bindings.generated.ts',
     'src/vite-env.d.ts',
+    // dev / sample / スクショ撮影用 fixture（本番ビルドでは loadSample を呼ばない、#1303）。
+    'src/data/sampleMetadata.ts',
   ],
   runner: 'vitest',
   // テスト設定は vite.config.ts の `test` 節にある (vitest.config.ts は無い)。

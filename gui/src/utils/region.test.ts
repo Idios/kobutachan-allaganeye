@@ -45,6 +45,26 @@ describe('elementRectToSourcePx', () => {
     expect(src.w).toBe(400);
     expect(src.h).toBe(300);
   });
+
+  it('offsets interior selections accurately across horizontal and vertical letterboxes', () => {
+    // horizontal: fitScale = 480/1080 = 4/9, barX = (1000 - 853.333...)/2 = 73.333...
+    const hSrc = elementRectToSourcePx(
+      { x: 1000 / 2, y: 0, w: 80, h: 480 },
+      { width: 1000, height: 480 },
+      1920,
+      1080,
+    );
+    expect(hSrc.x).toBe(960);
+
+    // vertical: fitScale = 960/1920 = 0.5, barY = (1000 - 540)/2 = 230
+    const vSrc = elementRectToSourcePx(
+      { x: 0, y: 500, w: 960, h: 50 },
+      { width: 960, height: 1000 },
+      1920,
+      1080,
+    );
+    expect(vSrc.y).toBe(540);
+  });
 });
 
 describe('validateRegionPx', () => {
@@ -70,5 +90,9 @@ describe('validateRegionPx', () => {
 
   it('accepts a valid region', () => {
     expect(validateRegionPx({ x: 10, y: 20, w: 300, h: 400 }, 1920, 1080)).toBeNull();
+  });
+
+  it('accepts exact minimum size and frame-edge boundaries', () => {
+    expect(validateRegionPx({ x: 1904, y: 1064, w: 16, h: 16 }, 1920, 1080)).toBeNull();
   });
 });

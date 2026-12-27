@@ -239,6 +239,24 @@ describe('groupClipCandidates', () => {
     const groups = groupClipCandidates([unscored, scoredZero], scores);
     expect(groups.map((g) => g.matchIndex)).toEqual([1, 2]);
   });
+
+  it('sorts within a group by higher score even when the higher score has a larger rank number', () => {
+    const lowScoreLowRank: ClipCandidate = {
+      event: makeEvent({ match_index: 1, timestamp: 5 }),
+      position: 1,
+    };
+    const highScoreHighRank: ClipCandidate = {
+      event: makeEvent({ match_index: 1, timestamp: 50 }),
+      position: 2,
+    };
+    const scores = new Map([
+      [1, { score: 0.3, rank: 1 }],
+      [2, { score: 0.8, rank: 2 }],
+    ]);
+
+    const groups = groupClipCandidates([lowScoreLowRank, highScoreHighRank], scores);
+    expect(groups[0].candidates.map((c) => c.position)).toEqual([2, 1]);
+  });
 });
 
 describe('margin and gap validation/parsing', () => {

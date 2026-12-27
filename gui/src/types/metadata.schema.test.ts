@@ -530,4 +530,113 @@ describe('MetadataSchema', () => {
       expect(MetadataSchema.safeParse(doc).success).toBe(false);
     }
   });
+
+  it('enforces exact boundary constraints for matches, gaps, warnings, regions, and events', () => {
+    const eqMatch = validMetadata();
+    eqMatch.matches[0].start_time = 100;
+    eqMatch.matches[0].end_time = 100;
+    expect(MetadataSchema.safeParse(eqMatch).success).toBe(true);
+
+    const badMatch = validMetadata();
+    badMatch.matches[0].start_time = 100;
+    badMatch.matches[0].end_time = 50;
+    const badMatchRes = MetadataSchema.safeParse(badMatch);
+    expect(badMatchRes.success).toBe(false);
+    if (!badMatchRes.success) {
+      expect(badMatchRes.error.issues.map((i) => i.message)).toContain(
+        'end_time must be >= start_time',
+      );
+    }
+
+    const baseGap = {
+      start_time: 10,
+      end_time: 20,
+      start_display: '00:10',
+      end_display: '00:20',
+      duration: 10,
+      duration_display: '0m10s',
+    };
+    expect(
+      MetadataSchema.safeParse({
+        ...validMetadata(),
+        gaps: [{ ...baseGap, start_time: 10, end_time: 10, duration: 0 }],
+      }).success,
+    ).toBe(true);
+    for (const badGap of [
+      { ...baseGap, start_time: -1 },
+      { ...baseGap, end_time: -1 },
+      { ...baseGap, duration: -1 },
+    ]) {
+      expect(
+        MetadataSchema.safeParse({ ...validMetadata(), gaps: [badGap] }).success,
+      ).toBe(false);
+    }
+    const invertedGap = MetadataSchema.safeParse({
+      ...validMetadata(),
+      gaps: [{ ...baseGap, start_time: 20, end_time: 10 }],
+    });
+    expect(invertedGap.success).toBe(false);
+    if (!invertedGap.success) {
+      expect(invertedGap.error.issues.map((i) => i.message)).toContain(
+        'end_time must be >= start_time',
+      );
+    }
+
+    expect(
+      MetadataSchema.safeParse({
+        ...validMetadata(),
+        warnings: [{ code: 'w1', severity: 'error' }],
+      }).success,
+    ).toBe(true);
+
+    const validRegion = {
+      x: 0.1,
+      y: 0.1,
+      w: 0.2,
+      h: 0.2,
+      confidence: 0.8,
+      source: 'tierA',
+    };
+    expect(
+      MetadataSchema.safeParse({
+        ...validMetadata(),
+        capture_regions: {
+          coarse: { ...validRegion, confidence: 1.5 },
+          segments: [],
+          fallback_reason: null,
+        },
+      }).success,
+    ).toBe(false);
+    for (const badRange of [[], [-1, 10], [0, -1]]) {
+      expect(
+        MetadataSchema.safeParse({
+          ...validMetadata(),
+          capture_regions: {
+            coarse: validRegion,
+            segments: [{ time_range: badRange, region: validRegion }],
+            fallback_reason: null,
+          },
+        }).success,
+      ).toBe(false);
+    }
+
+    expect(
+      MetadataSchema.safeParse({ ...validMetadata(), events: [{}] }).success,
+    ).toBe(false);
+    expect(
+      MetadataSchema.safeParse({
+        ...validMetadata(),
+        events: [
+          {
+            signal_id: 'ko_indicator',
+            timestamp: 10,
+            end: 11,
+            score: 0.9,
+            evidence: {},
+            match_index: 0,
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
 });

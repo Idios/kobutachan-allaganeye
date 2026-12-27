@@ -14,7 +14,12 @@ describe('formatStartForFilename', () => {
 
   it('formats hour-plus seconds as H-MM-SS', () => {
     expect(formatStartForFilename(3600)).toBe('1-00-00');
+    expect(formatStartForFilename(3665)).toBe('1-01-05');
     expect(formatStartForFilename(5021.5)).toBe('1-23-41');
+  });
+
+  it('pads single-digit minutes and seconds with leading zeros', () => {
+    expect(formatStartForFilename(5)).toBe('00-05');
   });
 
   it('clamps NaN / negative to 0', () => {
@@ -51,6 +56,13 @@ describe('formatMatchFilename', () => {
 
   it('replaces every occurrence of a token, not just the first', () => {
     expect(formatMatchFilename('{idx}_{idx}.mp4', 7, 'fl_match', 0)).toBe('7_7.mp4');
+    const out = formatMatchFilename(
+      '{idx:03}-{idx:03}_{type}-{type}_{start}-{start}_{date}-{date}',
+      2,
+      'fl_match',
+      5,
+    );
+    expect(out).toMatch(/^002-002_fl_match-fl_match_00-05-00-05_(\d{4}-\d{2}-\d{2})-\1$/);
   });
 
   it('expands {date} as YYYY-MM-DD', () => {

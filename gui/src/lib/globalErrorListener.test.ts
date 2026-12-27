@@ -145,6 +145,16 @@ describe('installGlobalErrorListener', () => {
     await Promise.resolve();
     expect(useErrorStore.getState().logDir).toBe('C:\\install\\logs');
   });
+
+  it('calls resolved Tauri unlisten callbacks when cleaned up', async () => {
+    const tauriUnlisten = vi.fn();
+    listenMock.mockResolvedValue(tauriUnlisten);
+    const cleanup = installGlobalErrorListener();
+    await Promise.resolve();
+    await Promise.resolve();
+    cleanup();
+    expect(tauriUnlisten).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe('integrity-error event (#668)', () => {

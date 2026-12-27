@@ -44,6 +44,16 @@ describe('deriveDetectOutputDir', () => {
     expect(deriveDetectOutputDir('C:/videos/foo.mkv/')).toBe(
       'C:/videos/foo_allaganeye',
     );
+    expect(deriveDetectOutputDir('C:/videos/foo.mkv///')).toBe(
+      'C:/videos/foo_allaganeye',
+    );
+    expect(deriveDetectOutputDir('C:/videos/RECORDING/')).toBe(
+      'C:/videos/RECORDING_allaganeye',
+    );
+  });
+
+  it('handles a root-level slash path', () => {
+    expect(deriveDetectOutputDir('/video.mkv')).toBe('/video_allaganeye');
   });
 });
 
@@ -56,6 +66,9 @@ describe('metadataPathFor', () => {
 
   it('strips trailing slash before joining', () => {
     expect(metadataPathFor('C:/videos/foo_allaganeye/')).toBe(
+      'C:/videos/foo_allaganeye/metadata.json',
+    );
+    expect(metadataPathFor('C:/videos/foo_allaganeye///')).toBe(
       'C:/videos/foo_allaganeye/metadata.json',
     );
   });
