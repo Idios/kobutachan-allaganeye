@@ -18,12 +18,17 @@ use allaganeye_core::export::clips::{
     filter_clips, plan_clips, plan_highlight_clips, Clip, ClipPlan, HighlightRef,
     DEFAULT_GAP_SECONDS, DEFAULT_POST_SECONDS, DEFAULT_PRE_SECONDS,
 };
+use allaganeye_core::export::digest::{
+    export_digest, order_clips_for_digest, resolve_digest_path, DigestConfig, DigestOrder,
+    DEFAULT_DIGEST_NAME,
+};
 use allaganeye_core::export::encoder::{enumerate_h264_encoders, EncoderSlot};
 use allaganeye_core::export::paths::{display_io_error, os_path, path_error_note};
 use allaganeye_core::export::pool::{
     export_matches, resolve_output_paths, ExportMatch, ExportPoolConfig,
 };
 use allaganeye_core::export::schema::{ExportSummary, ProgressEvent};
+use allaganeye_core::export::video_options::{ClipVideoOptions, VideoFpsCap, VideoResolution};
 use allaganeye_core::highlights::scoring::{Highlight, DEFAULT_WINDOW_SECONDS};
 use allaganeye_core::highlights::selection::{
     highlights_from_events, load_highlights, rank_clips,
@@ -45,6 +50,12 @@ pub struct ClipsOptions {
     pub post: f64,
     pub gap: f64,
     pub codec: String,
+    pub resolution: String,
+    pub fps: String,
+    pub digest: bool,
+    pub digest_name: Option<String>,
+    pub digest_order: Option<String>,
+    pub keep_clips: bool,
     pub name_pattern: String,
     pub concurrency: Option<i32>,
     pub event_indexes: Vec<i64>,
@@ -66,6 +77,12 @@ impl Default for ClipsOptions {
             post: DEFAULT_POST_SECONDS,
             gap: DEFAULT_GAP_SECONDS,
             codec: "copy".into(),
+            resolution: "original".into(),
+            fps: "original".into(),
+            digest: false,
+            digest_name: None,
+            digest_order: None,
+            keep_clips: false,
             name_pattern: DEFAULT_NAME_PATTERN.into(),
             concurrency: None,
             event_indexes: Vec::new(),
@@ -352,38 +369,32 @@ pub fn event_missing_reason(
     format!("--event-index ({index}) did not match any planned clip")
 }
 
-/// Run `allaganeye clips` using live `export_matches` and process SIGINT handling.
-pub fn run_clips(
-    opts: &ClipsOptions,
-    out: &mut (impl Write + Send),
-    err: &mut (impl Write + Send),
-) -> u8 {
+/// Run `allaganeye clips` using live `export_matches` / `export_digest` and process SIGINT handling.
+pub fn run_clips(opts: &ClipsOptions, out: &mut (impl Write + Send), err: &mut (impl Write + Send)) -> u8 {
     let cancel = install_cancel_flag();
-    run_clips_with_runner(
-        opts,
-        out,
-        err,
-        cancel.as_ref(),
-        |matches, slots, cfg, cb, flag| export_matches(matches, slots, cfg, cb, flag),
+    run_clips_with_runners(
+        opts, out, err, cancel.as_ref(),
+        |m, s, c, cb, f| export_matches(m, s, c, cb, f),
+        |m, s, c, cb, f| export_digest(m, s, c, cb, f),
     )
 }
 
 /// Core `clips` execution with injectable export runner for deterministic testing.
-pub fn run_clips_with_runner<F>(
-    opts: &ClipsOptions,
-    out: &mut (impl Write + Send),
-    err: &mut (impl Write + Send),
-    cancel_flag: &AtomicBool,
-    runner: F,
+pub fn run_clips_with_runner<F>(opts: &ClipsOptions, out: &mut (impl Write + Send), err: &mut (impl Write + Send), cancel_flag: &AtomicBool, runner: F) -> u8
+where
+    F: FnOnce(&[ExportMatch], &[EncoderSlot], &ExportPoolConfig<'_>, &(dyn Fn(ProgressEvent) + Sync), &AtomicBool) -> Result<ExportSummary>,
+{
+    run_clips_with_runners(opts, out, err, cancel_flag, runner, |m, s, c, cb, f| export_digest(m, s, c, cb, f))
+}
+
+/// Core `clips` execution with injectable clip and digest runners for deterministic testing.
+pub fn run_clips_with_runners<F, D>(
+    opts: &ClipsOptions, out: &mut (impl Write + Send), err: &mut (impl Write + Send),
+    cancel_flag: &AtomicBool, runner: F, digest_runner: D,
 ) -> u8
 where
-    F: FnOnce(
-        &[ExportMatch],
-        &[EncoderSlot],
-        &ExportPoolConfig<'_>,
-        &(dyn Fn(ProgressEvent) + Sync),
-        &AtomicBool,
-    ) -> Result<ExportSummary>,
+    F: FnOnce(&[ExportMatch], &[EncoderSlot], &ExportPoolConfig<'_>, &(dyn Fn(ProgressEvent) + Sync), &AtomicBool) -> Result<ExportSummary>,
+    D: FnOnce(&[ExportMatch], &[EncoderSlot], &DigestConfig<'_>, &(dyn Fn(ProgressEvent) + Sync), &AtomicBool) -> Result<ExportSummary>,
 {
     if opts.json_mode && opts.quiet {
         let _ = writeln!(err, "error: --json and --quiet are mutually exclusive");
@@ -406,11 +417,21 @@ where
         }
 
         if !matches!(opts.codec.as_str(), "copy" | "h264") {
-            return Err(AllaganEyeError::config_validation(format!(
-                "--codec must be one of copy, h264, got '{}'",
-                opts.codec
-            )));
+            return Err(AllaganEyeError::config_validation(format!("--codec must be one of copy, h264, got '{}'", opts.codec)));
         }
+        let video_opts = ClipVideoOptions {
+            resolution: VideoResolution::parse(&opts.resolution)?,
+            fps: VideoFpsCap::parse(&opts.fps)?,
+        };
+        video_opts.validate_for_codec(&opts.codec)?;
+        if !opts.digest {
+            if opts.digest_name.is_some() { return Err(AllaganEyeError::config_validation("--digest-name requires --digest")); }
+            if opts.digest_order.is_some() { return Err(AllaganEyeError::config_validation("--digest-order requires --digest")); }
+            if opts.keep_clips { return Err(AllaganEyeError::config_validation("--keep-clips requires --digest")); }
+        }
+        let digest_order = if opts.digest {
+            DigestOrder::parse(opts.digest_order.as_deref().unwrap_or("chronological"))?
+        } else { DigestOrder::Chronological };
         if let Some(c) = opts.concurrency {
             if c < 1 {
                 return Err(AllaganEyeError::config_validation(format!(
@@ -465,6 +486,18 @@ where
             write_progress(err, opts, &note);
         }
 
+        let target_dir = opts.output_dir.clone().unwrap_or_else(|| {
+            opts.metadata_path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .map(|p| p.join("clips"))
+                .unwrap_or_else(|| PathBuf::from("clips"))
+        });
+        if opts.digest {
+            let raw = opts.digest_name.as_deref().unwrap_or(DEFAULT_DIGEST_NAME);
+            resolve_digest_path(raw, &opts.codec, video_opts.resolution.as_str(), &target_dir, &source, &[])?;
+        }
+
         if plan.clips.is_empty() {
             if !opts.event_indexes.is_empty() {
                 for &idx in &opts.event_indexes {
@@ -501,14 +534,6 @@ where
             }
         }
 
-        let target_dir = opts.output_dir.clone().unwrap_or_else(|| {
-            opts.metadata_path
-                .parent()
-                .filter(|p| !p.as_os_str().is_empty())
-                .map(|p| p.join("clips"))
-                .unwrap_or_else(|| PathBuf::from("clips"))
-        });
-
         let sys_info = payload
             .get("system_info")
             .and_then(Value::as_object)
@@ -529,26 +554,48 @@ where
             slots.truncate(cap as usize);
         }
 
-        let matches: Vec<ExportMatch> = plan
-            .clips
-            .iter()
-            .map(|clip| ExportMatch {
-                index: clip.index,
-                start: clip.start,
-                end: clip.end,
-                type_label: clip.type_label(),
-                video_filter: None,
-            })
-            .collect();
+        let source_fps = payload.get("source_fps").and_then(Value::as_f64);
+        let video_filter = if opts.codec == "h264" { video_opts.build_video_filter(source_fps) } else { None };
+        let effective_rank = opts.rank || opts.top.is_some() || opts.window.is_some();
+        let ordered_clips = if opts.digest {
+            let hl = if digest_order == DigestOrder::Score && !effective_rank {
+                let evs = payload.get("events").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
+                Some(resolve_highlights(&Value::Object(payload.clone()), evs, opts.window)?)
+            } else { None };
+            order_clips_for_digest(&plan.clips, digest_order, effective_rank, hl.as_deref())
+        } else { plan.clips.clone() };
+        let matches: Vec<ExportMatch> = ordered_clips.iter().map(|clip| ExportMatch {
+            index: clip.index, start: clip.start, end: clip.end,
+            type_label: clip.type_label(), video_filter: video_filter.clone(),
+        }).collect();
 
         // Preflight sandbox & identity collision check BEFORE checking/creating files.
-        let paths = resolve_output_paths(&matches, &opts.name_pattern, &target_dir, &source)?;
-        let existing: Vec<&PathBuf> = paths.iter().filter(|p| os_path(p).exists()).collect();
+        let keep_paths = if !opts.digest || opts.keep_clips {
+            let paths = resolve_output_paths(&matches, &opts.name_pattern, &target_dir, &source)?;
+            if opts.digest {
+                let mut rels = Vec::with_capacity(paths.len());
+                for p in &paths {
+                    let rel = p.strip_prefix(&target_dir).map_err(|_| {
+                        AllaganEyeError::config_validation(format!("clip output path {} is outside output directory {}", p.display(), target_dir.display()))
+                    })?;
+                    let s = rel.to_str().ok_or_else(|| {
+                        AllaganEyeError::config_validation(format!("clip output path contains non-UTF-8 bytes: {}", p.display()))
+                    })?;
+                    rels.push(s.to_string());
+                }
+                allaganeye_core::export::digest::format_concat_list(&rels)?;
+            }
+            paths
+        } else { Vec::new() };
+        let digest_path_opt = if opts.digest {
+            let raw = opts.digest_name.as_deref().unwrap_or(DEFAULT_DIGEST_NAME);
+            Some(resolve_digest_path(raw, &opts.codec, video_opts.resolution.as_str(), &target_dir, &source, &keep_paths)?)
+        } else { None };
+        let existing: Vec<&PathBuf> = keep_paths.iter().chain(digest_path_opt.iter()).filter(|p| os_path(p).exists()).collect();
         if !existing.is_empty() && !opts.overwrite {
             return Err(AllaganEyeError::config_validation(format!(
                 "{} clip output(s) already exist (e.g. {}); pass --overwrite to replace them, or choose another --output-dir.",
-                existing.len(),
-                existing[0].display(),
+                existing.len(), existing[0].display(),
             )));
         }
 
@@ -562,12 +609,13 @@ where
             return Err(AllaganEyeError::config_validation(detail));
         }
 
-        let by_index: HashMap<usize, &Clip> = plan.clips.iter().map(|c| (c.index, c)).collect();
+        let by_index: HashMap<usize, &Clip> = ordered_clips.iter().map(|c| (c.index, c)).collect();
+        let total_media_s: f64 = ordered_clips.iter().map(Clip::duration).sum();
+        let digest_label = video_opts.format_summary_label(&opts.codec, source_fps);
+        let digest_display = digest_path_opt.as_ref().map(|p| p.display().to_string());
         let pool_cfg = ExportPoolConfig {
-            source_video: &source,
-            output_dir: &target_dir,
-            codec: &opts.codec,
-            name_pattern: &opts.name_pattern,
+            source_video: &source, output_dir: &target_dir,
+            codec: &opts.codec, name_pattern: &opts.name_pattern,
         };
 
         let summary = {
@@ -591,6 +639,11 @@ where
                             let shown = PathBuf::from(
                                 p.get("output_path").and_then(Value::as_str).unwrap_or(""),
                             );
+                            if idx == 0 {
+                                let mut guard = out_mu.lock().unwrap_or_else(|e| e.into_inner());
+                                let _ = writeln_tolerant(&mut **guard, &format!("[OK] digest {total_media_s:.1}s -> {} ({digest_label})", shown.display()));
+                                return;
+                            }
                             let enc = if codec == "copy" {
                                 "copy"
                             } else {
@@ -628,21 +681,28 @@ where
                             let idx = p.get("match_index").and_then(Value::as_u64).unwrap_or(0);
                             let msg = p.get("error_message").and_then(Value::as_str).unwrap_or("");
                             let mut guard = err_mu.lock().unwrap_or_else(|e| e.into_inner());
-                            let _ = writeln!(&mut **guard, "[FAIL] clip {idx:03}: {msg}");
+                            if idx == 0 {
+                                let _ = writeln!(&mut **guard, "[FAIL] digest -> {}: {msg}", digest_display.as_deref().unwrap_or("digest.mp4"));
+                            } else { let _ = writeln!(&mut **guard, "[FAIL] clip {idx:03}: {msg}"); }
                         }
                         Some("fallback") => {
                             let idx = p.get("match_index").and_then(Value::as_u64).unwrap_or(0);
                             let from = p.get("fallback_from").and_then(Value::as_str).unwrap_or("");
                             let to = p.get("fallback_to").and_then(Value::as_str).unwrap_or("");
                             let mut guard = err_mu.lock().unwrap_or_else(|e| e.into_inner());
-                            let _ = writeln!(&mut **guard, "[fallback] clip {idx:03}: {from} -> {to}");
+                            if idx == 0 {
+                                let _ = writeln!(&mut **guard, "[fallback] digest: {from} -> {to}");
+                            } else { let _ = writeln!(&mut **guard, "[fallback] clip {idx:03}: {from} -> {to}"); }
                         }
                         _ => {}
                     }
                 }
             };
 
-            runner(&matches, &slots, &pool_cfg, &progress_cb, cancel_flag)?
+            if let Some(digest_path) = digest_path_opt.as_deref() {
+                let dcfg = DigestConfig { source_video: &source, output_dir: &target_dir, digest_path, codec: &opts.codec, keep_clips: opts.keep_clips, keep_clip_paths: &keep_paths };
+                digest_runner(&matches, &slots, &dcfg, &progress_cb, cancel_flag)?
+            } else { runner(&matches, &slots, &pool_cfg, &progress_cb, cancel_flag)? }
         };
 
         if opts.json_mode {
