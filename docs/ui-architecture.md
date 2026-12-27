@@ -254,6 +254,7 @@ stateDiagram-v2
     [*] --> drop_idle
     drop_idle --> drop_selecting: [参照...] 押下
     drop_selecting --> drop_idle: dialog cancel
+    drop_selecting --> drop_probeError: dialog fail
     drop_selecting --> drop_probing: ファイル選択
     drop_idle --> drop_probing: D&D
     drop_idle --> drop_probing: 直近録画クリック (#571)

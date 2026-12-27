@@ -32,6 +32,7 @@ export function dropReducer(phase: DropPhase, event: DropEvent): DropPhase {
     case 'selecting':
       if (event.type === 'DIALOG_CANCELLED') return 'idle';
       if (event.type === 'FILE_PICKED') return 'probing';
+      if (event.type === 'PROBE_FAIL') return 'probeError';
       return phase;
 
     case 'probing':
@@ -41,7 +42,7 @@ export function dropReducer(phase: DropPhase, event: DropEvent): DropPhase {
 
     case 'selected':
       if (event.type === 'CANCEL_SELECTION') return 'idle';
-      if (event.type === 'CONFIRM_SELECTION') return 'selected'; // handoff to detecting screen occurs externally
+      // CONFIRM_SELECTION stays 'selected' (handoff to detecting screen occurs externally).
       return phase;
 
     case 'probeError':

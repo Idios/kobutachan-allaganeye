@@ -14,6 +14,7 @@ import {
   DetectionParamsPanel,
   REFINED_MIN_BLACKOUT_CAP,
 } from './DetectionParamsPanel';
+import styles from './DetectionParamsPanel.module.css';
 
 beforeEach(() => {
   useAppStateStore.getState().reset();
@@ -24,6 +25,8 @@ describe('DetectionParamsPanel (#613)', () => {
     render(<DetectionParamsPanel />);
     const toggle = screen.getByTestId('detection-params-toggle');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle.firstElementChild?.textContent).toBe('▶');
+    expect(screen.queryByLabelText('変更あり')).toBeNull();
     expect(screen.queryByTestId('detection-params-body')).toBeNull();
   });
 
@@ -31,10 +34,9 @@ describe('DetectionParamsPanel (#613)', () => {
     render(<DetectionParamsPanel />);
     const user = userEvent.setup();
     await user.click(screen.getByTestId('detection-params-toggle'));
-    expect(screen.getByTestId('detection-params-toggle')).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    const toggle = screen.getByTestId('detection-params-toggle');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle.firstElementChild?.textContent).toBe('▼');
     expect(screen.getByTestId('detection-params-body')).toBeInTheDocument();
   });
 
@@ -52,6 +54,9 @@ describe('DetectionParamsPanel (#613)', () => {
     useAppStateStore.getState().setDetectionParams({ gpu: false });
     render(<DetectionParamsPanel />);
     expect(screen.getByLabelText('変更あり')).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId('detection-params-toggle'));
+    expect(screen.queryByLabelText('変更あり')).toBeNull();
   });
 
   it('blackout slider mutates the store and reflects in the value display', async () => {
@@ -78,9 +83,23 @@ describe('DetectionParamsPanel (#613)', () => {
     const input = screen.getByTestId(
       'detection-params-workers',
     ) as HTMLInputElement;
+    const hint = input.nextElementSibling as HTMLElement;
+    expect(hint.textContent).toBe('(自動)');
+
     await user.clear(input);
     await user.type(input, '8');
     expect(useAppStateStore.getState().detectionParams.workers).toBe(8);
+    expect(hint.textContent).toBe('');
+
+    fireEvent.change(input, { target: { value: '' } });
+    expect(useAppStateStore.getState().detectionParams.workers).toBe(0);
+    expect(hint.textContent).toBe('(自動)');
+
+    fireEvent.change(input, { target: { value: '4' } });
+    expect(useAppStateStore.getState().detectionParams.workers).toBe(4);
+    fireEvent.change(input, { target: { value: '-1' } });
+    expect(useAppStateStore.getState().detectionParams.workers).toBe(0);
+    expect(hint.textContent).toBe('(自動)');
   });
 
   it.each([
@@ -106,6 +125,17 @@ describe('DetectionParamsPanel (#613)', () => {
     }
     await user.click(screen.getByTestId(testid));
     expect(useAppStateStore.getState().detectionParams.gpu).toBe(expected);
+
+    const activeCls = `${styles.triStateButton} ${styles.triStateButtonActive}`;
+    const autoBtn = screen.getByTestId('detection-params-gpu-auto');
+    const onBtn = screen.getByTestId('detection-params-gpu-on');
+    const offBtn = screen.getByTestId('detection-params-gpu-off');
+    expect(autoBtn).toHaveAttribute('aria-checked', String(expected === null));
+    expect(autoBtn.className).toBe(expected === null ? activeCls : styles.triStateButton);
+    expect(onBtn).toHaveAttribute('aria-checked', String(expected === true));
+    expect(onBtn.className).toBe(expected === true ? activeCls : styles.triStateButton);
+    expect(offBtn).toHaveAttribute('aria-checked', String(expected === false));
+    expect(offBtn.className).toBe(expected === false ? activeCls : styles.triStateButton);
   });
 
   it('reset button is disabled while params equal defaults', async () => {
@@ -159,8 +189,22 @@ describe('DetectionParamsPanel field help (#1135)', () => {
     const user = await openPanel();
     await user.hover(screen.getByTestId('detection-params-blackout-help-trigger'));
     expect(
-      screen.getByTestId('detection-params-blackout-help-popover'),
-    ).toHaveTextContent('平均輝度');
+      screen.getByTestId('detection-params-blackout-help-popover').textContent,
+    ).toBe(
+      '暗転と判定する明るさの上限です。フレームの平均輝度がこの値以下の区間を暗転とみなし、その前後を試合の切れ目として扱います。 値を上げるほど暗い画面を暗転とみなしやすくなり、切れ目を取りこぼしにくくなる一方、ダウン→リスポーン時のような試合中の短い暗転を切れ目と誤認しやすくなります。 スライダーは実用域の 0-50 を表示しています（CLI は 0-255、既定 15）。',
+    );
+    await user.hover(screen.getByTestId('detection-params-workers-help-trigger'));
+    expect(
+      screen.getByTestId('detection-params-workers-help-popover').textContent,
+    ).toBe(
+      '同時に動かす ffmpeg デコード処理の本数です。 0 は自動（CPU コア数に応じて CLI が決定）を意味します。 値を増やすと速くなりますが CPU とディスク I/O を占有するため、他の作業と同時に使うときや PC が重いときは下げてください。',
+    );
+    await user.hover(screen.getByTestId('detection-params-gpu-help-trigger'));
+    expect(
+      screen.getByTestId('detection-params-gpu-help-popover').textContent,
+    ).toBe(
+      '自動は動画のコーデックから GPU デコードが使えるかを判定して選びます（H.264 / HEVC / AV1 / VP9 は対応 GPU で GPU、それ以外は CPU）。 ON は GPU を強制し、GPU を初期化できなかった場合は CPU に自動で切り替わります。OFF は CPU を固定します。 GPU 検知で結果がおかしいとき、ドライバが不調なとき、GPU を他の作業に空けたいときは OFF にしてください。 複数 GPU の使い分け（ベンダー指定）は GUI からは指定できません（CLI の --gpu-vendor）。',
+    );
   });
 
   it('reveals every explanation through the keyboard alone', async () => {
@@ -206,20 +250,25 @@ describe('DetectionParamsPanel detection path (#1136)', () => {
   it('renders a radiogroup with the three paths and standard checked by default', async () => {
     await openPanel();
     const group = screen.getByTestId('detection-params-path');
+    const activeCls = `${styles.triStateButton} ${styles.triStateButtonActive}`;
     expect(group).toHaveAttribute('role', 'radiogroup');
+    expect(group.className).toBe(`${styles.triStateRow} ${styles.pathRow}`);
     expect(within(group).getAllByRole('radio')).toHaveLength(3);
     expect(screen.getByTestId('detection-params-path-standard')).toHaveAttribute(
       'aria-checked',
       'true',
     );
+    expect(screen.getByTestId('detection-params-path-standard').className).toBe(activeCls);
     expect(screen.getByTestId('detection-params-path-masked')).toHaveAttribute(
       'aria-checked',
       'false',
     );
+    expect(screen.getByTestId('detection-params-path-masked').className).toBe(styles.triStateButton);
     expect(screen.getByTestId('detection-params-path-vtuber')).toHaveAttribute(
       'aria-checked',
       'false',
     );
+    expect(screen.getByTestId('detection-params-path-vtuber').className).toBe(styles.triStateButton);
   });
 
   it.each([
@@ -238,6 +287,7 @@ describe('DetectionParamsPanel detection path (#1136)', () => {
 
   it('keeps exactly one path checked after selecting another', async () => {
     const user = await openPanel();
+    const activeCls = `${styles.triStateButton} ${styles.triStateButtonActive}`;
     await user.click(screen.getByTestId('detection-params-path-vtuber'));
     const group = screen.getByTestId('detection-params-path');
     const checked = within(group)
@@ -245,6 +295,9 @@ describe('DetectionParamsPanel detection path (#1136)', () => {
       .filter((el) => el.getAttribute('aria-checked') === 'true');
     expect(checked).toHaveLength(1);
     expect(checked[0]).toBe(screen.getByTestId('detection-params-path-vtuber'));
+    expect(screen.getByTestId('detection-params-path-vtuber').className).toBe(activeCls);
+    expect(screen.getByTestId('detection-params-path-standard').className).toBe(styles.triStateButton);
+    expect(screen.getByTestId('detection-params-path-masked').className).toBe(styles.triStateButton);
   });
 
   it('does not touch the other detection fields when switching path', async () => {
@@ -272,10 +325,11 @@ describe('DetectionParamsPanel detection path (#1136)', () => {
     const trigger = screen.getByTestId('detection-params-path-help-trigger');
     expect(trigger).toHaveAccessibleName('検知経路の説明');
     await user.hover(trigger);
-    const popover = screen.getByTestId('detection-params-path-help-popover');
-    expect(popover).toHaveTextContent('マスクのない領域');
-    expect(popover).toHaveTextContent('スコアバー');
-    expect(popover).toHaveTextContent('同時に選べません');
+    expect(
+      screen.getByTestId('detection-params-path-help-popover').textContent,
+    ).toBe(
+      '録画の種類に合わせて検知のしかたを選びます。 標準は通常の暗転検知です。暗転が 1 件も見つからなかった録画では、マスク向けの fallback が自動で発動します。 マスク録画は、チャット欄を画像でマスクした録画向けです。マスクのない領域を自動検出して検知します（CLI の --masked を強制）。 配信レイアウトは、ゲーム画面が画面全体でない配信録画向けです。暗転ではなくスコアバーの有無と画面の動きから試合区間を抽出します（CLI の --vtuber）。 マスク録画と配信レイアウトは同時に選べません。',
+    );
   });
 
   it('reveals the path explanation through the keyboard alone', async () => {
@@ -310,16 +364,37 @@ describe('DetectionParamsPanel indicators (#1141)', () => {
 
   it('defaults to ON and writes the flag through the store', async () => {
     const user = await openPanel();
-    expect(
-      screen.getByTestId('detection-params-indicators-on'),
-    ).toHaveAttribute('aria-checked', 'true');
+    const activeCls = `${styles.triStateButton} ${styles.triStateButtonActive}`;
+    const onBtn = screen.getByTestId('detection-params-indicators-on');
+    const offBtn = screen.getByTestId('detection-params-indicators-off');
+    expect(onBtn).toHaveAttribute('aria-checked', 'true');
+    expect(onBtn.className).toBe(activeCls);
+    expect(offBtn).toHaveAttribute('aria-checked', 'false');
+    expect(offBtn.className).toBe(styles.triStateButton);
     expect(useAppStateStore.getState().detectionParams.indicators).toBe(true);
 
-    await user.click(screen.getByTestId('detection-params-indicators-off'));
-    expect(useAppStateStore.getState().detectionParams.indicators).toBe(false);
+    const helpTrigger = screen.getByTestId('detection-params-indicators-help-trigger');
+    expect(helpTrigger).toHaveAccessibleName('KO / ASSIST 検出の説明');
+    await user.hover(helpTrigger);
     expect(
-      screen.getByTestId('detection-params-indicators-off'),
-    ).toHaveAttribute('aria-checked', 'true');
+      screen.getByTestId('detection-params-indicators-help-popover').textContent,
+    ).toBe(
+      '動画から KO / ASSIST の発生時刻を検出し、分割結果と同じ metadata.json に記録します。 ON にすると、分割直後にクリップ切り抜きへ進めます（OFF の場合は後から「KO / ASSIST」画面で検出を実行できます）。 検出は 0.1 秒刻みの走査なので、2.8 時間の録画で約 4.5 分追加されます（944 秒の録画では約 25 秒）。 検出に失敗しても分割結果は失われません（metadata.json の warnings に記録されます）。',
+    );
+
+    await user.click(offBtn);
+    expect(useAppStateStore.getState().detectionParams.indicators).toBe(false);
+    expect(offBtn).toHaveAttribute('aria-checked', 'true');
+    expect(offBtn.className).toBe(activeCls);
+    expect(onBtn).toHaveAttribute('aria-checked', 'false');
+    expect(onBtn.className).toBe(styles.triStateButton);
+
+    await user.click(onBtn);
+    expect(useAppStateStore.getState().detectionParams.indicators).toBe(true);
+    expect(onBtn).toHaveAttribute('aria-checked', 'true');
+    expect(onBtn.className).toBe(activeCls);
+    expect(offBtn).toHaveAttribute('aria-checked', 'false');
+    expect(offBtn.className).toBe(styles.triStateButton);
   });
 
   it('leaves the other detection fields untouched', async () => {
