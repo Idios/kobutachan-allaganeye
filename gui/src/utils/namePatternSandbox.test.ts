@@ -246,6 +246,7 @@ describe('computeNamePatternIssues: invalid Windows filename', () => {
     // runner-06 (ae-eval6): `.` / `..` 以外のドット・空白だけの要素は Windows 不正名として警告
     for (const badSeg of [
       'sub/.../x{idx:03}.mp4',
+      'sub\\...\\dir\\x{idx:03}.mp4',
       'sub/ /x{idx:03}.mp4',
       'sub/. ./x{idx:03}.mp4',
       'sub/ .. /x{idx:03}.mp4',
@@ -253,6 +254,7 @@ describe('computeNamePatternIssues: invalid Windows filename', () => {
     ]) {
       const got = issues(badSeg, 'C:/videos/out', rows('match'));
       expect(got.map((i) => i.kind), badSeg).toEqual(['invalidWindowsName']);
+      expect(got[0].message, badSeg).toContain('ドットや空白だけ');
     }
     for (const okSeg of ['sub/./x{idx:03}.mp4', 'sub/../x{idx:03}.mp4', '.hidden.mp4']) {
       expect(issues(okSeg, 'C:/videos/out', rows('match')), okSeg).toEqual([]);

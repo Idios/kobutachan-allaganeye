@@ -1977,6 +1977,192 @@ describe('ClipsScreen L6 scores (#135)', () => {
     expect(screen.getByTestId('clips-failures')).toHaveTextContent('クリップ #2（KO 00:05:00）: top failed');
   });
 
+  it('uses highlightView rank map rather than raw highlightScores on equal-score tie', () => {
+    const events: HighlightEvent[] = [
+      { ...EVENTS[0], timestamp: 200, end: 201 },
+      { ...EVENTS[0], timestamp: 100, end: 101 },
+    ];
+    const tied: Highlight[] = [
+      { index: 1, match_index: 1, start: 200, end: 201, score: 0.5, event_positions: [1], signal_ids: ['ko_indicator'] },
+      { index: 2, match_index: 1, start: 100, end: 101, score: 0.5, event_positions: [2], signal_ids: ['ko_indicator'] },
+    ];
+    renderClips({}, { events, metadataPatch: { highlights: tied } });
+    // highlightView sorts equal-score units by start ascending (pos 2 @ 100 is #1).
+    expect(screen.getByTestId('clips-score-2')).toHaveTextContent('#1');
+    expect(screen.getByTestId('clips-score-1')).toHaveTextContent('#2');
+  });
+
+  it('keeps clipMargins unchanged on invalid pre/gap and preserves gap with highlights', async () => {
+    const user = userEvent.setup();
+    renderClips({}, { metadataPatch: { highlights: undefined } });
+    const gapInput = screen.getByLabelText('束ね (秒)');
+    const preInput = screen.getByLabelText('前 (秒)');
+    await user.clear(gapInput);
+    await user.type(gapInput, '7');
+    expect(useAppStateStore.getState().clipMargins.gap).toBe(7);
+
+    // Invalid pre leaves clipMargins untouched.
+    await user.clear(preInput);
+    await user.type(preInput, '-2');
+    expect(useAppStateStore.getState().clipMargins.pre).toBe(10);
+
+    // Valid pre with invalid gap leaves clipMargins untouched when highlights absent.
+    await user.clear(preInput);
+    await user.type(preInput, '5');
+    expect(useAppStateStore.getState().clipMargins.pre).toBe(5);
+    await user.clear(gapInput);
+    await user.type(gapInput, '-1');
+    await user.click(screen.getByTestId('clips-preview-1'));
+    expect(screen.getByTestId('clips-margins-error')).toBeInTheDocument();
+    await user.clear(preInput);
+    await user.type(preInput, '6');
+    expect(useAppStateStore.getState().clipMargins.pre).toBe(5);
+
+    // Editing gap clears marginsError.
+    await user.clear(gapInput);
+    await user.type(gapInput, '8');
+    expect(screen.queryByTestId('clips-margins-error')).not.toBeInTheDocument();
+
+    // With highlights and invalid hidden gap, pre updates while gap keeps prior valid value,
+    // and both cut and preview stay usable.
+    await user.clear(gapInput);
+    await user.type(gapInput, '-1');
+    act(() => {
+      const current = useMetadataStore.getState().metadata!;
+      useMetadataStore.setState({ metadata: { ...current, highlights: HIGHLIGHTS } });
+    });
+    await user.clear(preInput);
+    await user.type(preInput, '4');
+    expect(useAppStateStore.getState().clipMargins.pre).toBe(4);
+    expect(useAppStateStore.getState().clipMargins.gap).toBe(8);
+    expect(screen.getByTestId('clips-cut-1')).toBeEnabled();
+    await user.click(screen.getByTestId('clips-preview-1'));
+    expect(useAppStateStore.getState().screen).toBe('preview');
+  });
+
+  it('snapshots single-clip numbering with bundled events, multi-match order, and identical starts', async () => {
+    const user = userEvent.setup();
+    const events: HighlightEvent[] = [
+      // Match 2 event first in events[] (match 2 spans 1129.5 - 2089.375)
+      { ...EVENTS[0], match_index: 2, timestamp: 1200, end: 1201 },
+      // Match 1: two events bundled into one clip [190, 211]
+      { ...EVENTS[0], match_index: 1, timestamp: 200, end: 201 },
+      { ...EVENTS[0], match_index: 1, timestamp: 202, end: 203 },
+      // Match 1: two manual clips with identical start 400 and distinct ends 430 vs 420
+      { ...EVENTS[0], match_index: 1, timestamp: 405, end: 406, clip_start: 400, clip_end: 430 },
+      { ...EVENTS[0], match_index: 1, timestamp: 405, end: 406, clip_start: 400, clip_end: 420 },
+    ];
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'get_metadata_mtime') return Promise.resolve(42);
+      if (cmd === 'start_clips') {
+        return Promise.resolve({ success: 0, failure: 1, skipped: 0, cancelled: false, output_paths: [] });
+      }
+      return Promise.resolve(undefined);
+    });
+    renderClips({}, { events, metadataPatch: { highlights: undefined } });
+    // Order: match1 [190,211] (#1, bundled pos 2+3), match1 [400,420] (#2, pos 5), match1 [400,430] (#3, pos 4), match2 (#4, pos 1).
+    await user.click(screen.getByTestId('clips-cut-4'));
+    await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('start_clips', expect.anything()));
+    act(() => {
+      useClipsStore.setState({
+        status: 'complete',
+        metadataPath: METADATA_PATH,
+        result: { success: 0, failure: 1, skipped: 0, cancelled: false, output_paths: [] },
+        failures: [{ matchIndex: 3, message: 'err3' }],
+      });
+    });
+    expect(screen.getByTestId('clips-failures')).toHaveTextContent('クリップ #3（KO 00:06:45）: err3');
+
+    await user.click(screen.getByTestId('clips-cut-1'));
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'start_clips',
+        expect.objectContaining({
+          req: expect.objectContaining({ eventIndexes: [1] }),
+        }),
+      ),
+    );
+    act(() => {
+      useClipsStore.setState({
+        status: 'complete',
+        metadataPath: METADATA_PATH,
+        result: { success: 0, failure: 1, skipped: 0, cancelled: false, output_paths: [] },
+        failures: [{ matchIndex: 4, message: 'err4' }],
+      });
+    });
+    expect(screen.getByTestId('clips-failures')).toHaveTextContent('クリップ #4（KO 00:20:00）: err4');
+  });
+
+  it('passes top limit into failure label snapshot for single highlight cut', async () => {
+    const user = userEvent.setup();
+    const events: HighlightEvent[] = [
+      { ...EVENTS[0], timestamp: 200, end: 201 },
+      { ...EVENTS[0], timestamp: 300, end: 301 },
+    ];
+    const highlights: Highlight[] = [
+      { index: 1, match_index: 1, start: 200, end: 201, score: 0.9, event_positions: [1], signal_ids: ['ko_indicator'] },
+      { index: 2, match_index: 1, start: 300, end: 301, score: 0.5, event_positions: [2], signal_ids: ['ko_indicator'] },
+    ];
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'get_metadata_mtime') return Promise.resolve(42);
+      if (cmd === 'start_clips') {
+        return Promise.resolve({ success: 0, failure: 1, skipped: 0, cancelled: false, output_paths: [] });
+      }
+      return Promise.resolve(undefined);
+    });
+    renderClips({}, { events, metadataPatch: { highlights } });
+    await user.type(screen.getByTestId('clips-top'), '1');
+    await user.click(screen.getByTestId('clips-cut-1'));
+    await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('start_clips', expect.anything()));
+    act(() => {
+      useClipsStore.setState({
+        status: 'complete',
+        metadataPath: METADATA_PATH,
+        result: { success: 0, failure: 1, skipped: 0, cancelled: false, output_paths: [] },
+        failures: [{ matchIndex: 2, message: 'outside top' }],
+      });
+    });
+    expect(screen.getByTestId('clips-failures')).toHaveTextContent('クリップ 2: outside top');
+  });
+
+  it('shows highlight-empty message when top is blank and highlights produce zero rows', () => {
+    const events: HighlightEvent[] = [{ ...EVENTS[0], timestamp: 1000, end: 1000 }];
+    const highlights: Highlight[] = [
+      { index: 1, match_index: 1, start: 1000, end: 1000, score: 0.9, event_positions: [1], signal_ids: ['ko_indicator'] },
+    ];
+    renderClips({}, { events, metadataPatch: { highlights } });
+    expect(screen.getByTestId('clips-top-empty')).toHaveTextContent('切り抜けるハイライトがありません。');
+  });
+
+  it('marks manual and manual-outside when only one event in a highlight has them', () => {
+    const events: HighlightEvent[] = [
+      { ...EVENTS[0], timestamp: 200, end: 201 },
+      { ...EVENTS[0], timestamp: 205, end: 206, clip_start: 195, clip_end: 215 },
+      { ...EVENTS[0], timestamp: 400, end: 401 },
+      { ...EVENTS[0], timestamp: 405, end: 406, clip_start: 950, clip_end: 960 },
+    ];
+    const highlights: Highlight[] = [
+      { index: 1, match_index: 1, start: 200, end: 206, score: 0.9, event_positions: [1, 2], signal_ids: ['ko_indicator'] },
+      { index: 2, match_index: 1, start: 400, end: 406, score: 0.5, event_positions: [3, 4], signal_ids: ['ko_indicator'] },
+    ];
+    renderClips({}, { events, metadataPatch: { highlights } });
+    expect(screen.getByTestId('clips-manual-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('clips-manual-outside-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('clips-manual-3')).not.toBeInTheDocument();
+    expect(screen.getByTestId('clips-manual-outside-3')).toBeInTheDocument();
+  });
+
+  it('converts all forward slashes in cancelled clip output path', () => {
+    renderClips(
+      {
+        status: 'error',
+        error: { code: 'subprocess.cancelled', message: 'cancelled', hint: null },
+      },
+      { filePath: 'C:/a/b/metadata.json' },
+    );
+    expect(screen.getByTestId('clips-cancelled')).toHaveTextContent('C:\\a\\b\\clips');
+  });
+
   it('shows manual-outside note even when highlights are absent (N17)', () => {
     const events: HighlightEvent[] = [
       { ...EVENTS[0], timestamp: 200, end: 201, clip_start: 950, clip_end: 960 },

@@ -362,6 +362,7 @@ describe('groupClipCandidates tie-breaking and failure labels (#1230)', () => {
     expect(formatClipFailureLine(9, '不明', hlLabels)).toBe('クリップ 9: 不明');
 
     const singleLabels = buildClipFailureLabels({
+      highlightRows: [],
       singleClip: { clipNumber: 3, label: 'ASSIST 00:03:26' },
     });
     expect(formatClipFailureLine(3, '失敗', singleLabels)).toBe('クリップ #3（ASSIST 00:03:26）: 失敗');

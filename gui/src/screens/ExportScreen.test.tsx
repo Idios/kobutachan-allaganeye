@@ -370,7 +370,7 @@ describe('ExportScreen (Phase 4 #466)', () => {
     });
     // UI shows the error and hint for match 3 (surfaced via progress event)
     const alerts = await screen.findAllByRole('alert');
-    expect(alerts.some((el) => el.textContent?.includes('ffmpeg said no')))
+    expect(alerts.some((el) => el.textContent?.includes('ffmpeg said no 💡 再生中のアプリを閉じてください')))
       .toBe(true);
     expect(screen.getByTestId('export-row-error-hint-3')).toHaveTextContent(
       '再生中のアプリを閉じてください',

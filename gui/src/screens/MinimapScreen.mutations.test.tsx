@@ -520,6 +520,7 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
     // 一覧のエラー本文は 120 文字に切る (hint は別 span で併記する)
     const errorText = row(2).querySelector<HTMLElement>(`.${styles.listError}`);
     expect(errorText?.firstChild?.textContent).toBe(longError.slice(0, 120));
+    expect(errorText?.textContent).toContain(' 💡 書き出し先を確認してください');
     expect(screen.getByTestId('minimap-row-error-hint-2')).toHaveTextContent(
       '書き出し先を確認してください',
     );
@@ -532,6 +533,9 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
       hint: '   ',
     });
     expect(screen.queryByTestId('minimap-row-error-hint-2')).not.toBeInTheDocument();
+    // リトライで encoding に戻ったらエラー表示を隠す。
+    await emitProgress({ match_index: 2, percent: 10, stage: 'encoding' });
+    expect(row(2).querySelector(`.${styles.listError}`)).toBeNull();
 
     await emitProgress({ match_index: 3, percent: 0, stage: 'fallback' });
     expect(screen.getByTestId('minimap-fallback-notice-3')).toHaveTextContent(
