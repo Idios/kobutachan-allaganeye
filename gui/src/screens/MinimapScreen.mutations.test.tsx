@@ -1207,6 +1207,7 @@ describe('MinimapScreen per-match list (mutation coverage, #1167 1/2 B)', () => 
     // 正常行の mark には class が付かない
     const pendingMark = row(3).querySelector<HTMLElement>(`.${styles.listMark}`);
     expect(pendingMark?.textContent).toBe('○');
+    expect([...(pendingMark?.classList ?? [])]).toEqual([styles.listMark]);
     expect(pendingMark).not.toHaveClass(styles.listMarkDone);
     expect(pendingMark).not.toHaveClass(styles.listMarkError);
   });

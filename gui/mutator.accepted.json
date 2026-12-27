@@ -35,6 +35,14 @@
     "reason": "synthesizeFrames: count<=0 を false / count<0 にしても for (i<count) が走らないので結果は [] のまま (equivalent)",
     "where": "src/components/FrameStrip.tsx:77:7 count <= 0 -> false"
   },
+  "142v2o3eil": {
+    "reason": "equivalent: openFolderErrorHint は completed && openFolderError の範囲内でのみ描画され、DISMISS_ERROR は openFolderError をクリアし、handleOpenFolder の catch は error と hint を常に同時上書きする",
+    "where": "src/screens/ExportScreen.tsx:744:19 setOpenFolderErrorHint(null); -> ;"
+  },
+  "14t45y6arx3": {
+    "reason": "equivalent: showRegionFallback は displayedStatus === error かつ !cancelled の JSX 分岐内でのみ参照される",
+    "where": "src/screens/IndicatorsScreen.tsx:315:5 displayedStatus === 'error' && !cancelled -> (displayedStatus === 'error' || !cancelled)"
+  },
   "151im0yo8yy": {
     "reason": "equivalent: phase === 'selected' を true にしても probeInfo が非 null になるまで後続の && 条件が偽となり、cancelSelection が probeInfo を null に戻すため selected 以外では SelectedCard を描画しない（setProbeInfo(null) 側と対になる等価変異）",
     "where": "src/screens/DropScreen.tsx:349:8 phase === 'selected' -> true"
@@ -95,6 +103,10 @@
     "reason": "equivalent: handleCloseRequested は空依存の useCallback で初回から不変のため useEffect の依存配列を空にしても購読の再登録は変わらない",
     "where": "src/components/ConfirmExitModal.tsx:61:6 [handleCloseRequested] -> []"
   },
+  "18ndlwhmo6j": {
+    "reason": "equivalent: runningElsewhere は displayedStatus === running を要求する JSX 分岐内でのみ参照される",
+    "where": "src/screens/IndicatorsScreen.tsx:310:28 displayedStatus === 'running' -> true"
+  },
   "18xxyf90471": {
     "reason": "equivalent: server is only read via .length>0 and rest.slice(0,idx) is non-empty whenever idx>0 (the only reachable case), same as rest",
     "where": "src/utils/path.ts:82:20 rest.slice(0, idx) -> rest"
@@ -102,6 +114,14 @@
   "197ze74ynh8": {
     "reason": "unreachable defensive: targetGroup は ordered 内に必ず存在するため clipNumber は常に 1 以上になり <= 0 と < 0 の差は観測されない",
     "where": "src/screens/ClipsScreen.tsx:492:9 clipNumber <= 0 -> clipNumber < 0"
+  },
+  "19q79gcbcp1": {
+    "reason": "equivalent: handleApply は戻り値 Promise を破棄する onClick のみに渡され、apply() が末尾文であり内部ですべての例外を捕捉する",
+    "where": "src/screens/PreviewScreen.tsx:616:7 await apply() -> apply()"
+  },
+  "19vznd55ytl": {
+    "reason": "equivalent: getFrameDims は両次元とも正または両次元とも 0 の組しか返さないため frameW > 0 単独の判定と同じ結果になる",
+    "where": "src/screens/MinimapScreen.tsx:288:23 frameH > 0 -> true"
   },
   "1b4cu2ygqj2": {
     "reason": "unreachable defensive: ログフォルダを開くボタンは logDir が真のブロック内でのみ描画されるため、!logDir の早期 return は UI 上で到達しない",
@@ -119,6 +139,10 @@
     "reason": "equivalent: at exponent 0 both the shift path (scaled << 0n) and the denominator path (denominator = 1n) produce the same scaled integer, so the boundary comparison does not change the result (same mutants as 276ofkx46ol / 1ioe0f4vuv3 before round2 -> roundToDigits rename)",
     "where": "src/utils/clipWindow.ts:93:7 exponent > 0 -> exponent >= 0"
   },
+  "1d5acpbq9wr": {
+    "reason": "unreachable defensive: 試合一覧は if (!metadata) の早期リターン通過後にのみ描画されるため onKeyDown 内で metadata は常に非 null である",
+    "where": "src/screens/CompleteScreen.tsx:337:19 !metadata -> false"
+  },
   "1d9302ddvib": {
     "reason": "unreachable: 早期 return 節に入るのは !v || !dragStart || !dragCur のときだけだが、dragStart / dragCur / dragRect は mousedown ハンドラで同時に設定され、drag 終了・キャンセルで同時にクリアされるため 3 つとも既に null。setX(null) は no-op で return だけが効く。#1180 はこの箇所を「残す」に分類している（削除予定ではない）",
     "where": "src/screens/MinimapScreen.tsx:295:7 setDragRect(null); -> ;"
@@ -126,6 +150,10 @@
   "1drkk5ezif5": {
     "reason": "equivalent: fmtClockTenths で seconds が 0 のとき 0 にクランプしても値は変わらない",
     "where": "src/utils/time.ts:54:47 seconds > 0 -> seconds >= 0"
+  },
+  "1e0julpanm3": {
+    "reason": "equivalent: runningElsewhere 自体が displayedStatus === running を検査しているため、displayedStatus が running 以外のとき常に偽になる",
+    "where": "src/screens/IndicatorsScreen.tsx:503:10 displayedStatus === 'running' -> true"
   },
   "1e2ftysc7k6": {
     "reason": "equivalent: ErrorState.code is not rendered (only message and hint reach the diagnostic), and isAppError accepts an empty string code, so the UI output is unchanged.",
@@ -183,6 +211,10 @@
     "reason": "equivalent: fmtMatchDuration で seconds が 0 のとき 0 にクランプしても値は変わらない",
     "where": "src/utils/time.ts:114:36 seconds < 0 -> seconds <= 0"
   },
+  "1hr7aoa85y4": {
+    "reason": "equivalent: useEffect の依存配列へ定数文字列を入れても参照値が再描画間で変化しない",
+    "where": "src/screens/MinimapScreen.tsx:203:6 [] -> [\"Stryker was here!\"]"
+  },
   "1hxm3u6se7p": {
     "reason": "equivalent: plan.groups は整数の match_index を持つ有効イベントのみを保持するため undefined が混入しない",
     "where": "src/screens/ClipsScreen.tsx:487:53 matchIndex === undefined -> false"
@@ -207,6 +239,14 @@
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し、消費者はいずれも frameW > 0 && frameH > 0 を再テストする。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる",
     "where": "src/screens/MinimapScreen.tsx:299:9 frameW > 0 && frameH > 0 -> (frameW > 0 || frameH > 0)"
   },
+  "1k7q4f3yri0": {
+    "reason": "equivalent: 最初の useEffect ([matchIndex]) がスケジュール用 useEffect より先に suppressScheduleRef.current を無条件で true へ設定し、他にこの ref を読む箇所がない",
+    "where": "src/screens/PreviewScreen.tsx:145:38 true -> false"
+  },
+  "1kkjtl99g8s": {
+    "reason": "equivalent: getFrameDims は両次元とも正または両次元とも 0 の組しか返さないため frameH > 0 単独の判定と同じ結果になる",
+    "where": "src/screens/MinimapScreen.tsx:288:9 frameW > 0 -> true"
+  },
   "1krdoy7r8nz": {
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (`load` / `loadDraft` / `reloadFromDisk` / `refreshFromDiskPreservingEdits` call `MetadataSchema.parse`) require the field via `SystemInfoSchema`, and the only unparsed ingress (`loadSample`) loads `sampleMetadata`, which carries no `system_info`, so ExportScreen's `if (!metadata)` early return returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:208:63 ['nvidia', 'amd', 'intel'] -> []"
@@ -215,6 +255,10 @@
     "reason": "equivalent: buildSampleBrightness は固定の sampleMetadata に対する 512 点格子で計算し、d1 がちょうど 15 になる標本は存在しないため（最小差 1.68 秒超）、< と <= の結果は一致する",
     "where": "src/utils/sampleBrightness.ts:40:11 d1 < 15 -> d1 <= 15"
   },
+  "1lb33z146ks": {
+    "reason": "equivalent: showRegionFallback は displayedStatus === error かつ !cancelled の JSX 分岐内でのみ参照される",
+    "where": "src/screens/IndicatorsScreen.tsx:315:5 displayedStatus === 'error' && !cancelled -> true"
+  },
   "1m8kew9bm2b": {
     "reason": "equivalent: after flushUpdate commits, pendingPatchRef is null, so the leftover timer callback is a no-op; any later edit clears the stale handle because the schedule effect clears debounceTimerRef.current whenever it is non-null. No observable difference.",
     "where": "src/screens/PreviewScreen.tsx:205:44 { clearTimeout(debounceTimerRef.current); debounceTimerRef.… -> {}"
@@ -222,6 +266,10 @@
   "1mfazfhpiyp": {
     "reason": "equivalent: diskMtime と knownMtime のどちらか一方だけ null でも直後の diskMtime !== knownMtime が真になり同じく再読込分岐へ入るため結果が同じ",
     "where": "src/screens/ClipsScreen.tsx:640:9 diskMtime === null || knownMtime === null -> (diskMtime === null && knownMtime === null)"
+  },
+  "1mz4coz43fl": {
+    "reason": "equivalent: getFrameDims は両次元とも正または両次元とも 0 の組しか返さないため && と || の結果が常に一致する",
+    "where": "src/screens/MinimapScreen.tsx:288:9 frameW > 0 && frameH > 0 -> (frameW > 0 || frameH > 0)"
   },
   "1nz903n9vox": {
     "reason": "unreachable defensive: status === 'running' の間は start() と reset() がともに IndicatorsRunActiveError で拒否されるため、listen 解決前の runId !== runSeq 経路は通常操作で到達しない",
@@ -235,6 +283,10 @@
     "reason": "equivalent: isSample is only read after the `if (!metadata)` early return in ExportScreen (every read is in the body after that return), so metadata is always non-null there and `s.metadata !== null` -> `true` cannot be observed. mutator counts a Timeout as detected: the default-scope cache holds a run where both the first attempt and the 3x re-run timed out, and ledger runs reuse it and report \"accepted, but detected now\". That is not a kill (no killing test); runs that finish the 3x re-run, such as single-file --include runs, show it survives (#1167 reopen comment, 2026-12-04).",
     "where": "src/screens/ExportScreen.tsx:139:35 s.metadata !== null -> true"
   },
+  "1p41q6y0ciw": {
+    "reason": "equivalent: ECMAScript の Number(string) は前後の空白を無視するため trim() の有無で数値変換結果が変わらない",
+    "where": "src/screens/IndicatorsScreen.tsx:178:12 values.h.trim() -> values.h"
+  },
   "1p6nf8ez1zo": {
     "reason": "equivalent: useCallback の依存配列へ定数文字列を入れても参照値は不変のため再生成タイミングは変わらない",
     "where": "src/components/ConfirmExitModal.tsx:82:6 [] -> [\"Stryker was here!\"]"
@@ -246,6 +298,10 @@
   "1pk0ohvm18b": {
     "reason": "equivalent: runCount is used only as the key of DetectingRunningView. handleRetry is reachable only from DetectingErrorView's onRetry, and while that view is shown the component returns it instead of DetectingRunningView, so a retry always mounts a fresh run view whatever the key is; the direction of the increment is unobservable. The key bump is redundant with the error-view swap; not part of #1180 (noted there as a candidate).",
     "where": "src/screens/DetectingScreen.tsx:436:24 c + 1 -> c - 1"
+  },
+  "1prihfbxb80": {
+    "reason": "equivalent: useEffect の依存配列へ定数文字列を入れても参照値が再描画間で変化しない",
+    "where": "src/screens/ExportScreen.tsx:255:6 [] -> [\"Stryker was here!\"]"
   },
   "1pzcito8qfl": {
     "reason": "unreachable defensive: status === 'running' の間は start() と reset() が拒否されるため、start_clips 実行後の runId === runSeq は常に真となる",
@@ -262,6 +318,10 @@
   "1q713th6ueh": {
     "reason": "equivalent: frame step values are +/-1, never 0, so '> 0' and '>= 0' select the same label.",
     "where": "src/screens/PreviewScreen.tsx:792:15 step.value > 0 -> step.value >= 0"
+  },
+  "1qyvp4g6pcm": {
+    "reason": "equivalent: s.status は done / running / error / skipped との比較にのみ使われ、pending と直接比較されたり描画されたりしない",
+    "where": "src/screens/MinimapScreen.tsx:981:59 'pending' -> ''"
   },
   "1rkvz7cp3q": {
     "reason": "equivalent: same as the `kind` fallback mutant for the -1s step row - the +1s row has |value|=1, so isTenSec is false either way and every rendered attribute is identical.",
@@ -287,9 +347,17 @@
     "reason": "unreachable: onError always overwrites errorHint before the error view renders, so the retry reset of the hint cannot be observed. #1180 lists the retry resets under keep (not scheduled for deletion).",
     "where": "src/screens/DetectingScreen.tsx:434:5 setErrorHint(null); -> ;"
   },
+  "1ttz2c8hpeg": {
+    "reason": "equivalent: 直前の appReset() が既に screen を drop へ戻しており、navigate(drop) も screen を drop へ設定するだけの処理である",
+    "where": "src/screens/CompleteScreen.tsx:107:5 navigate('drop'); -> ;"
+  },
   "1tuqqna81pf": {
     "reason": "equivalent: MinimapScreen の getFrameDims は両次元が正のときだけ実寸を返し、消費者はいずれも frameW > 0 && frameH > 0 を再テストする。片側だけ緩めても {0, h} / {w, 0} になり、消費者は同じく検証をスキップする",
     "where": "src/screens/MinimapScreen.tsx:258:34 v.videoHeight > 0 -> v.videoHeight >= 0"
+  },
+  "1tv9compq43": {
+    "reason": "unreachable defensive: 境界調整ボタンは disabled={!selectedMatch} が付いているため selectedMatch が undefined のときは UI から onClick を呼べない",
+    "where": "src/screens/CompleteScreen.tsx:225:19 selectedMatch -> true"
   },
   "1ucm4hbyug6": {
     "reason": "equivalent: disabled=false 時に返る reason の空文字列は DisabledTooltip に無視されるため観測されない",
@@ -311,13 +379,25 @@
     "reason": "equivalent: touching pairs (a.end == b.start) always get boundary == a.end == b.start and the next guard skips the no-op assignment.",
     "where": "src/utils/clipWindow.ts:884:13 a.end <= b.start -> a.end < b.start"
   },
+  "1wdm4wlwuvj": {
+    "reason": "equivalent: status === running のときは hasStoreResult 参照前に displayedStatus が running に確定し、走行中ビューは shownEvents 等を参照しない",
+    "where": "src/screens/IndicatorsScreen.tsx:266:26 status !== 'running' -> true"
+  },
   "1wimiknaz2": {
     "reason": "uninstrumentable: main.test.tsx で vi.stubEnv により DEV=true/false の両経路を検証済みだが、import.meta.env.DEV 条件の網羅を mutator が計測できないため受け入れる",
     "where": "src/main.tsx:22:5 import.meta.env.DEV -> false"
   },
+  "1wsubqsifcf": {
+    "reason": "equivalent: openFolderErrorHint は completed && openFolderError の範囲内でのみ描画され、RESTART は openFolderError をクリアして completed を離れ、handleOpenFolder の catch は error と hint を常に同時上書きする",
+    "where": "src/screens/ExportScreen.tsx:714:19 setOpenFolderErrorHint(null); -> ;"
+  },
   "1wt6ltvuncd": {
     "reason": "unreachable defensive: status === 'running' の間は start() と reset() がともに ClipsRunActiveError で拒否されるため、listen 解決前の runId !== runSeq 経路は通常操作で到達しない",
     "where": "src/state/clipsStore.ts:265:9 runId !== runSeq -> false"
+  },
+  "1x8nfepgd5m": {
+    "reason": "equivalent: isSample・!videoSource・running がすべて偽のときのみ到達し、cancelling が偽の分岐は startDisabled も偽となって DisabledTooltip が reason を無視する",
+    "where": "src/screens/ExportScreen.tsx:627:23 cancelling -> true"
   },
   "1y1zzs51vx": {
     "reason": "equivalent: plan.groups に登録された pos は allEvents の有効範囲内であるためオプショナルチェーンを外しても挙動が変わらない",
@@ -326,6 +406,10 @@
   "1y70py0mnzb": {
     "reason": "equivalent: cancelSelection は phase を idle へ戻すため SelectedCard はアンマウントされ、次回 selected 遷移前に probeAndDispatch が probeInfo を上書きするため変化しない",
     "where": "src/screens/DropScreen.tsx:311:5 setProbeInfo(null); -> ;"
+  },
+  "1ykhkvu452u": {
+    "reason": "equivalent: ECMAScript の Number(string) は前後の空白を無視するため trim() の有無で数値変換結果が変わらない",
+    "where": "src/screens/IndicatorsScreen.tsx:176:12 values.y.trim() -> values.y"
   },
   "1yo0ib3afvq": {
     "reason": "equivalent: deriveDetectOutputDir で lastSlash が -1 のとき normalized.slice(lastSlash + 1) は normalized.slice(0) となり normalized と同一の文字列を返す",
@@ -346,6 +430,10 @@
   "21frs43jwpj": {
     "reason": "equivalent: stale な clips-overwrite-retry 経由等で targetGroup または ev が undefined になっても、ordered.findIndex が一致せず clipNumber === 0 となり後段の clipNumber <= 0 ガードが同じ空 Map を返す",
     "where": "src/screens/ClipsScreen.tsx:477:56 { return buildClipFailureLabels({}); } -> {}"
+  },
+  "21t8mobur6t": {
+    "reason": "equivalent: metadata.matches.map のコールバックは非空配列でのみ実行され、そのとき selectedMatch (find ?? matches[0]) が必ず定義される",
+    "where": "src/screens/CompleteScreen.tsx:366:54 ?. -> ."
   },
   "21tut3axjyk": {
     "reason": "unreachable defensive: the indicators event list only renders after detection with metadata loaded; even with null metadata an empty array yields position null, identical to the mutant failing to match.",
@@ -402,6 +490,10 @@
   "26c7ypuwobp": {
     "reason": "equivalent: openFolderErrorHint renders only inside the `completed && openFolderError` branch and every catch writes error and hint together, so clearing only the hint in handleOpenFolder is unobservable.",
     "where": "src/screens/ExportScreen.tsx:486:5 setOpenFolderErrorHint(null); -> ;"
+  },
+  "26n5zbov8l2": {
+    "reason": "equivalent: frameMatchIndex が null のときは eligible も空で select に option がないため DOM value は常に空文字になり、いずれの fallback 文字列も数値の試合 index に一致しない",
+    "where": "src/screens/MinimapScreen.tsx:627:37 '' -> 'Stryker was here!'"
   },
   "26of6kxt7a6": {
     "reason": "equivalent: mid is at most bEnd-0.01 (positive overlap) and when validLow reaches bEnd the positive-width guard rejects the zero-width right clip, so capping validHigh at bEnd-0.01 versus bEnd+0.01 is unobservable.",
@@ -463,6 +555,10 @@
     "reason": "refreshFromDiskPreservingEdits: metadata が null のとき ['Stryker was here!'] を map すると key は undefined になり、数値 index の lookup にヒットしないためマージ結果は同じ (equivalent)",
     "where": "src/state/metadataStore.ts:681:37 [] -> [\"Stryker was here!\"]"
   },
+  "2aqp8tklnw2": {
+    "reason": "equivalent: React の list key は DOM に出力されず、空文字は他の数値 matchIndex と衝突しないため警告も起きない",
+    "where": "src/screens/IndicatorsScreen.tsx:586:46 'outside' -> ''"
+  },
   "2b26pn8jggd": {
     "reason": "equivalent: React list reconciliation key is not exposed in the DOM or observable behavior",
     "where": "src/screens/ClipsScreen.tsx:984:28 `${failure.matchIndex}-${index}` -> ``"
@@ -470,6 +566,14 @@
   "2b775jvy30r": {
     "reason": "unreachable defensive: Issue 本文コピーのボタンは disabled={copyBodyBusy} のため、処理中に onClick ハンドラが呼ばれる経路は UI 上で到達しない",
     "where": "src/components/ErrorModal.tsx:106:9 copyBodyBusy -> false"
+  },
+  "2bn5q6z6muq": {
+    "reason": "equivalent: runIndicators は void 付きでのみ呼ばれ、refreshFromDiskPreservingEdits() は try の末尾文であり内部ですべての例外を捕捉する",
+    "where": "src/screens/IndicatorsScreen.tsx:351:11 await metadataStore.refreshFromDiskPreservingEdits() -> metadataStore.refreshFromDiskPreservingEdits()"
+  },
+  "2c1uls2ddd1": {
+    "reason": "equivalent: startReason の空文字分岐は startDisabled が偽のときのみ到達し、DisabledTooltip が reason を無視する",
+    "where": "src/screens/ExportScreen.tsx:629:25 '' -> 'Stryker was here!'"
   },
   "2c592kfnb03": {
     "reason": "equivalent: useCallback の依存配列へ定数文字列を入れても参照値は不変のため再生成タイミングは変わらない",
@@ -486,6 +590,14 @@
   "2dypsck417k": {
     "reason": "equivalent: fmtClockTime で seconds が 0 のとき 0 にクランプしても値は変わらない",
     "where": "src/utils/time.ts:33:47 seconds > 0 -> seconds >= 0"
+  },
+  "2elijp9y8yf": {
+    "reason": "equivalent: applyReason の空文字分岐は applyDisabled が偽のときのみ選ばれ、その場合は DisabledTooltip が reason を無視する",
+    "where": "src/screens/PreviewScreen.tsx:668:11 '' -> 'Stryker was here!'"
+  },
+  "2eloa16r0rz": {
+    "reason": "unreachable defensive: BrightnessSamplesSchema は brightness_samples が存在する限り values を配列として要求するため values?.length が短絡しない",
+    "where": "src/screens/CompleteScreen.tsx:74:45 ?. -> ."
   },
   "2elutepbfuf": {
     "reason": "equivalent: index が null または undefined のときでも matches.find は一致する match を見つけられず ?? null で null を返すため結果が同じ",
@@ -515,6 +627,10 @@
     "reason": "equivalent: same try/catch fallback in generateRunId — non-function crypto.randomUUID throws a TypeError inside the try block and reaches the identical fallback.",
     "where": "src/utils/detectProgress.ts:226:42 typeof crypto.randomUUID === 'function' -> true"
   },
+  "39p1l6l0zt": {
+    "reason": "equivalent: ECMAScript の Number(string) は前後の空白を無視するため trim() の有無で数値変換結果が変わらない",
+    "where": "src/screens/IndicatorsScreen.tsx:175:12 values.x.trim() -> values.x"
+  },
   "3depm0kepc": {
     "reason": "unreachable defensive: status === 'running' の間は start() と reset() がともに ClipsRunActiveError で拒否されるため、listen 解決前の runId !== runSeq 経路は通常操作で到達しない",
     "where": "src/state/clipsStore.ts:265:27 { // 現状は到達しない防御 (重なりと reset は上のガードで拒否する)。 unlisten(); throw… -> {}"
@@ -535,6 +651,10 @@
     "reason": "equivalent: every Unit has positive width and splitOverlapBoundary enforces boundary > a.start and boundary < b.end (core clamp plus centisecond rounding), so the positive-width guard never evaluates false.",
     "where": "src/utils/clipWindow.ts:902:13 a.end > a.start -> true"
   },
+  "4g0kxxbttz": {
+    "reason": "equivalent: s.status は done / running / error / skipped との比較にのみ使われ、pending と直接比較されたり描画されたりしない",
+    "where": "src/screens/ExportScreen.tsx:839:25 'pending' -> ''"
+  },
   "4q8j9frwtf": {
     "reason": "unreachable defensive: status === 'running' の間は start() と reset() が拒否されるため、start_indicators 実行後の runId === runSeq は常に真となる",
     "where": "src/state/indicatorsStore.ts:298:11 runId === runSeq -> true"
@@ -547,9 +667,17 @@
     "reason": "equivalent: editDisabledReason の空文字は editable === true のときに DisabledTooltip が無視するため観測されない",
     "where": "src/screens/ClipRangeView.tsx:202:9 '' -> 'Stryker was here!'"
   },
+  "4x2fj24d6c": {
+    "reason": "equivalent: ECMAScript の Number(string) は前後の空白を無視するため trim() の有無で数値変換結果が変わらない",
+    "where": "src/screens/IndicatorsScreen.tsx:177:12 values.w.trim() -> values.w"
+  },
   "59i7f8enr0": {
     "reason": "equivalent: metadata.source_fps が 0 のときは falsy で前段の && が偽になるため > 0 と >= 0 で結果が変わらない",
     "where": "src/screens/ClipRangeView.tsx:159:29 metadata.source_fps > 0 -> metadata.source_fps >= 0"
+  },
+  "5wov8ecc85": {
+    "reason": "equivalent: if (matches.length === 0) return の通過後のみ実行され、非空 matches では selectedMatch (find ?? matches[0]) が必ず定義される",
+    "where": "src/screens/CompleteScreen.tsx:341:51 ?. -> ."
   },
   "6574ec15vm": {
     "reason": "overlayPath の空文字 fallback は brightnessSamples が falsy のときだけ選ばれ、その場合 SVG ブロック自体が描画されない (unreachable)",
@@ -575,6 +703,10 @@
     "reason": "unreachable: the only caller is the start button, which is disabled when !videoSource (both its disabled prop and handler guard); React never dispatches onClick for a disabled button.",
     "where": "src/screens/ExportScreen.tsx:377:9 !videoSource -> false"
   },
+  "8w2vwsjyn3": {
+    "reason": "equivalent: 定数配列の sec step 値は +/-1 または +/-10 のみで 0 を含まないため > 0 と >= 0 で結果が同じ",
+    "where": "src/screens/PreviewScreen.tsx:795:15 step.value > 0 -> step.value >= 0"
+  },
   "9v5mrlgqjy": {
     "reason": "equivalent: selectedMatchIndex は number | null であり空文字列にならないため、React key のフォールバック値を 'none' から '' へ変えてもどの試合番号とも衝突しない",
     "where": "src/App.tsx:44:55 'none' -> ''"
@@ -582,6 +714,14 @@
   "argscejppv": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し、消費者はいずれも frameW > 0 && frameH > 0 を再テストする。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる",
     "where": "src/screens/MinimapScreen.tsx:299:9 frameW > 0 -> frameW >= 0"
+  },
+  "armccvc193": {
+    "reason": "equivalent: baseReason の空文字分岐は bulkDisabled が偽のときのみ使われ、DisabledTooltip が reason を無視する",
+    "where": "src/screens/ExportScreen.tsx:786:23 '' -> 'Stryker was here!'"
+  },
+  "at2rakk03": {
+    "reason": "equivalent: getFrameDims は両次元とも正または {0, 0} しか返さず、{0, 0} は後続の frameH > 0 が引き続き弾く",
+    "where": "src/screens/MinimapScreen.tsx:288:9 frameW > 0 -> frameW >= 0"
   },
   "auxpyrv33o": {
     "reason": "equivalent: every Unit has positive width and splitOverlapBoundary enforces boundary > a.start and boundary < b.end (core clamp plus centisecond rounding), so the positive-width guard never evaluates false.",
@@ -611,9 +751,17 @@
     "reason": "equivalent: adjacent intervals split vs merged yield the same total length",
     "where": "src/utils/clipWindow.ts:128:29 a > current[1] -> a >= current[1]"
   },
+  "f4xm968283": {
+    "reason": "equivalent: getFrameDims は両次元とも正または {0, 0} しか返さず、{0, 0} は前段の frameW > 0 が引き続き弾く",
+    "where": "src/screens/MinimapScreen.tsx:288:23 frameH > 0 -> frameH >= 0"
+  },
   "f92t8rjj16": {
     "reason": "uninstrumentable: DropScreen.test.tsx で VITE_E2E_SEAM=1 と未設定の dialog seam 経路を両方検証済みだが、import.meta.env.VITE_E2E_SEAM 条件の網羅を mutator が計測できないため受け入れる",
     "where": "src/screens/DropScreen.tsx:488:7 import.meta.env.VITE_E2E_SEAM === '1' -> import.meta.env.VITE_E2E_SEAM !== '1'"
+  },
+  "fe8uez1aw6": {
+    "reason": "equivalent: bulkDisabled が真のときは isSample 分岐、eligibleCount === 0 による上書き、または running || cancelling が真のいずれかであり、bulkDisabled が偽のときは DisabledTooltip が reason を無視する",
+    "where": "src/screens/ExportScreen.tsx:784:21 running || cancelling -> true"
   },
   "g35zp94v0s": {
     "reason": "overlayWindowSeconds は findBlackoutRegions の duration と x 軸スケールの両方に同じ係数で効くため、帯の正規化位置は変わらない (equivalent)",
@@ -642,6 +790,10 @@
   "i1xrvwo4q4": {
     "reason": "equivalent: server.length>=0 is always true and server is non-empty whenever reached, so the result is unchanged",
     "where": "src/utils/path.ts:84:12 server.length > 0 -> server.length >= 0"
+  },
+  "iebh5vq6ab": {
+    "reason": "equivalent: if (matches.length === 0) return の通過後のみ実行され、非空 matches では selectedMatch が必ず定義される",
+    "where": "src/screens/CompleteScreen.tsx:358:21 selectedMatch -> true"
   },
   "ijnxjk8uh7": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し、消費者はいずれも frameW > 0 && frameH > 0 を再テストする。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる",
@@ -682,6 +834,14 @@
   "m5e45y0yi4": {
     "reason": "equivalent: the no-match initial matchName is never rendered. The `No match selected.` early return renders only that note, and when a match exists the setState-in-render resync overwrites the name in the same commit.",
     "where": "src/screens/PreviewScreen.tsx:129:9 '' -> 'Stryker was here!'"
+  },
+  "mg2kx1qp87": {
+    "reason": "equivalent: showRegionFallback は displayedStatus === error かつ !cancelled の JSX 分岐内でのみ参照される",
+    "where": "src/screens/IndicatorsScreen.tsx:315:5 displayedStatus === 'error' -> true"
+  },
+  "mk5ipcffxg": {
+    "reason": "equivalent: cancelled は showRegionFallback と displayedStatus === error の JSX 分岐内でのみ参照される",
+    "where": "src/screens/IndicatorsScreen.tsx:313:5 displayedStatus === 'error' -> true"
   },
   "mvaqbhxzg7": {
     "reason": "unreachable defensive: status === 'running' の間は start() と reset() が拒否されるため、start_clips 実行後の runId === runSeq は常に真となる",
@@ -750,6 +910,10 @@
   "tmghnq5g9u": {
     "reason": "unreachable defensive: reset() は status === 'running' を拒否し、start() の全終了経路が先に購読解除を完了するため、reset() 時点の unsubscribe() は常に no-op となる",
     "where": "src/state/clipsStore.ts:309:5 unsubscribe(); -> ;"
+  },
+  "tmndq2ai1b": {
+    "reason": "equivalent: handleStartCrop は void 付きでのみ呼ばれ、reloadFromDisk() は finally の末尾文であり内部ですべての例外を捕捉する",
+    "where": "src/screens/MinimapScreen.tsx:456:7 await useMetadataStore.getState().reloadFromDisk() -> useMetadataStore.getState().reloadFromDisk()"
   },
   "tos6z6itzw": {
     "reason": "equivalent: React compares effect dependencies with Object.is; a constant string never changes, so the [] -> ['Stryker was here!'] mutant in the ResizeObserver log auto-scroll effect still runs the effect once on mount and cleans up on unmount.",

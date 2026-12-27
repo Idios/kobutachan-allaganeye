@@ -1125,6 +1125,35 @@ describe('DetectingScreen mutation gaps: timers and cancelling', () => {
     expect(cancelButton).toBeDisabled();
     expect(cancelButton.getAttribute('title')).toBe('検知実行中のみ中断できます');
   });
+
+  it('waits for kill_tracked_processes to settle before navigating to drop (#1303)', async () => {
+    const killDeferred = deferred<void>();
+    routeInvoke({
+      start_detect: hangingStartDetect,
+      kill_tracked_processes: () => killDeferred.promise,
+    });
+    render(<DetectingScreen />);
+    await waitForHandler();
+
+    try {
+      act(() => {
+        fireEvent.click(screen.getByRole('button', { name: '中断' }));
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(invokeMock).toHaveBeenCalledWith('kill_tracked_processes');
+      expect(useAppStateStore.getState().screen).toBe('detecting');
+    } finally {
+      await act(async () => {
+        killDeferred.resolve(undefined);
+        await killDeferred.promise;
+      });
+    }
+    await waitFor(() =>
+      expect(useAppStateStore.getState().screen).toBe('drop'),
+    );
+  });
 });
 
 describe('DetectingScreen mutation gaps: computeOverallPercent', () => {

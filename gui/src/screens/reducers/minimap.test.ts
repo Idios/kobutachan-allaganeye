@@ -42,6 +42,8 @@ describe('minimapReducer', () => {
   it('ignores events that do not apply to the current phase', () => {
     expect(minimapReducer('idle', { type: 'CANCEL_CLICKED' })).toBe('idle');
     expect(minimapReducer('completed', { type: 'CANCEL_CLICKED' })).toBe('completed');
+    expect(minimapReducer('running', { type: 'RESTART' })).toBe('running');
+    expect(minimapReducer('cancelling', { type: 'START_CLICKED' })).toBe('cancelling');
   });
 
   // Fix 1 (#893 Task 11): CONFLICT_RESOLVED must move running → idle so the

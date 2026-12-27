@@ -1279,3 +1279,43 @@ describe('restore button', () => {
     );
   });
 });
+
+describe('discardEdits await ordering (#1303)', () => {
+  it('waits for discardEdits to settle before navigating back to complete', async () => {
+    enterEditMode();
+    const origDiscard = useMetadataStore.getState().discardEdits;
+    const pending = deferred<void>();
+    let settled = false;
+    const discardMock = vi.fn(() => pending.promise);
+    useMetadataStore.setState({ dirty: true, discardEdits: discardMock });
+    askMock.mockResolvedValue(true);
+
+    try {
+      render(<PreviewScreen />);
+      fireEvent.click(screen.getByRole('button', { name: '◀ 一覧へ' }));
+
+      await waitFor(() => expect(discardMock).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(useAppStateStore.getState().screen).toBe('preview');
+
+      settled = true;
+      await act(async () => {
+        pending.resolve(undefined);
+        await pending.promise;
+      });
+      await waitFor(() =>
+        expect(useAppStateStore.getState().screen).toBe('complete'),
+      );
+    } finally {
+      if (!settled) {
+        await act(async () => {
+          pending.resolve(undefined);
+          await pending.promise;
+        });
+      }
+      useMetadataStore.setState({ discardEdits: origDiscard });
+    }
+  });
+});

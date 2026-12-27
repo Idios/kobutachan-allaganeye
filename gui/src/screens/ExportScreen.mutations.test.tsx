@@ -968,6 +968,40 @@ describe('ExportScreen mutation gaps: settings and selection', () => {
     ).toBeInTheDocument();
   });
 
+  it('resets the encoder badge to libx264 when switching to a source without system_info (#1303)', async () => {
+    withSystemInfo({
+      gpu_vendors_available: ['nvidia'],
+      gpu_vendor_used: 'nvidia',
+      vendor_preference: ['nvidia'],
+      gpu: ['RTX 4090'],
+    });
+    routeInvoke({
+      enumerate_h264_encoders: () =>
+        Promise.resolve([
+          { slot_index: 0, encoder_kind: 'Nvenc', display_label: 'NVENC 0' },
+          { slot_index: 1, encoder_kind: 'Nvenc', display_label: 'NVENC 1' },
+          { slot_index: 2, encoder_kind: 'Nvenc', display_label: 'NVENC 2' },
+        ]),
+    });
+    render(<ExportScreen />);
+    expect(
+      await screen.findByText('遅い / 正確な秒指定 (NVENC ×3)'),
+    ).toBeInTheDocument();
+
+    act(() => {
+      useMetadataStore.setState({
+        metadata: {
+          ...currentMeta(),
+          source: 'E:/other/no-sysinfo.mkv',
+          system_info: undefined,
+        } as never,
+      });
+    });
+    expect(
+      await screen.findByText('遅い / 正確な秒指定 (libx264 (CPU))'),
+    ).toBeInTheDocument();
+  });
+
   it('re-includes a match when its checkbox is checked again', async () => {
     const start = deferred<ExportSummary>();
     let args: unknown;
