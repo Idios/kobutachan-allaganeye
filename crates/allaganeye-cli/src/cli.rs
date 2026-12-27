@@ -267,6 +267,24 @@ pub struct ClipsArgs {
     /// 'copy' (lossless, keyframe-snapped) or 'h264' (re-encode).
     #[arg(long = "codec", default_value = "copy")]
     pub codec: String,
+    /// Output resolution for --codec h264: original, 1080p, 720p, 1080x1920.
+    #[arg(long = "resolution", default_value = "original")]
+    pub resolution: String,
+    /// Output fps upper bound for --codec h264: original, 60, 30.
+    #[arg(long = "fps", default_value = "original")]
+    pub fps: String,
+    /// Concatenate planned clips into one digest MP4 (two-stage pipeline).
+    #[arg(long = "digest")]
+    pub digest: bool,
+    /// Digest filename inside output-dir (tokens: {date}, {codec}, {resolution}; requires --digest).
+    #[arg(long = "digest-name")]
+    pub digest_name: Option<String>,
+    /// Digest segment ordering: chronological (default) or score (requires --digest).
+    #[arg(long = "digest-order")]
+    pub digest_order: Option<String>,
+    /// Keep individual clip MP4s when --digest is set (requires --digest).
+    #[arg(long = "keep-clips")]
+    pub keep_clips: bool,
     /// Tokens: {idx}, {idx:03}, {type}, {start}, {date}.
     #[arg(long = "name-pattern", default_value = CLIPS_DEFAULT_PATTERN)]
     pub name_pattern: String,
@@ -686,6 +704,12 @@ where
                 post: a.post,
                 gap: a.gap,
                 codec: a.codec,
+                resolution: a.resolution,
+                fps: a.fps,
+                digest: a.digest,
+                digest_name: a.digest_name,
+                digest_order: a.digest_order,
+                keep_clips: a.keep_clips,
                 name_pattern: a.name_pattern,
                 concurrency: a.concurrency,
                 event_indexes: a.event_index,

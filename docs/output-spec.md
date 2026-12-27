@@ -325,6 +325,7 @@ metadata write-back より後に公開するので、CAS 衝突 (exit 6) のと�
 | `--rank` | — | **1 ハイライト = 1 クリップ**で計画し（手動範囲はそのハイライトのクリップを包絡（最初の開始〜最後の終了）に置き換え、包絡の外のイベントは書かず件数と時刻を note で出す。同じ試合の重なりは守る区間（イベント区間 / 手動範囲）の順に並べ、他のクリップに丸ごと包含されるクリップを除いた隣り合う組を対象に、双方の守る区間を保てる境界（重なる部分の中点を守る区間の端で挟んだ秒数）で、分割前後の和集合が変わらないときだけ分割する。和集合が減る厳密な包含（内側が外側の途中で終わる）と守る区間の重なりは重なったまま残し、端が揃う包含・同一区間は和集合が変わらないため分割する。守る区間が 0 幅の組は境界を 1 センチ秒ずらすか分割しない）、L6 ハイライトスコア降順に並べ替えて 1 から振り直す。計画も変わり `--gap` は使わない。人間向け result 行に `score=` / `rank=` が付く（`--json` の wire 形状は変わらない） |
 | `--top N` | — | `--rank` 後の先頭 N 件だけ書き出す（`--rank` を含意、N >= 1）。重なりを分けるのは選んだ N 本の中だけ。書き出せるクリップが N 未満ならその旨を note で出す（同点スコアかつ分割前の開始時刻が同じ合成入力では全件 `--rank` の上位 N と集合が食い違う場合がある、`clip-plan-07`） |
 | `--window SEC` | — | `events[]` からスコアを再計算する窓（`--rank` を含意）。省略時は `metadata.highlights[]`、無ければ既定 ±10 秒 |
+| `--digest` | `<output-dir>/digest.mp4` | 2 段構成（Stage 1 並列セグメント生成・単一エンコーダ保証 → Stage 2 `concat -safe 0 -c copy -movflags +faststart`）で 1 本に結合する。`--digest-name`（既定 `digest.mp4`、`{date}` / `{codec}` / `{resolution}` 単一パス展開）には層 1（脱出・元動画上書き・`\0`/`\r`/`\n`・パス区切り・非 `.mp4`・空白/ドットのみステム・255 UTF-16 単位超・予約一時名・Windows 禁止文字/制御文字/予約デバイス名・`--keep-clips` 衝突を exit 5 拒否）、層 2（元動画 hardlink 検査と `assert_output_replaceable`）、層 3（書き出し後 OS file identity 検査）が適用される。Stage 1 一時セグメントと Stage 2 concat リスト（`.allaganeye-part.digest-list.<12hex>.part.txt`、UTF-8 BOM なし、`file './<rel>'`）は成功時に公開後・`result` 送信前に削除され、1 時間超の残骸は次回実行時に `.part.mp4` / `.part.txt` ともに自動掃除される |
 
 クリップ範囲は metadata の `events[]`（`timestamp` / `end` / `match_index`）から決まり、
 `matches[i]` 区間にクランプされる。試合外イベント（`match_index: null`）は書き出さず、
@@ -342,8 +343,8 @@ metadata write-back より後に公開するので、CAS 衝突 (exit 6) のと�
 `--json` フラグ指定時、stdout の各行は JSON オブジェクト 1 件（JSON Lines 形式）。GUI subprocess が parse する。crop モードの wire protocol は `export` コマンドと同一実装 (`crates/allaganeye-core/src/export/pool.rs` / `crates/allaganeye-core/src/export/schema.rs`) を共有するため、イベント種別を増減する変更は本節と [`docs/cli-spec.md` §「Wire protocol (`--json` モード)」](cli-spec.md) の両方を同 PR で更新する:
 
 - `{"type":"partial","match_index":N,"path":"..."}` — `ffmpeg` 起動直前に通知する予約済み一時ファイル（`.allaganeye-part.*`）の絶対パス（POSIX `/` 区切り）。GUI が中断時の即時削除に使う
-- `{"type":"progress","match_index":N,"percent":P,"stage":"encoding"|"done"}` — encode 進捗。1 match につき複数行 emit される (`stage` は encode 中が `"encoding"`、完了時に `percent=100.0` で `"done"`)
-- `{"type":"result","match_index":N,"output_path":"...","duration_ms":N,"encoder_used":"h264_nvenc"|"libx264"|...}` — 1 match 成功
+- `{"type":"progress","match_index":N,"percent":P,"stage":"encoding"|"done"|"concat"}` — encode / 結合進捗。1 match につき複数行 emit される (`stage` は encode 中が `"encoding"`、完了時に `percent=100.0` で `"done"`、`--digest` Stage 2 の結合中は `match_index: 0` で `"concat"`)
+- `{"type":"result","match_index":N,"output_path":"...","duration_ms":N,"encoder_used":"h264_nvenc"|"libx264"|"concat_copy"|...}` — 1 match 成功（`--digest` Stage 2 完了時は `match_index: 0` / `encoder_used: "concat_copy"`）
 - `{"type":"error","match_index":N,"error_kind":"...","error_message":"...","error_hint":null|"..."}` — 1 match 失敗
 - `{"type":"error","message":"..."}` — 計画段階の失敗（exit 2 / 5 の直前に 1 行だけ出す。`match_index` を持たない。`export` / `minimap` / `clips` 共通、ae-eval6 runner-04）
 - `{"type":"fallback","match_index":N,"fallback_from":"h264_nvenc","fallback_to":"libx264","message":"..."}` — GPU encoder 失敗 → libx264 fallback

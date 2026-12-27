@@ -1,23 +1,80 @@
-//! Unit tests for `digest` pure helpers and `ffmpeg_runner` partial / `current_dir` helpers (`#1228`).
+//! Unit, mock-orchestration, and FFmpeg E2E tests for `digest` and `ffmpeg_runner` helpers (`#1228`).
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::sync::atomic::AtomicBool;
+use std::path::Path;
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
 use allaganeye_core::export::clips::Clip;
 use allaganeye_core::export::digest::{
-    format_concat_list, format_digest_name_with_date, order_clips_for_digest,
-    resolve_digest_path_for, DigestOrder, DEFAULT_DIGEST_NAME,
+    export_digest, export_digest_with_hooks, format_concat_list, format_digest_name_with_date,
+    order_clips_for_digest, resolve_digest_path_for, DigestConfig, DigestOrder,
+    DEFAULT_DIGEST_NAME,
 };
-use allaganeye_core::export::encoder::H264Encoder;
+use allaganeye_core::export::encoder::{EncoderSlot, H264Encoder};
 use allaganeye_core::export::ffmpeg_runner::{
     cleanup_stale_partials_at, run_export_into_partial_with, run_single_attempt_in_dir,
     AttemptOutcome, ExportAttemptRequest,
 };
-use allaganeye_core::export::schema::ExportError;
+use allaganeye_core::export::pool::ExportMatch;
+use allaganeye_core::export::schema::{ExportError, ExportResult, ProgressEvent};
+use allaganeye_core::ffmpeg_path::{find_ffmpeg, find_ffprobe};
 use allaganeye_core::highlights::scoring::Highlight;
+use serde_json::Value;
+
+fn slot(slot_index: usize, encoder_kind: H264Encoder) -> EncoderSlot {
+    EncoderSlot {
+        slot_index,
+        encoder_kind,
+        display_label: format!("slot-{slot_index}"),
+    }
+}
+
+fn match_entry(index: usize, start: f64, end: f64, vf: Option<&str>) -> ExportMatch {
+    ExportMatch {
+        index,
+        start,
+        end,
+        type_label: "ko".into(),
+        video_filter: vf.map(ToString::to_string),
+    }
+}
+
+fn top_level_mp4_atoms(bytes: &[u8]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut pos = 0usize;
+    while pos + 8 <= bytes.len() {
+        let size = u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]])
+            as usize;
+        let kind = String::from_utf8_lossy(&bytes[pos + 4..pos + 8]).into_owned();
+        out.push(kind);
+        if size < 8 {
+            break;
+        }
+        pos = pos.saturating_add(size);
+    }
+    out
+}
+
+fn assert_no_partials(dir: &Path) {
+    let leftovers: Vec<String> = fs::read_dir(dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with(".allaganeye-part."))
+        .collect();
+    assert!(leftovers.is_empty(), "leftover temp files: {leftovers:?}");
+}
+
+fn has_libx264(ffmpeg: &Path) -> bool {
+    Command::new(ffmpeg)
+        .args(["-hide_banner", "-encoders"])
+        .output()
+        .is_ok_and(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).contains("libx264"))
+}
 
 fn clip(index: usize, match_index: i64, start: f64, end: f64, event_indexes: Vec<usize>) -> Clip {
     Clip {
@@ -567,4 +624,485 @@ fn run_single_attempt_in_dir_runs_inside_current_dir() {
         fs::read_to_string(dir.path().join("relative_marker.txt")).unwrap(),
         "ok"
     );
+}
+
+#[test]
+fn digest_stage1_abort_returns_exit1_vs_user_cancel_returns_cancelled() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("src.mp4");
+    fs::write(&src, b"src").unwrap();
+    let digest = dir.path().join("digest.mp4");
+    let matches = vec![
+        match_entry(1, 0.0, 10.0, None),
+        match_entry(2, 20.0, 30.0, None),
+    ];
+    let slots = vec![slot(0, H264Encoder::Libx264), slot(1, H264Encoder::Libx264)];
+    let cfg = DigestConfig {
+        source_video: &src,
+        output_dir: dir.path(),
+        digest_path: &digest,
+        codec: "h264",
+        keep_clips: false,
+        keep_clip_paths: &[],
+    };
+
+    // Internal Stage 1 FFmpeg failure -> cancelled: false (exit 1), Stage 2 never runs, no temp leftovers
+    let cancel = AtomicBool::new(false);
+    let concat_calls = AtomicUsize::new(0);
+    let events = Mutex::new(Vec::new());
+    let summary = export_digest_with_hooks(
+        &matches,
+        &slots,
+        &cfg,
+        OsStr::new("ffmpeg"),
+        |ev| events.lock().unwrap().push(ev),
+        &cancel,
+        |req, partial, _p, _fb, stop| {
+            fs::write(partial, b"tmp").unwrap();
+            if req.start == 0.0 {
+                return Err(ExportError::new("ffmpeg.exit_failed", "boom", None::<&str>));
+            }
+            for _ in 0..50 {
+                if stop.load(Ordering::Acquire) {
+                    return Err(ExportError::new("cancelled", "stopped", None::<&str>));
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Ok(ExportResult {
+                match_index: 0,
+                output_path: partial.to_path_buf(),
+                duration_ms: 5,
+                encoder_used: "libx264".into(),
+                fallback_from: None,
+            })
+        },
+        |_args, _cwd, _dur, _p, _c| {
+            concat_calls.fetch_add(1, Ordering::SeqCst);
+            Ok(AttemptOutcome {
+                returncode: 0,
+                stderr_tail: String::new(),
+            })
+        },
+    )
+    .unwrap();
+    assert_eq!(summary.success, 0);
+    assert_eq!(summary.failure, 1);
+    assert!(!summary.cancelled);
+    assert_eq!(concat_calls.load(Ordering::SeqCst), 0);
+    assert!(!digest.exists());
+    assert_no_partials(dir.path());
+    assert!(events
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|e| e.payload()["type"] != "result"));
+
+    // User cancel -> cancelled: true (exit 130)
+    let user_cancel = AtomicBool::new(true);
+    let summary2 = export_digest_with_hooks(
+        &matches,
+        &slots,
+        &cfg,
+        OsStr::new("ffmpeg"),
+        |_| {},
+        &user_cancel,
+        |_req, partial, _p, _fb, _stop| {
+            fs::write(partial, b"tmp").unwrap();
+            Ok(ExportResult {
+                match_index: 0,
+                output_path: partial.to_path_buf(),
+                duration_ms: 1,
+                encoder_used: "libx264".into(),
+                fallback_from: None,
+            })
+        },
+        |_args, _cwd, _dur, _p, _c| {
+            Ok(AttemptOutcome {
+                returncode: 0,
+                stderr_tail: String::new(),
+            })
+        },
+    )
+    .unwrap();
+    assert!(summary2.cancelled);
+    assert_eq!(summary2.success, 0);
+    assert_no_partials(dir.path());
+}
+
+#[test]
+fn digest_mid_stage1_user_cancel_propagates_via_monitor_thread() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("src.mp4");
+    fs::write(&src, b"src").unwrap();
+    let digest = dir.path().join("digest.mp4");
+    let matches = vec![match_entry(1, 0.0, 10.0, None)];
+    let slots = vec![slot(0, H264Encoder::Libx264)];
+    let cfg = DigestConfig {
+        source_video: &src,
+        output_dir: dir.path(),
+        digest_path: &digest,
+        codec: "h264",
+        keep_clips: false,
+        keep_clip_paths: &[],
+    };
+
+    let user_cancel = std::sync::Arc::new(AtomicBool::new(false));
+    let flipper_flag = std::sync::Arc::clone(&user_cancel);
+    let concat_calls = AtomicUsize::new(0);
+    let flipper = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(30));
+        flipper_flag.store(true, Ordering::Release);
+    });
+
+    let started = std::time::Instant::now();
+    let summary = export_digest_with_hooks(
+        &matches,
+        &slots,
+        &cfg,
+        OsStr::new("ffmpeg"),
+        |_| {},
+        &user_cancel,
+        |_req, partial, _p, _fb, stop| {
+            fs::write(partial, b"tmp").unwrap();
+            for _ in 0..400 {
+                if stop.load(Ordering::Acquire) {
+                    return Err(ExportError::new("cancelled", "stopped", None::<&str>));
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Ok(ExportResult {
+                match_index: 0,
+                output_path: partial.to_path_buf(),
+                duration_ms: 1,
+                encoder_used: "libx264".into(),
+                fallback_from: None,
+            })
+        },
+        |_args, _cwd, _dur, _p, _c| {
+            concat_calls.fetch_add(1, Ordering::SeqCst);
+            Ok(AttemptOutcome {
+                returncode: 0,
+                stderr_tail: String::new(),
+            })
+        },
+    )
+    .unwrap();
+    flipper.join().unwrap();
+
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "monitor must wake worker promptly"
+    );
+    assert!(summary.cancelled);
+    assert_eq!(summary.success, 0);
+    assert_eq!(concat_calls.load(Ordering::SeqCst), 0);
+    assert!(!digest.exists());
+    assert_no_partials(dir.path());
+}
+
+#[test]
+fn digest_mixed_encoders_reencodes_and_keep_clips_defers_publish_and_cleans_before_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("src.mp4");
+    fs::write(&src, b"src").unwrap();
+    let digest = dir.path().join("digest.mp4");
+    let kept = vec![dir.path().join("c1.mp4"), dir.path().join("c2.mp4")];
+    let matches = vec![
+        match_entry(1, 0.0, 5.0, None),
+        match_entry(2, 10.0, 15.0, None),
+    ];
+    let slots = vec![slot(0, H264Encoder::Nvenc)];
+    let cfg = DigestConfig {
+        source_video: &src,
+        output_dir: dir.path(),
+        digest_path: &digest,
+        codec: "h264",
+        keep_clips: true,
+        keep_clip_paths: &kept,
+    };
+
+    let cancel = AtomicBool::new(false);
+    let calls = AtomicUsize::new(0);
+    let events: Mutex<Vec<(ProgressEvent, usize)>> = Mutex::new(Vec::new());
+    let out_dir = dir.path().to_path_buf();
+    let count_partials = || {
+        fs::read_dir(&out_dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with(".allaganeye-part.")
+            })
+            .count()
+    };
+
+    let summary = export_digest_with_hooks(
+        &matches,
+        &slots,
+        &cfg,
+        OsStr::new("ffmpeg"),
+        |ev| events.lock().unwrap().push((ev, count_partials())),
+        &cancel,
+        |req, partial, _p, _fb, _stop| {
+            let n = calls.fetch_add(1, Ordering::SeqCst);
+            fs::write(partial, format!("seg-{n}").as_bytes()).unwrap();
+            let enc = if req.encoder == H264Encoder::Libx264 || n == 0 {
+                "libx264"
+            } else {
+                "h264_nvenc"
+            };
+            Ok(ExportResult {
+                match_index: 0,
+                output_path: partial.to_path_buf(),
+                duration_ms: 10,
+                encoder_used: enc.into(),
+                fallback_from: None,
+            })
+        },
+        |args, cwd, _dur, progress, _c| {
+            assert_eq!(cwd, dir.path());
+            let idx = args.iter().position(|a| a == "-i").unwrap();
+            let list_name = args[idx + 1].to_string_lossy();
+            assert!(list_name.starts_with(".allaganeye-part.digest-list."));
+            let digest_rel = args.last().unwrap().to_string_lossy();
+            fs::write(cwd.join(digest_rel.as_ref()), b"digest-bytes").unwrap();
+            progress(50.0, "encoding");
+            Ok(AttemptOutcome {
+                returncode: 0,
+                stderr_tail: String::new(),
+            })
+        },
+    )
+    .unwrap();
+
+    assert_eq!(
+        (summary.success, summary.failure, summary.cancelled),
+        (3, 0, false)
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 3); // 2 initial + 1 libx264 re-encode
+    assert!(kept[0].exists() && kept[1].exists() && digest.exists());
+    assert_no_partials(dir.path());
+
+    let evs = events.lock().unwrap();
+    let results: Vec<_> = evs
+        .iter()
+        .filter(|(e, _)| e.payload()["type"] == "result")
+        .collect();
+    assert_eq!(results.len(), 3);
+    assert_eq!(results[0].0.payload()["encoder_used"], "libx264");
+    assert_eq!(results[1].0.payload()["encoder_used"], "libx264");
+    assert_eq!(results[2].0.payload()["match_index"], 0);
+    assert_eq!(results[2].0.payload()["encoder_used"], "concat_copy");
+    assert_eq!(
+        results[2].1, 0,
+        "all temp files must be deleted before final digest result event"
+    );
+    assert!(evs
+        .iter()
+        .any(|(e, _)| e.payload()["type"] == "fallback"
+            && e.payload()["fallback_from"] == "h264_nvenc"));
+    assert!(evs
+        .iter()
+        .any(|(e, _)| e.payload()["type"] == "progress" && e.payload()["stage"] == "concat"));
+}
+
+#[test]
+fn digest_mixed_encoder_reencode_failure_cleans_up_and_locked_target_emits_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = dir.path().join("src.mp4");
+    fs::write(&src, b"src").unwrap();
+    let digest = dir.path().join("digest.mp4");
+    let matches = vec![
+        match_entry(1, 0.0, 5.0, None),
+        match_entry(2, 10.0, 15.0, None),
+    ];
+    let slots = vec![slot(0, H264Encoder::Nvenc)];
+    let cfg = DigestConfig {
+        source_video: &src,
+        output_dir: dir.path(),
+        digest_path: &digest,
+        codec: "h264",
+        keep_clips: false,
+        keep_clip_paths: &[],
+    };
+
+    let cancel = AtomicBool::new(false);
+    let calls = AtomicUsize::new(0);
+    let summary = export_digest_with_hooks(
+        &matches,
+        &slots,
+        &cfg,
+        OsStr::new("ffmpeg"),
+        |_| {},
+        &cancel,
+        |req, partial, _p, _fb, _stop| {
+            let n = calls.fetch_add(1, Ordering::SeqCst);
+            if req.encoder == H264Encoder::Libx264 {
+                return Err(ExportError::new(
+                    "ffmpeg.exit_failed",
+                    "Unknown encoder 'libx264'",
+                    None::<&str>,
+                ));
+            }
+            fs::write(partial, b"seg").unwrap();
+            let enc = if n == 0 { "libx264" } else { "h264_nvenc" };
+            Ok(ExportResult {
+                match_index: 0,
+                output_path: partial.to_path_buf(),
+                duration_ms: 1,
+                encoder_used: enc.into(),
+                fallback_from: None,
+            })
+        },
+        |_a, _c, _d, _p, _k| panic!("concat must not run"),
+    )
+    .unwrap();
+    assert_eq!(
+        (summary.success, summary.failure, summary.cancelled),
+        (0, 1, false)
+    );
+    assert!(!digest.exists());
+    assert_no_partials(dir.path());
+
+    // Locked/unwritable digest target (directory at target path) emits output.locked at match_index 0
+    fs::create_dir(&digest).unwrap();
+    let events = Mutex::new(Vec::new());
+    let locked_summary = export_digest_with_hooks(
+        &matches,
+        &slots,
+        &cfg,
+        OsStr::new("ffmpeg"),
+        |ev| events.lock().unwrap().push(ev),
+        &cancel,
+        |_r, _p, _pr, _f, _s| panic!("Stage 1 must not start"),
+        |_a, _c, _d, _p, _k| panic!("Stage 2 must not start"),
+    )
+    .unwrap();
+    assert_eq!(
+        (
+            locked_summary.success,
+            locked_summary.failure,
+            locked_summary.cancelled
+        ),
+        (0, 1, false)
+    );
+    assert!(events
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|e| e.payload()["match_index"] == 0 && e.payload()["error_kind"] == "output.locked"));
+
+    // Stale .part.txt cleanup (> 1 hour)
+    let stale_txt = dir
+        .path()
+        .join(".allaganeye-part.digest-list.0123456789ab.part.txt");
+    fs::write(&stale_txt, b"stale").unwrap();
+    let future = SystemTime::now() + Duration::from_secs(7200);
+    cleanup_stale_partials_at(&dir.path().join("digest-list.txt"), Some(&src), future);
+    assert!(!stale_txt.exists());
+}
+
+#[test]
+fn digest_ffmpeg_e2e_faststart_quote_longpath_audioless_and_vertical() {
+    let (Ok(ffmpeg), Ok(ffprobe)) = (find_ffmpeg(), find_ffprobe()) else {
+        return;
+    };
+    if !has_libx264(&ffmpeg) {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let deep_out = dir
+        .path()
+        .join("nested_alpha_segment_0123456789")
+        .join("nested_beta_segment_0123456789")
+        .join("nested_gamma_segment_0123456789");
+    fs::create_dir_all(&deep_out).unwrap();
+    let src = dir.path().join("source.mp4");
+    let st = Command::new(&ffmpeg)
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=640x360:rate=60:duration=4",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-pix_fmt",
+            "yuv420p",
+        ])
+        .arg(&src)
+        .status()
+        .unwrap();
+    assert!(st.success());
+
+    let kept = vec![
+        deep_out.join("clip's_one.mp4"),
+        deep_out.join(if cfg!(windows) {
+            "clip_two.mp4"
+        } else {
+            "clip:two.mp4"
+        }),
+    ];
+    let digest = deep_out.join("final_digest.mp4");
+    let vf = "fps=30,split[bg][fg];[bg]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,gblur=sigma=6,scale=1080:1920,setsar=1[b];[fg]scale='min(1080,iw)':'min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1[f];[b][f]overlay=(W-w)/2:(H-h)/2,format=yuv420p";
+    let matches = vec![
+        match_entry(1, 0.0, 1.0, Some(vf)),
+        match_entry(2, 2.0, 3.0, Some(vf)),
+    ];
+    let slots = vec![slot(0, H264Encoder::Libx264)];
+    let cfg = DigestConfig {
+        source_video: &src,
+        output_dir: &deep_out,
+        digest_path: &digest,
+        codec: "h264",
+        keep_clips: true,
+        keep_clip_paths: &kept,
+    };
+    let cancel = AtomicBool::new(false);
+    let summary = export_digest(&matches, &slots, &cfg, |_| {}, &cancel).unwrap();
+    assert_eq!(
+        (summary.success, summary.failure, summary.cancelled),
+        (3, 0, false)
+    );
+    assert!(kept[0].exists() && kept[1].exists() && digest.exists());
+    assert_no_partials(&deep_out);
+
+    let atoms = top_level_mp4_atoms(&fs::read(&digest).unwrap());
+    let moov = atoms.iter().position(|a| a == "moov").expect("moov atom");
+    let mdat = atoms.iter().position(|a| a == "mdat").expect("mdat atom");
+    assert!(
+        moov < mdat,
+        "expected +faststart (moov before mdat), got {atoms:?}"
+    );
+
+    let probe = Command::new(&ffprobe)
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration:stream=width,height,avg_frame_rate",
+            "-of",
+            "json",
+        ])
+        .arg(&digest)
+        .output()
+        .unwrap();
+    assert!(probe.status.success());
+    let val: Value = serde_json::from_slice(&probe.stdout).unwrap();
+    let dur: f64 = val["format"]["duration"].as_str().unwrap().parse().unwrap();
+    assert!((dur - 2.0).abs() < 0.35, "unexpected digest duration {dur}");
+    assert_eq!(val["streams"][0]["width"], 1080);
+    assert_eq!(val["streams"][0]["height"], 1920);
+    let rate = val["streams"][0]["avg_frame_rate"].as_str().unwrap();
+    let fps = match rate.split_once('/') {
+        Some((n, d)) => n.parse::<f64>().unwrap() / d.parse::<f64>().unwrap(),
+        None => rate.parse::<f64>().unwrap(),
+    };
+    assert!((fps - 30.0).abs() < 0.5, "expected ~30fps, got {fps}");
 }

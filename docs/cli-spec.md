@@ -666,7 +666,9 @@ CLI 側が算出する（GUI はこれを表示するだけで再計算しない
 
 ```bash
 allaganeye clips <metadata.json> [-o DIR] [--pre SEC] [--post SEC] [--gap SEC]
-                 [--codec copy|h264] [--name-pattern PATTERN] [--concurrency N]
+                 [--codec copy|h264] [--resolution MODE] [--fps CAP]
+                 [--digest] [--digest-name FILE] [--digest-order ORDER] [--keep-clips]
+                 [--name-pattern PATTERN] [--concurrency N]
                  [--event-index N ...] [--rank] [--top N] [--window SEC]
                  [--expected-mtime MS] [--overwrite] [--json] [--quiet]
 ```
@@ -686,6 +688,12 @@ allaganeye clips <metadata.json> [-o DIR] [--pre SEC] [--post SEC] [--gap SEC]
 | `--post SEC` | `10` | イベント終端の何秒後まで切り抜くか（同上） |
 | `--gap SEC` | `0` | `max(gap, pre + post)` 秒を束ね幅にする。既定 0 では「前後マージン込みで重なる」イベントだけが束ねられるので、広くまとめたいときだけ上げる（0 以上の有限値） |
 | `--codec MODE` | `copy` | `copy` = 無劣化（キーフレーム丸め）/ `h264` = 再エンコード（NVENC・QSV・AMF・libx264 を自動選択し、失敗時は libx264 へ fallback）。`copy` / `h264` 以外は **exit 5** |
+| `--resolution MODE` | `original` | `--codec h264` 時の出力解像度（`original` / `1080p` / `720p` / `1080x1920`）。`1080p`・`720p` は拡大なし・アスペクト比維持（`force_divisible_by=2`）、`1080x1920` は縦長 9:16（上下ぼかし背景・前景拡大なし）。正方画素（`SAR 1:1`）前提。`--codec copy` と非 `original` の併用、または未知の値は **exit 5** |
+| `--fps CAP` | `original` | `--codec h264` 時の出力 fps 上限（`original` / `60` / `30`）。`metadata.source_fps` が上限以下の場合（`60` で欠落・不正値の場合を含む）はフレーム重複を防ぐため `fps=` フィルタを省略し、適用時は `scale` / `split` の前段に配置する。`--codec copy` と非 `original` の併用、または未知の値は **exit 5** |
+| `--digest` | `false` | 計画されたクリップを 2 段構成（Stage 1 並列セグメント生成・単一エンコーダ保証 → Stage 2 `concat -safe 0 -c copy -movflags +faststart`）で 1 本の MP4 に結合する。既定では一時セグメントと concat リスト（`.allaganeye-part.*.part.txt`）は公開後、`result` 行送信前に削除される。`--event-index` と併用可。0 件時は空ファイルを作らず **exit 0** |
+| `--digest-name FILE` | `digest.mp4` | ダイジェスト出力ファイル名（`--digest` 必須）。トークンは `{date}`（UTC `YYYY-MM-DD`）/ `{codec}` / `{resolution}`（単一パス置換、未知トークンはそのまま残る）。パス区切り・非 `.mp4` 拡張子・空白/ドットのみのステム・255 UTF-16 単位超・`\0`/`\r`/`\n`・脱出・元動画上書き・予約一時名・Windows 禁止文字/制御文字/予約デバイス名・`--keep-clips` 個別クリップとの衝突は **exit 5** |
+| `--digest-order ORDER` | `chronological` | ダイジェスト内の結合順（`chronological` / `score`、`--digest` 必須）。`clip.index` は振り直さない。`--rank` / `--top` 未指定の `score` では `metadata.highlights[]`（無い場合は `events[]` から既定窓 ±10 秒で算出）から最大スコアを算出して並べる。未知の値は **exit 5** |
+| `--keep-clips` | `false` | `--digest` 実行時も個別クリップを削除せず残す（`--digest` 必須）。Stage 1 の単一エンコーダ照合・再エンコード完了後に公開および `result` 送信が行われる（個別クリップは既存どおり `+faststart` なし） |
 | `--name-pattern PATTERN` | `clip_{idx:03}_{type}_{start}.mp4` | 出力名。トークンは `{idx}` / `{idx:03}` / `{type}` / `{start}` / `{date}`。`output-dir` の外へ抜ける名前 / 元動画と同じファイル / 衝突 / 解決不能パス / Windows の `:`・末尾のドットや空白・`.`/`..` 以外のドットや空白だけの要素 / 一時ファイルの予約名 (`.allaganeye-part.<名前>.<12桁hex>.part<suffix>`) は **exit 5**（export の `--name-pattern` の表 a〜f と同一） |
 | `--concurrency N` | (なし = 全スロット) | `--codec h264` の並列数（1 以上。`copy` は常に 1） |
 | `--event-index N` | (なし = 全クリップ) | `events[]` の **1 始まりの位置**を指定し、そのイベントを含むクリップだけ書き出す（繰り返し指定可。GUI の「選択した 1 件だけ切り抜く」用）。`--rank` / `--top` と併用すると、そのイベントを含む**ハイライト単位のクリップ**を rank の番号を保って書き出す（`--window` とは併用不可、**exit 5**）。1 未満は **exit 5**。どのクリップにも含まれない索引だけを指定すると 0 件（**exit 0**）で、原因（`events[]` の範囲外 / 無効なイベント / 試合外 / 上位 N に含まれない / 計画に含まれない）を区別して表示する |
@@ -721,18 +729,23 @@ note: 1 event(s) in the same highlight fall outside the manual range of clip 001
 
 `--json` モードは `export` と同じ行（`partial` / `progress` / `result` / `error` / `fallback` / `summary`）を出す。
 `match_index` は**クリップ番号**（1 始まりの計画順。`--event-index` で絞り込んでも
-番号は飛んでよいので振り直さない）。計画段階の失敗は
-`{"type":"error","message":"..."}` を 1 行出してから exit code を返す。
+番号は飛んでよいので振り直さない）。`--digest` 時の Stage 2（結合・一時 concat リスト・
+ロック検査）は `match_index: 0` で通知され、進捗は `stage: "concat"`、成功時は
+`encoder_used: "concat_copy"` が返される（`--keep-clips` 無効時は Stage 1 の一時セグメントに対して
+`result` 行を送信しない）。人間向け出力では Stage 2 が `[OK] digest <duration> -> <path> (<codec>[, <resolution>][, <fps>fps])` /
+`[FAIL] digest -> <path>: <reason>` と整形される（括弧内は `original` と未適用の `fps` を省略）。
+計画段階の失敗は `{"type":"error","message":"..."}` を 1 行出してから exit code を返す
+（`--overwrite` 時の既存ダイジェスト `output.locked` 失敗は `match_index: 0` の `error` 行（`{"type":"error",...}`）+ `summary` を出力して **exit 1** で終了する）。
 
 ### Exit Codes
 
 | コード | 意味 |
 | --- | --- |
 | 0 | 正常終了（クリップ 0 件でも 0） |
-| 1 | 1 本以上のクリップの書き出しに失敗 |
+| 1 | 1 本以上のクリップまたはダイジェストの書き出しに失敗（`--overwrite` 時の `output.locked` を含む） |
 | 2 | 入力エラー（`metadata.json` 不在 / `source` 不在 / `events` が無い / `source` 動画が見つからない） |
 | 3 | ffmpeg / ffprobe エラー（全クリップが失敗した場合は 1） |
-| 5 | 設定値不正（`--pre` / `--post` / `--gap` が負値・非有限 / `--codec` が未知 / `--concurrency` < 1 / `--event-index` < 1 / `--name-pattern` が出力先の外を指す / 同一ファイルに衝突 / 既存出力があり `--overwrite` 未指定 / 出力フォルダを作成できない） |
+| 5 | 設定値不正（`--pre` / `--post` / `--gap` が負値・非有限 / `--codec`・`--resolution`・`--fps`・`--digest-order` が未知 / `--codec copy` と非 `original` の `--resolution`・`--fps` 併用 / `--digest` なしの `--digest-name`・`--digest-order`・`--keep-clips` / `--concurrency` < 1 / `--event-index` < 1 / `--name-pattern`・`--digest-name` がサンドボックス違反・衝突・非 `.mp4`・制御文字を含む / 既存出力があり `--overwrite` 未指定 / 出力フォルダを作成できない） |
 | 6 | `--expected-mtime` と実 mtime の不一致（読み取り中に外部変更された場合も含む） |
 | 130 | SIGINT（Ctrl+C）によるキャンセル |
 
