@@ -1,6 +1,8 @@
 //! Tier 1 unit tests for `allaganeye-obs-core` foundations (`config`, `detector`, `host`).
 
+use std::ffi::{CStr, CString};
 use std::fs;
+use std::os::raw::c_char;
 use std::path::{Path, PathBuf};
 
 use std::sync::{Arc, Mutex};
@@ -14,6 +16,12 @@ use allaganeye_obs_core::config::{
 use allaganeye_obs_core::detector::{
     compute_mean_brightness_y800, summarize_latency_us, LiveDetectorConfig, LiveDetectorWorker,
     LiveMatchBoundary, LiveMatchState,
+};
+use allaganeye_obs_core::ffi::{
+    ae_obs_cancel_all, ae_obs_create, ae_obs_destroy, ae_obs_free_string, ae_obs_get_config_json,
+    ae_obs_get_metrics_json, ae_obs_get_state_json, ae_obs_on_recording_start,
+    ae_obs_on_recording_stop, ae_obs_process_file_json, ae_obs_push_frame_y800,
+    ae_obs_record_callback_us, ae_obs_set_config_json, ae_obs_take_pending_chapters_json,
 };
 use allaganeye_obs_core::host::{
     resolve_bundled_tools, BundledTools, CliRunSpec, JobCancellation, ObsHost, Option3CutMetric,
@@ -827,5 +835,175 @@ fn session_integrity_chapters_option3_cut_routes_and_fallback_notice() {
             .clone();
         assert!(detect_args.iter().any(|a| a == flag));
         assert!(!detect_args.iter().any(|a| a == "--live-samples"));
+    }
+}
+
+#[test]
+fn ffi_lifecycle_validation_chapters_and_null_safety() {
+    unsafe {
+        // Null-pointer safety for every C-ABI entrypoint.
+        ae_obs_destroy(std::ptr::null_mut());
+        ae_obs_free_string(std::ptr::null_mut());
+        ae_obs_on_recording_start(std::ptr::null_mut(), std::ptr::null());
+        ae_obs_on_recording_stop(std::ptr::null_mut(), std::ptr::null(), 0, 0);
+        ae_obs_record_callback_us(std::ptr::null_mut(), 12);
+        ae_obs_cancel_all(std::ptr::null_mut());
+        assert!(!ae_obs_push_frame_y800(
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            1,
+            1,
+            1,
+            0
+        ));
+        assert!(ae_obs_get_config_json(std::ptr::null_mut()).is_null());
+        assert!(ae_obs_get_state_json(std::ptr::null_mut()).is_null());
+        assert!(ae_obs_get_metrics_json(std::ptr::null_mut()).is_null());
+        assert!(ae_obs_take_pending_chapters_json(std::ptr::null_mut()).is_null());
+
+        let bad_set = ae_obs_set_config_json(std::ptr::null_mut(), std::ptr::null());
+        let bad_set_v: Value =
+            serde_json::from_str(CStr::from_ptr(bad_set).to_str().unwrap()).unwrap();
+        assert_eq!(bad_set_v["ok"], false);
+        ae_obs_free_string(bad_set);
+
+        let bad_pf = ae_obs_process_file_json(std::ptr::null_mut(), std::ptr::null());
+        let bad_pf_v: Value =
+            serde_json::from_str(CStr::from_ptr(bad_pf).to_str().unwrap()).unwrap();
+        assert_eq!(bad_pf_v["ok"], false);
+        ae_obs_free_string(bad_pf);
+
+        let dir = tempfile::tempdir().unwrap();
+        let pd = CString::new(dir.path().to_str().unwrap()).unwrap();
+        let cp = CString::new(dir.path().join("config.json").to_str().unwrap()).unwrap();
+        let h = ae_obs_create(pd.as_ptr(), cp.as_ptr());
+        assert!(!h.is_null());
+
+        // Null and invalid UTF-8 string inputs return ok=false.
+        let bad_utf8: [u8; 2] = [0xff, 0x00];
+        for ptr in [std::ptr::null(), bad_utf8.as_ptr() as *const c_char] {
+            let r_s = ae_obs_set_config_json(h, ptr);
+            let r_sv: Value = serde_json::from_str(CStr::from_ptr(r_s).to_str().unwrap()).unwrap();
+            assert_eq!(r_sv["ok"], false);
+            ae_obs_free_string(r_s);
+
+            let r_p = ae_obs_process_file_json(h, ptr);
+            let r_pv: Value = serde_json::from_str(CStr::from_ptr(r_p).to_str().unwrap()).unwrap();
+            assert_eq!(r_pv["ok"], false);
+            ae_obs_free_string(r_p);
+        }
+
+        // Rejected config patch leaves defaults intact.
+        let patch_bad = CString::new(r#"{"mode":"option2"}"#).unwrap();
+        let r_bad = ae_obs_set_config_json(h, patch_bad.as_ptr());
+        let r_bad_v: Value = serde_json::from_str(CStr::from_ptr(r_bad).to_str().unwrap()).unwrap();
+        assert_eq!(r_bad_v["ok"], false);
+        ae_obs_free_string(r_bad);
+
+        let patch_ok = CString::new(
+            r#"{"auto_process":false,"mode":"option3","add_chapters":true,"min_match_duration_s":2.0,"min_blackout_duration_s":1.0}"#,
+        )
+        .unwrap();
+        let r_ok = ae_obs_set_config_json(h, patch_ok.as_ptr());
+        let r_ok_v: Value = serde_json::from_str(CStr::from_ptr(r_ok).to_str().unwrap()).unwrap();
+        assert_eq!(r_ok_v["ok"], true);
+        assert_eq!(r_ok_v["config"]["add_chapters"], true);
+        ae_obs_free_string(r_ok);
+
+        let mp4 = CString::new(dir.path().join("cap.mp4").to_str().unwrap()).unwrap();
+        ae_obs_on_recording_start(h, mp4.as_ptr());
+
+        // Invalid geometry and oversized frame (>64 MiB) return false before reading plane_data.
+        let frame = vec![140u8; 16 * 16];
+        let dark = vec![5u8; 16 * 16];
+        assert!(!ae_obs_push_frame_y800(h, std::ptr::null(), 16, 16, 16, 0));
+        assert!(!ae_obs_push_frame_y800(h, frame.as_ptr(), 0, 16, 16, 0));
+        assert!(!ae_obs_push_frame_y800(h, frame.as_ptr(), 16, 0, 16, 0));
+        assert!(!ae_obs_push_frame_y800(h, frame.as_ptr(), 16, 16, 8, 0));
+        assert!(!ae_obs_push_frame_y800(
+            h,
+            frame.as_ptr(),
+            16384,
+            16384,
+            16384,
+            0
+        ));
+        // Real 1080p Y800 frame (2,073,600 B) passes MAX_Y800_FRAME_BYTES (kills * -> + mutants).
+        let hd = vec![140u8; 1920 * 1080];
+        assert!(ae_obs_push_frame_y800(h, hd.as_ptr(), 1920, 1080, 1920, 0));
+        std::thread::sleep(Duration::from_millis(5));
+
+        for s in 0..=3u64 {
+            assert!(ae_obs_push_frame_y800(
+                h,
+                frame.as_ptr(),
+                16,
+                16,
+                16,
+                s * 1_000_000_000
+            ));
+            ae_obs_record_callback_us(h, 15);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(ae_obs_push_frame_y800(
+            h,
+            dark.as_ptr(),
+            16,
+            16,
+            16,
+            4 * 1_000_000_000
+        ));
+        std::thread::sleep(Duration::from_millis(5));
+        assert!(ae_obs_push_frame_y800(
+            h,
+            dark.as_ptr(),
+            16,
+            16,
+            16,
+            5 * 1_000_000_000
+        ));
+        ae_obs_on_recording_stop(h, mp4.as_ptr(), 0, 6);
+
+        let ch_ptr = ae_obs_take_pending_chapters_json(h);
+        let ch: Value = serde_json::from_str(CStr::from_ptr(ch_ptr).to_str().unwrap()).unwrap();
+        assert_eq!(ch.as_array().unwrap().len(), 1);
+        ae_obs_free_string(ch_ptr);
+
+        let st_ptr = ae_obs_get_state_json(h);
+        let st_v: Value = serde_json::from_str(CStr::from_ptr(st_ptr).to_str().unwrap()).unwrap();
+        assert!(st_v["mode_fallback_notice"].is_string());
+        ae_obs_free_string(st_ptr);
+
+        let cfg_ptr = ae_obs_get_config_json(h);
+        assert!(CStr::from_ptr(cfg_ptr)
+            .to_str()
+            .unwrap()
+            .contains("\"add_chapters\":true"));
+        ae_obs_free_string(cfg_ptr);
+
+        let m_ptr = ae_obs_get_metrics_json(h);
+        let m_v: Value = serde_json::from_str(CStr::from_ptr(m_ptr).to_str().unwrap()).unwrap();
+        assert_eq!(m_v["sessions"][0]["live"]["callback_latency"]["count"], 4);
+        ae_obs_free_string(m_ptr);
+
+        // process_file rejects .txt, accepts existing .mkv while recording is active (stays deferred).
+        let pf_bad = CString::new(dir.path().join("nope.txt").to_str().unwrap()).unwrap();
+        let pf_ptr = ae_obs_process_file_json(h, pf_bad.as_ptr());
+        let pf_v: Value = serde_json::from_str(CStr::from_ptr(pf_ptr).to_str().unwrap()).unwrap();
+        assert_eq!(pf_v["ok"], false);
+        ae_obs_free_string(pf_ptr);
+
+        let ok_mkv_path = dir.path().join("queued.mkv");
+        fs::write(&ok_mkv_path, b"dummy").unwrap();
+        let ok_mkv = CString::new(ok_mkv_path.to_str().unwrap()).unwrap();
+        ae_obs_on_recording_start(h, ok_mkv.as_ptr());
+        let pf_ok = ae_obs_process_file_json(h, ok_mkv.as_ptr());
+        let pf_ok_v: Value = serde_json::from_str(CStr::from_ptr(pf_ok).to_str().unwrap()).unwrap();
+        assert_eq!(pf_ok_v["ok"], true);
+        assert_eq!(pf_ok_v["job_id"], 1);
+        ae_obs_free_string(pf_ok);
+
+        ae_obs_cancel_all(h);
+        ae_obs_destroy(h);
     }
 }
