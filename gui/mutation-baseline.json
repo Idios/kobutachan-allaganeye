@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-27T09:20:04.080Z",
-  "head": "0f3504b6ec7aa4d3bef3ef0e70df033d799a8da6",
+  "completedAt": "2026-12-27T13:05:31.439Z",
+  "head": "2084b781dc0c7aebd9ef4145db411ebb67a72228",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 154,
-    "hash": "73b7772a2588cc171428a037a95a6606fadb4b7214cd01e86c310a33816a302b"
+    "hash": "f1d44977ccec5d3dec7be13bdccc2f86751d1008be3bdc1ebc740dda59629dcb"
   },
   "config": {
     "hash": "2a404f265567f7fe2c93ac442d2ed53ffdbd24536e98452ce121137bab21cb2e"
@@ -14,7 +14,7 @@
   "entries": [
     {
       "path": "mutator.accepted.json",
-      "sha256": "9ac81cb3c93ef5dcea0177c29569e4df03463c0f26a2a7026a70a0db96855646"
+      "sha256": "75cf15f5d4280886bdea2c2e0ae38e4463b911ac37aff1040165d8c585606f4e"
     },
     {
       "path": "mutator.config.ts",
@@ -394,15 +394,15 @@
     },
     {
       "path": "src/screens/ClipsScreen.module.css",
-      "sha256": "b02d676366172e24e6a521dad71fa241bcf2569948630554342bf1c4632bd815"
+      "sha256": "351d500896165384071e186f379ac9e9a6489f8dee6b2ee145d75d4f0943cd80"
     },
     {
       "path": "src/screens/ClipsScreen.test.tsx",
-      "sha256": "9dbac3d10fffcbee982257f19d21f3a4c7d638d845e9b00e9224dc7a811e1297"
+      "sha256": "2cd8deab97ef5797357374d8185d02509d555c2714936184b54938421a1487fe"
     },
     {
       "path": "src/screens/ClipsScreen.tsx",
-      "sha256": "e982d9b703e104b5c94de7a6ae57329899ff3173c0e62fa604cccdbe582da292"
+      "sha256": "1d0c9f9301379ccdbcb498b8ae72344779e2e93725e53c53ea8adfc33155298b"
     },
     {
       "path": "src/screens/CompleteScreen.module.css",
@@ -570,11 +570,11 @@
     },
     {
       "path": "src/state/clipsStore.test.ts",
-      "sha256": "9bada4ac053c8d42a7ba832fce91b6799b290d4a4340e09602f10ef9da829369"
+      "sha256": "bf0b3f9a4c9cbe08409322da408f181b45edf41484f9869398428fcd84acf2a3"
     },
     {
       "path": "src/state/clipsStore.ts",
-      "sha256": "a19a3b87de3f1047478afc69bc67b2c6bd7b7ff95d457c059b057ccd3b501de1"
+      "sha256": "fd3e08d78a3aed7b6b3fd3c333fe6f058e9734929f1a5f7ff91d02469697e8d4"
     },
     {
       "path": "src/state/errorStore.test.ts",
@@ -662,7 +662,7 @@
     },
     {
       "path": "src/types/tauri-bindings.generated.ts",
-      "sha256": "ec64979d92eb05ccb8c3ff4f1f50cd70c3c97fb44552d36f7afbeaaece2d9037"
+      "sha256": "51c3d243baecbba22fbf8436189a020897f1d46d61d1d8cff469abac83a859a4"
     },
     {
       "path": "src/utils/batchProgress.test.ts",
@@ -698,11 +698,11 @@
     },
     {
       "path": "src/utils/clipsHelpers.test.ts",
-      "sha256": "108e1dafe24123cc615455f294ac7c03b70e280b98a1cb6d40f73570aad1c1a9"
+      "sha256": "e313e9f7216f31b33c5e365a568cf4c6d018bbe627ff87bb0f75a610fe8a1d1f"
     },
     {
       "path": "src/utils/clipsHelpers.ts",
-      "sha256": "5e666de6805ec4d66fb07491a3266d6bf574cf0085ce469227dd0151bead61ab"
+      "sha256": "a65e9558132db6ce4c1911b7919d16d9b388014ee8b5f26cd2e16412ff1d3130"
     },
     {
       "path": "src/utils/detectOutputDir.test.ts",
@@ -810,10 +810,10 @@
     "Timeout": 12,
     "NoCoverage": 93
   },
-  "carriedFrom": "2026-12-26T10:02:28.352Z",
+  "carriedFrom": "2026-12-27T09:20:04.080Z",
   "gate": {
     "applied": true,
-    "base": "21007e7c7f7f058c32d7aeedd6bd41f2ce3890c4",
+    "base": "64d9f8af26ab726d05df01cdfc5b2711db0703d3",
     "source": "diff",
     "notice": null,
     "skippedReason": null
