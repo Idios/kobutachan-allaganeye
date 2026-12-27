@@ -1238,3 +1238,493 @@ describe('ClipRangeView', () => {
     15000,
   );
 });
+
+describe('ClipRangeView mutation coverage (#1303)', () => {
+  it('formats fmtDelta signs, < 0.05 rounding, exact 0.05 boundary, and diff spacing', () => {
+    // Case A: length -1.0, start +1.0, end +0.0
+    useAppStateStore.getState().setClipRange({
+      start: 3011,
+      end: 3031.5,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: { start: 3010, end: 3031.5, bundled: 1 },
+    });
+    const { unmount } = render(<ClipRangeView />);
+    const diffA = screen.getByTestId('clip-range-diff').textContent ?? '';
+    expect(diffA).toContain('長さ −1.0 秒');
+    expect(diffA).toContain('開始 +1.0 秒 ／ 終了 +0.0 秒');
+    expect(screen.getByTestId('clip-range-baseline').textContent).toContain('21.5 秒');
+    expect(screen.queryByTestId('clip-range-bundled')).toBeNull();
+    unmount();
+
+    // Case B: small negative (-0.04) rounds to +0.0, not −0.0
+    useAppStateStore.getState().setClipRange({
+      start: 3009.96,
+      end: 3032.5,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: { start: 3010, end: 3031.5, bundled: 1 },
+    });
+    const second = render(<ClipRangeView />);
+    const diffB = screen.getByTestId('clip-range-diff').textContent ?? '';
+    expect(diffB).toContain('長さ +1.0 秒');
+    expect(diffB).toContain('開始 +0.0 秒 ／ 終了 +1.0 秒');
+    second.unmount();
+
+    // Case C: exact |0.05| boundary formats as +0.1, not +0.0
+    useAppStateStore.getState().setClipRange({
+      start: 0.05,
+      end: 10,
+      matchIndex: 1,
+      position: 1,
+      baseline: { start: 0, end: 10, bundled: 1 },
+    });
+    render(<ClipRangeView />);
+    expect(screen.getByTestId('clip-range-diff').textContent).toContain('開始 +0.1 秒');
+  });
+
+  it('nudges by -0.1s, reacts to metadata event/match updates, and falls back to DEFAULT_FPS', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<ClipRangeView />);
+    await user.click(screen.getByRole('button', { name: 'clip in −0.1s' }));
+    expect(tcSeconds('IN ⸱ 開始')).toBeCloseTo(CLIP_START - 0.1, 2);
+
+    // event memo updates heading when signal_id changes
+    const meta = useMetadataStore.getState().metadata!;
+    act(() => {
+      useMetadataStore.setState({
+        metadata: {
+          ...meta,
+          events: [{ ...meta.events![0], signal_id: 'assist_indicator' }],
+        },
+      });
+    });
+    expect(screen.getByText('ASSIST の切り抜き範囲')).toBeInTheDocument();
+
+    // match memo updates lowerBound when match start_time changes
+    act(() => {
+      useMetadataStore.setState({
+        metadata: {
+          ...useMetadataStore.getState().metadata!,
+          matches: meta.matches.map((m) =>
+            m.index === MATCH_INDEX ? { ...m, start_time: 3005 } : m,
+          ),
+        },
+      });
+    });
+    await user.click(screen.getByRole('button', { name: 'clip in −10s' }));
+    expect(tcSeconds('IN ⸱ 開始')).toBeCloseTo(3005, 2);
+    unmount();
+
+    // source_fps=30 uses 30fps; negative source_fps falls back to DEFAULT_FPS (60)
+    const base = useMetadataStore.getState().metadata!;
+    useMetadataStore.setState({ metadata: { ...base, source_fps: 30 } });
+    const v30 = render(<ClipRangeView />);
+    expect((screen.getByLabelText('OUT ⸱ 終了 timecode') as HTMLInputElement).value).toBe('0:50:31.15');
+    v30.unmount();
+
+    useMetadataStore.setState({ metadata: { ...base, source_fps: -30 } });
+    render(<ClipRangeView />);
+    expect((screen.getByLabelText('OUT ⸱ 終了 timecode') as HTMLInputElement).value).toBe('0:50:31.30');
+  });
+
+  it('handles metadata-null sample gating, exact disabled tooltips, dirty note, and titles', () => {
+    // metadata: null, filePath: null, position: null -> unlinked reason, NOT sample reason
+    useMetadataStore.setState({ metadata: null, filePath: null, dirty: true });
+    selectClipRange(null);
+    const first = render(<ClipRangeView />);
+    expect(screen.getByRole('button', { name: 'clip in +1s' }).getAttribute('title')).toBe(
+      'metadata に保存されていないイベントは編集できません',
+    );
+    expect(screen.getByRole('button', { name: '自動範囲に戻す' }).getAttribute('title')).toBe(
+      'metadata に保存されていないイベントは編集できません',
+    );
+    expect(screen.getByText('クリップ の切り抜き範囲')).toBeInTheDocument();
+    expect(screen.getByTestId('clip-range-save-note').textContent).toContain(
+      ' 他の未保存の変更も一緒に保存されます。',
+    );
+    first.unmount();
+
+    // metadata: null, filePath: null, position: 1 -> editable true but filePath null disables save
+    selectClipRange(1);
+    const second = render(<ClipRangeView />);
+    expect(screen.getByRole('button', { name: 'この範囲を保存' })).toBeDisabled();
+    second.unmount();
+
+    // Sample mode (filePath: null, metadata non-null) tooltips + clean saveNote + unknown signal title
+    setupMetadata({ signal_id: 'custom_sig' });
+    useMetadataStore.setState({ filePath: null, dirty: false });
+    selectClipRange(1);
+    render(<ClipRangeView />);
+    expect(screen.getByText('custom_sig の切り抜き範囲')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'clip in +1s' }).getAttribute('title')).toBe(
+      'サンプル動画では保存できません',
+    );
+    expect(screen.getByRole('button', { name: '自動範囲に戻す' }).getAttribute('title')).toBe(
+      'サンプル動画では保存できません',
+    );
+    expect(screen.getByTestId('clip-range-save-note').textContent).not.toContain(
+      '他の未保存の変更も一緒に保存されます。',
+    );
+    expect(screen.queryByTestId('clip-range-dirty')).toBeNull();
+    expect(screen.getByRole('button', { name: 'この範囲を保存' }).textContent).toBe('⬦ この範囲を保存');
+    expect(screen.getByTestId('clip-range-active-edge').textContent).toContain('IN (開始)  ←→');
+  });
+
+  it('syncs OUT video currentTime and respects the > 0.001 seek deadband for IN and OUT', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<ClipRangeView />);
+    const outVideo = (await screen.findByLabelText('OUT ⸱ 終了 video')) as HTMLVideoElement;
+    await waitFor(() => expect(outVideo.currentTime).toBeCloseTo(CLIP_END, 2));
+    await user.click(screen.getByRole('button', { name: 'clip out +1s' }));
+    await waitFor(() => expect(outVideo.currentTime).toBeCloseTo(CLIP_END + 1, 2));
+    unmount();
+
+    // Exact 0.001 deadband: setter must NOT be called
+    useAppStateStore.getState().setClipRange({
+      start: 0.001,
+      end: 0.001,
+      matchIndex: 1,
+      position: 1,
+      baseline: null,
+    });
+    const second = render(<ClipRangeView />);
+    const inV1 = (await screen.findByLabelText('IN ⸱ 開始 video')) as HTMLVideoElement;
+    const outV1 = (await screen.findByLabelText('OUT ⸱ 終了 video')) as HTMLVideoElement;
+    const inSet1 = vi.fn();
+    const outSet1 = vi.fn();
+    Object.defineProperty(inV1, 'paused', { value: true, configurable: true });
+    Object.defineProperty(outV1, 'paused', { value: true, configurable: true });
+    Object.defineProperty(inV1, 'currentTime', { get: () => 0, set: inSet1, configurable: true });
+    Object.defineProperty(outV1, 'currentTime', { get: () => 0, set: outSet1, configurable: true });
+    invokeMock.mockResolvedValueOnce({ url: 'http://127.0.0.1:0/video/t2', token: 't2' });
+    act(() => {
+      useAppStateStore.getState().setSelectedVideoPath('C:/videos/re.mkv');
+    });
+    await waitFor(() => expect(inV1.getAttribute('src')).toBe('http://127.0.0.1:0/video/t2'));
+    expect(inSet1).not.toHaveBeenCalled();
+    expect(outSet1).not.toHaveBeenCalled();
+    second.unmount();
+
+    // Equal times (10 vs 10): kills `-` -> `+` mutation
+    useAppStateStore.getState().reset();
+    useAppStateStore.getState().setClipRange({
+      start: 10,
+      end: 10,
+      matchIndex: 1,
+      position: 1,
+      baseline: null,
+    });
+    render(<ClipRangeView />);
+    const inV2 = (await screen.findByLabelText('IN ⸱ 開始 video')) as HTMLVideoElement;
+    const outV2 = (await screen.findByLabelText('OUT ⸱ 終了 video')) as HTMLVideoElement;
+    const inSet2 = vi.fn();
+    const outSet2 = vi.fn();
+    Object.defineProperty(inV2, 'paused', { value: true, configurable: true });
+    Object.defineProperty(outV2, 'paused', { value: true, configurable: true });
+    Object.defineProperty(inV2, 'currentTime', { get: () => 10, set: inSet2, configurable: true });
+    Object.defineProperty(outV2, 'currentTime', { get: () => 10, set: outSet2, configurable: true });
+    invokeMock.mockResolvedValueOnce({ url: 'http://127.0.0.1:0/video/t3', token: 't3' });
+    act(() => {
+      useAppStateStore.getState().setSelectedVideoPath('C:/videos/re2.mkv');
+    });
+    await waitFor(() => expect(inV2.getAttribute('src')).toBe('http://127.0.0.1:0/video/t3'));
+    expect(inSet2).not.toHaveBeenCalled();
+    expect(outSet2).not.toHaveBeenCalled();
+  });
+
+  it('enforces exact applyStart/applyEnd match bounds, callback deps, and clears savedNotice on edits/reset/save', async () => {
+    const user = userEvent.setup();
+    // hi === lowerBound (2438.75) allows update; hi < lowerBound blocks it
+    useAppStateStore.getState().setClipRange({
+      start: 2435,
+      end: 2438.76,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: null,
+    });
+    const b1 = render(<ClipRangeView />);
+    await user.click(screen.getByRole('button', { name: 'clip in +0.1s' }));
+    expect(tcSeconds('IN ⸱ 開始')).toBeCloseTo(2438.75, 2);
+    b1.unmount();
+
+    useAppStateStore.getState().setClipRange({
+      start: 2435,
+      end: 2438.75,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: null,
+    });
+    const b2 = render(<ClipRangeView />);
+    await user.click(screen.getByRole('button', { name: 'clip in +0.1s' }));
+    expect(tcSeconds('IN ⸱ 開始')).toBeCloseTo(2435, 2);
+    b2.unmount();
+
+    // lo === upperBound (5021.25) allows update; lo > upperBound blocks it
+    useAppStateStore.getState().setClipRange({
+      start: 5021.24,
+      end: 5025,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: null,
+    });
+    const b3 = render(<ClipRangeView />);
+    await user.click(screen.getByRole('button', { name: 'clip out −0.1s' }));
+    expect(tcSeconds('OUT ⸱ 終了')).toBeCloseTo(5021.25, 2);
+    b3.unmount();
+
+    useAppStateStore.getState().setClipRange({
+      start: 5021.25,
+      end: 5025,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: null,
+    });
+    const b4 = render(<ClipRangeView />);
+    await user.click(screen.getByRole('button', { name: 'clip out −0.1s' }));
+    expect(tcSeconds('OUT ⸱ 終了')).toBeCloseTo(5025, 2);
+    b4.unmount();
+
+    // applyEnd keeps OUT at least startT + 0.01
+    useAppStateStore.getState().setClipRange({
+      start: 3010,
+      end: 3031.5,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: null,
+    });
+    const b5 = render(<ClipRangeView />);
+    const outMinus10 = screen.getByRole('button', { name: 'clip out −10s' });
+    await user.click(outMinus10);
+    await user.click(outMinus10);
+    await user.click(outMinus10);
+    const outInput = screen.getByLabelText('OUT ⸱ 終了 timecode') as HTMLInputElement;
+    expect(outInput.value).toBe(fmtPreciseTime(3010.01, FPS));
+    b5.unmount();
+
+    // useCallback deps: applyStart sees updated endT; applyEnd sees updated startT
+    useAppStateStore.getState().setClipRange({
+      start: 3010,
+      end: 3012,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: null,
+    });
+    const b6 = render(<ClipRangeView />);
+    await user.click(screen.getByRole('button', { name: 'clip out +10s' }));
+    await user.click(screen.getByRole('button', { name: 'clip in +10s' }));
+    expect(tcSeconds('IN ⸱ 開始')).toBeCloseTo(3020, 1);
+    b6.unmount();
+
+    useAppStateStore.getState().setClipRange({
+      start: 3010,
+      end: 3025,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: null,
+    });
+    const b6b = render(<ClipRangeView />);
+    await user.click(screen.getByRole('button', { name: 'clip in +10s' }));
+    await user.click(screen.getByRole('button', { name: 'clip out −10s' }));
+    expect(tcSeconds('OUT ⸱ 終了')).toBeCloseTo(3020, 1);
+    b6b.unmount();
+
+    // savedNotice clears on applyStart, applyEnd, handleReset, and start of handleSave (and awaits apply)
+    selectClipRange();
+    render(<ClipRangeView />);
+    const save = () => screen.getByRole('button', { name: 'この範囲を保存' });
+    await user.click(screen.getByRole('button', { name: 'clip in +1s' }));
+    await user.click(save());
+    await screen.findByTestId('clip-range-saved');
+
+    await user.click(screen.getByRole('button', { name: 'clip in +1s' }));
+    expect(screen.queryByTestId('clip-range-saved')).toBeNull();
+    await user.click(save());
+    await screen.findByTestId('clip-range-saved');
+
+    await user.click(screen.getByRole('button', { name: 'clip out +1s' }));
+    expect(screen.queryByTestId('clip-range-saved')).toBeNull();
+    await user.click(save());
+    await screen.findByTestId('clip-range-saved');
+
+    await user.click(screen.getByRole('button', { name: '自動範囲に戻す' }));
+    expect(screen.queryByTestId('clip-range-saved')).toBeNull();
+    await user.click(save());
+    await screen.findByTestId('clip-range-saved');
+
+    let resolveApply!: () => void;
+    applyMock.mockImplementationOnce(
+      () =>
+        new Promise<void>((res) => {
+          resolveApply = res;
+        }),
+    );
+    act(() => {
+      useMetadataStore.setState({ dirty: true });
+    });
+    await user.click(save());
+    expect(screen.queryByTestId('clip-range-saved')).toBeNull();
+    await act(async () => {
+      resolveApply();
+    });
+    await screen.findByTestId('clip-range-saved');
+  });
+
+  it('handles textarea/select guards, Space pause, preventDefault, pane toggling, and listener cleanup', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <>
+        <textarea data-testid="ext-ta" />
+        <select data-testid="ext-sel" />
+        <ClipRangeView />
+      </>,
+    );
+    const inVideo = (await screen.findByLabelText('IN ⸱ 開始 video')) as HTMLVideoElement;
+    const inPlay = vi.fn().mockResolvedValue(undefined);
+    const inPause = vi.fn();
+    inVideo.play = inPlay;
+    inVideo.pause = inPause;
+    Object.defineProperty(inVideo, 'paused', { value: false, configurable: true });
+
+    fireEvent.keyDown(screen.getByTestId('ext-ta'), { key: 'ArrowRight' });
+    fireEvent.keyDown(screen.getByTestId('ext-sel'), { key: 'ArrowRight' });
+    expect(tcSeconds('IN ⸱ 開始')).toBeCloseTo(CLIP_START, 1);
+
+    const aEv = new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true });
+    window.dispatchEvent(aEv);
+    expect(aEv.defaultPrevented).toBe(false);
+
+    const arrowEv = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
+    window.dispatchEvent(arrowEv);
+    expect(arrowEv.defaultPrevented).toBe(true);
+
+    const spaceEv = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    window.dispatchEvent(spaceEv);
+    expect(spaceEv.defaultPrevented).toBe(true);
+    expect(inPause).toHaveBeenCalledTimes(1);
+
+    // Pane aria-pressed toggling back to IN
+    const inBtn = screen.getByRole('button', { name: /IN ⸱ 開始/ });
+    const outBtn = screen.getByRole('button', { name: /OUT ⸱ 終了/ });
+    expect(inBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(outBtn).toHaveAttribute('aria-pressed', 'false');
+    await user.click(outBtn);
+    expect(inBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(outBtn).toHaveAttribute('aria-pressed', 'true');
+    await user.click(inBtn);
+    expect(inBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(outBtn).toHaveAttribute('aria-pressed', 'false');
+
+    // Unmount removes keydown listener (ArrowRight must not be preventDefaulted)
+    unmount();
+    const afterEv = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
+    window.dispatchEvent(afterEv);
+    expect(afterEv.defaultPrevented).toBe(false);
+  });
+
+  it('pins EPS=0.005 boundaries, canSave min duration 0.01, end-only dirty/diff, and error hint rendering', async () => {
+    const user = userEvent.setup();
+    // End-only change triggers dirty and diff
+    const e1 = render(<ClipRangeView />);
+    await user.click(screen.getByRole('button', { name: 'clip out +1s' }));
+    expect(screen.getByTestId('clip-range-dirty')).toBeInTheDocument();
+    expect(screen.getByTestId('clip-range-diff')).toBeInTheDocument();
+    e1.unmount();
+
+    // isAtBaseline exact EPS=0.005 on start and end
+    useAppStateStore.getState().setClipRange({
+      start: 0.005,
+      end: 10,
+      matchIndex: 1,
+      position: 1,
+      baseline: { start: 0, end: 10, bundled: 1 },
+    });
+    const e2 = render(<ClipRangeView />);
+    expect(screen.getByTestId('clip-range-baseline').textContent).toContain('自動範囲のまま');
+    e2.unmount();
+
+    useAppStateStore.getState().setClipRange({
+      start: 0,
+      end: 0.005,
+      matchIndex: 1,
+      position: 1,
+      baseline: { start: 0, end: 0, bundled: 1 },
+    });
+    const e3 = render(<ClipRangeView />);
+    expect(screen.getByTestId('clip-range-baseline').textContent).toContain('自動範囲のまま');
+    e3.unmount();
+
+    // changed exact EPS=0.005 via source_fps=200 (1/200 === 0.005) on match 1 (start_time=0)
+    setupMetadata({ match_index: 1 });
+    const base = useMetadataStore.getState().metadata!;
+    useMetadataStore.setState({ metadata: { ...base, source_fps: 200 } });
+    useAppStateStore.getState().setClipRange({
+      start: 0,
+      end: 10,
+      matchIndex: 1,
+      position: 1,
+      baseline: null,
+    });
+    const e4 = render(<ClipRangeView />);
+    fireEvent.keyDown(window, { key: 'ArrowRight', altKey: true });
+    expect(
+      parseTimecode((screen.getByLabelText('IN ⸱ 開始 timecode') as HTMLInputElement).value, 200),
+    ).toBeCloseTo(0.005, 4);
+    expect(screen.queryByTestId('clip-range-dirty')).toBeNull();
+    e4.unmount();
+
+    useAppStateStore.getState().setClipRange({
+      start: 0,
+      end: 0.005,
+      matchIndex: 1,
+      position: 1,
+      baseline: null,
+    });
+    const e5 = render(<ClipRangeView />);
+    await user.click(screen.getByRole('button', { name: /OUT ⸱ 終了/ }));
+    fireEvent.keyDown(window, { key: 'ArrowRight', altKey: true });
+    expect(screen.queryByTestId('clip-range-dirty')).toBeNull();
+    e5.unmount();
+
+    // canSave endT - startT >= 0.01 boundary
+    useMetadataStore.setState({ metadata: base, dirty: true });
+    useAppStateStore.getState().setClipRange({
+      start: 10,
+      end: 10,
+      matchIndex: 1,
+      position: 1,
+      baseline: null,
+    });
+    const e6 = render(<ClipRangeView />);
+    expect(screen.getByRole('button', { name: 'この範囲を保存' })).toBeDisabled();
+    e6.unmount();
+
+    useAppStateStore.getState().setClipRange({
+      start: 0,
+      end: 0.01,
+      matchIndex: 1,
+      position: 1,
+      baseline: null,
+    });
+    const e7 = render(<ClipRangeView />);
+    expect(screen.getByRole('button', { name: 'この範囲を保存' })).toBeEnabled();
+    e7.unmount();
+
+    // applyErrorState with and without hint
+    useMetadataStore.setState({
+      applyErrorState: { code: 'io.write_failed', message: 'disk full', hint: 'check disk' },
+    });
+    const e8 = render(<ClipRangeView />);
+    const alert1 = screen.getByRole('alert');
+    expect(alert1.querySelector('span')?.textContent).toBe('check disk');
+    e8.unmount();
+
+    useMetadataStore.setState({
+      applyErrorState: { code: 'io.write_failed', message: 'disk full', hint: null },
+    });
+    render(<ClipRangeView />);
+    const alert2 = screen.getByRole('alert');
+    expect(alert2.querySelector('span')).toBeNull();
+    expect(alert2.textContent).toBe('disk full');
+  });
+});

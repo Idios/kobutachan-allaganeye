@@ -38,6 +38,7 @@ import {
   validateMargins,
 } from './ClipsScreen';
 import { CODEC_HELP } from '../constants/helpText';
+import styles from './ClipsScreen.module.css';
 import { useAppStateStore } from '../state/appStateStore';
 import { useClipsStore, type ClipsResult, type ClipsState } from '../state/clipsStore';
 import { useMetadataStore } from '../state/metadataStore';
@@ -3098,4 +3099,186 @@ describe('ClipsScreen digest and video options (#1228)', () => {
     await user.selectOptions(screen.getByTestId('clips-resolution'), '1080x1920');
     expect(await axe(container)).toHaveNoViolations();
   }, 15000);
+});
+
+describe('ClipsScreen mutation coverage (#1303)', () => {
+  it('uses metadata.source fallback and prefers selectedVideoPath for header path', () => {
+    renderClips({}, { events: EVENTS });
+    expect(screen.getByTestId('clips-path').textContent).toContain('2026-04-08 21-14-05.mkv');
+    cleanup();
+
+    renderClips({}, { events: EVENTS });
+    act(() => {
+      useAppStateStore.getState().setSelectedVideoPath('D:/override/rec.mkv');
+    });
+    expect(screen.getByTestId('clips-path').textContent).toContain('rec.mkv');
+  });
+
+  it('updates candidates and outsideCount reactively, excludes unknown outside signals, and hides idle notices', () => {
+    renderClips(
+      { status: 'idle', metadataPath: 'C:/other/metadata.json' },
+      { noEventsKey: true, metadataPatch: { indicator_status: 'failed', warnings: [] } },
+    );
+    expect(screen.getByTestId('clips-empty')).toBeInTheDocument();
+    expect(screen.queryByTestId('clips-empty-detail')).toBeNull();
+    expect(screen.queryByTestId('clips-outside-note')).toBeNull();
+    expect(screen.queryByTestId('clips-stale-note')).toBeNull();
+    expect(screen.queryByTestId('clips-other-file-cancel')).toBeNull();
+
+    const base = useMetadataStore.getState().metadata!;
+    act(() => {
+      useMetadataStore.setState({
+        metadata: {
+          ...base,
+          events: [
+            EVENTS[0],
+            { ...EVENTS[1], match_index: null },
+            EVENTS[2],
+          ],
+        },
+      });
+    });
+    expect(screen.getByTestId('clips-candidate-1')).toBeInTheDocument();
+    expect(screen.getByTestId('clips-outside-note').textContent).toBe(
+      '1 件は試合区間の外にあるため切り抜けません。',
+    );
+  });
+
+  it('ignores null runMetadataPath in sample mode and navigates from fallback buttons', async () => {
+    const user = userEvent.setup();
+    renderClips(
+      { status: 'complete', metadataPath: null, result: CLIPS_RESULT },
+      { filePath: null, events: EVENTS },
+    );
+    expect(screen.queryByTestId('clips-result')).toBeNull();
+    cleanup();
+
+    // metadata === null fallback button -> complete
+    useAppStateStore.getState().reset();
+    useMetadataStore.getState().clear();
+    useAppStateStore.getState().navigate('clips');
+    render(<ClipsScreen />);
+    await user.click(screen.getByRole('button', { name: '◀ 一覧へ' }));
+    expect(useAppStateStore.getState().screen).toBe('complete');
+    cleanup();
+
+    // empty candidates action button -> indicators
+    renderClips({}, { events: [] });
+    await user.click(screen.getByRole('button', { name: '⬦ KO / ASSIST を再検出' }));
+    expect(useAppStateStore.getState().screen).toBe('indicators');
+  });
+
+  it('blocks execution when both diskMtime and knownMtime are null', async () => {
+    const user = userEvent.setup();
+    const origRefresh = useMetadataStore.getState().refreshFromDiskPreservingEdits;
+    const refreshMock = vi.fn().mockResolvedValue(undefined);
+    renderClips({}, { events: EVENTS });
+    useMetadataStore.setState({
+      loadedMtimeMs: null,
+      refreshFromDiskPreservingEdits: refreshMock,
+    });
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'get_metadata_mtime') return Promise.resolve(null);
+      return Promise.resolve(undefined);
+    });
+    try {
+      await user.click(screen.getByTestId('clips-cut-1'));
+      await screen.findByTestId('clips-stale-note');
+      expect(refreshMock).toHaveBeenCalledTimes(1);
+      expect(mockInvoke.mock.calls.some((c) => c[0] === 'start_clips')).toBe(false);
+    } finally {
+      useMetadataStore.setState({ refreshFromDiskPreservingEdits: origRefresh });
+    }
+  });
+
+  it('clears marginsError when editing pre or post inputs', async () => {
+    const user = userEvent.setup();
+    renderClips({}, { events: EVENTS });
+    const preInput = screen.getByLabelText('前 (秒)');
+    const postInput = screen.getByLabelText('後 (秒)');
+
+    await user.clear(preInput);
+    await user.type(preInput, '-1');
+    await user.click(screen.getByTestId('clips-preview-1'));
+    expect(screen.getByTestId('clips-margins-error')).toBeInTheDocument();
+    await user.clear(preInput);
+    await user.type(preInput, '5');
+    expect(screen.queryByTestId('clips-margins-error')).toBeNull();
+
+    await user.clear(postInput);
+    await user.type(postInput, '-1');
+    await user.click(screen.getByTestId('clips-preview-1'));
+    expect(screen.getByTestId('clips-margins-error')).toBeInTheDocument();
+    await user.clear(postInput);
+    await user.type(postInput, '5');
+    expect(screen.queryByTestId('clips-margins-error')).toBeNull();
+  });
+
+  it('renders null/active/empty-message progress states, empty output_paths, and error without hint', () => {
+    renderClips(
+      { status: 'running', progress: null },
+      { events: EVENTS },
+    );
+    const prog1 = screen.getByTestId('clips-progress');
+    expect(prog1.querySelector(`.${styles.progressTime}`)?.textContent).toBe('clip —');
+    expect((prog1.querySelector(`.${styles.progressFill}`) as HTMLElement).style.width).toBe('0%');
+    expect(prog1.querySelector(`.${styles.progressMessage}`)).toBeNull();
+    cleanup();
+
+    renderClips(
+      {
+        status: 'running',
+        progress: { match_index: 1, percent: 50, stage: 'cutting', message: 'enc 1/2' },
+      },
+      { events: EVENTS },
+    );
+    const prog2 = screen.getByTestId('clips-progress');
+    expect((prog2.querySelector(`.${styles.progressFill}`) as HTMLElement).style.width).toBe('50%');
+    expect(prog2.querySelector(`.${styles.progressMessage}`)?.textContent).toBe('enc 1/2');
+    cleanup();
+
+    renderClips(
+      {
+        status: 'running',
+        progress: { match_index: 1, percent: 50, stage: 'cutting', message: '' },
+      },
+      { events: EVENTS },
+    );
+    expect(screen.getByTestId('clips-progress').querySelector(`.${styles.progressMessage}`)).toBeNull();
+    cleanup();
+
+    renderClips(
+      { status: 'complete', result: { ...CLIPS_RESULT, output_paths: [] } },
+      { events: EVENTS },
+    );
+    expect(screen.getByTestId('clips-result').querySelector('ul')).toBeNull();
+    cleanup();
+
+    renderClips(
+      { status: 'error', error: { message: 'boom', hint: null, code: null } },
+      { events: EVENTS },
+    );
+    const alert = screen.getByRole('alert');
+    expect(alert.querySelectorAll('span')).toHaveLength(1);
+    expect(alert.textContent).toBe('boom');
+  });
+
+  it('renders group testid, MATCH_001 heading, unique keys, and button aria-labels', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      renderClips({}, { events: EVENTS });
+      expect(screen.getByTestId('clips-group-1')).toHaveTextContent('MATCH_001');
+      expect(screen.getByTestId('clips-preview-1')).toHaveAttribute(
+        'aria-label',
+        'KO 00:08:13 の範囲をプレビューで確認',
+      );
+      expect(screen.getByTestId('clips-cut-1')).toHaveAttribute(
+        'aria-label',
+        'KO 00:08:13 を切り抜く',
+      );
+      expect(errorSpy).not.toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
 });
