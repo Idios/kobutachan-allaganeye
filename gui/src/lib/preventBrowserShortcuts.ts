@@ -1,13 +1,13 @@
 export function isSuppressedShortcut(e: KeyboardEvent): boolean {
   const reloadKey = e.key === 'F5';
+  // Ctrl+Shift+R / Ctrl+Shift+F5 are already subsumed by ctrlReload / reloadKey.
   const ctrlReload = e.ctrlKey && (e.key === 'r' || e.key === 'R');
-  const ctrlShiftReload = e.ctrlKey && e.shiftKey && (e.key === 'R' || e.key === 'F5');
   const devtools =
     e.key === 'F12' ||
     (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'J' || e.key === 'C'));
   const viewSource = e.ctrlKey && (e.key === 'u' || e.key === 'U');
   const print = e.ctrlKey && (e.key === 'p' || e.key === 'P');
-  return reloadKey || ctrlReload || ctrlShiftReload || devtools || viewSource || print;
+  return reloadKey || ctrlReload || devtools || viewSource || print;
 }
 
 export function installBrowserShortcutSuppressor(win: Window = window): () => void {

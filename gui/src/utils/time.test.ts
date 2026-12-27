@@ -125,6 +125,7 @@ describe('fmtPreciseTime', () => {
   });
 
   it('keeps 2-digit frame portion at <=99 fps', () => {
+    expect(fmtPreciseTime(0, 10)).toBe('0:00:00.0');
     expect(fmtPreciseTime(0, 30)).toBe('0:00:00.00');
     expect(fmtPreciseTime(0, 60)).toBe('0:00:00.00');
   });

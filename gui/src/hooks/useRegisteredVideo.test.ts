@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn() }));
@@ -78,5 +78,52 @@ describe('useRegisteredVideo', () => {
       expect(result.current.videoUrl).toBe('http://127.0.0.1:0/video/two'),
     );
     expect(invokeMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores stale resolve/reject after source changes and clears opposite state on transitions', async () => {
+    let resolveA!: (v: { url: string }) => void;
+    let rejectA2!: (e: unknown) => void;
+    invokeMock
+      .mockReturnValueOnce(new Promise((res) => { resolveA = res; }))
+      .mockResolvedValueOnce({ url: 'http://127.0.0.1:0/video/b' })
+      .mockReturnValueOnce(new Promise((_res, rej) => { rejectA2 = rej; }))
+      .mockRejectedValueOnce(new Error('fail-d'))
+      .mockResolvedValueOnce({ url: 'http://127.0.0.1:0/video/e' });
+
+    const { result, rerender } = renderHook(
+      ({ source }: { source: string }) => useRegisteredVideo(source),
+      { initialProps: { source: 'E:/a.mp4' } },
+    );
+
+    rerender({ source: 'E:/b.mp4' });
+    await waitFor(() =>
+      expect(result.current.videoUrl).toBe('http://127.0.0.1:0/video/b'),
+    );
+
+    await act(async () => {
+      resolveA({ url: 'http://127.0.0.1:0/video/stale-a' });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(result.current.videoUrl).toBe('http://127.0.0.1:0/video/b');
+    expect(result.current.videoError).toBeNull();
+
+    // stale reject must not overwrite current URL or set videoError
+    rerender({ source: 'E:/c.mp4' });
+    rerender({ source: 'E:/d.mp4' });
+    await waitFor(() => expect(result.current.videoError).toBe('fail-d'));
+    expect(result.current.videoUrl).toBeNull();
+
+    await act(async () => {
+      rejectA2(new Error('stale-c'));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(result.current.videoError).toBe('fail-d');
+
+    // error -> success clears videoError
+    rerender({ source: 'E:/e.mp4' });
+    await waitFor(() =>
+      expect(result.current.videoUrl).toBe('http://127.0.0.1:0/video/e'),
+    );
+    expect(result.current.videoError).toBeNull();
   });
 });

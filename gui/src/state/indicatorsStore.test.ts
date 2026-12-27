@@ -30,6 +30,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 import type { UnlistenFn } from '@tauri-apps/api/event';
 
 import {
+  IndicatorsCancelledError,
   IndicatorsRunActiveError,
   useIndicatorsStore,
   type IndicatorsLayout,
@@ -298,6 +299,35 @@ describe('indicatorsStore (#1106 Phase 1)', () => {
     resolveSecond(completeResult());
     await second;
     expect(useIndicatorsStore.getState().status).toBe('complete');
+  });
+
+  it('keeps error names/messages stable and ignores stale listeners across reset', async () => {
+    expect(new IndicatorsRunActiveError('start').name).toBe('IndicatorsRunActiveError');
+    const cancelled = new IndicatorsCancelledError();
+    expect(cancelled.name).toBe('IndicatorsCancelledError');
+    expect(cancelled.message).toBe('indicators: cancelled before the CLI was spawned');
+
+    invokeMock.mockResolvedValue(completeResult());
+    await useIndicatorsStore.getState().start({ metadataPath: 'a.json' });
+    const staleHandler = captured[0];
+
+    useIndicatorsStore.getState().reset();
+
+    let resolveSecond!: (value: IndicatorsResult) => void;
+    invokeMock.mockReturnValue(
+      new Promise<IndicatorsResult>((resolve) => {
+        resolveSecond = resolve;
+      }),
+    );
+    const second = useIndicatorsStore.getState().start({ metadataPath: 'b.json' });
+    await flush();
+
+    staleHandler({ payload: { phase: 'scanning', processed_s: 77, total_s: 100 } });
+    expect(useIndicatorsStore.getState().processedSeconds).toBeNull();
+    expect(useIndicatorsStore.getState().phase).toBeNull();
+
+    resolveSecond(completeResult());
+    await second;
   });
 
   // -- listener 登録失敗 ---------------------------------------------------

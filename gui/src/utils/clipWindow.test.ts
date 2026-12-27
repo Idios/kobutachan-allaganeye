@@ -10,6 +10,8 @@ import { describe, expect, it } from 'vitest';
 import {
   compareProtectedUnits,
   containedUnitIndexes,
+  eventClipWindow,
+  overrideWindowFor,
   planClipBaseline,
   planClipWindows,
   planClipWindowsDetailed,
@@ -1681,5 +1683,44 @@ describe('planRankedHighlightClips randomized invariants (differential-11)', () 
         }
       }
     }
+  });
+
+  it('validates overrideWindowFor equal/inverted bounds and eventClipWindow clamping', () => {
+    expect(overrideWindowFor({ clip_start: 10, clip_end: 10 })).toBeNull();
+    expect(overrideWindowFor({ clip_start: 12, clip_end: 10 })).toBeNull();
+    expect(eventClipWindow(event(5, 10), 10, 5)).toEqual({ start: 0, end: 15 });
+  });
+
+  it('orders plan windows and groups by matchIndex, start time, then end time', () => {
+    const matches = [
+      { index: 1, start_time: 0, end_time: 500 },
+      { index: 2, start_time: 0, end_time: 500 },
+    ];
+    const events = [
+      event(100, 102, { match_index: 2 }),
+      event(300, 302, { match_index: 1 }),
+    ];
+    const byMatch = planClipWindowsDetailed(events, matches, 10, 10, 0);
+    expect([...byMatch.windows.keys()]).toEqual([2, 1]);
+
+    const byStart = planClipWindowsDetailed(
+      [event(160, 161), event(150, 170)],
+      matches,
+      10,
+      10,
+      0,
+    );
+    expect(byStart.groups.get(1)).toBe(2);
+    expect(byStart.groups.get(2)).toBe(2);
+
+    const byEnd = planClipWindowsDetailed(
+      [event(100, 110), event(100, 105)],
+      matches,
+      10,
+      10,
+      0,
+    );
+    expect(byEnd.groups.get(1)).toBe(2);
+    expect(byEnd.groups.get(2)).toBe(2);
   });
 });

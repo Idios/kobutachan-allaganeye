@@ -167,4 +167,36 @@ describe('AppError ErrorState (#663 / #694)', () => {
       code: 'io.write_failed',
     });
   });
+
+  it('starts unloaded on fresh module, sets loaded=true on load error, coerces non-array add, and awaits clear', async () => {
+    vi.resetModules();
+    const { useRecentStore: freshStore } = await import('./recentStore');
+    expect(freshStore.getState().loaded).toBe(false);
+
+    invokeMock.mockRejectedValueOnce(new Error('read failed'));
+    await freshStore.getState().load();
+    expect(freshStore.getState().loaded).toBe(true);
+
+    invokeMock.mockResolvedValueOnce(null);
+    await freshStore.getState().add('E:/x.mkv');
+    expect(freshStore.getState().entries).toEqual([]);
+
+    let resolveClear!: () => void;
+    invokeMock.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        resolveClear = resolve;
+      }),
+    );
+    let settled = false;
+    const clearPromise = freshStore.getState().clear().then(() => {
+      settled = true;
+    });
+    for (let i = 0; i < 10; i += 1) {
+      await Promise.resolve();
+    }
+    expect(settled).toBe(false);
+    resolveClear();
+    await clearPromise;
+    expect(settled).toBe(true);
+  });
 });

@@ -333,4 +333,20 @@ describe('computeNamePatternIssues: edge inputs', () => {
     });
     expect(got.map((i) => i.kind)).toEqual(['overwriteSource', 'collision']);
   });
+
+  it('normalizes multiple backslashes in both outputDir and rendered pattern', () => {
+    const overwrite = issues(
+      'clip.mp4',
+      'C:\\dir\\sub\\out',
+      rows('match'),
+      'C:/dir/sub/out/clip.mp4',
+    );
+    expect(overwrite.map((i) => i.kind)).toEqual(['overwriteSource']);
+    const got = issues(
+      '{type}',
+      'C:\\dir\\sub\\out',
+      rows('a\\b\\.allaganeye-part.x.012345abcdef.part.mp4'),
+    );
+    expect(got.map((i) => i.kind)).toEqual(['invalidWindowsName']);
+  });
 });

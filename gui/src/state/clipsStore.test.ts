@@ -30,6 +30,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 import type { UnlistenFn } from '@tauri-apps/api/event';
 
 import {
+  ClipsCancelledError,
   ClipsRunActiveError,
   useClipsStore,
   type ClipsProgressPayload,
@@ -433,5 +434,35 @@ describe('clipsStore (#1131 Phase B1)', () => {
       output_paths: [],
     });
     await promise;
+  });
+
+  it('keeps error names/messages stable and ignores stale listeners across reset', async () => {
+    expect(new ClipsRunActiveError('start').name).toBe('ClipsRunActiveError');
+    const cancelled = new ClipsCancelledError();
+    expect(cancelled.name).toBe('ClipsCancelledError');
+    expect(cancelled.message).toBe('clips: cancelled before the CLI was spawned');
+
+    invokeMock.mockResolvedValue(clipsResult());
+    await useClipsStore.getState().start({ metadataPath: 'a.json' });
+    const staleHandler = captured[0];
+
+    useClipsStore.getState().reset();
+
+    let resolveSecond!: (value: ClipsResult) => void;
+    invokeMock.mockReturnValue(
+      new Promise<ClipsResult>((resolve) => {
+        resolveSecond = resolve;
+      }),
+    );
+    const second = useClipsStore.getState().start({ metadataPath: 'b.json' });
+    await flush();
+
+    staleHandler({
+      payload: { match_index: 9, percent: 99, stage: 'encoding' },
+    });
+    expect(useClipsStore.getState().progress).toBeNull();
+
+    resolveSecond(clipsResult());
+    await second;
   });
 });

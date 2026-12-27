@@ -46,6 +46,9 @@ describe('isSuppressedShortcut', () => {
     ['F11 (fullscreen)', { key: 'F11' }],
     ['Shift+R (no ctrl)', { shiftKey: true, key: 'R' }],
     ['Ctrl+I (no shift, not devtools shortcut)', { ctrlKey: true, key: 'i' }],
+    ['Ctrl+I (upper, no shift, not devtools shortcut)', { ctrlKey: true, key: 'I' }],
+    ['Shift+I (no ctrl, not devtools shortcut)', { shiftKey: true, key: 'I' }],
+    ['Ctrl+Shift+A (not devtools shortcut)', { ctrlKey: true, shiftKey: true, key: 'A' }],
   ];
 
   it.each(suppressed)('suppresses %s', (_label, props) => {

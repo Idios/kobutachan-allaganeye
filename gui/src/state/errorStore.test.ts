@@ -109,6 +109,26 @@ describe('errorStore', () => {
     useErrorStore.getState().setLogDir(null);
     expect(useErrorStore.getState().logDir).toBeNull();
   });
+
+  it('starts closed/non-panic/recoverable and dismissError restores isRecoverable=true', async () => {
+    vi.resetModules();
+    const { useErrorStore: freshStore } = await import('./errorStore');
+    const init = freshStore.getState();
+    expect(init.errorOpen).toBe(false);
+    expect(init.isPanic).toBe(false);
+    expect(init.isRecoverable).toBe(true);
+
+    freshStore.getState().showError({
+      errorMessage: 'fatal',
+      errorCategory: 'panic',
+      isPanic: true,
+      isRecoverable: false,
+    });
+    expect(freshStore.getState().isRecoverable).toBe(false);
+
+    freshStore.getState().dismissError();
+    expect(freshStore.getState().isRecoverable).toBe(true);
+  });
 });
 
 describe('errorStore integrity category (#668)', () => {
