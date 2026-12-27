@@ -1684,7 +1684,9 @@ describe('planRankedHighlightClips randomized invariants (differential-11)', () 
       }
     }
   });
+});
 
+describe('overrideWindowFor / eventClipWindow / planClipWindowsDetailed ordering (PR 5-3a)', () => {
   it('validates overrideWindowFor equal/inverted bounds and eventClipWindow clamping', () => {
     expect(overrideWindowFor({ clip_start: 10, clip_end: 10 })).toBeNull();
     expect(overrideWindowFor({ clip_start: 12, clip_end: 10 })).toBeNull();

@@ -400,7 +400,7 @@
     "where": "src/components/FrameStrip.tsx:150:59 windowSec * 2 -> windowSec / 2"
   },
   "h7we3ks480": {
-    "reason": "unreachable defensive: status === 'running' の間は start() と reset() が拒否されるため、start_indicators 実行後の runId === runSeq は常に真となる",
+    "reason": "unreachable defensive: status === 'running' の間は start() と reset() が拒否され、set({ status: 'complete' | 'error' }) の同期購読者が reset()/start() を呼んだ場合も後続の start() は listen 解決後まで detachEvents を上書きしないため、公開 API 経由で finally のガード差は観測されない",
     "where": "src/state/indicatorsStore.ts:303:11 runId === runSeq -> true"
   },
   "hchxmmb2j9": {
@@ -520,7 +520,7 @@
     "where": "src/screens/PreviewScreen.tsx:782:21 'sec' -> ''"
   },
   "uengw70i3b": {
-    "reason": "unreachable defensive: status === 'running' の間は start() と reset() が拒否されるため、start_clips 実行後の runId === runSeq は常に真となる",
+    "reason": "unreachable defensive: status === 'running' の間は start() と reset() が拒否され、set({ status: 'complete' | 'error' }) の同期購読者が reset()/start() を呼んだ場合も後続の start() は listen 解決後まで detachEvents を上書きしないため、公開 API 経由で finally のガード差は観測されない",
     "where": "src/state/clipsStore.ts:293:11 runId === runSeq -> true"
   },
   "v991soyfs5": {

@@ -177,6 +177,7 @@ describe('AppError ErrorState (#663 / #694)', () => {
     await freshStore.getState().load();
     expect(freshStore.getState().loaded).toBe(true);
 
+    freshStore.setState({ entries: [entry('E:/seed.mkv', 'seed.mkv')] });
     invokeMock.mockResolvedValueOnce(null);
     await freshStore.getState().add('E:/x.mkv');
     expect(freshStore.getState().entries).toEqual([]);
@@ -194,6 +195,7 @@ describe('AppError ErrorState (#663 / #694)', () => {
     for (let i = 0; i < 10; i += 1) {
       await Promise.resolve();
     }
+    expect(invokeMock).toHaveBeenLastCalledWith('clear_recent');
     expect(settled).toBe(false);
     resolveClear();
     await clearPromise;

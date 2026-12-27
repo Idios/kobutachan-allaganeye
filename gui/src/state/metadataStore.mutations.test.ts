@@ -526,15 +526,18 @@ describe('metadataStore (mutation coverage, #1164)', () => {
       }
     };
     const assertWaitsFor = async <T>(
+      cmd: string,
       run: () => Promise<void>,
       gate: { promise: Promise<T>; resolve: (value: T) => void },
       value: T,
     ) => {
+      const before = callsOf(cmd).length;
       let settled = false;
       const promise = run().then(() => {
         settled = true;
       });
       await flushMicrotasks();
+      expect(callsOf(cmd).length).toBeGreaterThan(before);
       expect(settled).toBe(false);
       gate.resolve(value);
       await promise;
@@ -545,6 +548,7 @@ describe('metadataStore (mutation coverage, #1164)', () => {
     const loadBackupGate = deferred<boolean>();
     configure({ check_backup_exists: loadBackupGate.promise });
     await assertWaitsFor(
+      'check_backup_exists',
       () => useMetadataStore.getState().load('p'),
       loadBackupGate,
       true,
@@ -555,6 +559,7 @@ describe('metadataStore (mutation coverage, #1164)', () => {
     const loadDraftGate = deferred<unknown>();
     configure({ load_draft: loadDraftGate.promise });
     await assertWaitsFor(
+      'load_draft',
       () => useMetadataStore.getState().load('p'),
       loadDraftGate,
       null,
@@ -564,6 +569,7 @@ describe('metadataStore (mutation coverage, #1164)', () => {
     const applyBackupGate = deferred<boolean>();
     configure({ check_backup_exists: applyBackupGate.promise });
     await assertWaitsFor(
+      'check_backup_exists',
       () => useMetadataStore.getState().apply(),
       applyBackupGate,
       true,
@@ -573,6 +579,7 @@ describe('metadataStore (mutation coverage, #1164)', () => {
     const reloadBackupGate = deferred<boolean>();
     configure({ check_backup_exists: reloadBackupGate.promise });
     await assertWaitsFor(
+      'check_backup_exists',
       () => useMetadataStore.getState().reloadFromDisk(),
       reloadBackupGate,
       true,
@@ -583,6 +590,7 @@ describe('metadataStore (mutation coverage, #1164)', () => {
     const otherSource = { ...metadata(), source: 'C:/videos/other.mkv' };
     configure({ load_draft: otherSource, clear_draft: staleClearGate.promise });
     await assertWaitsFor(
+      'clear_draft',
       () => useMetadataStore.getState().loadDraft(),
       staleClearGate,
       null,
@@ -592,6 +600,7 @@ describe('metadataStore (mutation coverage, #1164)', () => {
     const clearGate = deferred<null>();
     configure({ clear_draft: clearGate.promise });
     await assertWaitsFor(
+      'clear_draft',
       () => useMetadataStore.getState().clearDraft(),
       clearGate,
       null,
@@ -601,6 +610,7 @@ describe('metadataStore (mutation coverage, #1164)', () => {
     const discardGate = deferred<null>();
     configure({ clear_draft: discardGate.promise });
     await assertWaitsFor(
+      'clear_draft',
       () => useMetadataStore.getState().discardDraft(),
       discardGate,
       null,

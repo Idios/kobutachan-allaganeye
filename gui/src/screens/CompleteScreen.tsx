@@ -7,7 +7,7 @@ import { InlineErrorHint } from '../components/InlineErrorHint';
 import { MatchThumb } from '../components/MatchThumb';
 import { RestoreButton } from '../components/RestoreButton';
 import { SampleModeBanner } from '../components/SampleModeBanner';
-import { sampleBrightness } from '../data/sampleMetadata';
+import { sampleBrightness } from '../utils/sampleBrightness';
 import { useAppStateStore } from '../state/appStateStore';
 import { useMetadataStore } from '../state/metadataStore';
 import { splitPath } from '../utils/path';

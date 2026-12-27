@@ -312,6 +312,9 @@ describe('indicatorsStore (#1106 Phase 1)', () => {
     const staleHandler = captured[0];
 
     useIndicatorsStore.getState().reset();
+    staleHandler({ payload: { phase: 'scanning', processed_s: 55, total_s: 100 } });
+    expect(useIndicatorsStore.getState().processedSeconds).toBeNull();
+    expect(useIndicatorsStore.getState().phase).toBeNull();
 
     let resolveSecond!: (value: IndicatorsResult) => void;
     invokeMock.mockReturnValue(

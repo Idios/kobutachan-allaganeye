@@ -447,6 +447,10 @@ describe('clipsStore (#1131 Phase B1)', () => {
     const staleHandler = captured[0];
 
     useClipsStore.getState().reset();
+    staleHandler({
+      payload: { match_index: 8, percent: 88, stage: 'encoding' },
+    });
+    expect(useClipsStore.getState().progress).toBeNull();
 
     let resolveSecond!: (value: ClipsResult) => void;
     invokeMock.mockReturnValue(

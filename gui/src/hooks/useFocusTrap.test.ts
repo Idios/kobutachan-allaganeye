@@ -157,81 +157,93 @@ describe('useFocusTrap', () => {
   ])('auto-focuses %s inside the trap', (_label, createEl) => {
     const container = document.createElement('div');
     document.body.appendChild(container);
-    const el = createEl();
-    container.appendChild(el);
-    const ref = { current: container };
-    renderHook(() => useFocusTrap(ref, true));
-    expect(document.activeElement).toBe(el);
-    container.remove();
+    try {
+      const el = createEl();
+      container.appendChild(el);
+      const ref = { current: container };
+      renderHook(() => useFocusTrap(ref, true));
+      expect(document.activeElement).toBe(el);
+    } finally {
+      container.remove();
+    }
   });
 
   it('ignores non-Tab keys and leaves middle-element Tab/Shift+Tab alone', () => {
     const { container, buttons } = setupContainer(3);
-    const ref = { current: container };
-    renderHook(() => useFocusTrap(ref, true));
+    try {
+      const ref = { current: container };
+      renderHook(() => useFocusTrap(ref, true));
 
-    buttons[2].focus();
-    act(() => {
-      const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
-      document.dispatchEvent(enter);
-      expect(enter.defaultPrevented).toBe(false);
-    });
-    expect(document.activeElement).toBe(buttons[2]);
+      buttons[2].focus();
+      act(() => {
+        const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+        document.dispatchEvent(enter);
+        expect(enter.defaultPrevented).toBe(false);
+      });
+      expect(document.activeElement).toBe(buttons[2]);
 
-    buttons[1].focus();
-    act(() => {
-      expect(fireTab(true).defaultPrevented).toBe(false);
-      expect(fireTab(false).defaultPrevented).toBe(false);
-    });
-    expect(document.activeElement).toBe(buttons[1]);
-    container.remove();
+      buttons[1].focus();
+      act(() => {
+        expect(fireTab(true).defaultPrevented).toBe(false);
+        expect(fireTab(false).defaultPrevented).toBe(false);
+      });
+      expect(document.activeElement).toBe(buttons[1]);
+    } finally {
+      container.remove();
+    }
   });
 
   it('calls preventDefault when wrapping Tab from last or Shift+Tab from first', () => {
     const { container, buttons } = setupContainer(2);
-    const ref = { current: container };
-    renderHook(() => useFocusTrap(ref, true));
+    try {
+      const ref = { current: container };
+      renderHook(() => useFocusTrap(ref, true));
 
-    buttons[0].focus();
-    act(() => {
-      expect(fireTab(true).defaultPrevented).toBe(true);
-    });
-    expect(document.activeElement).toBe(buttons[1]);
+      buttons[0].focus();
+      act(() => {
+        expect(fireTab(true).defaultPrevented).toBe(true);
+      });
+      expect(document.activeElement).toBe(buttons[1]);
 
-    act(() => {
-      expect(fireTab(false).defaultPrevented).toBe(true);
-    });
-    expect(document.activeElement).toBe(buttons[0]);
-    container.remove();
+      act(() => {
+        expect(fireTab(false).defaultPrevented).toBe(true);
+      });
+      expect(document.activeElement).toBe(buttons[0]);
+    } finally {
+      container.remove();
+    }
   });
 
   it('pulls escaped focus back on Tab, but does not throw or preventDefault when activeElement is null', () => {
     const { container, buttons } = setupContainer(2);
     const outsider = document.createElement('button');
     document.body.appendChild(outsider);
-    const ref = { current: container };
-    renderHook(() => useFocusTrap(ref, true));
-
-    outsider.focus();
-    act(() => {
-      expect(fireTab(false).defaultPrevented).toBe(true);
-    });
-    expect(document.activeElement).toBe(buttons[0]);
-
-    const origDescriptor = Object.getOwnPropertyDescriptor(Document.prototype, 'activeElement');
-    Object.defineProperty(document, 'activeElement', { value: null, configurable: true });
     try {
+      const ref = { current: container };
+      renderHook(() => useFocusTrap(ref, true));
+
+      outsider.focus();
       act(() => {
-        expect(fireTab(false).defaultPrevented).toBe(false);
+        expect(fireTab(false).defaultPrevented).toBe(true);
       });
-    } finally {
-      if (origDescriptor) {
-        Object.defineProperty(document, 'activeElement', origDescriptor);
-      } else {
-        delete (document as { activeElement?: Element | null }).activeElement;
+      expect(document.activeElement).toBe(buttons[0]);
+
+      const origDescriptor = Object.getOwnPropertyDescriptor(document, 'activeElement');
+      Object.defineProperty(document, 'activeElement', { value: null, configurable: true });
+      try {
+        act(() => {
+          expect(fireTab(false).defaultPrevented).toBe(false);
+        });
+      } finally {
+        if (origDescriptor) {
+          Object.defineProperty(document, 'activeElement', origDescriptor);
+        } else {
+          delete (document as { activeElement?: Element | null }).activeElement;
+        }
       }
+    } finally {
+      outsider.remove();
+      container.remove();
     }
-    outsider.remove();
-    container.remove();
   });
 });
