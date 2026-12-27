@@ -85,7 +85,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           npx --yes wrangler@4.176.1 pages project list --json > /tmp/cloudflare-pages-projects.json
-          if ! node -e 'const fs = require("fs"); const data = JSON.parse(fs.readFileSync("/tmp/cloudflare-pages-projects.json", "utf8")); const projects = Array.isArray(data) ? data : (data.result || []); process.exit(projects.some((project) => project.name === "allaganeye-docs") ? 0 : 1);'; then
+          if ! node -e 'const fs = require("fs"); const data = JSON.parse(fs.readFileSync("/tmp/cloudflare-pages-projects.json", "utf8")); const projects = Array.isArray(data) ? data : (data.result || []); process.exit(projects.some((project) => project && (project.name || project["Project Name"]) === "allaganeye-docs") ? 0 : 1);'; then
             npx --yes wrangler@4.176.1 pages project create allaganeye-docs --production-branch main
           fi
 
