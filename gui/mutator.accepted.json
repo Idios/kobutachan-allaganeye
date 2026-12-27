@@ -127,6 +127,10 @@
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (`load` / `loadDraft` / `reloadFromDisk` / `refreshFromDiskPreservingEdits` call `MetadataSchema.parse`) require the field via `SystemInfoSchema`, and the only unparsed ingress (`loadSample`) loads `sampleMetadata`, which carries no `system_info`, so ExportScreen's `if (!metadata)` early return returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:208:63 ['nvidia', 'amd', 'intel'] -> []"
   },
+  "1l8rip0ym41": {
+    "reason": "equivalent: buildSampleBrightness は固定の sampleMetadata に対する 512 点格子で計算し、d1 がちょうど 15 になる標本は存在しないため（最小差 1.68 秒超）、< と <= の結果は一致する",
+    "where": "src/utils/sampleBrightness.ts:40:11 d1 < 15 -> d1 <= 15"
+  },
   "1m8kew9bm2b": {
     "reason": "equivalent: after flushUpdate commits, pendingPatchRef is null, so the leftover timer callback is a no-op; any later edit clears the stale handle because the schedule effect clears debounceTimerRef.current whenever it is non-null. No observable difference.",
     "where": "src/screens/PreviewScreen.tsx:205:44 { clearTimeout(debounceTimerRef.current); debounceTimerRef.… -> {}"
@@ -542,6 +546,10 @@
   "wnps1kgjz2": {
     "reason": "unreachable: the detecting reducer only leaves 'cancelling' for terminal 'cancelled', which ignores CANCEL_CONFIRMED, and a dispatch after unmount is a no-op, so clearing 'active' in the cleanup cannot change the phase.",
     "where": "src/screens/DetectingScreen.tsx:419:18 { active = false; } -> {}"
+  },
+  "wqa6qjpxbz": {
+    "reason": "equivalent: buildSampleBrightness は固定の sampleMetadata に対する 512 点格子で計算し、d2 がちょうど 15 になる標本は存在しないため（最小差 0.008 秒超）、< と <= の結果は一致する",
+    "where": "src/utils/sampleBrightness.ts:40:22 d2 < 15 -> d2 <= 15"
   },
   "x8olul65nj": {
     "reason": "not strictly equivalent but unreachable in the normal flow: the only observable difference is defaultPrevented for arrow keys on the no-match placeholder when metadata and filePath are both null. PreviewScreen is reached only after a metadata load (drop/detect/complete) or in sample mode (metadata present), so metadata===null with the placeholder is not a reachable GUI state.",
