@@ -22,6 +22,7 @@ use allaganeye_obs_core::ffi::{
     ae_obs_get_metrics_json, ae_obs_get_state_json, ae_obs_on_recording_start,
     ae_obs_on_recording_stop, ae_obs_process_file_json, ae_obs_push_frame_y800,
     ae_obs_record_callback_us, ae_obs_set_config_json, ae_obs_take_pending_chapters_json,
+    AeObsHandle,
 };
 use allaganeye_obs_core::host::{
     resolve_bundled_tools, BundledTools, CliRunSpec, JobCancellation, ObsHost, Option3CutMetric,
@@ -576,6 +577,44 @@ fn wait_until(timeout: Duration, mut pred: impl FnMut() -> bool) {
     panic!("condition not met within {timeout:?}");
 }
 
+fn push_mgr_frame_eventually(
+    mgr: &SessionManager,
+    data: &[u8],
+    width: usize,
+    height: usize,
+    linesize: usize,
+    timestamp_ns: u64,
+) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline {
+        if mgr.push_frame_y800(data, width, height, linesize, timestamp_ns) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    panic!("push_frame_y800 timed out waiting for worker channel space at ts={timestamp_ns}");
+}
+
+unsafe fn push_ffi_frame_eventually(
+    handle: *mut AeObsHandle,
+    data: *const u8,
+    width: u32,
+    height: u32,
+    linesize: u32,
+    timestamp_ns: u64,
+) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline {
+        if ae_obs_push_frame_y800(handle, data, width, height, linesize, timestamp_ns) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    panic!(
+        "ae_obs_push_frame_y800 timed out waiting for worker channel space at ts={timestamp_ns}"
+    );
+}
+
 #[test]
 fn continuous_recording_debounce_fifo_and_stage_deferral() {
     let dir = tempfile::tempdir().unwrap();
@@ -765,13 +804,11 @@ fn session_integrity_chapters_option3_cut_routes_and_fallback_notice() {
     let bright = vec![140u8; 16 * 16];
     let dark = vec![5u8; 16 * 16];
     for s in 0..=3u64 {
-        assert!(mgr.push_frame_y800(&bright, 16, 16, 16, s * 1_000_000_000));
+        push_mgr_frame_eventually(&mgr, &bright, 16, 16, 16, s * 1_000_000_000);
         mgr.record_callback_us(15);
-        std::thread::sleep(Duration::from_millis(5));
     }
-    assert!(mgr.push_frame_y800(&dark, 16, 16, 16, 4 * 1_000_000_000));
-    std::thread::sleep(Duration::from_millis(5));
-    assert!(mgr.push_frame_y800(&dark, 16, 16, 16, 5 * 1_000_000_000));
+    push_mgr_frame_eventually(&mgr, &dark, 16, 16, 16, 4 * 1_000_000_000);
+    push_mgr_frame_eventually(&mgr, &dark, 16, 16, 16, 5 * 1_000_000_000);
     mgr.on_recording_stop(mkv.to_str().unwrap(), 0, 6);
 
     wait_until(Duration::from_secs(3), || {
@@ -796,12 +833,10 @@ fn session_integrity_chapters_option3_cut_routes_and_fallback_notice() {
     let mp4 = dir.path().join("cap.mp4");
     mgr.on_recording_start(mp4.to_str().unwrap());
     for s in 0..=3u64 {
-        assert!(mgr.push_frame_y800(&bright, 16, 16, 16, s * 1_000_000_000));
-        std::thread::sleep(Duration::from_millis(5));
+        push_mgr_frame_eventually(&mgr, &bright, 16, 16, 16, s * 1_000_000_000);
     }
-    assert!(mgr.push_frame_y800(&dark, 16, 16, 16, 4 * 1_000_000_000));
-    std::thread::sleep(Duration::from_millis(5));
-    assert!(mgr.push_frame_y800(&dark, 16, 16, 16, 5 * 1_000_000_000));
+    push_mgr_frame_eventually(&mgr, &dark, 16, 16, 16, 4 * 1_000_000_000);
+    push_mgr_frame_eventually(&mgr, &dark, 16, 16, 16, 5 * 1_000_000_000);
     mgr.on_recording_stop(mp4.to_str().unwrap(), 0, 6);
     let st_mp4: Value = serde_json::from_str(&mgr.get_state_json()).unwrap();
     assert!(st_mp4["mode_fallback_notice"].is_string());
@@ -931,37 +966,13 @@ fn ffi_lifecycle_validation_chapters_and_null_safety() {
         // Real 1080p Y800 frame (2,073,600 B) passes MAX_Y800_FRAME_BYTES (kills * -> + mutants).
         let hd = vec![140u8; 1920 * 1080];
         assert!(ae_obs_push_frame_y800(h, hd.as_ptr(), 1920, 1080, 1920, 0));
-        std::thread::sleep(Duration::from_millis(5));
 
         for s in 0..=3u64 {
-            assert!(ae_obs_push_frame_y800(
-                h,
-                frame.as_ptr(),
-                16,
-                16,
-                16,
-                s * 1_000_000_000
-            ));
+            push_ffi_frame_eventually(h, frame.as_ptr(), 16, 16, 16, s * 1_000_000_000);
             ae_obs_record_callback_us(h, 15);
-            std::thread::sleep(Duration::from_millis(5));
         }
-        assert!(ae_obs_push_frame_y800(
-            h,
-            dark.as_ptr(),
-            16,
-            16,
-            16,
-            4 * 1_000_000_000
-        ));
-        std::thread::sleep(Duration::from_millis(5));
-        assert!(ae_obs_push_frame_y800(
-            h,
-            dark.as_ptr(),
-            16,
-            16,
-            16,
-            5 * 1_000_000_000
-        ));
+        push_ffi_frame_eventually(h, dark.as_ptr(), 16, 16, 16, 4 * 1_000_000_000);
+        push_ffi_frame_eventually(h, dark.as_ptr(), 16, 16, 16, 5 * 1_000_000_000);
         ae_obs_on_recording_stop(h, mp4.as_ptr(), 0, 6);
 
         let ch_ptr = ae_obs_take_pending_chapters_json(h);

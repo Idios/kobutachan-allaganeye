@@ -320,8 +320,19 @@ fn option3b_live_samples_parity_and_temp_cleanup() {
         } else {
             &bright
         };
-        assert!(mgr.push_frame_y800(buf, 320, 180, 320, s * 1_000_000_000));
-        std::thread::sleep(Duration::from_millis(5));
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut pushed = false;
+        while Instant::now() < deadline {
+            if mgr.push_frame_y800(buf, 320, 180, 320, s * 1_000_000_000) {
+                pushed = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(
+            pushed,
+            "push_frame_y800 timed out waiting for worker channel space at s={s}"
+        );
     }
     mgr.on_recording_stop(video.to_str().unwrap(), 0, 37);
 
