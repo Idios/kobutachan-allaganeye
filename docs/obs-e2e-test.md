@@ -88,7 +88,9 @@ CI ジョブ `obs-plugin-windows`（[`.github/workflows/ci.yml`](../.github/work
 
 ## 分離保証
 
-- すべての設定は `<obs-dir>\portable_mode.txt` と `<obs-dir>\config\obs-studio\` に閉じ込められ、`%AppData%\obs-studio` には接触されない。
+- `obs64.exe` は `--multi`・`--portable` と自動選択した localhost の空き WebSocket ポートで起動されるため、別セッションで OBS が起動中でも単一起動確認ダイアログで停止せず、`%AppData%\obs-studio` にも接触されない。
+- すべての設定は `<obs-dir>\portable_mode.txt` と `<obs-dir>\config\obs-studio\` に閉じ込められる。
 - `writeDisposableObsConfig` は `<obs-dir>\bin\64bit\obs64.exe` の存在を確認する前に `.sentinel` を削除しない。
 - `spawn` / `spawnSync` はすべて argv 配列で呼び出され、`shell: true` は使われない。
-- 終了時の後処理（`finally`）で `cancel_all` 送信、WebSocket クローズ、OBS プロセス終了、および `.sentinel` 削除が実行される。
+- 終了時の後処理（`finally`）では、`cancel_all` 送信、WebSocket クローズ、本スクリプトが起動した子プロセス PID のみの終了（`obsProc.kill()`）、および `.sentinel` 削除が実行され、別セッションの OBS プロセスは終了されない。
+- 別セッションの OBS が録画中または配信中の状態で実行すると、GPU（NVENC）・CPU・ディスク I/O の競合により `obs_frames_dropped == 0` の失敗や別セッション側のフレームドロップが発生しうる。正式な `G12` 受け入れ検証は、他の録画・配信が動いていない状態で実行する。

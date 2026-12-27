@@ -144,6 +144,22 @@ test('retry and idle helpers follow spec 3.5 contracts', async () => {
   assert.equal(finalState.jobs[1].status, 'completed');
 });
 
+test('buildObsLaunchArgs includes --multi, --portable, profile/collection, and dialog suppression flags', () => {
+  const args = e2e.buildObsLaunchArgs();
+  for (const token of [
+    '--multi',
+    '--portable',
+    '--disable-missing-files-check',
+    '--disable-shutdown-check',
+  ]) {
+    assert.ok(args.includes(token), `missing ${token}`);
+  }
+  const colIdx = args.indexOf('--collection');
+  assert.ok(colIdx >= 0 && args[colIdx + 1] === 'AeE2eScene', 'missing --collection AeE2eScene');
+  const profIdx = args.indexOf('--profile');
+  assert.ok(profIdx >= 0 && args[profIdx + 1] === 'AeE2eProfile', 'missing --profile AeE2eProfile');
+});
+
 test('checkPluginLoadedNonLegacy distinguishes clean load, missing load, and legacy warning', () => {
   assert.equal(e2e.checkPluginLoadedNonLegacy('[allaganeye-obs] loaded (plugin_dir=C:/p)'), true);
   assert.equal(e2e.checkPluginLoadedNonLegacy('OBS started normally'), false);

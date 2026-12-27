@@ -534,6 +534,13 @@ function resolveBin(pluginsDir, stem) {
   return fs.existsSync(bundled) ? bundled : exe;
 }
 
+export function buildObsLaunchArgs() {
+  return [
+    '--multi', '--portable', '--collection', SCENE_NAME, '--profile', PROFILE_NAME,
+    '--disable-missing-files-check', '--disable-shutdown-check',
+  ];
+}
+
 async function runSingleCase(caseName, spec, opts, videoPath, synthInfo) {
   const obsExe = path.join(opts.obsDir, 'bin', '64bit', 'obs64.exe');
   if (!fs.existsSync(obsExe)) throw new Error(`obs64.exe not found at ${obsExe}`);
@@ -546,10 +553,7 @@ async function runSingleCase(caseName, spec, opts, videoPath, synthInfo) {
   writeDisposableObsConfig(opts.obsDir, recDir, spec.validationOnly ? '' : videoPath, spec.format, opts.encoder, wsPort);
 
   const env = { ...process.env, OBS_PLUGINS_PATH: opts.pluginsDir };
-  const obsArgs = [
-    '--portable', '--collection', SCENE_NAME, '--profile', PROFILE_NAME,
-    '--disable-missing-files-check', '--disable-shutdown-check',
-  ];
+  const obsArgs = buildObsLaunchArgs();
   console.log(`[obs-e2e] ${caseName}: launching OBS (port=${wsPort}, format=${spec.format}, mode=${spec.mode}, route=${spec.route})`);
   let exited = false;
   let exitInfo = null;
