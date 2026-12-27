@@ -1563,10 +1563,13 @@ describe('ClipRangeView mutation coverage (#1303)', () => {
       useMetadataStore.setState({ dirty: true });
     });
     await user.click(save());
-    expect(screen.queryByTestId('clip-range-saved')).toBeNull();
-    await act(async () => {
-      resolveApply();
-    });
+    try {
+      expect(screen.queryByTestId('clip-range-saved')).toBeNull();
+    } finally {
+      await act(async () => {
+        resolveApply();
+      });
+    }
     await screen.findByTestId('clip-range-saved');
   });
 
@@ -1595,11 +1598,15 @@ describe('ClipRangeView mutation coverage (#1303)', () => {
     expect(aEv.defaultPrevented).toBe(false);
 
     const arrowEv = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
-    window.dispatchEvent(arrowEv);
+    act(() => {
+      window.dispatchEvent(arrowEv);
+    });
     expect(arrowEv.defaultPrevented).toBe(true);
 
     const spaceEv = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
-    window.dispatchEvent(spaceEv);
+    act(() => {
+      window.dispatchEvent(spaceEv);
+    });
     expect(spaceEv.defaultPrevented).toBe(true);
     expect(inPause).toHaveBeenCalledTimes(1);
 
@@ -1683,6 +1690,9 @@ describe('ClipRangeView mutation coverage (#1303)', () => {
     const e5 = render(<ClipRangeView />);
     await user.click(screen.getByRole('button', { name: /OUT ⸱ 終了/ }));
     fireEvent.keyDown(window, { key: 'ArrowRight', altKey: true });
+    expect(
+      parseTimecode((screen.getByLabelText('OUT ⸱ 終了 timecode') as HTMLInputElement).value, 200),
+    ).toBeCloseTo(0.01, 4);
     expect(screen.queryByTestId('clip-range-dirty')).toBeNull();
     e5.unmount();
 

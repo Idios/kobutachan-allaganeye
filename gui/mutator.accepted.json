@@ -64,7 +64,7 @@
     "where": "src/screens/DetectionParamsPanel.tsx:326:50 n >= 0 -> n > 0"
   },
   "17cufws3k1y": {
-    "reason": "unreachable defensive: applyStart/applyEnd が非有限値を弾くため handleSave 時点では startT/endT とも有限値である",
+    "reason": "unreachable defensive: canSave が Number.isFinite(startT) && Number.isFinite(endT) を検査し保存ボタンが disabled={!canSave} のため、初期 useState や handleReset が applyStart/applyEnd を経由しなくても UI から handleSave の早期リターンには到達しない",
     "where": "src/screens/ClipRangeView.tsx:317:9 !Number.isFinite(startT) || !Number.isFinite(endT) -> (!Number.isFinite(startT) && !Number.isFinite(endT))"
   },
   "17iqwnrczgv": {
@@ -76,7 +76,7 @@
     "where": "src/screens/PreviewScreen.tsx:615:9 filePath -> true"
   },
   "17kk6zecqs1": {
-    "reason": "equivalent: highlightScores は hasHighlights かつ highlightView === null のときしか参照されず、hasHighlights 時は highlightView が常に非 null になるためこの title 分岐には到達しない",
+    "reason": "equivalent: hasHighlights が真のときは highlightView が常に非 null になり、hasHighlights が偽のときは normalizedHighlights も空になって highlightScores.get(position) が undefined になるためこの title 分岐には到達しない",
     "where": "src/screens/ClipsScreen.tsx:1281:35 `ハイライトスコア ${score.score.toFixed(3)} / ハイライト順位 #${score.rank}` -> ``"
   },
   "17qv4nogshm": {
@@ -148,7 +148,7 @@
     "where": "src/state/clipsStore.ts:267:7 unlisten(); -> ;"
   },
   "1g5mrg88jhi": {
-    "reason": "unreachable defensive: buildLabelsForAction の single 経路は有効なイベント行からのみ呼ばれるため ev が undefined になるケースには到達しない",
+    "reason": "equivalent: stale な clips-overwrite-retry 経由等で targetGroup または ev が undefined になっても、ordered.findIndex が一致せず clipNumber === 0 となり後段の clipNumber <= 0 ガードが同じ空 Map を返す",
     "where": "src/screens/ClipsScreen.tsx:477:38 ev === undefined -> false"
   },
   "1gaytqnvit8": {
@@ -184,7 +184,7 @@
     "where": "src/utils/time.ts:114:36 seconds < 0 -> seconds <= 0"
   },
   "1hxm3u6se7p": {
-    "reason": "equivalent: matchIndex === undefined でも後続の ordered.findIndex で一致しないか、plan.groups に有効イベントしか含まれないため挙動が同じ",
+    "reason": "equivalent: plan.groups は整数の match_index を持つ有効イベントのみを保持するため undefined が混入しない",
     "where": "src/screens/ClipsScreen.tsx:487:53 matchIndex === undefined -> false"
   },
   "1if6ax8najm": {
@@ -296,7 +296,7 @@
     "where": "src/components/RestoreButton.tsx:73:11 '' -> 'Stryker was here!'"
   },
   "1upc44tocv1": {
-    "reason": "unreachable defensive: buildLabelsForAction の single 経路は有効なイベント行からのみ呼ばれるため targetGroup/ev が undefined になるケースには到達しない",
+    "reason": "equivalent: stale な clips-overwrite-retry 経由等で targetGroup または ev が undefined になっても、ordered.findIndex が一致せず clipNumber === 0 となり後段の clipNumber <= 0 ガードが同じ空 Map を返す",
     "where": "src/screens/ClipsScreen.tsx:477:9 targetGroup === undefined || ev === undefined -> (targetGroup === undefined && ev === undefined)"
   },
   "1uu953mv9kx": {
@@ -331,10 +331,6 @@
     "reason": "equivalent: deriveDetectOutputDir で lastSlash が -1 のとき normalized.slice(lastSlash + 1) は normalized.slice(0) となり normalized と同一の文字列を返す",
     "where": "src/utils/detectOutputDir.ts:19:16 lastSlash >= 0 -> true"
   },
-  "1yxqb2rftct": {
-    "reason": "equivalent: buildHighlightScoreMap は normalizedHighlights から構築されるが、hasHighlights 時は highlightView.infoByPosition が優先されるため依存配列空でも観測結果が変わらない",
-    "where": "src/screens/ClipsScreen.tsx:272:5 [normalizedHighlights] -> []"
-  },
   "1z1tnv5g2f3": {
     "reason": "equivalent: isTenSec = kind==='sec' && |value|===10. The only rows with |value|===10 are already kind 'sec', so forcing the first operand true yields identical isTenSec for every row.",
     "where": "src/screens/PreviewScreen.tsx:790:28 step.kind === 'sec' -> true"
@@ -348,7 +344,7 @@
     "where": "src/screens/ClipsScreen.tsx:860:54 'original' -> ''"
   },
   "21frs43jwpj": {
-    "reason": "unreachable defensive: buildLabelsForAction の single 経路で targetGroup/ev が undefined になる防御リターンには到達しない",
+    "reason": "equivalent: stale な clips-overwrite-retry 経由等で targetGroup または ev が undefined になっても、ordered.findIndex が一致せず clipNumber === 0 となり後段の clipNumber <= 0 ガードが同じ空 Map を返す",
     "where": "src/screens/ClipsScreen.tsx:477:56 { return buildClipFailureLabels({}); } -> {}"
   },
   "21tut3axjyk": {
@@ -368,7 +364,7 @@
     "where": "src/screens/ClipsScreen.tsx:320:11 event === undefined -> false"
   },
   "24075s3mo31": {
-    "reason": "unreachable defensive: buildLabelsForAction の single 経路は有効なイベント行からのみ呼ばれるため targetGroup/ev が undefined になるケースには到達しない",
+    "reason": "equivalent: stale な clips-overwrite-retry 経由等で targetGroup または ev が undefined になっても、ordered.findIndex が一致せず clipNumber === 0 となり後段の clipNumber <= 0 ガードが同じ空 Map を返す",
     "where": "src/screens/ClipsScreen.tsx:477:9 targetGroup === undefined || ev === undefined -> false"
   },
   "24225mneje6": {
@@ -512,7 +508,7 @@
     "where": "src/screens/DropScreen.tsx:171:5 setErrorHint(null); -> ;"
   },
   "2pz2u6mem1": {
-    "reason": "unreachable defensive: applyStart/applyEnd が非有限値を弾くため handleSave 時点では startT/endT とも有限値である",
+    "reason": "unreachable defensive: canSave が Number.isFinite(startT) && Number.isFinite(endT) を検査し保存ボタンが disabled={!canSave} のため、初期 useState や handleReset が applyStart/applyEnd を経由しなくても UI から handleSave の早期リターンには到達しない",
     "where": "src/screens/ClipRangeView.tsx:317:9 !Number.isFinite(startT) || !Number.isFinite(endT) -> false"
   },
   "336nd0ww4n": {
@@ -544,7 +540,7 @@
     "where": "src/state/indicatorsStore.ts:298:11 runId === runSeq -> true"
   },
   "4qci7dmgjt": {
-    "reason": "unreachable defensive: buildLabelsForAction の single 経路は有効なイベント行からのみ呼ばれるため targetGroup が undefined になるケースには到達しない",
+    "reason": "equivalent: stale な clips-overwrite-retry 経由等で targetGroup または ev が undefined になっても、ordered.findIndex が一致せず clipNumber === 0 となり後段の clipNumber <= 0 ガードが同じ空 Map を返す",
     "where": "src/screens/ClipsScreen.tsx:477:9 targetGroup === undefined -> false"
   },
   "4qeql3qyik": {

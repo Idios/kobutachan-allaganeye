@@ -3281,4 +3281,38 @@ describe('ClipsScreen mutation coverage (#1303)', () => {
       errorSpy.mockRestore();
     }
   });
+
+  it('clears highlight score badges when metadata.highlights becomes empty while mounted', () => {
+    renderClips(
+      {},
+      {
+        events: EVENTS,
+        metadataPatch: {
+          highlights: [
+            {
+              index: 1,
+              match_index: 1,
+              start: 493.4,
+              end: 494.9,
+              score: 0.9,
+              event_positions: [1],
+              signal_ids: ['ko_indicator'],
+            },
+          ],
+        },
+      },
+    );
+    expect(screen.getByTestId('clips-score-1')).toBeInTheDocument();
+
+    const base = useMetadataStore.getState().metadata!;
+    act(() => {
+      useMetadataStore.setState({
+        metadata: {
+          ...base,
+          highlights: [],
+        },
+      });
+    });
+    expect(screen.queryByTestId('clips-score-1')).toBeNull();
+  });
 });
