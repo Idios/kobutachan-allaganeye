@@ -11,8 +11,9 @@ use std::time::{Duration, Instant};
 
 use allaganeye_core::export::encoder::H264Encoder;
 use allaganeye_core::export::ffmpeg_runner::{
-    pump_attempt_io, run_export_attempt, run_export_attempt_with, run_single_attempt,
-    AttemptOutcome, ExportAttemptRequest, STDERR_MAX_TAIL, STDERR_QUEUE_MAX,
+    pump_attempt_io, run_export_attempt, run_export_attempt_with,
+    run_export_attempt_with_partial, run_single_attempt, AttemptOutcome, ExportAttemptRequest,
+    STDERR_MAX_TAIL, STDERR_QUEUE_MAX,
 };
 use allaganeye_core::export::schema::ExportError;
 use tempfile::TempDir;
@@ -896,6 +897,57 @@ fn failure_cancel_and_runner_error_cleanup_partial_while_preserving_preexisting_
         )
         .unwrap_err();
         assert_eq!(err.kind, "ffmpeg.exit_failed");
+        assert!(
+            err.message.starts_with("ffmpeg (copy) exited with 1:"),
+            "unexpected copy failure message: {}",
+            err.message
+        );
+        assert!(
+            !err.message.contains("h264_nvenc"),
+            "copy failure must not mention h264_nvenc: {}",
+            err.message
+        );
         assert_eq!(calls, 1);
     }
+}
+
+#[test]
+fn run_export_attempt_notifies_partial_cb_before_runner_executes() {
+    use std::cell::RefCell;
+    let tmp = TempDir::new().unwrap();
+    let video = tmp.path().join("in.mp4");
+    let output = tmp.path().join("out.mp4");
+    let req = make_request(&video, &output, "copy", H264Encoder::Libx264, None);
+    let cancel = AtomicBool::new(false);
+    let mut progress = |_: f64, _: &str| {};
+    let notified: RefCell<Option<PathBuf>> = RefCell::new(None);
+    let mut saw_notification_before_run = false;
+    let mut partial_cb = |p: &Path| {
+        assert!(p.exists(), "partial file must already be reserved on disk");
+        *notified.borrow_mut() = Some(p.to_path_buf());
+    };
+    let mut runner = |args: &[OsString], _: f64, _: &mut _, _: &AtomicBool| {
+        let cur = notified.borrow();
+        saw_notification_before_run = cur.is_some();
+        let target = Path::new(args.last().unwrap());
+        assert_eq!(Some(target), cur.as_deref());
+        fs::write(target, b"done").unwrap();
+        Ok(AttemptOutcome {
+            returncode: 0,
+            stderr_tail: String::new(),
+        })
+    };
+    let res = run_export_attempt_with_partial(
+        &req,
+        OsStr::new("ffmpeg"),
+        &mut progress,
+        None,
+        Some(&mut partial_cb),
+        &cancel,
+        &mut runner,
+    )
+    .unwrap();
+    assert!(saw_notification_before_run);
+    assert!(res.output_path.exists());
+    assert!(!notified.into_inner().unwrap().exists());
 }

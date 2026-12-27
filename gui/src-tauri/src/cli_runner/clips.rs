@@ -1,8 +1,18 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
 use tauri::Emitter;
 
-use super::{cli_exit_error, resolve_allaganeye_command, ExportProgress, WireEvent};
+use super::{
+    cli_exit_error, format_wire_error, is_absolute_output_dir, require_absolute_output_dir,
+    resolve_allaganeye_command, ExportProgress, WireEvent,
+};
 use crate::error::AppError;
-use crate::process_tracker::{drain_to_bounded_tail, track_child, untrack_child, TrackedChild};
+use crate::process_tracker::{
+    cleanup_tracked_partials, clear_tracked_partial, drain_to_bounded_tail, drain_tracked_partials,
+    new_reader_done, new_tracked_partials, register_tracked_partial, track_child, untrack_child,
+    TrackedChild,
+};
 #[cfg(unix)]
 use crate::process_tracker::unix_process_group_of_child;
 use crate::process_util;
@@ -150,6 +160,25 @@ pub struct ClipsResult {
 }
 
 
+fn clips_output_dir_for_tracking(req: &StartClipsRequest, cwd: Option<&Path>) -> Option<PathBuf> {
+    if let Some(dir) = &req.output_dir {
+        return is_absolute_output_dir(dir).then(|| PathBuf::from(dir));
+    }
+    if req.metadata_path.is_empty() {
+        return None;
+    }
+    let meta = Path::new(&req.metadata_path);
+    let abs_meta = if meta.is_absolute() {
+        meta.to_path_buf()
+    } else {
+        cwd?.join(meta)
+    };
+    abs_meta
+        .is_absolute()
+        .then(|| abs_meta.parent().filter(|p| !p.as_os_str().is_empty()).map(|p| p.join("clips")))
+        .flatten()
+}
+
 fn clips_exit_error(code: Option<i32>, cli_error: Option<&str>, stderr_tail: &[u8]) -> AppError {
     cli_exit_error("clips", code, cli_error, stderr_tail)
 }
@@ -158,7 +187,9 @@ fn clips_exit_error(code: Option<i32>, cli_error: Option<&str>, stderr_tail: &[u
 /// 計画から、そのイベントを含むクリップを rank 番号のまま 1 本切る)。
 /// `--window` との排他は CLI が exit 5 で拒否する。
 fn validate_start_clips_request(req: &StartClipsRequest) -> Result<(), AppError> {
-    let _ = req;
+    if let Some(dir) = &req.output_dir {
+        require_absolute_output_dir(dir)?;
+    }
     Ok(())
 }
 
@@ -242,12 +273,17 @@ pub async fn start_clips(
     };
     #[cfg(unix)]
     let process_group = unix_process_group_of_child(&child);
+    let partial_paths = new_tracked_partials();
+    let allowed_dir = clips_output_dir_for_tracking(&req, cmd_spec.cwd.as_deref());
+    let (reader_done_guard, reader_done_rx) = new_reader_done();
     let tracked = TrackedChild {
         child,
         #[cfg(windows)]
         job,
         #[cfg(unix)]
         process_group,
+        partial_paths: Arc::clone(&partial_paths),
+        reader_done: Some(reader_done_rx),
     };
     let tracked_id = track_child(tracked).await;
 
@@ -282,9 +318,15 @@ pub async fn start_clips(
                                     percent,
                                     stage,
                                     message: None,
+                                    hint: None,
                                     fallback_from: None,
                                 },
                             );
+                        }
+                        ClipsLine::Event(WireEvent::Partial { match_index, path }) => {
+                            if let Some(dir) = &allowed_dir {
+                                register_tracked_partial(&partial_paths, match_index, &path, dir);
+                            }
                         }
                         ClipsLine::Event(WireEvent::Fallback {
                             match_index,
@@ -299,6 +341,7 @@ pub async fn start_clips(
                                     percent: 0.0,
                                     stage: "fallback".to_string(),
                                     message: Some(message),
+                                    hint: None,
                                     fallback_from: Some(format!(
                                         "{} -> {}",
                                         fallback_from, fallback_to
@@ -311,6 +354,7 @@ pub async fn start_clips(
                             output_path,
                             ..
                         }) => {
+                            clear_tracked_partial(&partial_paths, match_index);
                             output_paths.push(output_path);
                             let _ = app.emit(
                                 "clips-progress",
@@ -319,27 +363,31 @@ pub async fn start_clips(
                                     percent: 100.0,
                                     stage: "done".to_string(),
                                     message: None,
+                                    hint: None,
                                     fallback_from: None,
                                 },
                             );
                         }
                         ClipsLine::Event(WireEvent::Error {
                             match_index,
-                            error_kind: _,
+                            error_kind,
                             error_message,
                             error_hint,
                         }) => {
+                            clear_tracked_partial(&partial_paths, match_index);
+                            let (message, hint) = format_wire_error(
+                                &error_kind,
+                                &error_message,
+                                error_hint.as_deref(),
+                            );
                             let _ = app.emit(
                                 "clips-progress",
                                 ExportProgress {
                                     match_index,
                                     percent: 0.0,
                                     stage: "error".to_string(),
-                                    message: Some(if let Some(hint) = error_hint {
-                                        format!("{} ({})", error_message, hint)
-                                    } else {
-                                        error_message
-                                    }),
+                                    message: Some(message),
+                                    hint,
                                     fallback_from: None,
                                 },
                             );
@@ -363,9 +411,11 @@ pub async fn start_clips(
         }
     }
 
+    drop(reader_done_guard);
     let mut child = match untrack_child(tracked_id).await {
         Some(c) => c,
         None => {
+            cleanup_tracked_partials(drain_tracked_partials(&partial_paths)).await;
             return Err(
                 AppError::new("subprocess.cancelled", "clips cancelled").with_default_hint()
             );
@@ -375,6 +425,9 @@ pub async fn start_clips(
         AppError::new("subprocess.wait_failed", format!("start_clips wait: {}", e))
             .with_default_hint()
     })?;
+    if !status.success() {
+        cleanup_tracked_partials(drain_tracked_partials(&partial_paths)).await;
+    }
 
     let stderr_tail = match stderr_handle {
         Some(h) => h.await.unwrap_or_default(),
@@ -586,6 +639,45 @@ mod start_clips_tests {
             }
             other => panic!("expected Progress, got {:?}", other),
         }
+    }
+
+    #[test]
+    fn parses_partial_line_as_wire_event() {
+        let line = r#"{"type":"partial","match_index":2,"path":"C:/out/clips/.allaganeye-part.clip.012345abcdef.part.mp4"}"#;
+        match parse_clips_line(line) {
+            ClipsLine::Event(WireEvent::Partial { match_index, path }) => {
+                assert_eq!(match_index, 2);
+                assert!(path.ends_with(".allaganeye-part.clip.012345abcdef.part.mp4"));
+            }
+            other => panic!("expected Partial, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn clips_output_dir_for_tracking_validates_absolute_and_cwd() {
+        let (abs_meta, abs_clips, abs_out, abs_cwd) = if cfg!(windows) {
+            ("C:/x/metadata.json", "C:/x/clips", "D:/custom", "C:/work")
+        } else {
+            ("/x/metadata.json", "/x/clips", "/custom", "/work")
+        };
+        let mut req = base_request();
+        req.metadata_path = abs_meta.into();
+        assert_eq!(clips_output_dir_for_tracking(&req, None), Some(PathBuf::from(abs_clips)));
+        req.output_dir = Some(abs_out.into());
+        assert_eq!(clips_output_dir_for_tracking(&req, None), Some(PathBuf::from(abs_out)));
+        req.output_dir = Some(String::new());
+        assert_eq!(clips_output_dir_for_tracking(&req, None), None);
+        assert_eq!(validate_start_clips_request(&req).unwrap_err().code, "validation.path_not_absolute");
+        req.output_dir = Some("rel/out".into());
+        assert_eq!(validate_start_clips_request(&req).unwrap_err().code, "validation.path_not_absolute");
+
+        let mut rel = base_request();
+        rel.metadata_path = "metadata.json".into();
+        assert_eq!(clips_output_dir_for_tracking(&rel, None), None);
+        assert_eq!(
+            clips_output_dir_for_tracking(&rel, Some(Path::new(abs_cwd))),
+            Some(Path::new(abs_cwd).join("clips"))
+        );
     }
 
     #[test]

@@ -473,6 +473,8 @@ pub fn split_overlaps(units: Vec<ClipUnit>) -> Vec<ClipUnit> {
                 .then_with(|| a.end.total_cmp(&b.end))
         });
 
+        let initial_union = union_cents(&group);
+        let mut rejected_pairs: HashMap<(usize, usize), (f64, f64, f64, f64)> = HashMap::new();
         let mut changed = true;
         while changed {
             changed = false;
@@ -486,21 +488,40 @@ pub fn split_overlaps(units: Vec<ClipUnit>) -> Vec<ClipUnit> {
                 if !seen_pairs.insert((ia, ib)) || group[ia].end <= group[ib].start {
                     continue;
                 }
+                let key_state = (
+                    group[ia].start,
+                    group[ia].end,
+                    group[ib].start,
+                    group[ib].end,
+                );
+                // Intervals shrink monotonically, so a rejected state stays rejected.
+                if rejected_pairs.get(&(ia, ib)) == Some(&key_state) {
+                    continue;
+                }
                 let Some(boundary) = overlap_boundary(&group[ia], &group[ib]) else {
                     continue;
                 };
                 if group[ia].end == boundary && group[ib].start == boundary {
                     continue;
                 }
-                let before = union_cents(&group);
                 let (old_a_end, old_b_start) = (group[ia].end, group[ib].start);
                 group[ia].end = boundary;
                 group[ib].start = boundary;
-                if !(group[ia].end > group[ia].start && group[ib].end > group[ib].start)
-                    || union_cents(&group) != before
+                let positive =
+                    group[ia].end > group[ia].start && group[ib].end > group[ib].start;
+                let preserves_union = if positive
+                    && group[ia].start <= old_b_start
+                    && old_a_end <= group[ib].end
                 {
+                    // [a.start, boundary] U [boundary, b.end] == [a.start, b.end] identically.
+                    true
+                } else {
+                    positive && union_cents(&group) == initial_union
+                };
+                if !preserves_union {
                     group[ia].end = old_a_end;
                     group[ib].start = old_b_start;
+                    rejected_pairs.insert((ia, ib), key_state);
                     continue;
                 }
                 changed = true;

@@ -447,16 +447,22 @@ where
                 .iter()
                 .map(|(_, ts)| format_hms(*ts))
                 .collect();
-            write_progress(
-                err,
-                opts,
-                &format!(
+            let note = if clip.signal_ids.is_empty() {
+                format!(
+                    "note: all {} event(s) in the same highlight fall outside the manual range of clip {:03} (no events included; using type 'clip': {})",
+                    clip.excluded_events.len(),
+                    clip.index,
+                    times.join(", "),
+                )
+            } else {
+                format!(
                     "note: {} event(s) in the same highlight fall outside the manual range of clip {:03} and are not written ({})",
                     clip.excluded_events.len(),
                     clip.index,
                     times.join(", "),
-                ),
-            );
+                )
+            };
+            write_progress(err, opts, &note);
         }
 
         if plan.clips.is_empty() {

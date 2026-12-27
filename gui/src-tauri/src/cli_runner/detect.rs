@@ -9,7 +9,8 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use super::resolve_allaganeye_command;
 use crate::error::AppError;
 use crate::process_tracker::{
-    abandon_spawned_child, drain_to_bounded_tail, track_child, untrack_child, TrackedChild,
+    abandon_spawned_child, drain_to_bounded_tail, new_tracked_partials, track_child,
+    untrack_child, TrackedChild,
 };
 #[cfg(unix)]
 use crate::process_tracker::unix_process_group_of_child;
@@ -402,6 +403,8 @@ pub async fn start_detect(
         job,
         #[cfg(unix)]
         process_group,
+        partial_paths: new_tracked_partials(),
+        reader_done: None,
     })
     .await;
 

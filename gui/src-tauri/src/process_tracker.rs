@@ -1,11 +1,15 @@
-use std::collections::HashMap;
-#[cfg(target_os = "linux")]
+use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::io;
+use std::path::{Component, Path, PathBuf};
 #[cfg(target_os = "linux")]
 use std::process::Stdio;
 use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
+use allaganeye_core::export::paths::{os_path, resolve_for_check};
+use allaganeye_core::export::pool::is_reserved_partial_filename;
 use futures::future::join_all;
 use tauri::Manager;
 use tokio::sync::Mutex;
@@ -14,6 +18,216 @@ use uuid::Uuid;
 use crate::error::AppError;
 #[cfg(any(windows, test))]
 use crate::process_util;
+
+/// Resolved `.allaganeye-part.*` temp path paired with its validated root directory
+/// so delete-time checks can re-verify containment against symlink-swap TOCTOU.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct TrackedPartial {
+    pub(crate) path: PathBuf,
+    pub(crate) allowed_dir: PathBuf,
+}
+
+/// Active `.allaganeye-part.*` temp file paths announced by a running CLI process,
+/// keyed by `match_index` so duplicate indexes do not overwrite one another.
+pub(crate) type TrackedPartials = Arc<std::sync::Mutex<HashMap<u32, HashSet<TrackedPartial>>>>;
+
+pub(crate) fn new_tracked_partials() -> TrackedPartials {
+    Arc::new(std::sync::Mutex::new(HashMap::new()))
+}
+
+pub(crate) struct ReaderDoneGuard(tokio::sync::watch::Sender<bool>);
+
+impl Drop for ReaderDoneGuard {
+    fn drop(&mut self) {
+        let _ = self.0.send(true);
+    }
+}
+
+pub(crate) fn new_reader_done() -> (ReaderDoneGuard, tokio::sync::watch::Receiver<bool>) {
+    let (tx, rx) = tokio::sync::watch::channel(false);
+    (ReaderDoneGuard(tx), rx)
+}
+
+fn normalized_components(path: &Path, is_windows: bool) -> Vec<OsString> {
+    path.components()
+        .map(|c| {
+            let os = c.as_os_str();
+            if is_windows {
+                match os.to_str() {
+                    Some(s) => OsString::from(s.to_lowercase()),
+                    None => os.to_os_string(),
+                }
+            } else {
+                os.to_os_string()
+            }
+        })
+        .collect()
+}
+
+fn resolve_strictly_inside(candidate: &Path, allowed_dir: &Path) -> Option<(PathBuf, PathBuf)> {
+    if allowed_dir.as_os_str().is_empty() || !allowed_dir.is_absolute() || !candidate.is_absolute()
+    {
+        return None;
+    }
+    if candidate.components().any(|c| matches!(c, Component::ParentDir)) {
+        return None;
+    }
+    let cand_resolved = resolve_for_check(candidate);
+    let dir_resolved = resolve_for_check(allowed_dir);
+    if cand_resolved.components().any(|c| matches!(c, Component::ParentDir)) {
+        return None;
+    }
+    let resolved_name = cand_resolved.file_name().and_then(|n| n.to_str())?;
+    if !is_reserved_partial_filename(resolved_name) {
+        return None;
+    }
+    let cand_comps = normalized_components(&cand_resolved, cfg!(windows));
+    let dir_comps = normalized_components(&dir_resolved, cfg!(windows));
+    (!dir_comps.is_empty()
+        && cand_comps.len() > dir_comps.len()
+        && cand_comps[..dir_comps.len()] == dir_comps[..])
+        .then_some((cand_resolved, dir_resolved))
+}
+
+/// Register a CLI-announced temp path if and only if it is absolute without `..`,
+/// matches the reserved `.allaganeye-part.*` namespace, is not an existing non-regular
+/// entry, and resolves strictly inside `allowed_dir`.
+pub(crate) fn register_tracked_partial(
+    partials: &TrackedPartials,
+    match_index: u32,
+    raw_path: &str,
+    allowed_dir: &Path,
+) -> bool {
+    if raw_path.is_empty() || raw_path.contains('\0') {
+        return false;
+    }
+    let candidate = Path::new(raw_path);
+    let Some(file_name) = candidate.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    if !is_reserved_partial_filename(file_name) {
+        return false;
+    }
+    if let Ok(meta) = fs::symlink_metadata(os_path(candidate)) {
+        if !meta.file_type().is_file() {
+            return false;
+        }
+    }
+    let Some((cand_resolved, dir_resolved)) = resolve_strictly_inside(candidate, allowed_dir)
+    else {
+        return false;
+    };
+    let mut guard = partials.lock().unwrap_or_else(|e| e.into_inner());
+    guard.entry(match_index).or_default().insert(TrackedPartial {
+        path: cand_resolved,
+        allowed_dir: dir_resolved,
+    });
+    true
+}
+
+pub(crate) fn clear_tracked_partial(partials: &TrackedPartials, match_index: u32) {
+    let mut guard = partials.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(set) = guard.get_mut(&match_index) {
+        if set.len() <= 1 {
+            guard.remove(&match_index);
+        } else {
+            // Preserve still-existing sibling entries when metadata has duplicate match indexes.
+            set.retain(|entry| fs::symlink_metadata(os_path(&entry.path)).is_ok());
+            if set.is_empty() {
+                guard.remove(&match_index);
+            }
+        }
+    }
+}
+
+pub(crate) fn drain_tracked_partials(partials: &TrackedPartials) -> Vec<TrackedPartial> {
+    let mut guard = partials.lock().unwrap_or_else(|e| e.into_inner());
+    guard.drain().flat_map(|(_, set)| set).collect()
+}
+
+enum RemoveAttempt {
+    Removed,
+    Gone,
+    Refused,
+    Retry,
+}
+
+fn is_retryable_remove_error(err: &io::Error) -> bool {
+    #[cfg(windows)]
+    {
+        matches!(err.raw_os_error(), Some(5 | 32 | 33))
+    }
+    #[cfg(not(windows))]
+    {
+        err.kind() == io::ErrorKind::WouldBlock
+    }
+}
+
+fn try_remove_tracked_partial_once(entry: &TrackedPartial) -> RemoveAttempt {
+    let Some((cand_resolved, _)) = resolve_strictly_inside(&entry.path, &entry.allowed_dir) else {
+        return RemoveAttempt::Refused;
+    };
+    let fs_path = os_path(&cand_resolved);
+    match fs::symlink_metadata(&fs_path) {
+        Ok(meta) if !meta.file_type().is_file() => return RemoveAttempt::Refused,
+        Ok(_) => {}
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return RemoveAttempt::Gone,
+        Err(err) if is_retryable_remove_error(&err) => return RemoveAttempt::Retry,
+        Err(_) => return RemoveAttempt::Refused,
+    }
+    match fs::remove_file(&fs_path) {
+        Ok(()) => RemoveAttempt::Removed,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => RemoveAttempt::Gone,
+        Err(err) if is_retryable_remove_error(&err) => RemoveAttempt::Retry,
+        Err(_) => RemoveAttempt::Refused,
+    }
+}
+
+/// Remove one tracked `.allaganeye-part.*` regular file with bounded retry so handles
+/// released asynchronously after killing `ffmpeg` can finish closing. Containment,
+/// reserved naming, and `symlink_metadata().is_file()` are re-checked on every attempt.
+#[cfg(test)]
+pub(crate) fn remove_tracked_partial_file(
+    path: &Path,
+    allowed_dir: &Path,
+    max_retries: usize,
+    retry_delay: Duration,
+) -> bool {
+    let entry = TrackedPartial {
+        path: path.to_path_buf(),
+        allowed_dir: allowed_dir.to_path_buf(),
+    };
+    for attempt in 0..=max_retries {
+        match try_remove_tracked_partial_once(&entry) {
+            RemoveAttempt::Removed => return true,
+            RemoveAttempt::Gone | RemoveAttempt::Refused => return false,
+            RemoveAttempt::Retry if attempt < max_retries => std::thread::sleep(retry_delay),
+            RemoveAttempt::Retry => return false,
+        }
+    }
+    false
+}
+
+pub(crate) async fn cleanup_tracked_partials(mut entries: Vec<TrackedPartial>) {
+    if entries.is_empty() {
+        return;
+    }
+    let _ = tokio::task::spawn_blocking(move || {
+        let deadline = Instant::now() + Duration::from_millis(500);
+        while !entries.is_empty() {
+            entries.retain(|e| matches!(try_remove_tracked_partial_once(e), RemoveAttempt::Retry));
+            if entries.is_empty() {
+                break;
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50).min(deadline - now));
+        }
+    })
+    .await;
+}
 
 /// #523 -- tracker for long-running external processes (detecting /export
 /// ffmpeg invocations). Phase 3 preview itself does not spawn persistent
@@ -43,6 +257,10 @@ pub struct TrackedChild {
     /// Windows Job Object above.
     #[cfg(unix)]
     pub process_group: Option<i32>,
+    /// In-flight `.allaganeye-part.*` temp files emitted by the CLI process.
+    pub partial_paths: TrackedPartials,
+    /// Signaled once the stdout reader finishes parsing buffered `partial` events.
+    pub reader_done: Option<tokio::sync::watch::Receiver<bool>>,
 }
 
 impl TrackedChild {
@@ -56,6 +274,8 @@ impl TrackedChild {
             job: None,
             #[cfg(unix)]
             process_group: None,
+            partial_paths: new_tracked_partials(),
+            reader_done: None,
         }
     }
 }
@@ -136,21 +356,31 @@ pub(crate) async fn abandon_spawned_child(mut child: tokio::process::Child) {
 /// an app crash.
 #[tauri::command]
 pub async fn kill_tracked_processes() -> Result<u32, AppError> {
-    let tracker = process_tracker();
-    let mut guard = tracker.lock().await;
-    let count = guard.len() as u32;
-    for (_, mut tracked) in guard.drain() {
+    let drained: Vec<TrackedChild> = {
+        let tracker = process_tracker();
+        let mut guard = tracker.lock().await;
+        guard.drain().map(|(_, tracked)| tracked).collect()
+    };
+    let count = drained.len() as u32;
+    let mut all_partials: Vec<TrackedPartial> = Vec::new();
+    for mut tracked in drained {
         #[cfg(unix)]
         if let Some(pgid) = tracked.process_group {
             kill_process_group(pgid);
         }
-        // Kill the direct child first; the Job handle drop below (when
-        // `tracked` goes out of scope at the end of this loop iteration)
-        // reaps the descendant tree on Windows. Doing both is intentional
-        // belt-and-suspenders: `child.kill()` is platform-portable and
-        // also handles the non-Windows case where `job` is absent.
+        // Kill the direct child and drop the Windows Job handle before waiting so
+        // descendants terminate concurrently with `child.wait()`.
         let _ = tracked.child.kill().await;
+        #[cfg(windows)]
+        drop(tracked.job.take());
+        let _ = tokio::time::timeout(Duration::from_millis(500), tracked.child.wait()).await;
+        if let Some(mut rx) = tracked.reader_done.take() {
+            let _ = tokio::time::timeout(Duration::from_millis(200), rx.wait_for(|d| *d)).await;
+        }
+        all_partials.extend(drain_tracked_partials(&tracked.partial_paths));
+        drop(tracked);
     }
+    cleanup_tracked_partials(all_partials).await;
     Ok(count)
 }
 
@@ -818,6 +1048,8 @@ mod tests {
             job: None,
             #[cfg(unix)]
             process_group: Some(pgid),
+            partial_paths: new_tracked_partials(),
+            reader_done: None,
         };
         let _id = track_child(tracked).await;
         assert_eq!(kill_tracked_processes().await.unwrap(), 1);
@@ -1007,6 +1239,190 @@ mod tests {
             tail.ends_with(b"frame=4999\r"),
             "most recent progress retained"
         );
+    }
+
+    #[test]
+    fn register_tracked_partial_validates_namespace_and_containment() {
+        let tmp = TempDir::new().unwrap();
+        let allowed = tmp.path().join("out");
+        let nested = allowed.join("sub");
+        let outside = tmp.path().join("outside");
+        fs::create_dir_all(&nested).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+
+        let partials = new_tracked_partials();
+        let valid = allowed.join(".allaganeye-part.clip.012345abcdef.part.mp4");
+        let valid_sub = nested.join(".allaganeye-part.clip.abcdef012345.part.mp4");
+        let dup_a = allowed.join(".allaganeye-part.clip.111111111111.part.mp4");
+        let dup_b = allowed.join(".allaganeye-part.clip.222222222222.part.mp4");
+        fs::write(&dup_b, b"live-sibling").unwrap();
+        let non_partial = allowed.join("completed.mp4");
+        let escaped = outside.join(".allaganeye-part.clip.012345abcdef.part.mp4");
+        let parent_inside = nested.join("..").join(".allaganeye-part.clip.012345abcdef.part.mp4");
+        let traversal = allowed.join("..").join("outside").join(".allaganeye-part.clip.012345abcdef.part.mp4");
+
+        assert!(register_tracked_partial(&partials, 1, &valid.to_string_lossy(), &allowed));
+        assert!(register_tracked_partial(&partials, 2, &valid_sub.to_string_lossy(), &allowed));
+        assert!(register_tracked_partial(&partials, 9, &dup_a.to_string_lossy(), &allowed));
+        assert!(register_tracked_partial(&partials, 9, &dup_b.to_string_lossy(), &allowed));
+        let nul_path = format!("{}\0x", valid.to_string_lossy());
+        for (raw, dir) in [
+            ("", allowed.as_path()),
+            (nul_path.as_str(), allowed.as_path()),
+            (".allaganeye-part.clip.012345abcdef.part.mp4", allowed.as_path()),
+            (&valid.to_string_lossy(), Path::new("")),
+            (&valid.to_string_lossy(), Path::new("relative/out")),
+            (&non_partial.to_string_lossy(), allowed.as_path()),
+            (&escaped.to_string_lossy(), allowed.as_path()),
+            (&parent_inside.to_string_lossy(), allowed.as_path()),
+            (&traversal.to_string_lossy(), allowed.as_path()),
+        ] {
+            assert!(!register_tracked_partial(&partials, 3, raw, dir), "should reject {raw:?} in {dir:?}");
+        }
+        #[cfg(unix)]
+        {
+            let link_in = allowed.join(".allaganeye-part.lnk.012345abcdef.part.mp4");
+            let dangling = allowed.join(".allaganeye-part.dng.012345abcdef.part.mp4");
+            std::os::unix::fs::symlink(&valid, &link_in).unwrap();
+            std::os::unix::fs::symlink(allowed.join("missing.mp4"), &dangling).unwrap();
+            assert!(!register_tracked_partial(&partials, 4, &link_in.to_string_lossy(), &allowed));
+            assert!(!register_tracked_partial(&partials, 5, &dangling.to_string_lossy(), &allowed));
+        }
+
+        clear_tracked_partial(&partials, 1);
+        clear_tracked_partial(&partials, 9);
+        let remaining: HashSet<PathBuf> = drain_tracked_partials(&partials)
+            .into_iter()
+            .map(|e| e.path)
+            .collect();
+        assert_eq!(remaining, HashSet::from([resolve_for_check(&valid_sub), resolve_for_check(&dup_b)]));
+    }
+
+    #[test]
+    fn remove_tracked_partial_file_refuses_non_regular_and_unmanaged_names() {
+        let tmp = TempDir::new().unwrap();
+        let allowed = tmp.path().join("allowed");
+        let outside = tmp.path().join("outside");
+        fs::create_dir_all(&allowed).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        let valid = allowed.join(".allaganeye-part.clip.012345abcdef.part.mp4");
+        fs::write(&valid, b"temp").unwrap();
+        assert!(remove_tracked_partial_file(&valid, &allowed, 0, Duration::from_millis(1)));
+        assert!(!valid.exists());
+        assert!(!remove_tracked_partial_file(&valid, &allowed, 0, Duration::from_millis(1)));
+
+        let regular_mp4 = allowed.join("keep.mp4");
+        let outside_part = outside.join(".allaganeye-part.clip.012345abcdef.part.mp4");
+        let dir_path = allowed.join(".allaganeye-part.dir.012345abcdef.part.mp4");
+        fs::write(&regular_mp4, b"keep").unwrap();
+        fs::write(&outside_part, b"outside").unwrap();
+        fs::create_dir(&dir_path).unwrap();
+        for p in [&regular_mp4, &outside_part, &dir_path] {
+            assert!(!remove_tracked_partial_file(p, &allowed, 0, Duration::from_millis(1)));
+        }
+        assert!(regular_mp4.exists() && outside_part.exists() && dir_path.is_dir());
+
+        #[cfg(unix)]
+        {
+            let target = allowed.join("victim.mp4");
+            fs::write(&target, b"keep-victim").unwrap();
+            let link = allowed.join(".allaganeye-part.lnk.012345abcdef.part.mp4");
+            std::os::unix::fs::symlink(&target, &link).unwrap();
+            assert!(!remove_tracked_partial_file(&link, &allowed, 0, Duration::from_millis(1)));
+            assert!(link.symlink_metadata().is_ok() && fs::read(&target).unwrap() == b"keep-victim");
+
+            // Parent directory swapped to an outside symlink after registration (TOCTOU).
+            let sub = allowed.join("sub");
+            fs::create_dir(&sub).unwrap();
+            let victim_out = outside.join(".allaganeye-part.swap.012345abcdef.part.mp4");
+            fs::write(&victim_out, b"preserve").unwrap();
+            fs::remove_dir(&sub).unwrap();
+            std::os::unix::fs::symlink(&outside, &sub).unwrap();
+            let swapped = sub.join(".allaganeye-part.swap.012345abcdef.part.mp4");
+            assert!(!remove_tracked_partial_file(&swapped, &allowed, 0, Duration::from_millis(1)));
+            assert_eq!(fs::read(&victim_out).unwrap(), b"preserve");
+        }
+    }
+
+    #[tokio::test]
+    async fn kill_tracked_processes_deletes_tracked_partials_only() {
+        let _tracker_test_lock = PROCESS_TRACKER_TEST_MUTEX.lock().await;
+        let _ = kill_tracked_processes().await;
+
+        let tmp = TempDir::new().unwrap();
+        let out_dir = tmp.path().join("out");
+        fs::create_dir_all(&out_dir).unwrap();
+        let tracked_partial = out_dir.join(".allaganeye-part.clip.012345abcdef.part.mp4");
+        let decoy_partial = out_dir.join(".allaganeye-part.other.fedcba987654.part.mp4");
+        let completed = out_dir.join("clip_001.mp4");
+        fs::write(&tracked_partial, b"partial").unwrap();
+        fs::write(&decoy_partial, b"decoy").unwrap();
+        fs::write(&completed, b"done").unwrap();
+
+        let mut spawn = if cfg!(target_os = "windows") {
+            let mut c = tokio::process::Command::new("cmd");
+            c.args(["/c", "ping", "-n", "30", "127.0.0.1"]);
+            c
+        } else {
+            let mut c = tokio::process::Command::new("sleep");
+            c.arg("30");
+            c
+        };
+        spawn
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        let child = spawn.spawn().expect("spawn sleeper");
+        let partials = new_tracked_partials();
+        assert!(register_tracked_partial(
+            &partials,
+            1,
+            &tracked_partial.to_string_lossy(),
+            &out_dir
+        ));
+        let tracked = TrackedChild {
+            child,
+            #[cfg(windows)]
+            job: None,
+            #[cfg(unix)]
+            process_group: None,
+            partial_paths: partials,
+            reader_done: None,
+        };
+        let _id = track_child(tracked).await;
+        assert_eq!(kill_tracked_processes().await.unwrap(), 1);
+        assert!(!tracked_partial.exists(), "tracked partial must be removed on cancel");
+        assert!(decoy_partial.exists(), "untracked partial must be preserved");
+        assert!(completed.exists(), "completed mp4 must be preserved");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn remove_tracked_partial_respects_windows_sharing_violation() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let tmp = TempDir::new().unwrap();
+        let partial = tmp
+            .path()
+            .join(".allaganeye-part.clip.012345abcdef.part.mp4");
+        fs::write(&partial, b"in-use").unwrap();
+        // Omit FILE_SHARE_DELETE (0x4) to simulate an active ffmpeg writer.
+        let handle = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .share_mode(0x1 | 0x2)
+            .open(&partial)
+            .unwrap();
+        assert!(
+            !remove_tracked_partial_file(&partial, tmp.path(), 2, Duration::from_millis(10)),
+            "in-use partial file must be protected by Windows sharing violation"
+        );
+        assert!(partial.exists());
+        drop(handle);
+        assert!(
+            remove_tracked_partial_file(&partial, tmp.path(), 2, Duration::from_millis(10)),
+            "released partial file should be deleted"
+        );
+        assert!(!partial.exists());
     }
 
 }
