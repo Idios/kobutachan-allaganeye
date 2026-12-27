@@ -167,6 +167,7 @@ pub struct RunDetectionInput<'a> {
     pub quiet: bool,
     pub use_gpu: bool,
     pub gpu_vendor: Option<&'a str>,
+    pub live_samples: Option<&'a [(f64, f64)]>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -287,6 +288,7 @@ fn build_detect_options(input: &RunDetectionInput<'_>) -> DetectOptions {
     opts.source_fps = Some(input.probe.fps);
     opts.source_fps_num = Some(input.probe.fps_num);
     opts.source_fps_den = Some(input.probe.fps_den);
+    opts.live_samples = input.live_samples.map(|s| s.to_vec());
     opts
 }
 
@@ -610,6 +612,7 @@ pub fn run_split_with_hooks(
                 &RunDetectionInput {
                     video_path, probe: &probe, effective_interval, config,
                     quiet: options.quiet, use_gpu: gpu.use_gpu, gpu_vendor: gpu.vendor.as_deref(),
+                    live_samples: None,
                 },
                 stats.as_mut(), hooks.detect_override, &hooks.detect_hooks, output,
             )?;

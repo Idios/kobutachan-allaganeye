@@ -625,6 +625,7 @@ fn run_detection_with_emitter_overrides_quiet_and_text_mode_respects_quiet() {
         quiet: true,
         use_gpu: true,
         gpu_vendor: Some("nvidia"),
+        live_samples: None,
     };
     let detect_fn: &DetectOverrideHook<'_> = &|_, _, cbs| {
         if let Some(cb) = cbs.progress.as_deref_mut() {
@@ -1007,6 +1008,7 @@ fn run_detection_with_hooks_wires_default_masked_and_vtuber_production_hooks() {
         quiet: true,
         use_gpu: false,
         gpu_vendor: None,
+        live_samples: None,
     };
     let masked_hooks = DetectHooks {
         frame_source: Some(&masked_src),
@@ -1097,6 +1099,7 @@ fn run_detection_with_hooks_wires_default_masked_and_vtuber_production_hooks() {
         quiet: true,
         use_gpu: false,
         gpu_vendor: None,
+        live_samples: None,
     };
     let panic_cpu = |_: &allaganeye_core::video::detector::CpuScanOptions,
                      _: Option<&mut dyn FnMut(usize, usize, usize)>|

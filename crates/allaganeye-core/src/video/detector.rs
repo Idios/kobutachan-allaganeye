@@ -32,6 +32,7 @@ use crate::video::gpu_detector::{
     chunk_decode_deadline_secs, scan_gpu, wait_with_deadline, GpuScanCallbacks, GpuScanOptions,
     GpuUsageStatus,
 };
+use crate::video::live_samples::validate_live_samples;
 use crate::video::masked::{
     default_presence_localizer, detect_masked_fallback_with, resolve_detect_region,
     validate_match_segments, MaskedFallbackDeps, OnAllDrop,
@@ -618,6 +619,7 @@ pub struct DetectOptions {
     pub source_fps_den: Option<u64>,
     pub source_fps: Option<f64>,
     pub keep_trailing: bool,
+    pub live_samples: Option<Vec<(f64, f64)>>,
 }
 
 impl DetectOptions {
@@ -640,6 +642,7 @@ impl DetectOptions {
             source_fps_den: None,
             source_fps: None,
             keep_trailing: false,
+            live_samples: None,
         }
     }
 }
@@ -764,7 +767,23 @@ pub fn detect_match_boundaries_with_hooks(
     };
 
     let pass1_start = Instant::now();
-    let (results, resolved_mode) = if options.use_gpu {
+    let seeded_live = if !options.vtuber && !options.masked {
+        options.live_samples.as_deref().and_then(|raw| {
+            validate_live_samples(raw, duration_hint, options.sample_interval).ok()
+        })
+    } else {
+        None
+    };
+    let (results, resolved_mode) = if let Some(live) = seeded_live {
+        if let Some(cb) = callbacks.progress.as_deref_mut() {
+            let bc = live
+                .iter()
+                .filter(|&&(_, b)| b < options.blackout_threshold)
+                .count();
+            cb(live.len(), live.len(), bc);
+        }
+        (live, "Live (OBS)")
+    } else if options.use_gpu {
         let gpu_opts = GpuScanOptions {
             video_path: options.video_path.clone(),
             duration: duration_hint,

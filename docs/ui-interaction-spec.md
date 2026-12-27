@@ -511,6 +511,7 @@ GUI が公開している設定と、意図的に非公開にしている設定�
 | `-v / --verbose` | 非公開: CLI 専用 | GUI は `--progress-format json` で進捗を得る |
 | `-q / --quiet` | 非公開: CLI 専用 | 同上 |
 | `--progress-format` | GUI 内部 | GUI は常に `json` を付ける |
+| `--live-samples` | 非公開: CLI 専用 | L5 OBS プラグインが Pass 1 ライブ輝度サンプルを渡す隠しオプション（#1107、`--list-options` 非表示） |
 
 ### 4.2 split / debug-brightness / encoder-slots
 

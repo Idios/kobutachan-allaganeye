@@ -129,6 +129,9 @@ pub struct DetectArgs {
     pub video_path: PathBuf,
     #[arg(long = "progress-format", default_value = "text")]
     pub progress_format: String,
+    /// Internal OBS plugin option: Pass 1 live brightness samples JSON file (schema_version=1).
+    #[arg(long = "live-samples", hide = true)]
+    pub live_samples: Option<PathBuf>,
     #[command(flatten)]
     pub common: CommonDetectArgs,
 }
@@ -617,6 +620,7 @@ where
                     progress_format: a.progress_format,
                     indicators: !a.common.no_indicators,
                     cwd_override: None,
+                    live_samples: a.live_samples,
                 };
                 match run_detect(&a.video_path, &cfg, &opts, out, err) {
                     Ok(_) => 0,

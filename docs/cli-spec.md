@@ -326,6 +326,8 @@ allaganeye detect <video_path> [OPTIONS]
 | `-q`, `--quiet` | `false` | 進捗出力抑制 |
 | `--progress-format` | `text` | 進捗の出力形式。`text` は click progress bar + typer ステータス行、`json` は stdout に 1 行 1 JSON (`phase` / `completed` / `total` / `elapsed_s`) を emit し人間可読出力を全抑制する (Tauri GUI wrapper 用、#569)。`--indicators` 指定時は `phase: "indicators"` の行が追加され、`completed` / `total` は**走査済み / 総尺の秒** (端数切り捨て)、`eta_s` は推定残り秒 (#1141)。`text` / `json` 以外は exit 5 |
 
+> **内部オプション注記（`#1107` L5 OBS プラグイン用、非公開）**: `detect` は隠し引数 `--live-samples <PATH>` を受理する。標準経路（`--masked` / `--vtuber` 未指定）で `schema_version: 1` の JSON（`{"schema_version": 1, "samples": [[t_s, brightness], ...]}`、上限 16 MiB）が妥当な場合に Pass 1 粗スキャンだけを置き換え、Pass 2 精密計測・スコアバー判定・`post_match`・`brightness_samples` 出力は通常経路をそのまま実行する。ファイル欠損・破損・サイズ超過・スパース時、および `--masked` / `--vtuber` 併用時は通常の Pass 1 走査へ自動でフォールバックする。
+
 ### 出力
 
 - `<output_dir>/metadata.json` のみ (MP4 ファイルは生成されない)
