@@ -15,7 +15,7 @@ export const PATH_SCOPE_MAP = Object.freeze([
   [/^crates\//, 'l1-cli'], [/^Cargo\.toml$/, 'l1-cli'],
   [/^Cargo\.lock$/, 'l1-cli'], [/^tests\//, 'l1-cli'], [/^schemas\//, 'l1-cli'],
   [/^gui\/src\//, 'l2a-gui'], [/^gui\/src-tauri\//, 'l2a-gui'], [/^gui\/scripts\//, 'l2a-gui'],
-  [/^gui\/[^/]+$/, 'l2a-gui'], [/^scripts\//, 'l2b-installer'],
+  [/^gui\/[^/]+$/, 'l2a-gui'], [/^obs-plugin\//, 'obs-plugin'], [/^scripts\//, 'l2b-installer'],
   [/^\.github\/workflows\//, 'l2-ci'], [/^\.github\/scripts\//, 'l2-ci'],
   [/^\.github\/dependabot\.yml$/, 'l2-ci'], [/^\.github\/ISSUE_TEMPLATE\//, 'l2-workflow'],
   [/^\.github\/pull_request_template\.md$/, 'l2-workflow'], [/^\.agents\//, 'l2-workflow'],

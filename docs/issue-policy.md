@@ -94,6 +94,7 @@ issue の優先度を示すラベル。全 issue に必須ではなく、優先�
 | `^gui/src-tauri/` | l2a-gui | feat(gui) / refactor(gui) |
 | `^gui/scripts/` | l2a-gui | task |
 | `^gui/[^/]+$` (catch-all、`gui/` 直下の package.json / vite.config.ts / index.html / tsconfig*.json / .oxlintrc.json / .oxfmtrc.json / README.md / .gitignore / package-lock.json 等) | l2a-gui | feat(gui) / chore(gui) |
+| `^obs-plugin/` | obs-plugin | feat(obs) / fix(obs) |
 | `^scripts/` | l2b-installer | feat(installer) / fix(installer) |
 | `^\.github/workflows/` | l2-ci | ci |
 | `^\.github/scripts/` | l2-ci | ci |
@@ -116,7 +117,7 @@ issue の優先度を示すラベル。全 issue に必須ではなく、優先�
 
 #### メンテナンス
 
-新規 top-level dir (例: `obs-plugin/` 新設) を repo に追加するときは:
+新規 top-level dir (例: `tools/` 新設) を repo に追加するときは:
 
 1. 本表に対応行を追加 (scope label を決める)
 2. `scripts/check-scope.mjs` の `PATH_SCOPE_MAP`（in-source の元データ）を更新

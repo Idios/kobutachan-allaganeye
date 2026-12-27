@@ -55,6 +55,7 @@ on:
       - 'gui/package-lock.json'
       - 'Cargo.toml'
       - 'Cargo.lock'
+      - 'obs-plugin/data/manifest.json'
       - 'crates/**'
       - 'gui/src-tauri/**'
       - 'gui/src/**'

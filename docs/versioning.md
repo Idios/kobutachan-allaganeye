@@ -28,6 +28,7 @@
 | `gui/package.json` | `version` | npm package metadata |
 | `gui/package-lock.json` | `version` と `packages[""].version` の**両方** | npm が `package.json` から同期 |
 | `Cargo.lock` | `package[name=allaganeye-gui].version` / `package[name=allaganeye-core].version` / `package[name=allaganeye-cli].version` / `package[name=allaganeye-obs-core].version` | cargo が workspace `Cargo.toml` から同期 |
+| `obs-plugin/data/manifest.json` | `version` | OBS Studio 33+ プラグイン manifest |
 
 タグ push 時は [`.github/workflows/release-build.yml`](../.github/workflows/release-build.yml) の `version-check` job が
 全箇所と tag の一致を検証し、1 つでも不一致なら fail する (#911)。
