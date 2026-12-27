@@ -167,11 +167,20 @@ pub fn check_install_dir_with_paths(
     manifest_path: &Path,
     install_dir: &Path,
 ) -> Option<IntegrityErrorPayload> {
+    check_install_dir_with_log_root(manifest_path, install_dir, install_dir)
+}
+
+/// Explicit-path variant that writes failure logs under `log_root` (e.g. read-only `%ProgramData%` plugins).
+pub fn check_install_dir_with_log_root(
+    manifest_path: &Path,
+    install_dir: &Path,
+    log_root: &Path,
+) -> Option<IntegrityErrorPayload> {
     match check(manifest_path, install_dir) {
         Ok(()) => None,
         Err(mut payload) => {
-            let _ = write_log(install_dir, &payload.missing, &payload.size_mismatch);
-            payload.log_path = log_path(install_dir).to_string_lossy().into_owned();
+            let _ = write_log(log_root, &payload.missing, &payload.size_mismatch);
+            payload.log_path = log_path(log_root).to_string_lossy().into_owned();
             Some(payload)
         }
     }
