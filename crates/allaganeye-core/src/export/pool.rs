@@ -139,7 +139,7 @@ pub fn identity_key(resolved: &Path) -> PathBuf {
     identity_key_for(resolved, cfg!(windows))
 }
 
-fn normalized_components(path: &Path, is_windows: bool) -> Vec<OsString> {
+pub(crate) fn normalized_components(path: &Path, is_windows: bool) -> Vec<OsString> {
     path.components()
         .map(|c| {
             let os = c.as_os_str();
@@ -155,11 +155,11 @@ fn normalized_components(path: &Path, is_windows: bool) -> Vec<OsString> {
         .collect()
 }
 
-fn paths_equal_for(a: &Path, b: &Path, is_windows: bool) -> bool {
+pub(crate) fn paths_equal_for(a: &Path, b: &Path, is_windows: bool) -> bool {
     normalized_components(a, is_windows) == normalized_components(b, is_windows)
 }
 
-fn is_relative_to_for(path: &Path, root: &Path, is_windows: bool) -> bool {
+pub(crate) fn is_relative_to_for(path: &Path, root: &Path, is_windows: bool) -> bool {
     let p_comps = normalized_components(path, is_windows);
     let r_comps = normalized_components(root, is_windows);
     p_comps.len() >= r_comps.len() && p_comps[..r_comps.len()] == r_comps[..]
