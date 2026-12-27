@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-26T10:02:28.352Z",
-  "head": "623fe7272c1972df6a49bfe8d2c39b4bff128e0a",
+  "completedAt": "2026-12-27T09:20:04.080Z",
+  "head": "0f3504b6ec7aa4d3bef3ef0e70df033d799a8da6",
   "mode": "incremental",
   "status": 0,
   "sources": {
     "count": 154,
-    "hash": "d84490f0350898134dd1209182541f3916adf549b6cb7d9354c31cf18e12e80b"
+    "hash": "73b7772a2588cc171428a037a95a6606fadb4b7214cd01e86c310a33816a302b"
   },
   "config": {
     "hash": "2a404f265567f7fe2c93ac442d2ed53ffdbd24536e98452ce121137bab21cb2e"
@@ -14,7 +14,7 @@
   "entries": [
     {
       "path": "mutator.accepted.json",
-      "sha256": "7e06e0b1df21bf5e63da832731a9c06afecd7785a2f0cd903aef3cb93a1b65b6"
+      "sha256": "9ac81cb3c93ef5dcea0177c29569e4df03463c0f26a2a7026a70a0db96855646"
     },
     {
       "path": "mutator.config.ts",
@@ -386,11 +386,11 @@
     },
     {
       "path": "src/screens/ClipRangeView.test.tsx",
-      "sha256": "08e1269b043c3ab9182ec3a277f2bce6662e905f3012bf50d6fd217f6efb78c6"
+      "sha256": "c1e50aa2fd8af22ca343e03aa9fc67b8eb0c5984041c01e4c064794dba33c029"
     },
     {
       "path": "src/screens/ClipRangeView.tsx",
-      "sha256": "5f1c01facbd41c73803478b9c2770b0dd5a2170070b97046f4c35c9b12726b69"
+      "sha256": "39849ab6f6f9a71fa618a3a8b209b9e7e25a96ca3bd85ccb239be1039db4ae60"
     },
     {
       "path": "src/screens/ClipsScreen.module.css",
@@ -398,11 +398,11 @@
     },
     {
       "path": "src/screens/ClipsScreen.test.tsx",
-      "sha256": "08f7c8c7b00e1f59826cb494a6127beada9d54699258f8219dd1ab214241a0c7"
+      "sha256": "9dbac3d10fffcbee982257f19d21f3a4c7d638d845e9b00e9224dc7a811e1297"
     },
     {
       "path": "src/screens/ClipsScreen.tsx",
-      "sha256": "be18897605c697c68c6c27c09e16c1964125ea0fe90fb80ba415a08dd7b1a2bc"
+      "sha256": "e982d9b703e104b5c94de7a6ae57329899ff3173c0e62fa604cccdbe582da292"
     },
     {
       "path": "src/screens/CompleteScreen.module.css",
@@ -466,11 +466,11 @@
     },
     {
       "path": "src/screens/ExportScreen.test.tsx",
-      "sha256": "65c4fb88c0e3a9b88533aa0509b0abccd94786cf00ba3d4159e894efe18b6c4b"
+      "sha256": "56d5c5bd59679d4d47a0862ed35345e740d64754e52feed05677cfa3b6f5ef25"
     },
     {
       "path": "src/screens/ExportScreen.tsx",
-      "sha256": "1ff32c2e8a93aba466269fbf8086ef0efe9dbb2563659710ce3fdc095be426cc"
+      "sha256": "e2ae22a0c1a86dc2d0feac9eceac4a76f5b5a5e230268ce2080e3b6c7f549081"
     },
     {
       "path": "src/screens/IndicatorsScreen.module.css",
@@ -494,7 +494,7 @@
     },
     {
       "path": "src/screens/MinimapScreen.mutations.test.tsx",
-      "sha256": "f906179e1ebd0e69bd144355e9cda02b2a0a39e540f38884c427ef6ce9826b5c"
+      "sha256": "74d91afb1dabc6c82087bf2118e712e1c607b2484a79637c30831e5c6d6b1193"
     },
     {
       "path": "src/screens/MinimapScreen.test.tsx",
@@ -502,7 +502,7 @@
     },
     {
       "path": "src/screens/MinimapScreen.tsx",
-      "sha256": "14a0e29d4caf8b4d428c608a750af84c02f07ddd9624d76f60de61e321e2ae67"
+      "sha256": "c67118a5b733073b7f4be5bcf496314d15b5269e0d17e8d1e1de633d7f2daec0"
     },
     {
       "path": "src/screens/PreviewScreen.module.css",
@@ -570,11 +570,11 @@
     },
     {
       "path": "src/state/clipsStore.test.ts",
-      "sha256": "fbc91a0bee824d31cccd123874c25bf78a29fef8992a61e674f28160968cdaf5"
+      "sha256": "9bada4ac053c8d42a7ba832fce91b6799b290d4a4340e09602f10ef9da829369"
     },
     {
       "path": "src/state/clipsStore.ts",
-      "sha256": "700b96a22da53a21ba8332cb2833747e63caee3443394ff90b3f35d2f6aa27b4"
+      "sha256": "a19a3b87de3f1047478afc69bc67b2c6bd7b7ff95d457c059b057ccd3b501de1"
     },
     {
       "path": "src/state/errorStore.test.ts",
@@ -598,11 +598,11 @@
     },
     {
       "path": "src/state/metadataStore.test.ts",
-      "sha256": "811210ed310cba92bd058347fe027cf10c8a084498f698ffb4be440abb1df408"
+      "sha256": "d95ae6831c2e8108a4015fbc677b360e120491d6039755cf87f44334f5075228"
     },
     {
       "path": "src/state/metadataStore.ts",
-      "sha256": "99ccf5d5f77272709b4e8159cc371014157c358749629c71535b0f9a6532b770"
+      "sha256": "10c82056ac245d54b80b6ccd6f61845bf2431d6fc504a40966c38b7f8a3a6867"
     },
     {
       "path": "src/state/recentStore.test.ts",
@@ -666,11 +666,11 @@
     },
     {
       "path": "src/utils/batchProgress.test.ts",
-      "sha256": "10174093b49b48f722925ce731ab22ca65f883786c03281e278c1381b750320d"
+      "sha256": "5643776ffed5f02a84f860c32acdce3bc1a0475fcb246a38da4091d6713c28ae"
     },
     {
       "path": "src/utils/batchProgress.ts",
-      "sha256": "3c31664ae71ceacad499fad152ac912d80f6f9b6d031a40c9bf66ea3cc8908ad"
+      "sha256": "8dba73b53eef218f811656793bc211650446a45cf5434c8eb43550361f56e155"
     },
     {
       "path": "src/utils/boundary.test.ts",
@@ -690,7 +690,7 @@
     },
     {
       "path": "src/utils/clipWindow.test.ts",
-      "sha256": "72c745a67e17eb2d679cf2e7f0259da68da09cb52a32902d58d61bb494d7f073"
+      "sha256": "426a17c717fb7ee2ce5a1a6d87140b79ec7204074c373a54c6281d5833c71976"
     },
     {
       "path": "src/utils/clipWindow.ts",
@@ -698,11 +698,11 @@
     },
     {
       "path": "src/utils/clipsHelpers.test.ts",
-      "sha256": "2cdce083759a4ef028d4a66d1623c77e764d0906d2cede53c8a18456ac737a9b"
+      "sha256": "108e1dafe24123cc615455f294ac7c03b70e280b98a1cb6d40f73570aad1c1a9"
     },
     {
       "path": "src/utils/clipsHelpers.ts",
-      "sha256": "3e8177324816764ef5437c7f5fde53b2a300de484445e8b1c36b92b17fb928f7"
+      "sha256": "5e666de6805ec4d66fb07491a3266d6bf574cf0085ce469227dd0151bead61ab"
     },
     {
       "path": "src/utils/detectOutputDir.test.ts",
@@ -738,11 +738,11 @@
     },
     {
       "path": "src/utils/namePatternSandbox.test.ts",
-      "sha256": "d9767a9ee1c20a24ab9bef918cf2b8cfaa02d9aaf50b71056a348374e1a2b0aa"
+      "sha256": "0c2cf9376a73d26e51822f0e7230184327238645ebd8a34184c92a996809ab43"
     },
     {
       "path": "src/utils/namePatternSandbox.ts",
-      "sha256": "20f9acd01c351cad2f53ce6dad7995fc2f79d25b7b4dfc8531e9b2e868b7da5a"
+      "sha256": "14eeacc618792efa76a3fb77bd2b16b621f2b3ed583507ee0990d62379828151"
     },
     {
       "path": "src/utils/path.test.ts",
@@ -810,10 +810,10 @@
     "Timeout": 12,
     "NoCoverage": 93
   },
-  "carriedFrom": "2026-12-26T05:43:31.173Z",
+  "carriedFrom": "2026-12-26T10:02:28.352Z",
   "gate": {
     "applied": true,
-    "base": "3cce96acdb6b319dafe6087c7266ef79415b8c04",
+    "base": "21007e7c7f7f058c32d7aeedd6bd41f2ce3890c4",
     "source": "diff",
     "notice": null,
     "skippedReason": null

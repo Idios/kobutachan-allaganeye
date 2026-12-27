@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import type { Highlight, HighlightEvent } from '../types/metadata.generated';
 import {
+  buildClipFailureLabels,
   buildHighlightScoreMap,
   collectClipCandidates,
   computeRepresentativeMap,
   describeEmptyCandidates,
+  formatClipFailureLine,
   groupClipCandidates,
   isAlreadyExistsError,
   parseGapSafe,
@@ -179,7 +181,7 @@ describe('groupClipCandidates', () => {
     expect(groups[1].candidates.map((c) => c.position)).toEqual([1]);
   });
 
-  it('orders groups and items by score descending, breaking ties by matchIndex and timestamp', () => {
+  it('orders groups and items by score descending, breaking ties by matchIndex, rank, and timestamp', () => {
     const c1: ClipCandidate = { event: makeEvent({ match_index: 3, timestamp: 40 }), position: 1 };
     const c2: ClipCandidate = { event: makeEvent({ match_index: 1, timestamp: 20 }), position: 2 };
     const c3: ClipCandidate = { event: makeEvent({ match_index: 1, timestamp: 10 }), position: 3 };
@@ -194,7 +196,7 @@ describe('groupClipCandidates', () => {
 
     const groups = groupClipCandidates([c1, c2, c3, c4, c5], scores);
     expect(groups.map((g) => g.matchIndex)).toEqual([2, 1, 3, 4]);
-    expect(groups[1].candidates.map((c) => c.position)).toEqual([3, 2]);
+    expect(groups[1].candidates.map((c) => c.position)).toEqual([2, 3]);
   });
 
   it('sorts within a group by higher score before earlier timestamp', () => {
@@ -337,5 +339,32 @@ describe('computeRepresentativeMap', () => {
     expect(rep.get(2)).toBe(5);
     expect(rep.has(3)).toBe(false);
     expect(rep.get(4)).toBe(4);
+  });
+});
+
+describe('groupClipCandidates tie-breaking and failure labels (#1230)', () => {
+  it('breaks equal-score ties by rank ascending before timestamp (differential-02)', () => {
+    const a: ClipCandidate = { event: makeEvent({ match_index: 1, timestamp: 100 }), position: 1 };
+    const b: ClipCandidate = { event: makeEvent({ match_index: 1, timestamp: 50 }), position: 2 };
+    const scores = new Map([
+      [1, { score: 0.5, rank: 1 }],
+      [2, { score: 0.5, rank: 2 }],
+    ]);
+    const grouped = groupClipCandidates([b, a], scores);
+    expect(grouped[0].candidates.map((c) => c.position)).toEqual([1, 2]);
+  });
+
+  it('formats failure lines with highlight or single-clip row labels and falls back cleanly', () => {
+    const hlLabels = buildClipFailureLabels({
+      highlightRows: [{ rank: 2, label: 'KO 00:08:13' }],
+    });
+    expect(formatClipFailureLine(2, '使用中です', hlLabels)).toBe('クリップ #2（KO 00:08:13）: 使用中です');
+    expect(formatClipFailureLine(9, '不明', hlLabels)).toBe('クリップ 9: 不明');
+
+    const singleLabels = buildClipFailureLabels({
+      highlightRows: [],
+      singleClip: { clipNumber: 3, label: 'ASSIST 00:03:26' },
+    });
+    expect(formatClipFailureLine(3, '失敗', singleLabels)).toBe('クリップ #3（ASSIST 00:03:26）: 失敗');
   });
 });

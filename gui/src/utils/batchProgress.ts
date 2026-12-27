@@ -10,6 +10,7 @@ export interface MatchState {
   status: MatchStatus;
   percent: number;
   error?: string;
+  errorHint?: string;
   /** GPU encoder 失敗時に libx264 へ retry したときの per-match notice。 */
   fallbackNotice?: string;
 }
@@ -19,6 +20,7 @@ export interface BatchProgressPayload {
   percent: number;
   stage: 'encoding' | 'done' | 'error' | 'fallback';
   message?: string;
+  hint?: string;
   /** 例: `"h264_nvenc -> libx264"`。`stage === 'fallback'` で入る。 */
   fallback_from?: string;
 }
@@ -165,6 +167,7 @@ export function applyMatchProgressEvent(
       status,
       percent: p.percent,
       error: p.stage === 'error' ? p.message : prior.error,
+      errorHint: p.stage === 'error' ? (p.hint?.trim() || undefined) : prior.errorHint,
       fallbackNotice,
     },
   };

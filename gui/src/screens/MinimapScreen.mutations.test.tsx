@@ -44,6 +44,7 @@ interface ProgressPayload {
   percent: number;
   stage: Stage;
   message?: string;
+  hint?: string;
   fallback_from?: string;
 }
 
@@ -506,13 +507,35 @@ describe('MinimapScreen phase UI (mutation coverage, #1167 1/2 A)', () => {
     // producer は error を percent 0 で emit するが、ここは意図的に 100 を渡す。
     // running 分岐の percent 加算 (MinimapScreen.tsx:510) を殺すには非ゼロが必要
     // (percent 0 ではどの status でも合計が変わらず、mutant を検知できない)。
-    await emitProgress({ match_index: 2, percent: 100, stage: 'error', message: longError });
+    await emitProgress({
+      match_index: 2,
+      percent: 100,
+      stage: 'error',
+      message: longError,
+      hint: '書き出し先を確認してください',
+    });
     expect(progressBoxText()).toContain('(1 失敗)');
     expect(progressErrorSpan()?.style.marginLeft).toBe('8px');
     expect(progressErrorSpan()?.style.color).toBe('var(--ae-danger)');
-    // 一覧のエラーは 120 文字に切る
+    // 一覧のエラー本文は 120 文字に切る (hint は別 span で併記する)
     const errorText = row(2).querySelector<HTMLElement>(`.${styles.listError}`);
-    expect(errorText?.textContent).toBe(longError.slice(0, 120));
+    expect(errorText?.firstChild?.textContent).toBe(longError.slice(0, 120));
+    expect(errorText?.textContent).toContain(' 💡 書き出し先を確認してください');
+    expect(screen.getByTestId('minimap-row-error-hint-2')).toHaveTextContent(
+      '書き出し先を確認してください',
+    );
+    // 続く error イベントで hint が空白なら、前回のヒントを残さずに消す。
+    await emitProgress({
+      match_index: 2,
+      percent: 0,
+      stage: 'error',
+      message: 'second error',
+      hint: '   ',
+    });
+    expect(screen.queryByTestId('minimap-row-error-hint-2')).not.toBeInTheDocument();
+    // リトライで encoding に戻ったらエラー表示を隠す。
+    await emitProgress({ match_index: 2, percent: 10, stage: 'encoding' });
+    expect(row(2).querySelector(`.${styles.listError}`)).toBeNull();
 
     await emitProgress({ match_index: 3, percent: 0, stage: 'fallback' });
     expect(screen.getByTestId('minimap-fallback-notice-3')).toHaveTextContent(

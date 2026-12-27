@@ -147,7 +147,7 @@ export function collectClipCandidates(
 /**
  * 候補を `match_index` ごとにまとめる (試合 index 昇順)。
  *
- * `scores` を渡すと各グループ内とグループ間を **スコア降順 -> 時刻順 / 試合 index 昇順** に並べる。
+ * `scores` を渡すと各グループ内を **スコア降順 -> rank 昇順 -> 時刻順**、グループ間を **最大スコア降順 -> 試合 index 昇順** に並べる。
  */
 export function groupClipCandidates(
   candidates: readonly ClipCandidate[],
@@ -179,6 +179,9 @@ export function groupClipCandidates(
         const aScore = scores.get(a.position)?.score ?? -1;
         const bScore = scores.get(b.position)?.score ?? -1;
         if (aScore !== bScore) return bScore - aScore;
+        const aRank = scores.get(a.position)?.rank ?? Number.POSITIVE_INFINITY;
+        const bRank = scores.get(b.position)?.rank ?? Number.POSITIVE_INFINITY;
+        if (aRank !== bRank) return aRank - bRank;
       }
       return a.event.timestamp - b.event.timestamp;
     }),
@@ -275,4 +278,32 @@ export function computeRepresentativeMap(
     map.set(candidate.position, keyToFirst.get(key)!);
   }
   return map;
+}
+
+/** CLI の 1 始まりクリップ番号 (`match_index`) から一覧の行ラベルを引く Map を作る。 */
+export function buildClipFailureLabels(args: {
+  highlightRows?: readonly { rank: number; label: string }[];
+  singleClip?: { clipNumber: number; label: string } | null;
+}): Map<number, string> {
+  const labels = new Map<number, string>();
+  if (args.highlightRows && args.highlightRows.length > 0) {
+    for (const row of args.highlightRows) {
+      labels.set(row.rank, row.label);
+    }
+  } else if (args.singleClip) {
+    labels.set(args.singleClip.clipNumber, args.singleClip.label);
+  }
+  return labels;
+}
+
+/** 失敗一覧の 1 行を組み立てる（対応する行ラベルがあれば併記する）。 */
+export function formatClipFailureLine(
+  matchIndex: number,
+  message: string,
+  labels: ReadonlyMap<number, string>,
+): string {
+  const label = labels.get(matchIndex);
+  return label
+    ? `クリップ #${matchIndex}（${label}）: ${message}`
+    : `クリップ ${matchIndex}: ${message}`;
 }

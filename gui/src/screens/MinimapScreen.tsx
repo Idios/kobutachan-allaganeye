@@ -795,7 +795,7 @@ export function MinimapScreen() {
       <div className={styles.executeSection}>
         {cancelNotice && (
           <div className={styles.cancelNote} role="status" data-testid="minimap-cancel-note">
-            {'切り抜きを中断しました。出力フォルダに .part.mp4（書きかけ）が残っている場合は削除して構いません。同じフォルダで次回書き出すと、1 時間より古い残骸は自動で掃除されます。'}
+            {'切り抜きを中断しました。進行中の一時ファイル（.allaganeye-part.*.part.mp4）は自動で削除されます。使用中などで万一残った場合は削除して構いません（同じフォルダで次回書き出すと、1 時間より古い残骸も自動で掃除されます）。'}
           </div>
         )}
         {startError && startError.code === 'validation.path_not_absolute' && !isAbsoluteOutputPath(outDir) && (
@@ -1062,8 +1062,14 @@ export function MinimapScreen() {
                     </div>
                   )}
                   {s.status === 'error' && s.error && (
-                    <span className={styles.listError} role="alert">
+                    <span className={styles.listError} role="alert" title={s.error}>
                       {s.error.slice(0, 120)}
+                      {s.errorHint && (
+                        <span data-testid={`minimap-row-error-hint-${m.index}`}>
+                          {' '}
+                          <InlineErrorHint hint={s.errorHint} />
+                        </span>
+                      )}
                     </span>
                   )}
                   {/* #932: ExportScreen から mirror した `--ae-accent` は

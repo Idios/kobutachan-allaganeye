@@ -661,7 +661,7 @@ describe('ClipRangeView', () => {
     );
   });
 
-  it('updates every existing override in the highlight when saving (Codex P2)', async () => {
+  it('saves only the representative override and clears others in the highlight (#1230 A1 / N18)', async () => {
     const user = userEvent.setup();
     setupMetadata();
     const base = useMetadataStore.getState().metadata!;
@@ -692,11 +692,328 @@ describe('ClipRangeView', () => {
     const events = useMetadataStore.getState().metadata!.events!;
     expect(events[0].clip_start).toBeCloseTo(3011, 6);
     expect(events[0].clip_end).toBeCloseTo(3031.5, 6);
-    expect(events[1].clip_start).toBeCloseTo(3011, 6);
-    expect(events[1].clip_end).toBeCloseTo(3031.5, 6);
-    // 上書きを持たないイベントには新しく付けない。
+    expect(events[1].clip_start).toBeUndefined();
+    expect(events[1].clip_end).toBeUndefined();
     expect(events[2].clip_start).toBeUndefined();
     expect(events[2].clip_end).toBeUndefined();
+  });
+
+  it('offers manual override removal when baseline is null (differential-04)', async () => {
+    const user = userEvent.setup();
+    setupMetadata({ clip_start: 3010, clip_end: 3031.5 });
+    const base = useMetadataStore.getState().metadata!;
+    const template = base.events![0];
+    useMetadataStore.setState({
+      metadata: {
+        ...base,
+        events: [
+          { ...template, timestamp: 3020, end: 3021.5, clip_start: 3010, clip_end: 3031.5 },
+          { ...template, timestamp: 3040, end: 3041.5, clip_start: 3010, clip_end: 3031.5 },
+        ],
+      },
+    });
+    useAppStateStore.getState().setClipRange({
+      start: 3010,
+      end: 3031.5,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: null,
+      scope: 'highlight',
+      scopePositions: [1, 2],
+      planned: { start: 3010, end: 3031.5 },
+    });
+    render(<ClipRangeView />);
+    await user.click(screen.getByTestId('clip-range-clear-override'));
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(1));
+    const events = useMetadataStore.getState().metadata!.events!;
+    expect(events[0].clip_start).toBeUndefined();
+    expect(events[1].clip_start).toBeUndefined();
+    expect(useAppStateStore.getState().clipRange?.planned).toBeNull();
+    expect(screen.getByTestId('clip-range-saved')).toHaveTextContent('手動範囲を削除しました');
+  });
+
+  it('clears the representative override when scopePositions is omitted and clears saved notice on failure', async () => {
+    const user = userEvent.setup();
+    setupMetadata({ clip_start: 3010, clip_end: 3031.5 });
+    useAppStateStore.getState().setClipRange({
+      start: 3010,
+      end: 3031.5,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: null,
+    });
+    render(<ClipRangeView />);
+    expect(screen.getByTestId('clip-range-manual')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'clip in +1s' }));
+    await user.click(screen.getByRole('button', { name: 'この範囲を保存' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('clip-range-saved')).toBeInTheDocument(),
+    );
+
+    let releaseApply: (() => void) | null = null;
+    applyMock.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          releaseApply = resolve;
+        }),
+    );
+    await user.click(screen.getByTestId('clip-range-clear-override'));
+    expect(screen.queryByTestId('clip-range-saved')).not.toBeInTheDocument();
+    expect(useMetadataStore.getState().metadata!.events![0].clip_start).toBeUndefined();
+    await act(async () => {
+      useMetadataStore.setState({
+        applyErrorState: { code: 'io.write_failed', message: 'disk full', hint: null },
+      });
+      releaseApply?.();
+    });
+    expect(useMetadataStore.getState().metadata!.events![0].clip_start).toBe(3011);
+    expect(screen.queryByTestId('clip-range-saved')).not.toBeInTheDocument();
+  });
+
+  it('does not roll back a newly loaded file when a stale save or clear fails', async () => {
+    const user = userEvent.setup();
+    setupMetadata({ clip_start: 3010, clip_end: 3031.5 });
+    const otherMeta = { ...useMetadataStore.getState().metadata!, source: 'C:/other/video.mkv' };
+    useAppStateStore.getState().setClipRange({
+      start: 3010,
+      end: 3031.5,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: null,
+    });
+    render(<ClipRangeView />);
+
+    applyMock.mockImplementationOnce(async () => {
+      useMetadataStore.setState({
+        filePath: 'C:/other/metadata.json',
+        metadata: otherMeta,
+        dirty: false,
+        applyErrorState: { code: 'io.write_failed', message: 'fail', hint: null },
+      });
+    });
+    await user.click(screen.getByRole('button', { name: 'clip in +1s' }));
+    await user.click(screen.getByRole('button', { name: 'この範囲を保存' }));
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(1));
+    expect(useMetadataStore.getState().metadata).toBe(otherMeta);
+
+    useMetadataStore.setState({
+      filePath: FILE_PATH,
+      applyErrorState: null,
+      conflictErrorState: null,
+      metadata: {
+        ...otherMeta,
+        events: [{ ...otherMeta.events![0], clip_start: 3010, clip_end: 3031.5 }],
+      },
+    });
+    applyMock.mockImplementationOnce(async () => {
+      useMetadataStore.setState({
+        filePath: 'C:/other/metadata.json',
+        metadata: otherMeta,
+        dirty: false,
+        applyErrorState: { code: 'io.write_failed', message: 'fail', hint: null },
+      });
+    });
+    await user.click(screen.getByTestId('clip-range-clear-override'));
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(2));
+    expect(useMetadataStore.getState().metadata).toBe(otherMeta);
+  });
+
+  it('preserves cleared override in memory when clearing hits an mtime conflict', async () => {
+    const user = userEvent.setup();
+    setupMetadata({ clip_start: 3010, clip_end: 3031.5 });
+    useMetadataStore.setState({ dirty: false });
+    applyMock.mockImplementationOnce(async () => {
+      useMetadataStore.setState({
+        conflictErrorState: { code: 'state.mtime_conflict', message: 'conflict', hint: null },
+      });
+    });
+    useAppStateStore.getState().setClipRange({
+      start: 3010,
+      end: 3031.5,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: null,
+    });
+    render(<ClipRangeView />);
+    await user.click(screen.getByTestId('clip-range-clear-override'));
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(1));
+    expect(useMetadataStore.getState().metadata!.events![0].clip_start).toBeUndefined();
+    expect(useMetadataStore.getState().dirty).toBe(true);
+    expect(screen.queryByTestId('clip-range-saved')).not.toBeInTheDocument();
+  });
+
+  it('shows clear-override button only when editable, manual, and baseline is null', () => {
+    // clip_start-only counts as manual
+    setupMetadata({ clip_start: 3010 });
+    useAppStateStore.getState().setClipRange({
+      start: 3010,
+      end: 3031.5,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: null,
+    });
+    const { unmount } = render(<ClipRangeView />);
+    expect(screen.getByTestId('clip-range-manual')).toBeInTheDocument();
+    expect(screen.getByTestId('clip-range-clear-override')).toBeInTheDocument();
+    unmount();
+
+    // baseline non-null hides it
+    useAppStateStore.getState().setClipRange({
+      start: 3010,
+      end: 3031.5,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: { start: CLIP_START, end: CLIP_END, bundled: 1 },
+    });
+    const second = render(<ClipRangeView />);
+    expect(screen.queryByTestId('clip-range-clear-override')).not.toBeInTheDocument();
+    second.unmount();
+
+    // no manual override hides it
+    setupMetadata();
+    useAppStateStore.getState().setClipRange({
+      start: CLIP_START,
+      end: CLIP_END,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: null,
+    });
+    const third = render(<ClipRangeView />);
+    expect(screen.queryByTestId('clip-range-clear-override')).not.toBeInTheDocument();
+    third.unmount();
+
+    // unlinked (not editable) hides it even when scopePositions carries an override
+    setupMetadata({ clip_start: 3010, clip_end: 3031.5 });
+    useAppStateStore.getState().setClipRange({
+      start: CLIP_START,
+      end: CLIP_END,
+      matchIndex: MATCH_INDEX,
+      position: null,
+      baseline: null,
+      scope: 'highlight',
+      scopePositions: [1],
+    });
+    render(<ClipRangeView />);
+    expect(screen.queryByTestId('clip-range-clear-override')).not.toBeInTheDocument();
+  });
+
+  it('warns when the clip duration is shorter than 0.5 seconds (gui-flows-06)', () => {
+    setupMetadata({ clip_start: 3020, clip_end: 3020.2 });
+    useAppStateStore.getState().setClipRange({
+      start: 3020,
+      end: 3020.2,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: null,
+    });
+    render(<ClipRangeView />);
+    expect(screen.getByTestId('clip-range-short-warning')).toHaveTextContent('0.5 秒未満');
+  });
+
+  it('does not warn when the duration is exactly 0.5 seconds despite float subtraction', () => {
+    setupMetadata({ clip_start: 0.2, clip_end: 0.7 });
+    useAppStateStore.getState().setClipRange({
+      start: 0.2,
+      end: 0.7,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: null,
+    });
+    render(<ClipRangeView />);
+    expect(screen.queryByTestId('clip-range-short-warning')).not.toBeInTheDocument();
+  });
+
+  it('preserves edits on mtime conflict and rolls back on apply error (save and clear)', async () => {
+    const user = userEvent.setup();
+    setupMetadata({ clip_start: 3010, clip_end: 3031.5 });
+    useMetadataStore.setState({ dirty: false });
+    applyMock.mockImplementationOnce(async () => {
+      useMetadataStore.setState({
+        conflictErrorState: { code: 'state.mtime_conflict', message: 'conflict', hint: null },
+      });
+    });
+    useAppStateStore.getState().setClipRange({
+      start: 3010,
+      end: 3031.5,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: null,
+    });
+    render(<ClipRangeView />);
+    await user.click(screen.getByRole('button', { name: 'clip in +1s' }));
+    await user.click(screen.getByRole('button', { name: 'この範囲を保存' }));
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(1));
+    // 競合時は ConflictModal の [上書き] で新しい範囲を書くため in-memory 編集を残す。
+    const conflictState = useMetadataStore.getState();
+    expect(conflictState.dirty).toBe(true);
+    expect(conflictState.metadata!.events![0].clip_start).toBe(3011);
+    expect(screen.queryByTestId('clip-range-saved')).not.toBeInTheDocument();
+
+    useMetadataStore.setState({
+      conflictErrorState: null,
+      dirty: false,
+      metadata: {
+        ...conflictState.metadata!,
+        events: [{ ...conflictState.metadata!.events![0], clip_start: 3010, clip_end: 3031.5 }],
+      },
+    });
+    applyMock.mockImplementationOnce(async () => {
+      useMetadataStore.setState({
+        conflictErrorState: null,
+        applyErrorState: { code: 'io.write_failed', message: 'disk full', hint: null },
+      });
+    });
+    await user.click(screen.getByRole('button', { name: 'この範囲を保存' }));
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(2));
+    expect(useMetadataStore.getState().dirty).toBe(false);
+    expect(useMetadataStore.getState().metadata!.events![0].clip_start).toBe(3010);
+
+    // 手動範囲削除 (handleClearOverride) の apply 失敗時も元へ戻し削除ボタンを保つ。
+    applyMock.mockImplementationOnce(async () => {
+      useMetadataStore.setState({
+        conflictErrorState: null,
+        applyErrorState: { code: 'io.write_failed', message: 'disk full', hint: null },
+      });
+    });
+    await user.click(screen.getByTestId('clip-range-clear-override'));
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(3));
+    expect(useMetadataStore.getState().dirty).toBe(false);
+    expect(useMetadataStore.getState().metadata!.events![0].clip_start).toBe(3010);
+    expect(screen.getByTestId('clip-range-clear-override')).toBeInTheDocument();
+  });
+
+  it('enables save at baseline when only a non-representative event has an override (incl. clip_end-only)', async () => {
+    const user = userEvent.setup();
+    setupMetadata();
+    const base = useMetadataStore.getState().metadata!;
+    const template = base.events![0];
+    useMetadataStore.setState({
+      metadata: {
+        ...base,
+        events: [
+          { ...template, timestamp: 3020, end: 3021.5 },
+          { ...template, timestamp: 3040, end: 3041.5, clip_end: 2990 },
+        ],
+      },
+      dirty: false,
+    });
+    useAppStateStore.getState().setClipRange({
+      start: CLIP_START,
+      end: CLIP_END,
+      matchIndex: MATCH_INDEX,
+      position: 1,
+      baseline: { start: CLIP_START, end: CLIP_END, bundled: 1 },
+      scope: 'highlight',
+      scopePositions: [1, 2],
+    });
+    render(<ClipRangeView />);
+    const saveBtn = screen.getByRole('button', { name: 'この範囲を保存' });
+    expect(saveBtn).toBeEnabled();
+    await user.click(saveBtn);
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(1));
+    const events = useMetadataStore.getState().metadata!.events!;
+    expect(events[1].clip_start).toBeUndefined();
+    expect(events[1].clip_end).toBeUndefined();
   });
 
   it('clears every override in the highlight when saving at the baseline (Codex P2)', async () => {

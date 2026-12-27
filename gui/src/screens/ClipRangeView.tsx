@@ -41,6 +41,12 @@ function roundSeconds(value: number): number {
   return Math.round(value * 1e4) / 1e4;
 }
 
+function hasEventOverride(
+  ev: { clip_start?: number; clip_end?: number } | null | undefined,
+): boolean {
+  return ev != null && (ev.clip_start !== undefined || ev.clip_end !== undefined);
+}
+
 /** `+1.2` / `−0.8` 形式 (差の符号規約: 自動範囲に対する増減)。 */
 function fmtDelta(value: number): string {
   const rounded = Math.abs(value) < 0.05 ? 0 : value;
@@ -136,7 +142,7 @@ export function ClipRangeView() {
   const [startT, setStartT] = useState(clipRange?.start ?? 0);
   const [endT, setEndT] = useState(clipRange?.end ?? 0);
   const [editing, setEditing] = useState<'start' | 'end'>('start');
-  const [savedNotice, setSavedNotice] = useState<'saved' | 'removed' | null>(
+  const [savedNotice, setSavedNotice] = useState<'saved' | 'removed' | 'cleared' | null>(
     null,
   );
 
@@ -265,7 +271,13 @@ export function ClipRangeView() {
     return () => window.removeEventListener('keydown', handleKey);
   }, [activeVideoRef, editing, fps, nudge]);
 
-  const manual = event !== null && event.clip_start !== undefined;
+  const manual = hasEventOverride(event);
+  const hasManual =
+    manual ||
+    (clipRange?.scopePositions?.some((p) =>
+      hasEventOverride(metadata?.events?.[p - 1]),
+    ) ??
+      false);
   const changed =
     clipRange !== null &&
     (Math.abs(startT - clipRange.start) > EPS ||
@@ -278,7 +290,7 @@ export function ClipRangeView() {
     editable &&
     filePath !== null &&
     !applying &&
-    (changed || dirty || (manual && isAtBaseline)) &&
+    (changed || dirty || (hasManual && isAtBaseline)) &&
     Number.isFinite(startT) &&
     Number.isFinite(endT) &&
     endT - startT >= 0.01;
@@ -303,18 +315,25 @@ export function ClipRangeView() {
   async function handleSave(): Promise<void> {
     if (clipRange === null || position === null) return;
     if (!Number.isFinite(startT) || !Number.isFinite(endT)) return;
+    const prev = useMetadataStore.getState();
+    if (prev.applying) return;
+    const snapshot = {
+      metadata: prev.metadata,
+      dirty: prev.dirty,
+      filePath: prev.filePath,
+    };
     setSavedNotice(null);
     // 自動範囲と同じ値なら上書きを残さない (一覧に無意味な「手動」バッジを残さない)。
     const nextRange = isAtBaseline ? null : { start: startT, end: endT };
     if (clipRange.scopePositions) {
-      // ハイライト単位の編集は、同じハイライトの既存の手動範囲もまとめて
-      // 付け替える/消す (残すと古い範囲が包絡に残り、表示と書き出しがずれる)。
-      const events = useMetadataStore.getState().metadata?.events ?? [];
-      const overridden = clipRange.scopePositions.filter(
-        (p) => events[p - 1]!.clip_start !== undefined,
-      );
-      const targets = Array.from(new Set([...overridden, position]));
-      for (const target of targets) setEventClipRange(target, nextRange);
+      // A1 / N18 / gui-flows-05: 1 ハイライトが保持する手動範囲は代表 1 件だけに集約する。
+      const events = prev.metadata?.events ?? [];
+      setEventClipRange(position, nextRange);
+      for (const p of clipRange.scopePositions) {
+        if (p !== position && hasEventOverride(events[p - 1])) {
+          setEventClipRange(p, null);
+        }
+      }
     } else {
       setEventClipRange(position, nextRange);
     }
@@ -322,7 +341,16 @@ export function ClipRangeView() {
     // `apply()` は失敗を catch して state に入れ、**例外を投げずに resolve する**
     // (`metadataStore.runApply`)。成否は store の状態で判定する。
     const state = useMetadataStore.getState();
-    if (state.applyErrorState !== null || state.conflictErrorState !== null) {
+    if (state.applyErrorState !== null) {
+      if (state.filePath === snapshot.filePath) {
+        state.restoreSnapshot({
+          metadata: snapshot.metadata,
+          dirty: snapshot.dirty,
+        });
+      }
+      return;
+    }
+    if (state.conflictErrorState !== null) {
       return;
     }
     // codex review 2026-11-24 (P2) + ae-eval6 gui-flows-03: 保存の完了を待つ間に
@@ -346,6 +374,42 @@ export function ClipRangeView() {
         : {}),
     });
     setSavedNotice(isAtBaseline ? 'removed' : 'saved');
+  }
+
+  async function handleClearOverride(): Promise<void> {
+    if (clipRange === null || position === null) return;
+    const prev = useMetadataStore.getState();
+    if (prev.applying) return;
+    const snapshot = {
+      metadata: prev.metadata,
+      dirty: prev.dirty,
+      filePath: prev.filePath,
+    };
+    setSavedNotice(null);
+    const events = prev.metadata?.events ?? [];
+    const targets = new Set<number>([position]);
+    for (const p of clipRange.scopePositions ?? []) {
+      if (hasEventOverride(events[p - 1])) targets.add(p);
+    }
+    for (const target of targets) setEventClipRange(target, null);
+    await apply();
+    const state = useMetadataStore.getState();
+    if (state.applyErrorState !== null) {
+      if (state.filePath === snapshot.filePath) {
+        state.restoreSnapshot({
+          metadata: snapshot.metadata,
+          dirty: snapshot.dirty,
+        });
+      }
+      return;
+    }
+    if (state.conflictErrorState !== null) {
+      return;
+    }
+    const current = useAppStateStore.getState().clipRange;
+    if (current !== clipRange) return;
+    setClipRange({ ...current, planned: null });
+    setSavedNotice('cleared');
   }
 
   if (clipRange === null) {
@@ -512,6 +576,16 @@ export function ClipRangeView() {
               </div>
             )}
 
+            {roundSeconds(duration) < 0.5 && (
+              <div
+                className={styles.resultNote}
+                role="status"
+                data-testid="clip-range-short-warning"
+              >
+                クリップが非常に短いため（0.5 秒未満）、1 フレーム程度の映像になる場合があります。
+              </div>
+            )}
+
             <div className={styles.resultActions}>
               <DisabledTooltip disabled={!canReset} reason={resetReason}>
                 {(p) => (
@@ -526,6 +600,17 @@ export function ClipRangeView() {
                   </button>
                 )}
               </DisabledTooltip>
+              {editable && filePath !== null && hasManual && baseline === null && (
+                <button
+                  type="button"
+                  className={screenLayout.secondaryButtonCompact}
+                  onClick={() => void handleClearOverride()}
+                  disabled={applying}
+                  data-testid="clip-range-clear-override"
+                >
+                  手動範囲を削除
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -575,9 +660,11 @@ export function ClipRangeView() {
         )}
         {savedNotice !== null && (
           <span className={styles.saved} data-testid="clip-range-saved">
-            {savedNotice === 'removed'
-              ? '自動範囲と同じため、手動上書きを削除しました'
-              : 'metadata.json にクリップ範囲を保存しました'}
+            {savedNotice === 'cleared'
+              ? '手動範囲を削除しました'
+              : savedNotice === 'removed'
+                ? '自動範囲と同じため、手動上書きを削除しました'
+                : 'metadata.json にクリップ範囲を保存しました'}
           </span>
         )}
         <button

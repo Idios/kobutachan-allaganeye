@@ -15,6 +15,10 @@
     "reason": "unreachable: drag 終了時の setDragCur(null) は観測不能。dragCur は dragStart が非 null の間しか読まれず、次の mousedown ハンドラが dragStart と dragCur を同時に上書きする。#1180 はこの箇所を「残す」に分類している（削除予定ではない）",
     "where": "src/screens/MinimapScreen.tsx:317:5 setDragCur(null); -> ;"
   },
+  "13rlfx09exf": {
+    "reason": "unreachable defensive: buildLabelsForAction receives a candidate position that always maps to a planned group",
+    "where": "src/screens/ClipsScreen.tsx:440:9 targetGroup === undefined -> false"
+  },
   "13xpd8erbpi": {
     "reason": "synthesizeFrames: count<=0 を false / count<0 にしても for (i<count) が走らないので結果は [] のまま (equivalent)",
     "where": "src/components/FrameStrip.tsx:77:7 count <= 0 -> false"
@@ -38,6 +42,10 @@
   "17jgo2d32h1": {
     "reason": "unreachable: the apply button is disabled whenever filePath is null - isSample (filePath === null and metadata !== null) is part of applyDisabled, and a null metadata returns early - so handleApply's if (filePath) false branch cannot be entered from the UI.",
     "where": "src/screens/PreviewScreen.tsx:615:9 filePath -> true"
+  },
+  "18e15lkpfls": {
+    "reason": "unreachable defensive: targetGroup is inserted into ordered from plan.groups for non-null matchIndex, so clipNumber is always positive",
+    "where": "src/screens/ClipsScreen.tsx:455:9 clipNumber <= 0 -> clipNumber < 0"
   },
   "18xxyf90471": {
     "reason": "equivalent: server is only read via .length>0 and rest.slice(0,idx) is non-empty whenever idx>0 (the only reachable case), same as rest",
@@ -103,6 +111,10 @@
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (`load` / `loadDraft` / `reloadFromDisk` / `refreshFromDiskPreservingEdits` call `MetadataSchema.parse`) require the field via `SystemInfoSchema`, and the only unparsed ingress (`loadSample`) loads `sampleMetadata`, which carries no `system_info`, so ExportScreen's `if (!metadata)` early return returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:208:63 ['nvidia', 'amd', 'intel'] -> []"
   },
+  "1lrk9992muv": {
+    "reason": "unreachable defensive: buildLabelsForAction receives a candidate position whose event and planned group always exist",
+    "where": "src/screens/ClipsScreen.tsx:440:9 targetGroup === undefined || ev === undefined -> (targetGroup === undefined && ev === undefined)"
+  },
   "1m8kew9bm2b": {
     "reason": "equivalent: after flushUpdate commits, pendingPatchRef is null, so the leftover timer callback is a no-op; any later edit clears the stale handle because the schedule effect clears debounceTimerRef.current whenever it is non-null. No observable difference.",
     "where": "src/screens/PreviewScreen.tsx:205:44 { clearTimeout(debounceTimerRef.current); debounceTimerRef.… -> {}"
@@ -110,10 +122,6 @@
   "1o47c9ybpy3": {
     "reason": "unreachable: phase 'error' is only entered through onError, whose message is always a string (isAppError requires a string message and toErrorState always returns one), so the ?? fallback in the detect-progress handler never shows.",
     "where": "src/screens/DetectingScreen.tsx:981:19 'unknown error' -> ''"
-  },
-  "1oi4jqpydj8": {
-    "reason": "unreachable: matches fallback only when metadata is null, and ClipsScreen renders an early empty state before calling planRankedHighlightClips; a non-empty placeholder cannot be observed",
-    "where": "src/screens/ClipsScreen.tsx:487:28 [] -> [\"Stryker was here!\"]"
   },
   "1othlav3gnv": {
     "reason": "equivalent: isSample is only read after the `if (!metadata)` early return in ExportScreen (every read is in the body after that return), so metadata is always non-null there and `s.metadata !== null` -> `true` cannot be observed. mutator counts a Timeout as detected: the default-scope cache holds a run where both the first attempt and the 3x re-run timed out, and ledger runs reuse it and report \"accepted, but detected now\". That is not a kill (no killing test); runs that finish the 3x re-run, such as single-file --include runs, show it survives (#1167 reopen comment, 2026-12-04).",
@@ -135,6 +143,10 @@
     "reason": "equivalent: frame step values are +/-1, never 0, so '> 0' and '>= 0' select the same label.",
     "where": "src/screens/PreviewScreen.tsx:792:15 step.value > 0 -> step.value >= 0"
   },
+  "1qi4l4wdl0g": {
+    "reason": "unreachable defensive: early fallback block is unreachable because rendered candidate positions always have both an event and a planned group",
+    "where": "src/screens/ClipsScreen.tsx:440:56 { return buildClipFailureLabels({}); } -> {}"
+  },
   "1rkvz7cp3q": {
     "reason": "equivalent: same as the `kind` fallback mutant for the -1s step row - the +1s row has |value|=1, so isTenSec is false either way and every rendered attribute is identical.",
     "where": "src/screens/PreviewScreen.tsx:785:21 'sec' -> ''"
@@ -142,6 +154,10 @@
   "1ro5wfqxty7": {
     "reason": "unreachable: the timer clear in the selection-reset effect is dead. flushUpdate depends on matchIndex, so on every selection change the cleanup of the unmount-flush effect runs first (React passive destroys before creates) and has already cleared and nulled debounceTimerRef. #1180 lists the selection-reset effect under keep (not scheduled for deletion).",
     "where": "src/screens/PreviewScreen.tsx:176:44 { clearTimeout(debounceTimerRef.current); debounceTimerRef.… -> {}"
+  },
+  "1rot1bdg1e3": {
+    "reason": "unreachable defensive: targetGroup is inserted into ordered from plan.groups for non-null matchIndex, so clipNumber is always positive",
+    "where": "src/screens/ClipsScreen.tsx:455:9 clipNumber <= 0 -> false"
   },
   "1tol8s2p61a": {
     "reason": "equivalent: the early return becomes if (!outputDir); when rows is empty and outputDir is non-empty, every remaining loop iterates over zero rows and still returns an empty issues array",
@@ -155,6 +171,10 @@
     "reason": "equivalent: MinimapScreen の getFrameDims は両次元が正のときだけ実寸を返し、消費者はいずれも frameW > 0 && frameH > 0 を再テストする。片側だけ緩めても {0, h} / {w, 0} になり、消費者は同じく検証をスキップする",
     "where": "src/screens/MinimapScreen.tsx:258:34 v.videoHeight > 0 -> v.videoHeight >= 0"
   },
+  "1uu953mv9kx": {
+    "reason": "equivalent: editable already implies filePath is non-null, so checking filePath separately cannot change the clear-override button visibility",
+    "where": "src/screens/ClipRangeView.tsx:603:28 filePath !== null -> true"
+  },
   "1vr6ms1jt0l": {
     "reason": "equivalent: touching pairs (a.end == b.start) always get boundary == a.end == b.start and the next guard skips the no-op assignment.",
     "where": "src/utils/clipWindow.ts:884:13 a.end <= b.start -> a.end < b.start"
@@ -163,10 +183,6 @@
     "reason": "equivalent: isTenSec = kind==='sec' && |value|===10. The only rows with |value|===10 are already kind 'sec', so forcing the first operand true yields identical isTenSec for every row.",
     "where": "src/screens/PreviewScreen.tsx:790:28 step.kind === 'sec' -> true"
   },
-  "200fvbgj4bu": {
-    "reason": "unreachable: topView only computes when topCount !== null, which requires normalizedHighlights.length > 0, which requires allEvents !== undefined, so the ?? [] fallback cannot run.",
-    "where": "src/screens/ClipsScreen.tsx:506:35 [] -> [\"Stryker was here!\"]"
-  },
   "21tut3axjyk": {
     "reason": "unreachable defensive: the indicators event list only renders after detection with metadata loaded; even with null metadata an empty array yields position null, identical to the mutant failing to match.",
     "where": "src/screens/IndicatorsScreen.tsx:396:34 [] -> [\"Stryker was here!\"]"
@@ -174,6 +190,14 @@
   "227ep62dlit": {
     "reason": "equivalent: exportStartMs is set in the same batch as START_CLICKED and never reset, so whenever it is null the phase is idle and the `phase !== 'running'` guard in ExportScreen's elapsed-tick effect returns anyway.",
     "where": "src/screens/ExportScreen.tsx:181:9 exportStartMs === null -> false"
+  },
+  "24225mneje6": {
+    "reason": "unreachable defensive: clear-override button is disabled while applying is true, so the synchronous store guard only prevents same-tick re-entry before re-render",
+    "where": "src/screens/ClipRangeView.tsx:382:9 prev.applying -> false"
+  },
+  "24ns1zgtssn": {
+    "reason": "unreachable defensive: save button is disabled while applying is true, so the synchronous store guard only prevents same-tick re-entry before re-render",
+    "where": "src/screens/ClipRangeView.tsx:319:9 prev.applying -> false"
   },
   "24z7hynuyhg": {
     "reason": "unreachable: same cancel-effect guard - 'cancelling' never returns to 'running' via CANCEL_CONFIRMED and post-unmount dispatch is ignored, so the flag value is unobservable (the detecting reducer).",
@@ -223,6 +247,10 @@
     "reason": "equivalent: any match span with end<=start yields clamped windows with end<=start and is dropped by the later end<=start / windowSurvives checks; invalid spans cannot produce output either way",
     "where": "src/utils/clipWindow.ts:638:7 match.end_time > match.start_time -> true"
   },
+  "2abaqld3gps": {
+    "reason": "equivalent: plan.groups keys come strictly from valid 1-based positions of allEvents, so optional chaining is never nullish",
+    "where": "src/screens/ClipsScreen.tsx:449:44 ?. -> ."
+  },
   "2akhxleelqj": {
     "reason": "equivalent: the ten-second rows have |value|=10, never 0, so '> 0' and '>= 0' select the same keyHint.",
     "where": "src/screens/PreviewScreen.tsx:804:17 step.value > 0 -> step.value >= 0"
@@ -230,6 +258,10 @@
   "2aqj4whnk14": {
     "reason": "refreshFromDiskPreservingEdits: metadata が null のとき ['Stryker was here!'] を map すると key は undefined になり、数値 index の lookup にヒットしないためマージ結果は同じ (equivalent)",
     "where": "src/state/metadataStore.ts:681:37 [] -> [\"Stryker was here!\"]"
+  },
+  "2b26pn8jggd": {
+    "reason": "equivalent: React list reconciliation key is not exposed in the DOM or observable behavior",
+    "where": "src/screens/ClipsScreen.tsx:984:28 `${failure.matchIndex}-${index}` -> ``"
   },
   "2c59btghhox": {
     "reason": "equivalent mutants: empty input and d==1.2 are unobservable (1.2 is not representable in binary, so < and <= classify identically)",
@@ -267,10 +299,6 @@
     "reason": "equivalent: every Unit has positive width and splitOverlapBoundary enforces boundary > a.start and boundary < b.end (core clamp plus centisecond rounding), so the positive-width guard never evaluates false.",
     "where": "src/utils/clipWindow.ts:902:13 a.end > a.start -> true"
   },
-  "615oxutc97": {
-    "reason": "unreachable defensive: clipRange is only set from ClipsScreen/IndicatorsScreen with metadata loaded, so metadata is never null while ClipRangeView has a position.",
-    "where": "src/screens/ClipRangeView.tsx:312:70 [] -> [\"Stryker was here!\"]"
-  },
   "6574ec15vm": {
     "reason": "overlayPath の空文字 fallback は brightnessSamples が falsy のときだけ選ばれ、その場合 SVG ブロック自体が描画されない (unreachable)",
     "where": "src/components/FrameStrip.tsx:155:11 '' -> 'Stryker was here!'"
@@ -295,10 +323,6 @@
     "reason": "unreachable: the only caller is the start button, which is disabled when !videoSource (both its disabled prop and handler guard); React never dispatches onClick for a disabled button.",
     "where": "src/screens/ExportScreen.tsx:377:9 !videoSource -> false"
   },
-  "aho2qv2qaw": {
-    "reason": "unreachable defensive: clip.positions[0] comes from sanitized event positions indexing allEvents, so (allEvents ?? [])[position - 1] is never undefined.",
-    "where": "src/screens/ClipsScreen.tsx:507:11 event === undefined -> false"
-  },
   "argscejppv": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し、消費者はいずれも frameW > 0 && frameH > 0 を再テストする。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる",
     "where": "src/screens/MinimapScreen.tsx:299:9 frameW > 0 -> frameW >= 0"
@@ -306,6 +330,10 @@
   "auxpyrv33o": {
     "reason": "equivalent: every Unit has positive width and splitOverlapBoundary enforces boundary > a.start and boundary < b.end (core clamp plus centisecond rounding), so the positive-width guard never evaluates false.",
     "where": "src/utils/clipWindow.ts:902:13 a.end > a.start && b.end > b.start -> (a.end > a.start || b.end > b.start)"
+  },
+  "cvlsfey08x": {
+    "reason": "unreachable defensive: buildLabelsForAction receives a candidate position whose event and planned group always exist",
+    "where": "src/screens/ClipsScreen.tsx:440:9 targetGroup === undefined || ev === undefined -> false"
   },
   "d15tw5v8xr": {
     "reason": "equivalent: driveMatch[2] comes from the (.*) capture group, which always yields a string (possibly empty), so the ?? fallback is unreachable and no input can observe it",
@@ -362,6 +390,10 @@
   "l0bp3dc3p7": {
     "reason": "equivalent: frame step values are +/-1, never 0, so '> 0' and '>= 0' select the same keyHint.",
     "where": "src/screens/PreviewScreen.tsx:800:15 step.value > 0 -> step.value >= 0"
+  },
+  "lekou3ffo6": {
+    "reason": "unreachable defensive: HighlightEvent.match_index is typed number or null and never undefined in schema-validated metadata",
+    "where": "src/screens/ClipsScreen.tsx:450:53 matchIndex === undefined -> false"
   },
   "m5e45y0yi4": {
     "reason": "equivalent: the no-match initial matchName is never rendered. The `No match selected.` early return renders only that note, and when a match exists the setState-in-render resync overwrites the name in the same commit.",
@@ -466,6 +498,10 @@
   "zcayypbl2o": {
     "reason": "equivalent: Array.prototype.pop() on an empty array is a no-op and returns undefined, so if (true) out.pop() leaves out unchanged when it is empty",
     "where": "src/utils/namePatternSandbox.ts:107:11 out.length > 0 -> true"
+  },
+  "zh5hh0cjh5": {
+    "reason": "unreachable defensive: buildLabelsForAction receives a candidate position whose event always exists in allEvents",
+    "where": "src/screens/ClipsScreen.tsx:440:38 ev === undefined -> false"
   },
   "ziyiqhhgt2": {
     "reason": "equivalent: source_fps is z.number().positive().optional() (types/metadata.schema.ts), so a loaded metadata carries only a positive fps or none. For every reachable value (positive number or undefined) 'sourceFps && true' equals 'sourceFps && sourceFps > 0' in resolveFps, so the fallback branch is identical.",

@@ -33,6 +33,7 @@ export interface ClipsProgressPayload {
   percent: number;
   stage: string;
   message?: string;
+  hint?: string;
   fallback_from?: string;
 }
 
@@ -146,7 +147,7 @@ export interface ClipsState {
    * run 中に失敗したクリップの理由 (CLI の `stage: 'error'` progress)。
    * 最新 1 件しか残らない `progress` と違い、完了後も理由を見せる (#1229 review 2-3)。
    */
-  failures: Array<{ matchIndex: number; message: string }>;
+  failures: Array<{ matchIndex: number; message: string; hint?: string | null }>;
 
   /**
    * 実行を開始し、CLI が返した summary を解決する。
@@ -233,6 +234,7 @@ export const useClipsStore = create<ClipsState>((set, get) => ({
                     matchIndex: payload.match_index,
                     message:
                       payload.message?.trim() || '理由は CLI の出力に記録されていません',
+                    hint: payload.hint?.trim() || null,
                   },
                 ]
               : state.failures,
