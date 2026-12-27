@@ -335,7 +335,7 @@ describe('ExportScreen (Phase 4 #466)', () => {
   });
 
   it('completes even when some matches fail (per-match error via progress events)', async () => {
-    let progressHandler: ((e: { payload: { match_index: number; percent: number; stage: string; message?: string } }) => void) | null = null;
+    let progressHandler: ((e: { payload: { match_index: number; percent: number; stage: string; message?: string; hint?: string } }) => void) | null = null;
     listenMock.mockImplementation(async (_name: string, handler: (e: unknown) => void) => {
       progressHandler = handler as typeof progressHandler;
       return () => undefined;
@@ -356,14 +356,38 @@ describe('ExportScreen (Phase 4 #466)', () => {
     await user.click(screen.getByRole('button', { name: /書き出し開始/ }));
     // Simulate an error progress event for match 3 before completion
     await waitFor(() => expect(progressHandler).not.toBeNull());
-    progressHandler!({ payload: { match_index: 3, percent: 0, stage: 'error', message: 'ffmpeg said no' } });
+    progressHandler!({
+      payload: {
+        match_index: 3,
+        percent: 0,
+        stage: 'error',
+        message: 'ffmpeg said no',
+        hint: '再生中のアプリを閉じてください',
+      },
+    });
     await waitFor(() => {
       expect(screen.getByTestId('export-screen').dataset.phase).toBe('completed');
     });
-    // UI shows the error for match 3 (surfaced via progress event)
+    // UI shows the error and hint for match 3 (surfaced via progress event)
     const alerts = await screen.findAllByRole('alert');
     expect(alerts.some((el) => el.textContent?.includes('ffmpeg said no')))
       .toBe(true);
+    expect(screen.getByTestId('export-row-error-hint-3')).toHaveTextContent(
+      '再生中のアプリを閉じてください',
+    );
+    // 続く error イベントで hint が空白なら、前回のヒントを残さずに消す。
+    await act(async () => {
+      progressHandler!({
+        payload: {
+          match_index: 3,
+          percent: 0,
+          stage: 'error',
+          message: 'ffmpeg failed again',
+          hint: '   ',
+        },
+      });
+    });
+    expect(screen.queryByTestId('export-row-error-hint-3')).not.toBeInTheDocument();
   });
 
   it('[中断] calls kill_tracked_processes and stops the export', async () => {

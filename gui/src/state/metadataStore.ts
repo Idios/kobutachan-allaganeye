@@ -91,6 +91,8 @@ export interface MetadataState {
   apply: () => Promise<void>;
   reset: () => void;
   clear: () => void;
+  /** Roll back in-memory metadata/dirty after a failed apply and cancel pending draft auto-save. */
+  restoreSnapshot: (snapshot: { metadata: Metadata | null; dirty: boolean }) => void;
 
   /** #516: atomically copy metadata.original.json back over metadata.json, then reload. */
   restore: () => Promise<void>;
@@ -424,6 +426,11 @@ export const useMetadataStore = create<MetadataState>((set, get) => {
 
   reset: () => {
     set({ dirty: false });
+  },
+
+  restoreSnapshot: (snapshot) => {
+    cancelDraftSave();
+    set({ metadata: snapshot.metadata, dirty: snapshot.dirty });
   },
 
   clear: () => {

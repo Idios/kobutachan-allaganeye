@@ -780,18 +780,24 @@ async function main() {
       await screenshot('05-clips-ready.png');
       // #1137: 設定項目の help が実バイナリで hover / Tab focus の両方で開き、
       // Escape で閉じることを確かめる。
-      const gapHelpSelector = '[data-testid="clips-gap-help-popover"]';
-      const gapHelpReadable = async () =>
+      const hasGapHelp = await exec(
+        "return !!document.querySelector('[data-testid=\"clips-gap-help-trigger\"]');",
+      );
+      if (hasGapHelp) {
+        throw new Error('clips-gap-help-trigger should be hidden when highlights exist');
+      }
+      const preHelpSelector = '[data-testid="clips-pre-help-popover"]';
+      const preHelpReadable = async () =>
         exec(
-          `const p = document.querySelector('${gapHelpSelector}');
-           return !!p && p.textContent.includes('max(束ね, 前 + 後)');`,
+          `const p = document.querySelector('${preHelpSelector}');
+           return !!p && p.textContent.includes('既定は 10 秒');`,
         );
-      await hoverElement('[data-testid="clips-gap-help-trigger"]');
-      await waitFor('help popover on hover', gapHelpReadable);
+      await hoverElement('[data-testid="clips-pre-help-trigger"]');
+      await waitFor('help popover on hover', preHelpReadable);
       await screenshot('05b-clips-help-hover.png');
       await moveMouseAway();
       await waitFor('help popover closed after hover ends', async () =>
-        exec(`return !document.querySelector('${gapHelpSelector}');`),
+        exec(`return !document.querySelector('${preHelpSelector}');`),
       );
       let tabbedToHelp = false;
       for (let i = 0; i < 60; i += 1) {
@@ -799,18 +805,18 @@ async function main() {
         const active = await exec(
           "return document.activeElement && document.activeElement.getAttribute('data-testid') || '';",
         );
-        if (active === 'clips-gap-help-trigger') {
+        if (active === 'clips-pre-help-trigger') {
           tabbedToHelp = true;
           break;
         }
       }
       if (!tabbedToHelp) {
-        throw new Error('could not reach clips-gap-help-trigger by Tab');
+        throw new Error('could not reach clips-pre-help-trigger by Tab');
       }
-      await waitFor('help popover on keyboard focus', gapHelpReadable);
+      await waitFor('help popover on keyboard focus', preHelpReadable);
       await pressKey('\uE00C');
       await waitFor('help popover closed by Escape', async () =>
-        exec(`return !document.querySelector('${gapHelpSelector}');`),
+        exec(`return !document.querySelector('${preHelpSelector}');`),
       );
       await click('[data-testid="clips-cut-1"]');
       await waitFor(

@@ -148,13 +148,27 @@ describe('clipsStore (#1131 Phase B1)', () => {
     });
     await flush();
 
-    emit({ match_index: 2, percent: 0, stage: 'error', message: '  source not found  ' });
-    emit({ match_index: 3, percent: 0, stage: 'error' });
+    emit({
+      match_index: 2,
+      percent: 0,
+      stage: 'error',
+      message: '  source not found  ',
+      hint: '  ファイルの場所を確認してください  ',
+    });
+    emit({ match_index: 3, percent: 0, stage: 'error', hint: '   ' });
     emit({ match_index: 2, percent: 50, stage: 'encoding' });
 
     expect(useClipsStore.getState().failures).toEqual([
-      { matchIndex: 2, message: 'source not found' },
-      { matchIndex: 3, message: '理由は CLI の出力に記録されていません' },
+      {
+        matchIndex: 2,
+        message: 'source not found',
+        hint: 'ファイルの場所を確認してください',
+      },
+      {
+        matchIndex: 3,
+        message: '理由は CLI の出力に記録されていません',
+        hint: null,
+      },
     ]);
 
     resolveInvoke(clipsResult());

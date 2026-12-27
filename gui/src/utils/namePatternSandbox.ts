@@ -231,8 +231,20 @@ export function computeNamePatternIssues(opts: {
         },
       };
     }
+    // Note: a root-level '...' segment collapses above and is reported as `escape`
+    // (preserving the gf7-04 contract). `pool.rs` reports `invalid Windows filename`
+    // on POSIX / nonexistent paths.
     for (const part of rendered.replace(/\\/g, '/').split('/')) {
-      if (!part || /^[. ]+$/.test(part)) continue;
+      if (!part || part === '.' || part === '..') continue;
+      if (/^[. ]+$/.test(part)) {
+        return {
+          issue: {
+            kind: 'invalidWindowsName',
+            sampleName: rendered,
+            message: `"${rendered}" は Windows で使えない名前です — ドットや空白だけのフォルダ名・ファイル名は使えません。書き出し時に拒否されます`,
+          },
+        };
+      }
       if (part.endsWith('.') || part.endsWith(' ')) {
         return {
           issue: {

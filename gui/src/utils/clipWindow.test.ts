@@ -1607,3 +1607,79 @@ describe('planClipBaseline (#1156)', () => {
     expect(planClipBaseline(events, MATCHES, 10, 10, 5, 1)).toBeNull();
   });
 });
+
+describe('planRankedHighlightClips randomized invariants (differential-11)', () => {
+  it('preserves union, positive width, own protected core, and no-manual disjointness over 400 cases', () => {
+    let seed = 0x1230_2026;
+    const rand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 0x1_0000_0000;
+    };
+    const matches = [{ index: 1, start_time: 0, end_time: 600 }];
+    const cents = (v: number) => Math.round(v * 100);
+    const mergedUnion = (spans: readonly { start: number; end: number }[]) => {
+      const sorted = spans
+        .map((s) => [cents(s.start), cents(s.end)] as const)
+        .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const merged: [number, number][] = [];
+      for (const [s, e] of sorted) {
+        const last = merged.at(-1);
+        if (!last || s > last[1]) merged.push([s, e]);
+        else if (e > last[1]) last[1] = e;
+      }
+      return merged;
+    };
+
+    for (let trial = 0; trial < 400; trial += 1) {
+      const withManual = trial % 2 === 0;
+      const pre = Math.floor(rand() * 31);
+      const post = Math.floor(rand() * 31);
+      const count = 2 + Math.floor(rand() * 6);
+      const events: HighlightEvent[] = [];
+      const highlights: Highlight[] = [];
+      const rawSpans: { start: number; end: number }[] = [];
+      const cores: { start: number; end: number }[] = [];
+      let t = 20 + Math.floor(rand() * 30);
+
+      for (let i = 0; i < count; i += 1) {
+        const gap = withManual ? Math.floor(rand() * 35) : 5 + Math.floor(rand() * 35);
+        t += gap;
+        const ts = round2(t);
+        const dur = !withManual && i % 4 === 0 ? 0 : round2(0.5 + rand() * 3);
+        const end = round2(ts + dur);
+        let coreStart = ts;
+        let coreEnd = end;
+        let extra: Partial<HighlightEvent> = {};
+        if (withManual && rand() < 0.5) {
+          const ms = round2(Math.max(0, ts - rand() * 15));
+          const me = round2(Math.min(600, Math.max(ms + 0.05, end + rand() * 20)));
+          coreStart = ms;
+          coreEnd = me;
+          extra = { clip_start: ms, clip_end: me };
+          rawSpans.push({ start: ms, end: me });
+        } else {
+          rawSpans.push({ start: round2(Math.max(0, ts - pre)), end: round2(Math.min(600, end + post)) });
+        }
+        cores.push({ start: coreStart, end: coreEnd });
+        events.push(event(ts, end, extra));
+        highlights.push(highlight(i + 1, trial % 5 === 0 ? 0.5 : roundScore3(rand()), [i + 1]));
+      }
+
+      const plan = planRankedHighlightClips(events, matches, highlights, pre, post);
+      expect(plan.length).toBe(count);
+      expect(mergedUnion(plan)).toEqual(mergedUnion(rawSpans));
+      for (const clip of plan) {
+        expect(clip.end).toBeGreaterThan(clip.start);
+        const ownCore = cores[clip.positions[0] - 1];
+        expect(clip.start).toBeLessThanOrEqual(ownCore.start + 1e-9);
+        expect(clip.end).toBeGreaterThanOrEqual(ownCore.end - 1e-9);
+      }
+      if (!withManual && events.every((e) => e.end > e.timestamp)) {
+        const byStart = [...plan].sort((a, b) => a.start - b.start || a.end - b.end);
+        for (let i = 0; i < byStart.length - 1; i += 1) {
+          expect(byStart[i].end, `trial=${trial}`).toBeLessThanOrEqual(byStart[i + 1].start + 1e-9);
+        }
+      }
+    }
+  });
+});

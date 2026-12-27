@@ -139,11 +139,13 @@ describe('applyMatchProgressEvent', () => {
       percent: 50,
       stage: 'error',
       message: 'ffmpeg failed',
+      hint: '再生中のアプリを閉じてください',
     });
     expect(s5[1]).toEqual({
       status: 'error',
       percent: 50,
       error: 'ffmpeg failed',
+      errorHint: '再生中のアプリを閉じてください',
       fallbackNotice: 'GPU encoder 失敗、libx264 で再試行',
     });
 
@@ -152,8 +154,18 @@ describe('applyMatchProgressEvent', () => {
       status: 'done',
       percent: 100,
       error: 'ffmpeg failed',
+      errorHint: '再生中のアプリを閉じてください',
       fallbackNotice: 'GPU encoder 失敗、libx264 で再試行',
     });
+
+    const blankHint = applyMatchProgressEvent(s5, {
+      match_index: 1,
+      percent: 0,
+      stage: 'error',
+      message: 'retry failed',
+      hint: '   ',
+    });
+    expect(blankHint[1].errorHint).toBeUndefined();
   });
 
   it('keeps prior status for unknown stage and initializes missing prior as pending', () => {
@@ -165,6 +177,7 @@ describe('applyMatchProgressEvent', () => {
       status: 'running',
       percent: 45,
       error: 'prev',
+      errorHint: undefined,
       fallbackNotice: undefined,
     });
 
@@ -176,6 +189,7 @@ describe('applyMatchProgressEvent', () => {
       status: 'pending',
       percent: 5,
       error: undefined,
+      errorHint: undefined,
       fallbackNotice: undefined,
     });
   });

@@ -2214,4 +2214,43 @@ describe('#695: conflictErrorState lifecycle (#694 *ErrorState form)', () => {
     const state = useMetadataStore.getState();
     expect(state.conflictErrorState).toBeNull();
   });
+
+  it('restoreSnapshot() reverts metadata/dirty and cancels pending draft auto-save', async () => {
+    vi.useFakeTimers();
+    try {
+      const initial: Metadata = {
+        ...validMetadata(),
+        events: [
+          {
+            signal_id: 'ko_indicator',
+            timestamp: 100,
+            end: 101,
+            score: 0.9,
+            evidence: { samples: 10 },
+            match_index: 1,
+          },
+        ],
+      };
+      useMetadataStore.setState({
+        metadata: initial,
+        filePath: 'C:/x/metadata.json',
+        dirty: false,
+      });
+      invokeMock.mockClear();
+
+      useMetadataStore.getState().setEventClipRange(1, { start: 90, end: 111 });
+      expect(useMetadataStore.getState().dirty).toBe(true);
+      expect(useMetadataStore.getState().metadata?.events?.[0].clip_start).toBe(90);
+
+      useMetadataStore.getState().restoreSnapshot({ metadata: initial, dirty: false });
+      await vi.advanceTimersByTimeAsync(1000);
+
+      const state = useMetadataStore.getState();
+      expect(state.dirty).toBe(false);
+      expect(state.metadata).toBe(initial);
+      expect(invokeMock).not.toHaveBeenCalledWith('save_draft', expect.anything());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

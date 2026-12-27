@@ -70,7 +70,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   表示します。ハードウェアデコード（`--gpu`、失敗時は CPU に自動フォールバック）や
   想定外レイアウト向けの手動指定（`--region X,Y,W,H`）にも対応しました。GUI の
   「KO / ASSIST」画面から一覧と該当時刻のプレビューを確認できます。検出できない録画では、
-  詳細設定の「検知経路」を確認してください。詳細は [CLI 仕様](docs/cli-spec.md) および
+  詳細設定の「検知経路」を確認するか、CLI の `--region X,Y,W,H` で戦意値ゲージの外枠（バーの矩形）を
+  手動指定してください。詳細は [CLI 仕様](docs/cli-spec.md) および
   [イベント出力形式設計](docs/superpowers/specs/2026-11-16-l4-event-output-format-design.md)
   を参照してください。
 

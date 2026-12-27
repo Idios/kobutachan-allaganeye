@@ -239,7 +239,7 @@ Metadata: <metadata.json path>
 
 **name-pattern sandbox 検証の層構造 (#930 + #937)**: CLI の出力パス検証は preflight の文字列・解決パス検査だけでは塞げない経路 (hardlink / 8.3 短縮名 / 予約デバイス名) があるため、**判定の置き場所**を 3 層に分けている。
 
-1. **preflight (書き込み前・文字列/解決パス)**: `resolve_output_paths` が ①出力ディレクトリ外への脱出 ②source video への上書き ③同一ファイルへの衝突 (大文字小文字・`..`・末尾 dot/space は `identity_key` で fold) ④Windows 不正名 (`:` = NTFS ADS、`#930`) ⑤`--name-pattern` の展開結果で成分が末尾のドット / 空白で終わる名前 (Windows が開くと取り除かれ別名と衝突するため、ae-eval5 runner-05) ⑥予約デバイス名 (`NUL`/`CON`/`PRN`/`AUX`/`COM1-9`/`LPT1-9`、`#937` (a))、⑦一時ファイルの命名規則 `.allaganeye-part.<名前>.<12桁hex>.part<suffix>` に一致する最終名 (書き出し中の一時ファイル用の予約名) を exit 5 で拒否。`crates/allaganeye-core/src/export/pool.rs` の `resolve_output_paths` / `identity_key`
+1. **preflight (書き込み前・文字列/解決パス)**: `resolve_output_paths` が ①出力ディレクトリ外への脱出 ②source video への上書き ③同一ファイルへの衝突 (大文字小文字・`..`・末尾 dot/space は `identity_key` で fold) ④Windows 不正名 (`:` = NTFS ADS、`#930`) ⑤`--name-pattern` の展開結果で成分が末尾のドット / 空白、または `.` / `..` 以外のドットや空白だけの要素になる名前 (Windows が開くと取り除かれ別名と衝突するため、ae-eval5 runner-05) ⑥予約デバイス名 (`NUL`/`CON`/`PRN`/`AUX`/`COM1-9`/`LPT1-9`、`#937` (a))、⑦一時ファイルの命名規則 `.allaganeye-part.<名前>.<12桁hex>.part<suffix>` に一致する最終名 (書き出し中の一時ファイル用の予約名) を exit 5 で拒否。`crates/allaganeye-core/src/export/pool.rs` の `resolve_output_paths` / `identity_key`
 2. **worker 再検証 + source hardlink ガード (書き込み直前)**: `export_matches` が per-match で層 1 を再検証 (preflight を通らない caller = GUI / in-process の最終防壁) し、さらに書き込み対象が **source video の hardlink alias** (`st_dev`/`st_ino` 一致) なら書き込み前に拒否 (#937 (b))。path 比較では見えない「出力名 = source の別名」による入力 truncate を防ぐ
 3. **post-write identity 検証 (書き込み後)**: `_verify_written_identity` が成功出力の実ファイルを (st_dev, st_ino) で突合し、**hardlink pair / NTFS 8.3 短縮名 alias** を exit 5 で報告 (#937 (b))。preflight は出力ファイルが未作成のため原理的に見えない経路の事後検出 (事前拒否ではなく「成功と誤報告しない」)
 
@@ -269,7 +269,7 @@ Metadata: <metadata.json path>
 | --- | --- | --- |
 | `export --codec copy` | `{idx:03}_{type}_{start}.mp4` (match ごと) | ストリームコピー MP4 (再エンコードなし)。`split` 出力と同じバイト内容を既存 `metadata.json` から生成 |
 | `export --codec h264` | `{idx:03}_{type}_{start}.mp4` (match ごと) | 再エンコード MP4 (NVENC / QSV / AMF / libx264 fallback)。スロット数 = NVENC engine 数 (RTX 5090 → 3、RTX 4090 → 2 等)。iGPU / ソフトウェア encoder は 1 スロット |
-| `export --json` | stdout: NDJSON ストリーム | 1 行 1 JSON イベント (progress / fallback / result / error / summary)。Tauri GUI subprocess が使用する wire protocol |
+| `--json` | stdout: JSON Lines | `partial` / `progress` / `fallback` / `result` / `error` / `summary`。Tauri GUI subprocess が使用する wire protocol |
 | `--include I,J,K` / `--exclude I,J,K` | metadata の `matches[].index` (**1 始まり**) と照合して match をフィルタ | `type_override="skip"` の match はこれらのフラグに関係なく常に除外。`post_match: true` の match も無条件除外 (`--include` 指定でも MP4 化されない、#805 Phase 1 契約) |
 
 ## minimap コマンド出力
@@ -318,12 +318,12 @@ metadata write-back より後に公開するので、CAS 衝突 (exit 6) のと�
 | モード | 生成ファイル | 備考 |
 | --- | --- | --- |
 | default | `<output-dir>/*.mp4` | 既定 `clip_{idx:03}_{type}_{start}.mp4`。1 クリップ = 1 ファイル |
-| `--json` | stdout: JSON Lines | `export` と同じ行（`progress` / `result` / `error` / `fallback` / `summary`）。`match_index` はクリップ番号 |
+| `--json` | stdout: JSON Lines | `export` と同じ行（`partial` / `progress` / `result` / `error` / `fallback` / `summary`）。`match_index` はクリップ番号 |
 | `--codec copy` (既定) | 無劣化 | キーフレームに丸められる（指定秒数は最大 ~2 秒ずれる） |
 | `--codec h264` | H.264 再エンコード | NVENC / QSV / AMF / libx264 を自動選択。失敗時は libx264 fallback（`fallback` 行） |
-| `--overwrite` | — | 既存の出力を置き換える。**既定は既存ファイルがあれば exit 5**。置き換えは一時ファイル `.allaganeye-part.<名前>.<12桁hex>.part<suffix>` に書いて成功時だけ `os.replace` するため、失敗・中断しても前回の完成品は壊れない。中断で残った一時ファイルは削除してよい（同じフォルダの次回書き出しで 1 時間より古い同接頭辞のものを自動掃除。入力動画と書き出し先そのものは消さない） |
+| `--overwrite` | — | 既存の出力を置き換える。**既定は既存ファイルがあれば exit 5**。置き換えは一時ファイル `.allaganeye-part.<名前>.<12桁hex>.part<suffix>` に書いて成功時だけ `os.replace` するため、失敗・中断しても前回の完成品は壊れない。GUI で中断した場合は CLI が通知した一時ファイルを即座に削除する（使用中などで残った場合も削除してよい）。同じフォルダの次回書き出しで 1 時間より古い同接頭辞の通常ファイルを自動掃除する（入力動画と書き出し先そのものは OS file identity で保護し、シンボリックリンク・ディレクトリ・未来 mtime は対象外） |
 | `--rank` | — | **1 ハイライト = 1 クリップ**で計画し（手動範囲はそのハイライトのクリップを包絡（最初の開始〜最後の終了）に置き換え、包絡の外のイベントは書かず件数と時刻を note で出す。同じ試合の重なりは守る区間（イベント区間 / 手動範囲）の順に並べ、他のクリップに丸ごと包含されるクリップを除いた隣り合う組を対象に、双方の守る区間を保てる境界（重なる部分の中点を守る区間の端で挟んだ秒数）で、分割前後の和集合が変わらないときだけ分割する。和集合が減る厳密な包含（内側が外側の途中で終わる）と守る区間の重なりは重なったまま残し、端が揃う包含・同一区間は和集合が変わらないため分割する。守る区間が 0 幅の組は境界を 1 センチ秒ずらすか分割しない）、L6 ハイライトスコア降順に並べ替えて 1 から振り直す。計画も変わり `--gap` は使わない。人間向け result 行に `score=` / `rank=` が付く（`--json` の wire 形状は変わらない） |
-| `--top N` | — | `--rank` 後の先頭 N 件だけ書き出す（`--rank` を含意、N >= 1）。重なりを分けるのは選んだ N 本の中だけ。書き出せるクリップが N 未満ならその旨を note で出す |
+| `--top N` | — | `--rank` 後の先頭 N 件だけ書き出す（`--rank` を含意、N >= 1）。重なりを分けるのは選んだ N 本の中だけ。書き出せるクリップが N 未満ならその旨を note で出す（同点スコアかつ分割前の開始時刻が同じ合成入力では全件 `--rank` の上位 N と集合が食い違う場合がある、`clip-plan-07`） |
 | `--window SEC` | — | `events[]` からスコアを再計算する窓（`--rank` を含意）。省略時は `metadata.highlights[]`、無ければ既定 ±10 秒 |
 
 クリップ範囲は metadata の `events[]`（`timestamp` / `end` / `match_index`）から決まり、
@@ -341,6 +341,7 @@ metadata write-back より後に公開するので、CAS 衝突 (exit 6) のと�
 
 `--json` フラグ指定時、stdout の各行は JSON オブジェクト 1 件（JSON Lines 形式）。GUI subprocess が parse する。crop モードの wire protocol は `export` コマンドと同一実装 (`crates/allaganeye-core/src/export/pool.rs` / `crates/allaganeye-core/src/export/schema.rs`) を共有するため、イベント種別を増減する変更は本節と [`docs/cli-spec.md` §「Wire protocol (`--json` モード)」](cli-spec.md) の両方を同 PR で更新する:
 
+- `{"type":"partial","match_index":N,"path":"..."}` — `ffmpeg` 起動直前に通知する予約済み一時ファイル（`.allaganeye-part.*`）の絶対パス（POSIX `/` 区切り）。GUI が中断時の即時削除に使う
 - `{"type":"progress","match_index":N,"percent":P,"stage":"encoding"|"done"}` — encode 進捗。1 match につき複数行 emit される (`stage` は encode 中が `"encoding"`、完了時に `percent=100.0` で `"done"`)
 - `{"type":"result","match_index":N,"output_path":"...","duration_ms":N,"encoder_used":"h264_nvenc"|"libx264"|...}` — 1 match 成功
 - `{"type":"error","match_index":N,"error_kind":"...","error_message":"...","error_hint":null|"..."}` — 1 match 失敗

@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1425,8 +1425,13 @@ describe('ClipsScreen L6 scores (#135)', () => {
     const score = screen.getByTestId('clips-score-1');
     expect(score).toHaveTextContent('score 0.900');
     expect(score).toHaveTextContent('#1');
-    expect(score).toHaveAttribute('title', 'ハイライトスコア 0.900 / ハイライト順位 #1');
+    expect(score).toHaveAttribute(
+      'title',
+      'ハイライトスコア 0.900 / 書き出し順 (ファイル番号) 1',
+    );
     expect(screen.getByTestId('clips-score-4')).toHaveTextContent('score 0.500');
+    // highlights ありでは 束ね (秒) を表示せず、ハイライト単位に統一する (#1230 A1)。
+    expect(screen.queryByLabelText('束ね (秒)')).not.toBeInTheDocument();
     // 既定値 (上位 N 空) ではエラーも「スコア無し」注記も出さない。
     expect(screen.queryByTestId('clips-top-error')).not.toBeInTheDocument();
     expect(screen.queryByTestId('clips-no-scores')).not.toBeInTheDocument();
@@ -1435,6 +1440,7 @@ describe('ClipsScreen L6 scores (#135)', () => {
     expect(rows.map((row) => row.getAttribute('data-testid'))).toEqual([
       'clips-candidate-1',
       'clips-candidate-4',
+      'clips-candidate-2',
     ]);
   });
 
@@ -1496,14 +1502,14 @@ describe('ClipsScreen L6 scores (#135)', () => {
       screen
         .getAllByTestId(/clips-candidate-/)
         .map((row) => row.getAttribute('data-testid')),
-    ).toEqual(['clips-candidate-4', 'clips-candidate-1']);
+    ).toEqual(['clips-candidate-4', 'clips-candidate-1', 'clips-candidate-2']);
 
     await userEvent.selectOptions(sort, 'score');
     expect(
       screen
         .getAllByTestId(/clips-candidate-/)
         .map((row) => row.getAttribute('data-testid')),
-    ).toEqual(['clips-candidate-1', 'clips-candidate-4']);
+    ).toEqual(['clips-candidate-1', 'clips-candidate-4', 'clips-candidate-2']);
   });
 
   it('cuts the top N scenes in one run (#1229 review 1-2)', async () => {
@@ -1757,13 +1763,226 @@ describe('ClipsScreen L6 scores (#135)', () => {
       },
     ];
     renderClips({}, { events, metadataPatch: { highlights } });
-    // 通常表示では 2 行が同じクリップに束ねられる。
-    expect(screen.getByTestId('clips-cut-2')).toBeDisabled();
-    await user.type(screen.getByTestId('clips-top'), '2');
-    // 上位 N 表示は 1 行 = 1 クリップなので 2 行目も切り抜ける。
+    // highlights ありでは上位 N が空でも 1 ハイライト = 1 クリップに統一される (#1230 A1 / N18)。
     expect(screen.getByTestId('clips-cut-1')).toBeEnabled();
     expect(screen.getByTestId('clips-cut-2')).toBeEnabled();
     expect(screen.queryByTestId('clips-shared-2')).not.toBeInTheDocument();
+    await user.type(screen.getByTestId('clips-top'), '2');
+    expect(screen.getByTestId('clips-cut-1')).toBeEnabled();
+    expect(screen.getByTestId('clips-cut-2')).toBeEnabled();
+    expect(screen.queryByTestId('clips-shared-2')).not.toBeInTheDocument();
+  });
+
+  it('cuts a highlight-unit clip even when top N is blank (#1230 A1 / N18)', async () => {
+    const user = userEvent.setup();
+    renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });
+    await user.click(screen.getByTestId('clips-cut-1'));
+    expect(mockInvoke).toHaveBeenCalledWith(
+      'start_clips',
+      expect.objectContaining({
+        req: expect.objectContaining({ rank: true, eventIndexes: [1] }),
+      }),
+    );
+    const req = mockInvoke.mock.calls.find((call) => call[0] === 'start_clips')?.[1]
+      ?.req as Record<string, unknown>;
+    expect(req.top).toBeUndefined();
+  });
+
+  it('orders equal-score highlight rows by file rank (#1230 differential-02)', () => {
+    const events: HighlightEvent[] = [
+      { ...EVENTS[0], timestamp: 100, end: 101 },
+      { ...EVENTS[0], timestamp: 200, end: 201 },
+    ];
+    const tied: Highlight[] = [
+      { index: 1, match_index: 1, start: 100, end: 101, score: 0.5, event_positions: [1], signal_ids: ['ko_indicator'] },
+      { index: 2, match_index: 1, start: 200, end: 201, score: 0.5, event_positions: [2], signal_ids: ['ko_indicator'] },
+    ];
+    renderClips({}, { events, metadataPatch: { highlights: tied } });
+    const rows = screen.getAllByTestId(/clips-candidate-/);
+    expect(rows.map((row) => row.getAttribute('data-testid'))).toEqual([
+      'clips-candidate-1',
+      'clips-candidate-2',
+    ]);
+    expect(screen.getByTestId('clips-score-1')).toHaveTextContent('#1');
+    expect(screen.getByTestId('clips-score-2')).toHaveTextContent('#2');
+  });
+
+  it('shows row label and hint in failure list and notes outside manual ranges (#1230 AC-3 / N17)', () => {
+    const events: HighlightEvent[] = [
+      { ...EVENTS[0], timestamp: 200, end: 201, clip_start: 950, clip_end: 960 },
+    ];
+    const highlights: Highlight[] = [
+      { index: 1, match_index: 1, start: 200, end: 201, score: 0.9, event_positions: [1], signal_ids: ['ko_indicator'] },
+    ];
+    renderClips(
+      {
+        status: 'complete',
+        result: { success: 0, failure: 1, skipped: 0, cancelled: false, output_paths: [] },
+        failures: [{ matchIndex: 1, message: '出力ファイルが使用中です', hint: 'アプリを閉じてください' }],
+      },
+      { events, metadataPatch: { highlights } },
+    );
+    expect(screen.getByTestId('clips-manual-outside-1')).toHaveTextContent('自動範囲');
+    expect(screen.getByTestId('clips-failures-block')).toHaveAttribute('role', 'alert');
+    expect(screen.getByTestId('clips-failures')).toHaveTextContent('クリップ #1（KO 00:03:20）: 出力ファイルが使用中です');
+    expect(screen.getByTestId('clips-failure-hint-1-0')).toHaveTextContent('アプリを閉じてください');
+  });
+
+  it('snapshots failure labels at run start so changing top or margins does not relabel failures', async () => {
+    const user = userEvent.setup();
+    const events: HighlightEvent[] = [
+      { ...EVENTS[0], timestamp: 200, end: 201 },
+      { ...EVENTS[0], timestamp: 300, end: 301 },
+    ];
+    const highlights: Highlight[] = [
+      { index: 1, match_index: 1, start: 200, end: 201, score: 0.9, event_positions: [1], signal_ids: ['ko_indicator'] },
+      { index: 2, match_index: 1, start: 300, end: 301, score: 0.5, event_positions: [2], signal_ids: ['ko_indicator'] },
+    ];
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'get_metadata_mtime') return Promise.resolve(42);
+      if (cmd === 'start_clips') {
+        return Promise.resolve({
+          success: 0,
+          failure: 1,
+          skipped: 0,
+          cancelled: false,
+          output_paths: [],
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+    renderClips({}, { events, metadataPatch: { highlights } });
+    await user.click(screen.getByTestId('clips-cut-2'));
+    await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('start_clips', expect.anything()));
+    act(() => {
+      useClipsStore.setState({
+        status: 'complete',
+        metadataPath: METADATA_PATH,
+        result: { success: 0, failure: 1, skipped: 0, cancelled: false, output_paths: [] },
+        failures: [{ matchIndex: 2, message: 'failed write' }],
+      });
+    });
+    expect(screen.getByTestId('clips-failures')).toHaveTextContent('クリップ #2（KO 00:05:00）: failed write');
+    // 失敗後に top=1 に絞っても、実行時点のラベル（#2）が維持される。
+    await user.type(screen.getByTestId('clips-top'), '1');
+    expect(screen.getByTestId('clips-failures')).toHaveTextContent('クリップ #2（KO 00:05:00）: failed write');
+  });
+
+  it('snapshots single-clip label when highlights are absent', async () => {
+    const user = userEvent.setup();
+    const events: HighlightEvent[] = [
+      { ...EVENTS[0], timestamp: 200, end: 201 },
+      { ...EVENTS[0], timestamp: 300, end: 301 },
+    ];
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'get_metadata_mtime') return Promise.resolve(42);
+      if (cmd === 'start_clips') {
+        return Promise.resolve({
+          success: 0,
+          failure: 1,
+          skipped: 0,
+          cancelled: false,
+          output_paths: [],
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+    renderClips({}, { events, metadataPatch: { highlights: undefined } });
+    await user.click(screen.getByTestId('clips-cut-2'));
+    await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('start_clips', expect.anything()));
+    act(() => {
+      useClipsStore.setState({
+        status: 'complete',
+        metadataPath: METADATA_PATH,
+        result: { success: 0, failure: 1, skipped: 0, cancelled: false, output_paths: [] },
+        failures: [{ matchIndex: 2, message: 'boom' }],
+      });
+    });
+    expect(screen.getByTestId('clips-failures')).toHaveTextContent('クリップ #2（KO 00:05:00）: boom');
+  });
+
+  it('suppresses manual-outside note when the row range collapses to null', () => {
+    const events: HighlightEvent[] = [
+      { ...EVENTS[0], timestamp: 1000, end: 1000, clip_start: 950, clip_end: 960 },
+    ];
+    renderClips({}, { events, metadataPatch: { highlights: undefined } });
+    expect(screen.getByTestId('clips-candidate-1')).toHaveTextContent('範囲外');
+    expect(screen.queryByTestId('clips-manual-outside-1')).not.toBeInTheDocument();
+  });
+
+  it('updates clipMargins.pre even when hidden gapText holds an invalid value with highlights', async () => {
+    const user = userEvent.setup();
+    renderClips({}, { metadataPatch: { highlights: undefined } });
+    const gapInput = screen.getByLabelText('束ね (秒)');
+    await user.clear(gapInput);
+    await user.type(gapInput, '-1');
+    act(() => {
+      const current = useMetadataStore.getState().metadata!;
+      useMetadataStore.setState({
+        metadata: { ...current, highlights: HIGHLIGHTS },
+      });
+    });
+    const preInput = screen.getByLabelText('前 (秒)');
+    await user.clear(preInput);
+    await user.type(preInput, '5');
+    expect(useAppStateStore.getState().clipMargins.pre).toBe(5);
+  });
+
+  it('keeps clipMargins reference unchanged when inputs already match on mount', () => {
+    renderClips({}, { metadataPatch: { highlights: HIGHLIGHTS } });
+    const afterFirst = useAppStateStore.getState().clipMargins;
+    cleanup();
+    render(<ClipsScreen />);
+    expect(useAppStateStore.getState().clipMargins).toBe(afterFirst);
+  });
+
+  it('snapshots highlight failure labels for top-N cut runs', async () => {
+    const user = userEvent.setup();
+    const events: HighlightEvent[] = [
+      { ...EVENTS[0], timestamp: 200, end: 201 },
+      { ...EVENTS[0], timestamp: 300, end: 301 },
+    ];
+    const highlights: Highlight[] = [
+      { index: 1, match_index: 1, start: 200, end: 201, score: 0.9, event_positions: [1], signal_ids: ['ko_indicator'] },
+      { index: 2, match_index: 1, start: 300, end: 301, score: 0.5, event_positions: [2], signal_ids: ['ko_indicator'] },
+    ];
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'get_metadata_mtime') return Promise.resolve(42);
+      if (cmd === 'start_clips') {
+        return Promise.resolve({
+          success: 1,
+          failure: 1,
+          skipped: 0,
+          cancelled: false,
+          output_paths: [],
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+    renderClips({}, { events, metadataPatch: { highlights } });
+    await user.type(screen.getByTestId('clips-top'), '2');
+    await user.click(screen.getByTestId('clips-cut-top'));
+    await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('start_clips', expect.anything()));
+    act(() => {
+      useClipsStore.setState({
+        status: 'complete',
+        metadataPath: METADATA_PATH,
+        result: { success: 1, failure: 1, skipped: 0, cancelled: false, output_paths: [] },
+        failures: [{ matchIndex: 2, message: 'top failed' }],
+      });
+    });
+    expect(screen.getByTestId('clips-failures')).toHaveTextContent('クリップ #2（KO 00:05:00）: top failed');
+    await user.clear(screen.getByTestId('clips-top'));
+    await user.type(screen.getByTestId('clips-top'), '1');
+    expect(screen.getByTestId('clips-failures')).toHaveTextContent('クリップ #2（KO 00:05:00）: top failed');
+  });
+
+  it('shows manual-outside note even when highlights are absent (N17)', () => {
+    const events: HighlightEvent[] = [
+      { ...EVENTS[0], timestamp: 200, end: 201, clip_start: 950, clip_end: 960 },
+    ];
+    renderClips({}, { events, metadataPatch: { highlights: undefined } });
+    expect(screen.getByTestId('clips-manual-outside-1')).toHaveTextContent('自動範囲');
   });
 
   it('recomputes shared-clip representatives when events change', () => {
@@ -2156,17 +2375,20 @@ describe('ClipsScreen field help (#1137)', () => {
   const TRIGGERS: Array<[string, string]> = [
     ['clips-pre-help', '前 (秒)の説明'],
     ['clips-post-help', '後 (秒)の説明'],
-    ['clips-gap-help', '束ね (秒)の説明'],
     ['clips-codec-help', '形式の説明'],
     ['clips-sort-help', '並び順の説明'],
     ['clips-top-help', '上位 N 件の説明'],
   ];
 
-  it('renders a help trigger for each of the six settings', () => {
+  it('renders a help trigger for each visible setting (gap shown only without highlights)', () => {
     renderWithHelp();
     for (const [testId, name] of TRIGGERS) {
       expect(screen.getByTestId(`${testId}-trigger`)).toHaveAccessibleName(name);
     }
+    expect(screen.queryByTestId('clips-gap-help-trigger')).not.toBeInTheDocument();
+    cleanup();
+    renderClips({}, { metadataPatch: { highlights: undefined } });
+    expect(screen.getByTestId('clips-gap-help-trigger')).toHaveAccessibleName('束ね (秒)の説明');
   });
 
   it('reveals each explanation on hover', async () => {
@@ -2185,11 +2407,6 @@ describe('ClipsScreen field help (#1137)', () => {
       '0 にするとイベント時刻で終わります',
     );
 
-    await user.hover(screen.getByTestId('clips-gap-help-trigger'));
-    const gapHelp = screen.getByTestId('clips-gap-help-popover');
-    expect(gapHelp).toHaveTextContent('max(束ね, 前 + 後)');
-    expect(gapHelp).toHaveTextContent('上位 N 件の表示（--rank）では使いません');
-
     await user.hover(screen.getByTestId('clips-codec-help-trigger'));
     expect(screen.getByTestId('clips-codec-help-popover')).toHaveTextContent(
       CODEC_HELP,
@@ -2204,6 +2421,13 @@ describe('ClipsScreen field help (#1137)', () => {
     expect(screen.getByTestId('clips-top-help-popover')).toHaveTextContent(
       '1 ハイライト = 1 クリップ',
     );
+
+    cleanup();
+    renderClips({}, { metadataPatch: { highlights: undefined } });
+    await user.hover(screen.getByTestId('clips-gap-help-trigger'));
+    const gapHelp = screen.getByTestId('clips-gap-help-popover');
+    expect(gapHelp).toHaveTextContent('max(束ね, 前 + 後)');
+    expect(gapHelp).toHaveTextContent('上位 N 件の表示（--rank）では使いません');
   });
 
   it('opens on keyboard focus and closes on Escape', async () => {
@@ -2220,8 +2444,8 @@ describe('ClipsScreen field help (#1137)', () => {
     expect(screen.queryByTestId('clips-pre-help-popover')).toBeNull();
   });
 
-  it('replaces the native title on 束ね (秒) with HelpTip', () => {
-    renderWithHelp();
+  it('replaces the native title on 束ね (秒) with HelpTip when highlights are absent', () => {
+    renderClips({}, { metadataPatch: { highlights: undefined } });
     expect(screen.getByLabelText('束ね (秒)')).not.toHaveAttribute('title');
   });
 
@@ -2238,6 +2462,8 @@ describe('ClipsScreen field help (#1137)', () => {
       'イベント時刻より後をどこまで含めるか（秒）です。既定は 10 秒です。 ' +
         '値を増やすと KO / ASSIST の直後の動きも入りますが、クリップは長くなります。0 にするとイベント時刻で終わります。',
     );
+    cleanup();
+    renderClips({}, { metadataPatch: { highlights: undefined } });
     await user.hover(screen.getByTestId('clips-gap-help-trigger'));
     expect(screen.getByTestId('clips-gap-help-popover').textContent).toBe(
       'この秒数以内に近いイベントを 1 本のクリップにまとめます。 ' +
