@@ -51,6 +51,7 @@ def test_classify_path_known_scopes() -> None:
     )
     assert check_scope.classify_path("docs/refactor-pattern.md") == "l2-docs"
     assert check_scope.classify_path("docs/l2-workflow.md") == "l2-docs"
+    assert check_scope.classify_path("functions/downloads/[[path]].js") == "l2-docs"
     assert check_scope.classify_path("AGENTS.md") == "l2-docs"
     assert check_scope.classify_path("README.md") == "l2-docs"
     assert check_scope.classify_path("pyproject.toml") == "l1-cli"

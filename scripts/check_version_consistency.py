@@ -63,10 +63,23 @@ class VersionLocation:
     """
 
     path: str
-    fmt: Literal["toml", "json"]
+    fmt: Literal["toml", "json", "download-doc"]
     keys: tuple[tuple[str, ...], ...]
     consumer: str
     select: tuple[str, str, str] | None = None
+
+
+DOWNLOAD_URL_FIELD = (
+    "https://clip.allaganeye.cc/downloads/allaganeye-v<version>-windows.zip"
+)
+_DOWNLOAD_URL_VERSION_RE = re.compile(
+    r"https://clip\.allaganeye\.cc/downloads/allaganeye-v"
+    r"(?P<version>\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)-windows\.zip(?![A-Za-z0-9_-])"
+)
+_DOWNLOAD_FILENAME_VERSION_RE = re.compile(
+    r"(?<![A-Za-z0-9_.-])allaganeye-v"
+    r"(?P<version>\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)-windows\.zip(?![A-Za-z0-9_-])"
+)
 
 
 VERSION_LOCATIONS: tuple[VersionLocation, ...] = (
@@ -106,6 +119,18 @@ VERSION_LOCATIONS: tuple[VersionLocation, ...] = (
         keys=(("version",),),
         select=("package", "name", "allaganeye-gui"),
         consumer="cargo が Cargo.toml から同期",
+    ),
+    VersionLocation(
+        path="README.md",
+        fmt="download-doc",
+        keys=((DOWNLOAD_URL_FIELD,),),
+        consumer="トップページの配布 ZIP ダウンロードリンク",
+    ),
+    VersionLocation(
+        path="docs/quickstart.md",
+        fmt="download-doc",
+        keys=((DOWNLOAD_URL_FIELD,),),
+        consumer="Quick Start Guide の配布 ZIP ダウンロードリンク",
     ),
 )
 
@@ -488,6 +513,32 @@ def collect_versions(repo_root: Path) -> list[tuple[str, str]]:
     """
     collected: list[tuple[str, str]] = []
     for location in VERSION_LOCATIONS:
+        if location.fmt == "download-doc":
+            path = repo_root / location.path
+            try:
+                text = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                raise VersionProbeError(f"{path}: 読み込めません ({exc})") from exc
+            masked = mask_fenced_blocks(text)
+            if not _DOWNLOAD_URL_VERSION_RE.search(masked):
+                raise VersionProbeError(
+                    f"{location.path}: ダウンロード URL ({DOWNLOAD_URL_FIELD}) が見つかりません"
+                )
+            versions = [
+                match.group("version")
+                for match in _DOWNLOAD_FILENAME_VERSION_RE.finditer(masked)
+            ]
+            if not versions:
+                raise VersionProbeError(
+                    f"{location.path}: ダウンロードファイル名からバージョンを抽出できません"
+                )
+            label = _label(location, location.keys[0])
+            if len(set(versions)) == 1:
+                collected.append((label, versions[0]))
+            else:
+                for idx, version in enumerate(versions, start=1):
+                    collected.append((f"{label} #{idx}", version))
+            continue
         document = _load(repo_root / location.path, location.fmt)
         root: Any = document
         if location.select is not None:

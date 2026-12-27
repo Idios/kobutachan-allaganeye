@@ -66,8 +66,9 @@
 <b>取得</b><br/>
 <sub>D O W N L O A D</sub>
 <br/><br/>
-<a href="https://github.com/Idios/kobutachan-allaganeye/releases/latest"><b><code>allaganeye-*-windows.zip</code></b></a><br/>
-を <a href="https://github.com/Idios/kobutachan-allaganeye/releases/latest">Releases</a> から取得
+<a href="https://clip.allaganeye.cc/downloads/allaganeye-v0.4.1-windows.zip"><b><code>allaganeye-v0.4.1-windows.zip</code></b></a><br/>
+を直接ダウンロード<br/>
+<sub>ミラー・確認先: <a href="https://github.com/Idios/kobutachan-allaganeye/releases/latest">GitHub Releases</a></sub>
 </td>
 <td width="33%" valign="top" align="center">
 <h3>❷</h3>

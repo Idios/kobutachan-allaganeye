@@ -29,6 +29,8 @@
 | `gui/package.json` | `version` | npm package metadata |
 | `gui/package-lock.json` | `version` と `packages[""].version` の**両方** | npm が `package.json` から同期 |
 | `gui/src-tauri/Cargo.lock` | `package[name=allaganeye-gui].version` | cargo が `Cargo.toml` から同期 |
+| `README.md` | `https://clip.allaganeye.cc/downloads/allaganeye-v<version>-windows.zip` | トップページの配布 ZIP ダウンロードリンク |
+| `docs/quickstart.md` | `https://clip.allaganeye.cc/downloads/allaganeye-v<version>-windows.zip` | Quick Start Guide の配布 ZIP ダウンロードリンク |
 
 タグ push 時は [`.github/workflows/release-build.yml`](../.github/workflows/release-build.yml) の `version-check` job が
 全箇所と tag の一致を検証し、1 つでも不一致なら fail する (#911)。
@@ -38,3 +40,5 @@
 1. `release [patch|minor|major]` でバージョンバンプ PR を作成
 2. メンテナ (Idios) がレビュー・マージ
 3. main ブランチに git tag を作成: `v<バージョン>`
+
+> **リリース直後の一時的な 404**: バージョンバンプ PR が `main` へマージされてからタグ push による `release-publish.yml` が完了するまでの間、新バージョンの `https://clip.allaganeye.cc/downloads/allaganeye-v<バージョン>-windows.zip` は一時的に `404` が返されます。その間は併記している GitHub Releases ミラーから取得できます。

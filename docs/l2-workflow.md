@@ -162,6 +162,7 @@ PR 作成前のローカル自動チェックは、変更ファイル path に�
 | **gui-frontend** | `gui/src/**`, `gui/package.json`, `gui/tsconfig.json`, `gui/vite.config.ts`, `gui/eslint.config.js`, `gui/mutator.config.ts` | WSL2 (日常、Node 24+ で mutation 一元化) / Windows | `cd gui && npm run lint` / `npm run typecheck` / `npm test` / `npm run build` / `cd gui && npm run test:mutation:status`（`gui/src/**` / `mutator.config.ts` 変更時は PR 最終コミット前に `npm run test:mutation` で台帳更新、修正中は `--reporter` で差分確認のみ）/ `python3 scripts/check_screenshot_freshness.py`（再撮影は PR 最終コミット前に 1 回だけ） |
 | **gui-rust** | `gui/src-tauri/**` | WSL2 + CI `gui-rust` (`windows-latest`) | `cargo test --lib --no-default-features --manifest-path gui/src-tauri/Cargo.toml`（Windows API / WebView2 固有部は Windows 実機でも確認） |
 | **installer-pester** | `scripts/**/*.ps1`, `scripts/tests/**` | Windows + CI `installer-pester` | `Invoke-Pester -Path scripts/tests/`（WSL2 側からの PR は CI `installer-pester` でゲート） |
+| **pages-functions** | `functions/**`, `tests/functions-*.test.mjs` | WSL2 / Windows | `node --check 'functions/downloads/[[path]].js'` / `node --test tests/functions-downloads.test.mjs` |
 | **docs-only** | `docs/**/*.md`, `README.md`, `CHANGELOG.md`, `AGENTS.md` のみ。コードファイル 0 件 | WSL2 / Windows | `bash scripts/check-markdownlint.sh` + 本 doc §「doc 節参照健全性確認」: §「<旧名>」grep で残骸ゼロ確認 |
 
 ### 複合判定ルール

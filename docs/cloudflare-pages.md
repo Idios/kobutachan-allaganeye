@@ -44,6 +44,30 @@ Cloudflare の SSL/TLS モードはゾーンの設定（現在は自動 SSL/TLS�
 
 deploy job は `main` 参照のときだけ実行します。開発ブランチでの事前確認は PR の build job と `_site` artifact で行い、公開サイトの更新はリリース（`main` への push）に揃えます。
 
+## 配布 ZIP ダウンロードプロキシ（Pages Functions）
+
+ZIP の実体は GitHub Releases のみに置いたまま、同ドメイン `https://clip.allaganeye.cc/downloads/allaganeye-v<version>-windows.zip`（および `.zip.sha256`）から直接ダウンロードできるように、リポジトリ直下に `functions/downloads/[[path]].js` を配置しています。
+
+- **許可対象**: `GET` と `HEAD` のみが許可されます。単一パスセグメントで `allaganeye-v<major>.<minor>.<patch>-windows.zip` または `.zip.sha256` に一致する要求のみが `https://github.com/Idios/kobutachan-allaganeye/releases/download/v<version>/<fileName>` へ中継され、それ以外は上流へ `fetch` されずに `404` または `405` が返されます。なお、`.zip.sha256` は将来のチェックサム公開に向けて許可経路を用意しており、現時点の GitHub Releases には `.zip` 本体のみが添付されているため、未配置の版では上流の `404` がそのまま返されます。
+- **レスポンス**: `Range` ヘッダが転送されて `206` 応答に対応し、`Content-Length` / `ETag` / `Content-Range` / `Accept-Ranges` は上流応答に含まれる場合に転送されます。`.zip` には `application/zip` と `attachment`、`.zip.sha256` には `text/plain; charset=utf-8` と `inline` が付与されます。正常応答は `Cache-Control: public, max-age=3600`、上流 `404` は `max-age=60`、上流エラーや例外は `502` および `no-store` が返されます。
+- **Cloudflare 側の設定**:
+  - 現行の Direct Upload 運用では、`.github/workflows/pages.yml` の `deploy` job がリポジトリルートから `wrangler pages deploy _site` を実行するときに `functions/` が自動検出されてバンドルされ、`_routes.json` も自動生成されます。既存の API トークン権限（Account / Cloudflare Pages / Edit）で追加設定は不要です。
+  - 将来 Git 連携へ切り替える場合は、Cloudflare Pages の Build settings で **Root directory** を空欄、**Build output directory** を `_site` に設定し、リポジトリ直下の `functions/` が認識されるようにします。
+
+### 公開後の動作確認
+
+```bash
+# HEAD 応答（200, application/zip, attachment, Content-Length, セキュリティヘッダ）
+curl -sSI https://clip.allaganeye.cc/downloads/allaganeye-v0.4.1-windows.zip
+
+# Range 付き GET（206, Content-Range）
+curl -sS -D - -o /dev/null -H "Range: bytes=0-15" https://clip.allaganeye.cc/downloads/allaganeye-v0.4.1-windows.zip
+
+# 不正パス（404）と非許可メソッド（405）
+curl -sS -o /dev/null -w "%{http_code}\n" https://clip.allaganeye.cc/downloads/latest.zip
+curl -sS -X POST -o /dev/null -w "%{http_code}\n" https://clip.allaganeye.cc/downloads/allaganeye-v0.4.1-windows.zip
+```
+
 ## 公開対象と除外
 
 `_config.yml` の `exclude` で主に次を除外しています。
@@ -56,6 +80,7 @@ deploy job は `main` 参照のときだけ実行します。開発ブランチ�
 | `.github/` / `.agents/` / `.markdownlint-cli2.yaml` | Jekyll が出力しない dot path。開発者向けリンクは GitHub へ逃がす |
 | `build/` / `build-cache/` / `output/` / `tmp/` | ローカル生成物 |
 | `gui/node_modules/` / `gui/dist/` / `gui/src-tauri/target/` など | 依存物・ビルド生成物 |
+| `functions/` | Cloudflare Pages Functions のソース。Wrangler が Direct Upload 時にバンドルし、静的ファイルとして `_site` には出力しない |
 
 上記のうち `CHANGELOG.md` と `docs/ci-security-audit.md`、`docs/superpowers/` は [docs/index.md](index.md) から GitHub の URL へリンクしています。
 
