@@ -4,12 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { AllaganCorner } from './AllaganCorner';
 
 describe('AllaganCorner', () => {
-  it('renders an SVG with default 20x20 size', () => {
+  it('renders an SVG with default 20x20 size and default gold color', () => {
     const { container } = render(<AllaganCorner />);
     const svg = container.querySelector('svg');
     expect(svg).not.toBeNull();
     expect(svg?.getAttribute('width')).toBe('20');
     expect(svg?.getAttribute('height')).toBe('20');
+    expect(container.querySelector('path')?.getAttribute('stroke')).toBe('var(--ae-gold)');
+    expect(container.querySelector('circle')?.getAttribute('fill')).toBe('var(--ae-gold)');
   });
 
   it('applies custom size', () => {
@@ -27,11 +29,16 @@ describe('AllaganCorner', () => {
 
   it('is hidden from a11y tree by default', () => {
     const { container } = render(<AllaganCorner />);
-    expect(container.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    const svg = container.querySelector('svg');
+    expect(svg?.getAttribute('aria-hidden')).toBe('true');
+    expect(svg?.getAttribute('role')).toBeNull();
   });
 
   it('exposes aria-label when provided', () => {
     const { getByLabelText } = render(<AllaganCorner aria-label="corner decoration" />);
-    expect(getByLabelText('corner decoration')).toBeInTheDocument();
+    const svg = getByLabelText('corner decoration');
+    expect(svg).toBeInTheDocument();
+    expect(svg.getAttribute('role')).toBe('img');
+    expect(svg.getAttribute('aria-hidden')).toBeNull();
   });
 });

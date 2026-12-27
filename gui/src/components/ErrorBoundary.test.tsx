@@ -46,16 +46,20 @@ describe('ErrorBoundary', () => {
     expect(state.errorTitle).toBe('アプリ内部でエラーが発生しました');
   });
 
-  it('captures componentStack in errorStack', () => {
+  it('captures componentStack in errorStack even when error.stack is undefined', () => {
+    function NoStackThrower(): null {
+      const err = new Error('no-stack');
+      err.stack = undefined;
+      throw err;
+    }
     render(
       <ErrorBoundary>
-        <Thrower message="stack-test" />
+        <NoStackThrower />
       </ErrorBoundary>,
     );
     const state = useErrorStore.getState();
     expect(state.errorStack).toBeTruthy();
-    // componentStack is multi-line and contains element names
-    expect(state.errorStack).toContain('Thrower');
+    expect(state.errorStack).toContain('NoStackThrower');
   });
 
   it('renders null after catching error', () => {

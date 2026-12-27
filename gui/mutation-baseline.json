@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-27T14:32:49.470Z",
-  "head": "c34fd8c8f5ab0e5db06910e1a4f504d56ce2c839",
+  "completedAt": "2026-12-27T14:59:04.902Z",
+  "head": "56d49056295d54cec32b929de456790739a89d47",
   "mode": "incremental",
   "status": 0,
   "sources": {
-    "count": 156,
-    "hash": "68204d15be1174d25cde5434472df999c3654e9a97e0d08072534c6dacfa24e7"
+    "count": 159,
+    "hash": "2f8741f49a391ad4e1cc0813bcf1edb718345d7bddb6ffb5a5e9153636145dda"
   },
   "config": {
     "hash": "ab69e09922afb715b995680bfd46dd946d85b803d3cafbd631a627c985d715ce"
@@ -14,7 +14,7 @@
   "entries": [
     {
       "path": "mutator.accepted.json",
-      "sha256": "baaf55c432ce80cbc5d890012b68130340718239728616ba203f5027234769c9"
+      "sha256": "5e0e4bc3a46de7ae99a1c0b758ebf8464e473a3874273c1cc1b4346064451efc"
     },
     {
       "path": "mutator.config.ts",
@@ -38,7 +38,7 @@
     },
     {
       "path": "src/App.test.tsx",
-      "sha256": "63dd2b5a6ea133880074681c3c9c14c42283c536696fc208430a29a360f75c51"
+      "sha256": "756de34f09d0f9662300d62a254acc098b393d4451254f6fd88c42489b690751"
     },
     {
       "path": "src/App.tsx",
@@ -50,7 +50,7 @@
     },
     {
       "path": "src/components/AllaganCorner.test.tsx",
-      "sha256": "252652b91643692718a07fbfc07553cf139a4712c17b22203898431808cf2f26"
+      "sha256": "e2454452d8e52a5291308f0fab09630c56e9493ba80d5ced9d51beea6b89da19"
     },
     {
       "path": "src/components/AllaganCorner.tsx",
@@ -62,7 +62,7 @@
     },
     {
       "path": "src/components/AllaganFrame.test.tsx",
-      "sha256": "4495a6d9d9bc7d06d61e62157b4a1ca3cf30837e7a8014c9ce39c5d23dcdc393"
+      "sha256": "df329c8530df992bec628a2698d69dacc5084f5c7809eade20ef8ccfb91f6c6a"
     },
     {
       "path": "src/components/AllaganFrame.tsx",
@@ -74,7 +74,7 @@
     },
     {
       "path": "src/components/AllaganSigil.test.tsx",
-      "sha256": "0c2f17c6cd2a955608e4de671baaa5d79a65c6207e24ecd1807eca4096665c0c"
+      "sha256": "5adeeca3951612d89d9862e8fca8276c03e6961cf1a59e81aba2539efc322683"
     },
     {
       "path": "src/components/AllaganSigil.tsx",
@@ -86,7 +86,7 @@
     },
     {
       "path": "src/components/BrightnessTimeline.test.tsx",
-      "sha256": "b5dfa6f94256628aae90263f1f1bfd86ff05d07570bcf3781ebef8438eb828ac"
+      "sha256": "fd32090d4baedeff805d77f26640204acf95f3fb1d399823d8b730e0209c93ca"
     },
     {
       "path": "src/components/BrightnessTimeline.tsx",
@@ -98,7 +98,7 @@
     },
     {
       "path": "src/components/ConfirmExitModal.test.tsx",
-      "sha256": "45564c8a9137ee334e4eff4e9d92407a1e13937f4fa11d9649b8e5423c69d10d"
+      "sha256": "027e13a2f0ff5ab2d6182cde93f807cba0f78aa65ccbe333682cf2041e051b9d"
     },
     {
       "path": "src/components/ConfirmExitModal.tsx",
@@ -134,7 +134,7 @@
     },
     {
       "path": "src/components/DraftRestoreModal.test.tsx",
-      "sha256": "21f578b768fa4776a3350a858af3e5d657bb91b216e9c748aca8113114a9d650"
+      "sha256": "e6d238da8b64a6e7a1f005f941c13ca21b49e65f154bdff63b59affcf63ed648"
     },
     {
       "path": "src/components/DraftRestoreModal.tsx",
@@ -142,7 +142,7 @@
     },
     {
       "path": "src/components/ErrorBoundary.test.tsx",
-      "sha256": "5069e0a45250ff933bcec8652353d77685982cb5cb93fb485626a7ada7b4d4d2"
+      "sha256": "7f15bdb2f67e08a578d1a7ed3a0774603992c9c9299c08dc532c7faf2a67f372"
     },
     {
       "path": "src/components/ErrorBoundary.tsx",
@@ -154,7 +154,7 @@
     },
     {
       "path": "src/components/ErrorModal.test.tsx",
-      "sha256": "b3809e20b54660e6839117a6bdfc2fd3f184b356df361d22360e6535234cfe75"
+      "sha256": "3809604da1eac3791b5429689899900a11f054ca5b40341bd7f24b8c4187564e"
     },
     {
       "path": "src/components/ErrorModal.tsx",
@@ -230,7 +230,7 @@
     },
     {
       "path": "src/components/MatchThumb.test.tsx",
-      "sha256": "370136c609b5d41ffe68492fada417bf0bcc38beb1e67595437546af3e07d026"
+      "sha256": "860a444ff11395982e0dc67a313a08667ba05a533c95f09e7203128f3eac2585"
     },
     {
       "path": "src/components/MatchThumb.tsx",
@@ -239,6 +239,10 @@
     {
       "path": "src/components/NamePatternWarnings.module.css",
       "sha256": "ee733005d53a8704062c4f4b96b58730f0131c82241c8403c81b597772cc5eaa"
+    },
+    {
+      "path": "src/components/NamePatternWarnings.test.tsx",
+      "sha256": "57faed43351b63658d728eecbe91ced4eec277ba3e2faaab4e86c2f3910fe564"
     },
     {
       "path": "src/components/NamePatternWarnings.tsx",
@@ -250,7 +254,7 @@
     },
     {
       "path": "src/components/RestoreButton.test.tsx",
-      "sha256": "ee6c398f6438546b02a8c4016f8882034fe4c57e09954d3ed6449bf47b6aed3b"
+      "sha256": "3aec07374735fd56107441af12caccaf7f39579f9fcaff44ee0dc39b0de1c737"
     },
     {
       "path": "src/components/RestoreButton.tsx",
@@ -282,7 +286,7 @@
     },
     {
       "path": "src/components/StateSwitcher.test.tsx",
-      "sha256": "945c51fcdc5db5d0b3e50d662ee586b2a0b021aa4d813ba703193dec432d39a3"
+      "sha256": "357f281f591d876a865323d985f94684cd4f06f28761207e5f9d9c046ec3fd43"
     },
     {
       "path": "src/components/StateSwitcher.tsx",
@@ -291,6 +295,10 @@
     {
       "path": "src/components/TimecodePane.module.css",
       "sha256": "359e0a74d7f045a002b719f3ce1a762954aa321574ee1cd2849430ddd4162c76"
+    },
+    {
+      "path": "src/components/TimecodePane.test.tsx",
+      "sha256": "b4b455a72e3de7430138465b428795c50f278e95169009f3b2fa711bd9c1898f"
     },
     {
       "path": "src/components/TimecodePane.tsx",
@@ -375,6 +383,10 @@
     {
       "path": "src/lib/systemInfo.ts",
       "sha256": "819e4b381a22e02fb52818d11f47c8dbdd790310d0e32dfd80d4f0a3b1747d1f"
+    },
+    {
+      "path": "src/main.test.tsx",
+      "sha256": "5fdf5b34fdfe50001a5d21a148bef053edb9fc24ca284e5b1f94d5011a1d6cb6"
     },
     {
       "path": "src/main.tsx",
@@ -818,10 +830,10 @@
     "RuntimeError": 7,
     "NoCoverage": 87
   },
-  "carriedFrom": "2026-12-27T14:11:31.912Z",
+  "carriedFrom": "2026-12-27T14:52:36.207Z",
   "gate": {
     "applied": true,
-    "base": "84916cd933f4a6216af0527930aaa9dad5d678c2",
+    "base": "01762b66b75912f1291f2ab26706a0d0a622da7f",
     "source": "diff",
     "notice": null,
     "skippedReason": null

@@ -4,13 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAppStateStore } from '../state/appStateStore';
 import { StateSwitcher } from './StateSwitcher';
+import styles from './StateSwitcher.module.css';
 
 beforeEach(() => {
   useAppStateStore.getState().reset();
 });
 
 describe('StateSwitcher', () => {
-  it('renders all 7 screen labels', () => {
+  it('renders all 8 screen labels', () => {
     render(<StateSwitcher />);
     expect(screen.getByRole('button', { name: 'インポート' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '検知中' })).toBeInTheDocument();
@@ -19,12 +20,17 @@ describe('StateSwitcher', () => {
     expect(screen.getByRole('button', { name: '書出し' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'ミニマップ' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'KO/ASSIST' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'クリップ' })).toBeInTheDocument();
   });
 
-  it('marks the active tab with aria-pressed="true"', () => {
+  it('marks the active tab with aria-pressed="true" and exact active/inactive classes', () => {
     render(<StateSwitcher />);
     const drop = screen.getByRole('button', { name: 'インポート' });
+    const complete = screen.getByRole('button', { name: '一覧' });
     expect(drop.getAttribute('aria-pressed')).toBe('true');
+    expect(drop.className).toBe(`${styles.tab} ${styles.tabActive}`);
+    expect(complete.getAttribute('aria-pressed')).toBe('false');
+    expect(complete.className).toBe(styles.tab);
   });
 
   it('navigates the app store on click', async () => {

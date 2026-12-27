@@ -1,18 +1,27 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn() }));
+const { invokeMock, askMock } = vi.hoisted(() => ({
+  invokeMock: vi.fn(),
+  askMock: vi.fn(),
+}));
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: invokeMock,
 }));
 
+vi.mock('@tauri-apps/plugin-dialog', () => ({
+  ask: askMock,
+}));
+
 import { useMetadataStore } from '../state/metadataStore';
 import { RestoreButton } from './RestoreButton';
+import styles from './RestoreButton.module.css';
 
 beforeEach(() => {
   invokeMock.mockReset();
+  askMock.mockReset();
   useMetadataStore.getState().clear();
 });
 
@@ -191,5 +200,96 @@ describe('RestoreButton', () => {
       expect(alert).toHaveTextContent('backup not found');
       expect(alert).toHaveTextContent(/create backup first/);
     });
+  });
+
+  it('uses default ask dialog when confirmFn is omitted and enables when metadata is null', async () => {
+    useMetadataStore.setState({ filePath: null, metadata: null, hasBackup: true });
+    askMock.mockResolvedValueOnce(false);
+    render(<RestoreButton />);
+    const btn = screen.getByRole('button', { name: '元に戻す' });
+    expect(btn).not.toBeDisabled();
+    expect(btn.className).toBe(styles.button);
+    expect(btn.textContent).toBe('⟲ 元に戻す');
+
+    const user = userEvent.setup();
+    await user.click(btn);
+    expect(askMock).toHaveBeenCalledWith(
+      '編集前の状態に戻しますか？ 適用後の変更は破棄されます。',
+      { title: '元に戻す', kind: 'warning' },
+    );
+  });
+
+  it('awaits confirmFn and restore before invoking onRestored, and skips onRestored on error', async () => {
+    const origRestore = useMetadataStore.getState().restore;
+    let resolveConfirm!: (ok: boolean) => void;
+    let resolveRestore!: () => void;
+    const onRestored = vi.fn();
+    const restoreMock = vi.fn(
+      () =>
+        new Promise<void>((res) => {
+          resolveRestore = res;
+        }),
+    );
+    const confirmFn = vi.fn(
+      () =>
+        new Promise<boolean>((res) => {
+          resolveConfirm = res;
+        }),
+    );
+    useMetadataStore.setState({
+      filePath: '/x',
+      hasBackup: true,
+      restoring: false,
+      restore: restoreMock,
+    });
+    try {
+      const { rerender } = render(<RestoreButton onRestored={onRestored} confirmFn={confirmFn} />);
+
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: '元に戻す' }));
+      expect(restoreMock).not.toHaveBeenCalled();
+
+      await act(async () => {
+        resolveConfirm(true);
+      });
+      await waitFor(() => expect(restoreMock).toHaveBeenCalledTimes(1));
+      expect(onRestored).not.toHaveBeenCalled();
+
+      await act(async () => {
+        resolveRestore();
+      });
+      await waitFor(() => expect(onRestored).toHaveBeenCalledTimes(1));
+
+      // Busy classes and ellipsis label
+      useMetadataStore.setState({ restoring: true });
+      rerender(<RestoreButton onRestored={onRestored} confirmFn={confirmFn} />);
+      const busyBtn = screen.getByRole('button', { name: '元に戻す' });
+      expect(busyBtn.className).toBe(`${styles.button} ${styles.busy}`);
+      expect(busyBtn.textContent).toBe('… 元に戻す');
+
+      // Error suppresses onRestored
+      onRestored.mockClear();
+      let restorePromise: Promise<void> | undefined;
+      const failingRestore = vi.fn(() => {
+        restorePromise = Promise.resolve().then(() => {
+          useMetadataStore.setState({
+            restoreErrorState: { message: 'fail', hint: null, code: null },
+          });
+        });
+        return restorePromise;
+      });
+      useMetadataStore.setState({ restoring: false, restore: failingRestore });
+      const okConfirm = vi.fn(() => true);
+      rerender(<RestoreButton onRestored={onRestored} confirmFn={okConfirm} />);
+      await user.click(screen.getByRole('button', { name: '元に戻す' }));
+      await waitFor(() => expect(failingRestore).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        await restorePromise;
+        await Promise.resolve();
+      });
+      expect(onRestored).not.toHaveBeenCalled();
+    } finally {
+      useMetadataStore.setState({ restore: origRestore });
+    }
   });
 });

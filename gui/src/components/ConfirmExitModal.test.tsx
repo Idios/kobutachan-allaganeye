@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -366,5 +366,98 @@ describe('ConfirmExitModal catch (#678)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.queryByText('kill 失敗')).toBeNull();
     expect(screen.queryByText(/再試行してください/)).toBeNull();
+  });
+
+  it('opens modal with error when idle force_exit_app rejects', async () => {
+    let handler: () => void = () => undefined;
+    listenMock.mockImplementation(async (_: string, h: () => void) => {
+      handler = h;
+      return unlistenSpy;
+    });
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'is_process_running') return Promise.resolve(false);
+      if (cmd === 'force_exit_app') return Promise.reject(new Error('exit denied'));
+      return Promise.reject(new Error(`unmocked: ${cmd}`));
+    });
+    render(<ConfirmExitModal />);
+    await waitFor(() => expect(listenMock).toHaveBeenCalled());
+    handler();
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(screen.getByText('exit denied')).toBeInTheDocument();
+    });
+  });
+
+  it('shows busy label while killing, clears stale error/hint on retry, and surfaces force_exit_app error', async () => {
+    let handler: () => void = () => undefined;
+    let resolveKill!: () => void;
+    let killCount = 0;
+    listenMock.mockImplementation(async (_: string, h: () => void) => {
+      handler = h;
+      return unlistenSpy;
+    });
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'is_process_running') return Promise.resolve(true);
+      if (cmd === 'kill_tracked_processes') {
+        killCount += 1;
+        if (killCount === 1) {
+          return Promise.reject({
+            code: 'process.kill_failed',
+            message: 'kill failed 1',
+            hint: 'hint 1',
+          });
+        }
+        return new Promise<void>((res) => {
+          resolveKill = res;
+        });
+      }
+      if (cmd === 'force_exit_app') {
+        return Promise.reject({
+          code: 'internal.error',
+          message: 'force exit failed',
+        });
+      }
+      return Promise.reject(new Error(`unmocked: ${cmd}`));
+    });
+
+    const user = userEvent.setup();
+    render(<ConfirmExitModal />);
+    await waitFor(() => expect(listenMock).toHaveBeenCalled());
+    act(() => {
+      handler();
+    });
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: '終了' }));
+    await waitFor(() => expect(screen.getByText('kill failed 1')).toBeInTheDocument());
+    expect(screen.getByText(/hint 1/)).toBeInTheDocument();
+
+    // Retry clears stale error and hint immediately and shows busy label
+    await user.click(screen.getByRole('button', { name: '終了' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '終了中…' })).toBeDisabled();
+    });
+    expect(screen.queryByText('kill failed 1')).toBeNull();
+    expect(screen.queryByText(/hint 1/)).toBeNull();
+
+    await act(async () => {
+      resolveKill();
+    });
+    await waitFor(() => {
+      expect(screen.getByText('force exit failed')).toBeInTheDocument();
+    });
+    // Error without hint must not render hint wrapper
+    const alert = screen.getByRole('alert');
+    expect(alert.querySelectorAll('span')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: '終了' })).not.toBeDisabled();
+
+    // Cancel clears error and reopening shows clean dialog
+    await user.click(screen.getByRole('button', { name: 'キャンセル' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    act(() => {
+      handler();
+    });
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
+    expect(screen.queryByText('force exit failed')).toBeNull();
   });
 });
