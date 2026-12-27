@@ -619,6 +619,36 @@ fn clips_rank_top_window_manual_range_and_missing_reason_diagnostics() {
     let err_in_s = String::from_utf8(err_in).unwrap();
     assert!(err_in_s.contains("fall outside the manual range"));
     assert!(!err_in_s.contains("--event-index (1) is outside the manual range"));
+
+    // clip-plan-06: single-event highlight whose manual range excludes its own event -> empty signal_ids -> type 'clip' note
+    let (md_self, _) = write_meta(
+        dir.path(),
+        "manual_self_excl.json",
+        json!([
+            {"signal_id": "ko_indicator", "timestamp": 205.0, "end": 206.5, "score": 0.9, "evidence": {"samples": 15}, "match_index": 1, "clip_start": 190.0, "clip_end": 200.0},
+        ]),
+    );
+    let mut ps: Value = serde_json::from_str(&std::fs::read_to_string(&md_self).unwrap()).unwrap();
+    ps["highlights"] = json!([{
+        "index": 1, "match_index": 1, "start": 190.0, "end": 200.0,
+        "score": 0.9, "event_positions": [1], "signal_ids": ["ko_indicator"],
+    }]);
+    std::fs::write(&md_self, serde_json::to_string(&ps).unwrap()).unwrap();
+    let mut o_self = opts_for(md_self);
+    o_self.rank = true;
+    o_self.output_dir = Some(dir.path().join("self_excl_out"));
+    let mut err_self = Vec::new();
+    assert_eq!(
+        run_clips_with_runner(&o_self, &mut Vec::new(), &mut err_self, &cancel, |m, _, _, _, _| {
+            assert_eq!(m[0].type_label, "clip");
+            Ok(ExportSummary { success: m.len(), failure: 0, skipped: 0, cancelled: false })
+        }),
+        0
+    );
+    let err_self_s = String::from_utf8(err_self).unwrap();
+    assert!(err_self_s.contains("fall outside the manual range"));
+    assert!(err_self_s.contains("all 1 event(s)"));
+    assert!(err_self_s.contains("using type 'clip'"));
 }
 
 #[test]

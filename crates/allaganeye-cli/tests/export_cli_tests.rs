@@ -566,9 +566,18 @@ fn export_wire_protocol_end_to_end_with_real_ffmpeg() {
             .filter(|e| e.get("match_index").and_then(Value::as_u64) == Some(idx))
             .map(|e| e["type"].as_str().unwrap())
             .collect();
+        assert_eq!(seq.first(), Some(&"partial"), "partial must precede progress/result for match {idx}: {seq:?}");
         assert!(seq.contains(&"progress"), "missing progress for match {idx}: {seq:?}");
         let term = seq.iter().position(|&t| t == "result").unwrap();
-        assert!(seq[..term].iter().all(|&t| t == "progress"));
+        assert!(seq[1..term].iter().all(|&t| t == "progress"));
+    }
+
+    // Partial payload shape (announced before encoding starts)
+    let partial_evs: Vec<&Value> = events.iter().filter(|e| e["type"] == "partial").collect();
+    assert_eq!(partial_evs.len(), 2);
+    for ev in partial_evs {
+        let p = ev["path"].as_str().unwrap();
+        assert!(p.contains(".allaganeye-part."), "unexpected partial path: {p}");
     }
 
     // Progress payload shape

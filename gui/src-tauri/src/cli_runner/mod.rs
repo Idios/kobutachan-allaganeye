@@ -26,6 +26,8 @@ pub struct ExportProgress {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub fallback_from: Option<String>,
 }
 
@@ -176,6 +178,11 @@ pub enum WireEvent {
         percent: f64,
         stage: String,
     },
+    #[serde(rename = "partial")]
+    Partial {
+        match_index: u32,
+        path: String,
+    },
     #[serde(rename = "fallback")]
     Fallback {
         match_index: u32,
@@ -301,6 +308,97 @@ pub struct ExportSummary {
     pub cancelled: bool,
 }
 
+
+/// Translate per-match / per-clip CLI `ExportError` payloads into concise Japanese
+/// `message` and `hint` strings for GUI progress/failure displays.
+pub(crate) fn format_wire_error(
+    error_kind: &str,
+    error_message: &str,
+    error_hint: Option<&str>,
+) -> (String, Option<String>) {
+    let lower = error_message.to_lowercase();
+    let hint_lower = error_hint.unwrap_or("").to_lowercase();
+    match error_kind {
+        "output.locked" => {
+            if lower == "file is read-only" || lower.ends_with(": file is read-only") {
+                (
+                    format!("出力ファイルが読み取り専用のため上書きできません: {error_message}"),
+                    Some("ファイルのプロパティで読み取り専用を解除してから再実行してください。".to_string()),
+                )
+            } else if lower == "target is a directory" || lower.ends_with(": target is a directory") {
+                (
+                    format!("出力先に同名のフォルダがあるため上書きできません: {error_message}"),
+                    Some("別の出力名を指定するか、同名のフォルダを移動・削除してください。".to_string()),
+                )
+            } else if lower.contains("os error 32")
+                || lower.contains("winerror 32")
+                || lower.contains("in use")
+                || lower.contains("being used")
+                || error_message.contains("使用中")
+                || hint_lower.contains("close the file")
+            {
+                (
+                    format!("出力ファイルが別のアプリで使用中です: {error_message}"),
+                    Some("再生中や編集中のアプリでファイルを閉じてから再実行してください。".to_string()),
+                )
+            } else {
+                (
+                    format!("出力ファイルを置き換えられません: {error_message}"),
+                    Some("出力ファイルとフォルダの権限を確認してから再実行してください。".to_string()),
+                )
+            }
+        }
+        "output.temp_create_failed" => {
+            if lower.starts_with("output file name is too long")
+                || lower.contains("winerror 206")
+                || lower.contains("os error 206")
+                || error_message.contains("長すぎ")
+            {
+                (
+                    format!("出力ファイル名が長すぎて一時ファイルを作成できません: {error_message}"),
+                    Some("名前パターンや出力先フォルダ名を短くしてから再実行してください。".to_string()),
+                )
+            } else {
+                (
+                    format!("書き出し用の一時ファイルを作成できませんでした: {error_message}"),
+                    Some("出力先フォルダが書き込み可能か、空き容量があるか確認してください。".to_string()),
+                )
+            }
+        }
+        "output.rename_failed" => (
+            format!("書き出し完了後のファイル配置に失敗しました: {error_message}"),
+            Some("出力先フォルダが書き込み可能で、同名ファイルが使用中でないか確認してください。".to_string()),
+        ),
+        "ffmpeg.not_found" => (
+            format!("FFmpeg が見つかりませんでした: {error_message}"),
+            Some("FFmpeg をインストールするか、ALLAGANEYE_FFMPEG を設定してください。".to_string()),
+        ),
+        "ffmpeg.spawn_failed" => (
+            format!("FFmpeg の起動に失敗しました: {error_message}"),
+            Some("FFmpeg の配置と実行権限を確認してください。".to_string()),
+        ),
+        "ffmpeg.exit_failed" => {
+            let hint = if lower.contains("unknown encoder 'libx264'") {
+                "同梱の LGPL 版 FFmpeg では libx264 を使えません。GPU ドライバを更新するか、無劣化 (copy) を試してください。"
+            } else {
+                "FFmpeg やコーデックの状態、または元動画が破損していないか確認してください。"
+            };
+            (
+                format!("FFmpeg の書き出しに失敗しました: {error_message}"),
+                Some(hint.to_string()),
+            )
+        }
+        "config.invalid" => (
+            format!("書き出し設定が無効です: {error_message}"),
+            Some("コーデックやフィルタなどの設定を見直してください。".to_string()),
+        ),
+        "cancelled" => ("処理が中断されました。".to_string(), None),
+        _ => (
+            error_message.to_string(),
+            error_hint.map(str::to_string),
+        ),
+    }
+}
 
 /// #1131 -- CLI の exit code を AppError に写す (spawn 後の失敗経路)。
 ///
@@ -459,10 +557,12 @@ mod tests {
             percent: 0.0,
             stage: "fallback".to_string(),
             message: Some("NVENC failed".to_string()),
+            hint: Some("ヒント".to_string()),
             fallback_from: Some("h264_nvenc -> libx264".to_string()),
         };
         let json = serde_json::to_string(&progress).expect("serialize");
         assert!(json.contains("\"fallback_from\":\"h264_nvenc -> libx264\""));
+        assert!(json.contains("\"hint\":\"ヒント\""));
         assert!(json.contains("\"stage\":\"fallback\""));
     }
 
@@ -474,10 +574,12 @@ mod tests {
             percent: 50.0,
             stage: "encoding".to_string(),
             message: None,
+            hint: None,
             fallback_from: None,
         };
         let json = serde_json::to_string(&progress).expect("serialize");
         assert!(!json.contains("fallback_from"));
+        assert!(!json.contains("hint"));
         assert!(!json.contains("message"));
     }
 
@@ -856,6 +958,92 @@ mod tests {
             assert!(err.message.contains("C:/out"));
             assert!(err.hint.as_deref().unwrap_or("").contains("確認"));
         }
+    }
+
+    #[test]
+    fn parses_partial_line() {
+        let line = r#"{"type":"partial","match_index":3,"path":"C:/out/.allaganeye-part.clip.012345abcdef.part.mp4"}"#;
+        match parse_wire_event(line).expect("parse") {
+            WireEvent::Partial { match_index, path } => {
+                assert_eq!(match_index, 3);
+                assert_eq!(
+                    path,
+                    "C:/out/.allaganeye-part.clip.012345abcdef.part.mp4"
+                );
+            }
+            other => panic!("expected Partial, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn format_wire_error_localizes_all_known_kinds() {
+        let (m, h) = format_wire_error("output.locked", "cannot replace a.mp4: file is read-only", None);
+        assert!(m.contains("読み取り専用"));
+        assert!(h.unwrap().contains("読み取り専用"));
+
+        let (m, h) = format_wire_error("output.locked", "target is a directory", None);
+        assert!(m.contains("フォルダ"));
+        assert!(h.is_some());
+
+        let (m, h) = format_wire_error("output.locked", "WinError 32 being used", None);
+        assert!(m.contains("使用中"));
+        assert!(h.unwrap().contains("閉じて"));
+
+        let (m, h) = format_wire_error("output.locked", "access denied", None);
+        assert!(m.contains("置き換え"));
+        assert!(h.unwrap().contains("権限"));
+
+        let (m, h) = format_wire_error("output.temp_create_failed", "output file name is too long", None);
+        assert!(m.contains("長すぎて"));
+        assert!(h.unwrap().contains("短く"));
+
+        let (m, h) = format_wire_error(
+            "output.locked",
+            "cannot replace read-only_clip.mp4: プロセスはファイルにアクセスできません。別のプロセスが使用中です。 (os error 32)",
+            Some("Close the file in other applications (or stop playback) and retry."),
+        );
+        assert!(m.contains("使用中") && h.unwrap().contains("閉じて"));
+
+        let (m, _) = format_wire_error("output.temp_create_failed", "C:/too long/a: permission denied", None);
+        assert!(m.contains("一時ファイル") && !m.contains("長すぎて"));
+        let (m, _) = format_wire_error("output.temp_create_failed", "cannot create temp (os error 206): ファイル名が長すぎます", None);
+        assert!(m.contains("長すぎて"));
+
+        let (m, h) = format_wire_error("output.temp_create_failed", "permission denied", None);
+        assert!(m.contains("一時ファイル"));
+        assert!(h.is_some());
+
+        let (m, h) = format_wire_error("output.rename_failed", "rename failed", None);
+        assert!(m.contains("配置"));
+        assert!(h.is_some());
+
+        let (m, h) = format_wire_error("ffmpeg.not_found", "missing", None);
+        assert!(m.contains("見つかりません"));
+        assert!(h.unwrap().contains("ALLAGANEYE_FFMPEG"));
+
+        let (m, h) = format_wire_error("ffmpeg.spawn_failed", "spawn err", None);
+        assert!(m.contains("起動"));
+        assert!(h.is_some());
+
+        let (m, h) = format_wire_error("ffmpeg.exit_failed", "Unknown encoder 'libx264'", None);
+        assert!(m.contains("FFmpeg の書き出しに失敗"));
+        assert!(h.unwrap().contains("LGPL"));
+
+        let (m, h) = format_wire_error("ffmpeg.exit_failed", "ffmpeg (copy) exited with 1", None);
+        assert!(m.contains("copy"));
+        assert!(h.unwrap().contains("コーデック"));
+
+        let (m, h) = format_wire_error("config.invalid", "bad filter", None);
+        assert!(m.contains("設定が無効"));
+        assert!(h.is_some());
+
+        let (m, h) = format_wire_error("cancelled", "export cancelled by user", None);
+        assert!(m.contains("中断"));
+        assert!(h.is_none());
+
+        let (m, h) = format_wire_error("custom.unknown", "raw msg", Some("raw hint"));
+        assert_eq!(m, "raw msg");
+        assert_eq!(h.as_deref(), Some("raw hint"));
     }
 
     #[test]

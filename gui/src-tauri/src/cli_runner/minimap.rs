@@ -1,11 +1,19 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+
 use tauri::Emitter;
 
 use super::{
-    cli_exit_error, parse_planning_error_message, parse_wire_event, require_absolute_output_dir,
-    resolve_allaganeye_command, ExportProgress, ExportSummary, WireEvent,
+    cli_exit_error, format_wire_error, parse_planning_error_message, parse_wire_event,
+    require_absolute_output_dir, resolve_allaganeye_command, ExportProgress, ExportSummary,
+    WireEvent,
 };
 use crate::error::AppError;
-use crate::process_tracker::{drain_to_bounded_tail, track_child, untrack_child, TrackedChild};
+use crate::process_tracker::{
+    cleanup_tracked_partials, clear_tracked_partial, drain_to_bounded_tail, drain_tracked_partials,
+    new_reader_done, new_tracked_partials, register_tracked_partial, track_child, untrack_child,
+    TrackedChild,
+};
 #[cfg(unix)]
 use crate::process_tracker::unix_process_group_of_child;
 use crate::process_util;
@@ -238,12 +246,17 @@ pub async fn start_minimap(
     };
     #[cfg(unix)]
     let process_group = unix_process_group_of_child(&child);
+    let partial_paths = new_tracked_partials();
+    let allowed_dir = PathBuf::from(&req.output_dir);
+    let (reader_done_guard, reader_done_rx) = new_reader_done();
     let tracked = TrackedChild {
         child,
         #[cfg(windows)]
         job,
         #[cfg(unix)]
         process_group,
+        partial_paths: Arc::clone(&partial_paths),
+        reader_done: Some(reader_done_rx),
     };
     let tracked_id = track_child(tracked).await;
 
@@ -280,9 +293,13 @@ pub async fn start_minimap(
                                     percent,
                                     stage,
                                     message: None,
+                                    hint: None,
                                     fallback_from: None,
                                 },
                             );
+                        }
+                        Some(WireEvent::Partial { match_index, path }) => {
+                            register_tracked_partial(&partial_paths, match_index, &path, &allowed_dir);
                         }
                         Some(WireEvent::Fallback {
                             match_index,
@@ -297,6 +314,7 @@ pub async fn start_minimap(
                                     percent: 0.0,
                                     stage: "fallback".to_string(),
                                     message: Some(message),
+                                    hint: None,
                                     fallback_from: Some(format!(
                                         "{} -> {}",
                                         fallback_from, fallback_to
@@ -305,6 +323,7 @@ pub async fn start_minimap(
                             );
                         }
                         Some(WireEvent::Result { match_index, .. }) => {
+                            clear_tracked_partial(&partial_paths, match_index);
                             let _ = app.emit(
                                 "minimap-progress",
                                 ExportProgress {
@@ -312,27 +331,31 @@ pub async fn start_minimap(
                                     percent: 100.0,
                                     stage: "done".to_string(),
                                     message: None,
+                                    hint: None,
                                     fallback_from: None,
                                 },
                             );
                         }
                         Some(WireEvent::Error {
                             match_index,
-                            error_kind: _,
+                            error_kind,
                             error_message,
                             error_hint,
                         }) => {
+                            clear_tracked_partial(&partial_paths, match_index);
+                            let (message, hint) = format_wire_error(
+                                &error_kind,
+                                &error_message,
+                                error_hint.as_deref(),
+                            );
                             let _ = app.emit(
                                 "minimap-progress",
                                 ExportProgress {
                                     match_index,
                                     percent: 0.0,
                                     stage: "error".to_string(),
-                                    message: Some(if let Some(hint) = error_hint {
-                                        format!("{} ({})", error_message, hint)
-                                    } else {
-                                        error_message
-                                    }),
+                                    message: Some(message),
+                                    hint,
                                     fallback_from: None,
                                 },
                             );
@@ -360,9 +383,11 @@ pub async fn start_minimap(
         }
     }
 
+    drop(reader_done_guard);
     let mut child = match untrack_child(tracked_id).await {
         Some(c) => c,
         None => {
+            cleanup_tracked_partials(drain_tracked_partials(&partial_paths)).await;
             return Ok(ExportSummary {
                 success: 0,
                 failure: 0,
@@ -378,6 +403,9 @@ pub async fn start_minimap(
         )
         .with_default_hint()
     })?;
+    if !status.success() {
+        cleanup_tracked_partials(drain_tracked_partials(&partial_paths)).await;
+    }
 
     // #837 (P2-15) -- join the stderr drain and keep the bounded tail for the
     // error path below. On the normal-exit and error paths this reaps the task.
@@ -525,6 +553,8 @@ pub async fn detect_minimap_regions(
         job,
         #[cfg(unix)]
         process_group,
+        partial_paths: new_tracked_partials(),
+        reader_done: None,
     };
     let tracked_id = track_child(tracked).await;
 

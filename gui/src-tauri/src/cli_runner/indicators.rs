@@ -2,7 +2,9 @@ use tauri::Emitter;
 
 use super::resolve_allaganeye_command;
 use crate::error::AppError;
-use crate::process_tracker::{drain_to_bounded_tail, track_child, untrack_child, TrackedChild};
+use crate::process_tracker::{
+    drain_to_bounded_tail, new_tracked_partials, track_child, untrack_child, TrackedChild,
+};
 #[cfg(unix)]
 use crate::process_tracker::unix_process_group_of_child;
 use crate::process_util;
@@ -311,6 +313,8 @@ pub async fn start_indicators(
         job,
         #[cfg(unix)]
         process_group,
+        partial_paths: new_tracked_partials(),
+        reader_done: None,
     };
     let tracked_id = track_child(tracked).await;
 

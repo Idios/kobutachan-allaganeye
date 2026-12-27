@@ -140,7 +140,26 @@ impl ProgressEvent {
         }
     }
 
-    /// Build a `result` event using the current working directory for relative paths.
+    /// Build a `partial` event announcing a reserved `.allaganeye-part.*` temp path,
+    /// resolving relative `partial_path` lexically against `cwd` and formatting as POSIX `/`.
+    pub fn partial_with_cwd(match_index: usize, partial_path: &Path, cwd: &Path) -> Self {
+        let abs = lexical_abspath_with_cwd(partial_path, cwd);
+        let posix = abs.to_string_lossy().replace('\\', "/");
+        Self {
+            payload: json!({
+                "type": "partial",
+                "match_index": match_index,
+                "path": posix,
+            }),
+        }
+    }
+
+    /// Build a `partial` event using the current working directory for relative paths.
+    pub fn partial(match_index: usize, partial_path: &Path) -> Self {
+        let cwd = std::env::current_dir().unwrap_or_default();
+        Self::partial_with_cwd(match_index, partial_path, &cwd)
+    }
+
     pub fn result(
         match_index: usize,
         output_path: &Path,

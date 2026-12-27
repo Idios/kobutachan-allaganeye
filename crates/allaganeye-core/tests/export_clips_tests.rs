@@ -387,7 +387,104 @@ proptest! {
             prop_assert!(u.end > u.start);
         }
         for orig in &units {
-            prop_assert!(out.iter().any(|u| u.start <= orig.core_start + 1e-9 && orig.core_end <= u.end + 1e-9));
+            let own = out
+                .iter()
+                .find(|u| u.positions == orig.positions)
+                .expect("every input unit must remain in output");
+            prop_assert!(
+                own.start <= orig.core_start + 1e-9 && orig.core_end <= own.end + 1e-9,
+                "own={own:?} orig={orig:?}"
+            );
         }
     }
+}
+
+#[test]
+fn split_overlaps_handles_1000_overlapping_unsplitable_clips_fast() {
+    let units: Vec<ClipUnit> = (0..1000)
+        .map(|i| {
+            let start = i as f64;
+            let end = start + 200.0;
+            ClipUnit {
+                match_index: 1,
+                start,
+                end,
+                signal_ids: vec!["ko_indicator".to_string()],
+                positions: vec![i + 1],
+                core_start: start,
+                core_end: end,
+                excluded_events: Vec::new(),
+            }
+        })
+        .collect();
+    let before = merged_union_cents(
+        &units
+            .iter()
+            .map(|u| (u.start, u.end))
+            .collect::<Vec<_>>(),
+    );
+    let started = std::time::Instant::now();
+    let out = split_overlaps(units);
+    let elapsed = started.elapsed();
+    assert_eq!(out.len(), 1000);
+    assert_eq!(
+        merged_union_cents(&out.iter().map(|u| (u.start, u.end)).collect::<Vec<_>>()),
+        before
+    );
+    for u in &out {
+        assert!(u.end > u.start);
+    }
+    assert!(
+        elapsed < std::time::Duration::from_secs(2),
+        "split_overlaps took too long for 1000 unsplitable overlapping clips: {elapsed:?}"
+    );
+}
+
+#[test]
+fn split_overlaps_exercises_rejected_union_and_matches_nested_cases() {
+    let make_unit = |start: f64, end: f64, core_start: f64, core_end: f64, pos: usize| ClipUnit {
+        match_index: 1,
+        start,
+        end,
+        signal_ids: vec!["ko_indicator".to_string()],
+        positions: vec![pos],
+        core_start,
+        core_end,
+        excluded_events: Vec::new(),
+    };
+    // Unit 0 contains unit 1: overlap_boundary returns Some(_), but splitting drops [b.end, a.end]
+    // so union_cents rejects the split and keeps total union intact.
+    let nested = vec![
+        make_unit(0.0, 100.0, 10.0, 20.0, 1),
+        make_unit(30.0, 50.0, 40.0, 45.0, 2),
+    ];
+    let before = merged_union_cents(&nested.iter().map(|u| (u.start, u.end)).collect::<Vec<_>>());
+    let out = split_overlaps(nested);
+    assert_eq!(out.len(), 2);
+    assert_eq!(
+        merged_union_cents(&out.iter().map(|u| (u.start, u.end)).collect::<Vec<_>>()),
+        before
+    );
+    assert_eq!((out[0].start, out[0].end), (0.0, 100.0));
+    assert_eq!((out[1].start, out[1].end), (30.0, 50.0));
+
+    // Nested + cascading overlap: outer unit 0 rejected against 1, while 0 vs 2 takes the fast path.
+    let mixed = vec![
+        make_unit(0.0, 100.0, 10.0, 20.0, 1),
+        make_unit(30.0, 50.0, 40.0, 45.0, 2),
+        make_unit(80.0, 140.0, 120.0, 130.0, 3),
+    ];
+    let before_mixed =
+        merged_union_cents(&mixed.iter().map(|u| (u.start, u.end)).collect::<Vec<_>>());
+    let out_mixed = split_overlaps(mixed);
+    assert_eq!(
+        merged_union_cents(
+            &out_mixed
+                .iter()
+                .map(|u| (u.start, u.end))
+                .collect::<Vec<_>>()
+        ),
+        before_mixed
+    );
+    assert!(out_mixed[0].end <= out_mixed[2].start + 1e-9);
 }

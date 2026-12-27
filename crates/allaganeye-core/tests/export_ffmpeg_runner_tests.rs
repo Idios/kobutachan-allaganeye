@@ -375,6 +375,91 @@ fn stale_partial_cleanup_respects_prefix_age_and_file_identity() {
     assert_eq!(fs::read(&matching_out).unwrap(), b"previous");
 }
 
+fn clear_readonly(path: &Path) {
+    #[cfg(windows)]
+    {
+        let mut perms = fs::metadata(path).unwrap().permissions();
+        perms.set_readonly(false);
+        fs::set_permissions(path, perms).unwrap();
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
+    }
+}
+
+#[test]
+fn stale_partial_cleanup_handles_readonly_future_mtime_and_symlinks() {
+    let tmp = TempDir::new().unwrap();
+    let now = SystemTime::now();
+    let old = now - Duration::from_secs(STALE_PARTIAL_MIN_AGE_SECS + 600);
+    let fresh = now - Duration::from_secs(60);
+    let future = now + Duration::from_secs(3600);
+    let output = tmp.path().join("target.mp4");
+
+    let stale_ro = tmp
+        .path()
+        .join(".allaganeye-part.ro.012345abcdef.part.mp4");
+    fs::write(&stale_ro, b"stale-ro").unwrap();
+    set_file_mtime(&stale_ro, old);
+    let mut ro_perms = fs::metadata(&stale_ro).unwrap().permissions();
+    ro_perms.set_readonly(true);
+    fs::set_permissions(&stale_ro, ro_perms).unwrap();
+
+    let fresh_ro = tmp
+        .path()
+        .join(".allaganeye-part.fresh.012345abcdef.part.mp4");
+    fs::write(&fresh_ro, b"fresh-ro").unwrap();
+    set_file_mtime(&fresh_ro, fresh);
+    let mut fresh_perms = fs::metadata(&fresh_ro).unwrap().permissions();
+    fresh_perms.set_readonly(true);
+    fs::set_permissions(&fresh_ro, fresh_perms).unwrap();
+
+    let future_file = tmp
+        .path()
+        .join(".allaganeye-part.fut.012345abcdef.part.mp4");
+    fs::write(&future_file, b"future").unwrap();
+    set_file_mtime(&future_file, future);
+
+    let ro_source = tmp
+        .path()
+        .join(".allaganeye-part.src.012345abcdef.part.mp4");
+    fs::write(&ro_source, b"source").unwrap();
+    set_file_mtime(&ro_source, old);
+    let mut src_perms = fs::metadata(&ro_source).unwrap().permissions();
+    src_perms.set_readonly(true);
+    fs::set_permissions(&ro_source, src_perms).unwrap();
+
+    #[cfg(unix)]
+    let (symlink_target, symlink_path) = {
+        let target = tmp.path().join("victim.mp4");
+        fs::write(&target, b"keep-victim").unwrap();
+        set_file_mtime(&target, old);
+        let link = tmp
+            .path()
+            .join(".allaganeye-part.lnk.012345abcdef.part.mp4");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        (target, link)
+    };
+
+    cleanup_stale_partials_at(&output, Some(&ro_source), now);
+
+    assert!(!stale_ro.exists(), "stale read-only partial must be removed");
+    assert!(fresh_ro.exists(), "fresh read-only partial must be kept");
+    assert!(future_file.exists(), "future-mtime partial must be kept");
+    assert!(ro_source.exists(), "read-only source must be preserved");
+
+    clear_readonly(&fresh_ro);
+    clear_readonly(&ro_source);
+
+    #[cfg(unix)]
+    {
+        assert!(symlink_path.symlink_metadata().is_ok(), "symlink must not be deleted");
+        assert_eq!(fs::read(&symlink_target).unwrap(), b"keep-victim");
+    }
+}
+
 #[test]
 fn assert_output_replaceable_and_publish_output_contracts() {
     let tmp = TempDir::new().unwrap();

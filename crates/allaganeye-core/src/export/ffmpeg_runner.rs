@@ -362,15 +362,37 @@ pub fn cleanup_stale_partials_at(output: &Path, source: Option<&Path>, now: Syst
             continue;
         }
         let candidate = entry.path();
+        let fs_cand = os_path(&candidate);
+        let Ok(link_meta) = fs::symlink_metadata(&fs_cand) else {
+            continue;
+        };
+        // Never follow symlinks or remove directories; only regular files are eligible.
+        if !link_meta.file_type().is_file() {
+            continue;
+        }
         if file_identity(&candidate).is_none_or(|id| protected.contains(&id)) {
             continue;
         }
-        let fs_cand = os_path(&candidate);
-        let Ok(mtime) = fs::metadata(&fs_cand).and_then(|m| m.modified()) else {
+        let Ok(mtime) = link_meta.modified() else {
             continue;
         };
         if now.duration_since(mtime).is_ok_and(|age| age >= min_age) {
-            let _ = fs::remove_file(&fs_cand);
+            if let Err(err) = fs::remove_file(&fs_cand) {
+                #[cfg(windows)]
+                if err.kind() == io::ErrorKind::PermissionDenied
+                    && !matches!(err.raw_os_error(), Some(32 | 33))
+                    && link_meta.permissions().readonly()
+                    && fs::symlink_metadata(&fs_cand).is_ok_and(|m| m.file_type().is_file())
+                {
+                    let mut perms = link_meta.permissions();
+                    perms.set_readonly(false);
+                    if fs::set_permissions(&fs_cand, perms).is_ok() {
+                        let _ = fs::remove_file(&fs_cand);
+                    }
+                }
+                #[cfg(not(windows))]
+                let _ = err;
+            }
         }
     }
 }
@@ -734,6 +756,8 @@ pub struct AttemptOutcome {
 pub type ProgressCb<'a> = dyn FnMut(f64, &str) + 'a;
 /// Fallback notification callback `(from_encoder, to_encoder, message)`.
 pub type FallbackCb<'a> = dyn FnMut(H264Encoder, H264Encoder, &str) + 'a;
+/// Temporary partial-file creation callback invoked immediately after exclusive reservation.
+pub type PartialCreatedCb<'a> = dyn FnMut(&Path) + 'a;
 
 /// Pump a stderr stream on a background thread with ring-buffered overflow and 100ms cancel polling.
 pub fn pump_attempt_io<R, K, W>(
@@ -932,12 +956,14 @@ fn finish_published(
     })
 }
 
-/// Execute one match export with atomic partial publishing and 3-tier fallback using an injectable runner.
-pub fn run_export_attempt_with<P, F>(
+/// Execute one match export with atomic partial publishing, optional temp-path notification,
+/// and 3-tier fallback using an injectable runner.
+pub fn run_export_attempt_with_partial<P, F>(
     req: &ExportAttemptRequest<'_>,
     ffmpeg_bin: &OsStr,
     progress_cb: &mut P,
     fallback_cb: Option<&mut FallbackCb<'_>>,
+    partial_cb: Option<&mut PartialCreatedCb<'_>>,
     cancel_flag: &AtomicBool,
     runner: &mut F,
 ) -> Result<ExportResult, ExportError>
@@ -950,6 +976,9 @@ where
     let started = Instant::now();
     assert_output_replaceable(req.output)?;
     let partial = reserve_partial_output_path(req.output, Some(req.video))?;
+    if let Some(cb) = partial_cb {
+        cb(&partial);
+    }
 
     let args_for = |encoder: H264Encoder, force_software_decode: bool| {
         build_ffmpeg_args(&FfmpegArgsParams {
@@ -1048,12 +1077,16 @@ where
         ));
     }
 
+    let codec_label = if req.codec == "copy" {
+        "copy"
+    } else {
+        req.encoder.as_ffmpeg_codec()
+    };
     unlink_partial(&partial);
     Err(ExportError::new(
         "ffmpeg.exit_failed",
         format!(
-            "ffmpeg ({}) exited with {}: {}",
-            req.encoder.as_ffmpeg_codec(),
+            "ffmpeg ({codec_label}) exited with {}: {}",
             outcome.returncode,
             outcome.stderr_tail.trim()
         ),
@@ -1061,11 +1094,37 @@ where
     ))
 }
 
-/// Launch FFmpeg for one match using auto-discovered `ffmpeg` binary and 3-tier fallback retry.
-pub fn run_export_attempt(
+/// Execute one match export with atomic partial publishing and 3-tier fallback using an injectable runner.
+pub fn run_export_attempt_with<P, F>(
+    req: &ExportAttemptRequest<'_>,
+    ffmpeg_bin: &OsStr,
+    progress_cb: &mut P,
+    fallback_cb: Option<&mut FallbackCb<'_>>,
+    cancel_flag: &AtomicBool,
+    runner: &mut F,
+) -> Result<ExportResult, ExportError>
+where
+    P: FnMut(f64, &str) + ?Sized,
+    F: FnMut(&[OsString], f64, &mut P, &AtomicBool) -> Result<AttemptOutcome, ExportError>,
+{
+    run_export_attempt_with_partial(
+        req,
+        ffmpeg_bin,
+        progress_cb,
+        fallback_cb,
+        None,
+        cancel_flag,
+        runner,
+    )
+}
+
+/// Launch FFmpeg for one match using auto-discovered `ffmpeg` binary, optional temp-path hook,
+/// and 3-tier fallback retry.
+pub fn run_export_attempt_with_hook(
     req: &ExportAttemptRequest<'_>,
     progress_cb: &mut ProgressCb<'_>,
     fallback_cb: Option<&mut FallbackCb<'_>>,
+    partial_cb: Option<&mut PartialCreatedCb<'_>>,
     cancel_flag: &AtomicBool,
 ) -> Result<ExportResult, ExportError> {
     validate_request(req)?;
@@ -1079,12 +1138,23 @@ pub fn run_export_attempt(
     let mut runner = |args: &[OsString], dur: f64, cb: &mut ProgressCb<'_>, cancel: &AtomicBool| {
         run_single_attempt(args, dur, cb, cancel)
     };
-    run_export_attempt_with(
+    run_export_attempt_with_partial(
         req,
         ffmpeg.as_os_str(),
         progress_cb,
         fallback_cb,
+        partial_cb,
         cancel_flag,
         &mut runner,
     )
+}
+
+/// Launch FFmpeg for one match using auto-discovered `ffmpeg` binary and 3-tier fallback retry.
+pub fn run_export_attempt(
+    req: &ExportAttemptRequest<'_>,
+    progress_cb: &mut ProgressCb<'_>,
+    fallback_cb: Option<&mut FallbackCb<'_>>,
+    cancel_flag: &AtomicBool,
+) -> Result<ExportResult, ExportError> {
+    run_export_attempt_with_hook(req, progress_cb, fallback_cb, None, cancel_flag)
 }

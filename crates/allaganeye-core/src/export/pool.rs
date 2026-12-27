@@ -10,7 +10,8 @@ use std::sync::Mutex;
 use crate::error::{AllaganEyeError, Result};
 use crate::export::encoder::{EncoderSlot, H264Encoder};
 use crate::export::ffmpeg_runner::{
-    file_identity, run_export_attempt, ExportAttemptRequest, FallbackCb, ProgressCb,
+    file_identity, run_export_attempt_with_hook, ExportAttemptRequest, FallbackCb,
+    PartialCreatedCb, ProgressCb,
 };
 use crate::export::paths::resolve_for_check;
 use crate::export::schema::{ExportError, ExportResult, ExportSummary, ProgressEvent};
@@ -223,8 +224,13 @@ fn render_and_sandbox(
 
     if is_windows {
         for part in normalized_rendered.split('/') {
-            if part.is_empty() || part.trim_matches(['.', ' ']).is_empty() {
+            if part.is_empty() || part == "." || part == ".." {
                 continue;
+            }
+            if part.trim_matches(['.', ' ']).is_empty() {
+                return Err(AllaganEyeError::config_validation(format!(
+                    "--name-pattern produced an invalid Windows filename {rendered:?}: component {part:?} consists only of dots or spaces, which Windows cannot create as a file or directory name"
+                )));
             }
             if part.ends_with('.') || part.ends_with(' ') {
                 return Err(AllaganEyeError::config_validation(format!(
@@ -344,8 +350,8 @@ struct PoolShared {
 }
 
 /// Execute parallel match export across `slots.len()` scoped worker threads using an injectable
-/// attempt runner and explicit platform flag.
-pub fn export_matches_with_platform<P, R>(
+/// attempt runner that receives the `partial_cb` hook for `.allaganeye-part.*` tracking.
+pub fn export_matches_with_hooks<P, R>(
     matches: &[ExportMatch],
     slots: &[EncoderSlot],
     cfg: &ExportPoolConfig<'_>,
@@ -360,6 +366,7 @@ where
             &ExportAttemptRequest<'_>,
             &mut ProgressCb<'_>,
             Option<&mut FallbackCb<'_>>,
+            Option<&mut PartialCreatedCb<'_>>,
             &AtomicBool,
         ) -> std::result::Result<ExportResult, ExportError>
         + Sync,
@@ -462,9 +469,17 @@ where
                                 msg,
                             ));
                         };
+                        let mut on_partial = |partial_path: &Path| {
+                            cb_ref(ProgressEvent::partial(m.index, partial_path));
+                        };
 
-                        match runner_ref(&req, &mut on_progress, Some(&mut on_fallback), cancel_flag)
-                        {
+                        match runner_ref(
+                            &req,
+                            &mut on_progress,
+                            Some(&mut on_fallback),
+                            Some(&mut on_partial),
+                            cancel_flag,
+                        ) {
                             Ok(result) => {
                                 cb_ref(ProgressEvent::result(
                                     m.index,
@@ -503,6 +518,38 @@ where
     Ok(state.summary)
 }
 
+/// Execute parallel match export across `slots.len()` scoped worker threads using an injectable
+/// attempt runner and explicit platform flag.
+pub fn export_matches_with_platform<P, R>(
+    matches: &[ExportMatch],
+    slots: &[EncoderSlot],
+    cfg: &ExportPoolConfig<'_>,
+    progress_cb: P,
+    cancel_flag: &AtomicBool,
+    is_windows: bool,
+    attempt_fn: R,
+) -> Result<ExportSummary>
+where
+    P: Fn(ProgressEvent) + Sync,
+    R: Fn(
+            &ExportAttemptRequest<'_>,
+            &mut ProgressCb<'_>,
+            Option<&mut FallbackCb<'_>>,
+            &AtomicBool,
+        ) -> std::result::Result<ExportResult, ExportError>
+        + Sync,
+{
+    export_matches_with_hooks(
+        matches,
+        slots,
+        cfg,
+        progress_cb,
+        cancel_flag,
+        is_windows,
+        |req, progress, fallback, _partial, cancel| attempt_fn(req, progress, fallback, cancel),
+    )
+}
+
 /// Platform convenience wrapper around [`export_matches_with_platform`] with injectable attempt runner.
 pub fn export_matches_with<P, R>(
     matches: &[ExportMatch],
@@ -533,7 +580,7 @@ where
     )
 }
 
-/// Run `slots.len()` parallel workers invoking [`run_export_attempt`] and return the aggregate summary.
+/// Run `slots.len()` parallel workers invoking [`run_export_attempt_with_hook`] and return the aggregate summary.
 pub fn export_matches<P>(
     matches: &[ExportMatch],
     slots: &[EncoderSlot],
@@ -544,5 +591,13 @@ pub fn export_matches<P>(
 where
     P: Fn(ProgressEvent) + Sync,
 {
-    export_matches_with(matches, slots, cfg, progress_cb, cancel_flag, run_export_attempt)
+    export_matches_with_hooks(
+        matches,
+        slots,
+        cfg,
+        progress_cb,
+        cancel_flag,
+        cfg!(windows),
+        run_export_attempt_with_hook,
+    )
 }

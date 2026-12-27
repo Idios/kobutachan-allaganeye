@@ -11,9 +11,9 @@ use allaganeye_core::error::ErrorKind;
 use allaganeye_core::export::encoder::{EncoderSlot, H264Encoder};
 use allaganeye_core::export::ffmpeg_runner::{ExportAttemptRequest, FallbackCb, ProgressCb};
 use allaganeye_core::export::pool::{
-    export_matches, export_matches_with, export_matches_with_platform, format_filename,
-    format_filename_with_date, format_start_for_filename, identity_key, identity_key_for,
-    is_reserved_partial_filename, resolve_output_path, resolve_output_paths,
+    export_matches, export_matches_with, export_matches_with_hooks, export_matches_with_platform,
+    format_filename, format_filename_with_date, format_start_for_filename, identity_key,
+    identity_key_for, is_reserved_partial_filename, resolve_output_path, resolve_output_paths,
     resolve_output_paths_for, verify_written_identity, ExportMatch, ExportPoolConfig,
 };
 use allaganeye_core::export::schema::{ExportError, ExportResult, ProgressEvent};
@@ -731,6 +731,80 @@ fn pool_mutation_hardening_wrappers_and_messages() {
         resolve_output_paths_for(&make_matches(1), "sub//clip.mp4", &out_dir, &source, true)
             .is_ok()
     );
+
+    // runner-06 (ae-eval6): dots/spaces-only components fail preflight on Windows, allowed on POSIX
+    for bad in [
+        "sub/.../x{idx:03}.mp4",
+        "sub/ /x{idx:03}.mp4",
+        "sub/. ./x{idx:03}.mp4",
+        "sub/ .. /x{idx:03}.mp4",
+        "sub/ .../x{idx:03}.mp4",
+        "sub/...",
+        "sub/. .",
+    ] {
+        let err = resolve_output_paths_for(&make_matches(1), bad, &out_dir, &source, true)
+            .unwrap_err();
+        assert_eq!(err.exit_code(), ErrorKind::ConfigValidation.exit_code(), "bad={bad}");
+        assert!(err.to_string().contains("dots or spaces"), "err={err}");
+        assert!(
+            resolve_output_paths_for(&make_matches(1), bad, &out_dir, &source, false).is_ok(),
+            "POSIX allows {bad}"
+        );
+    }
+    assert!(
+        resolve_output_paths_for(&make_matches(1), "sub/../clip.mp4", &out_dir, &source, true)
+            .is_ok()
+    );
+    assert!(
+        resolve_output_paths_for(&make_matches(1), "sub/./x{idx:03}.mp4", &out_dir, &source, true)
+            .is_ok()
+    );
+    assert!(
+        resolve_output_paths_for(&make_matches(1), ".hidden.mp4", &out_dir, &source, true).is_ok()
+    );
+}
+
+#[test]
+fn export_matches_with_hooks_emits_partial_before_result() {
+    let tmp = TempDir::new().unwrap();
+    let cfg = ExportPoolConfig {
+        source_video: &tmp.path().join("in.mp4"),
+        output_dir: tmp.path(),
+        codec: "copy",
+        name_pattern: "{idx:03}.mp4",
+    };
+    let events: Mutex<Vec<ProgressEvent>> = Mutex::new(Vec::new());
+    let cancel = AtomicBool::new(false);
+    let summary = export_matches_with_hooks(
+        &make_matches(1),
+        &make_slots(1),
+        &cfg,
+        |ev| events.lock().unwrap().push(ev),
+        &cancel,
+        cfg!(windows),
+        |req, _, _, partial_cb, _| {
+            let fake_partial = tmp
+                .path()
+                .join(".allaganeye-part.000.012345abcdef.part.mp4");
+            if let Some(cb) = partial_cb {
+                cb(&fake_partial);
+            }
+            ok_result(req)
+        },
+    )
+    .unwrap();
+    assert_eq!(summary.success, 1);
+    let evs = events.into_inner().unwrap();
+    let types: Vec<&str> = evs
+        .iter()
+        .map(|e| e.payload()["type"].as_str().unwrap())
+        .collect();
+    assert_eq!(types, vec!["partial", "result"]);
+    assert_eq!(evs[0].payload()["match_index"], 0);
+    assert!(evs[0].payload()["path"]
+        .as_str()
+        .unwrap()
+        .ends_with(".allaganeye-part.000.012345abcdef.part.mp4"));
 }
 
 proptest! {
