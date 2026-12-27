@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -88,5 +88,36 @@ describe('App routing', () => {
     expect(
       screen.queryByRole('navigation', { name: 'Allagan Eye navigation' }),
     ).toBeNull();
+  });
+
+  it('renders only the active screen and remounts PreviewScreen when selectedMatchIndex changes', () => {
+    const { rerender } = render(<App />);
+    expect(screen.getByTestId('drop-screen')).toBeInTheDocument();
+    expect(screen.queryByTestId('complete-screen')).toBeNull();
+    expect(screen.queryByTestId('preview-screen')).toBeNull();
+    expect(screen.queryByTestId('export-screen')).toBeNull();
+
+    useMetadataStore.getState().loadSample();
+    act(() => {
+      useAppStateStore.getState().navigate('complete');
+    });
+    rerender(<App />);
+    expect(screen.getByTestId('complete-screen')).toBeInTheDocument();
+    expect(screen.queryByTestId('drop-screen')).toBeNull();
+    expect(screen.queryByTestId('preview-screen')).toBeNull();
+    expect(screen.queryByTestId('export-screen')).toBeNull();
+
+    act(() => {
+      useAppStateStore.getState().openPreviewFor(1);
+    });
+    rerender(<App />);
+    const preview1 = screen.getByTestId('preview-screen');
+
+    act(() => {
+      useAppStateStore.getState().openPreviewFor(2);
+    });
+    rerender(<App />);
+    const preview2 = screen.getByTestId('preview-screen');
+    expect(preview2).not.toBe(preview1);
   });
 });

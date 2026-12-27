@@ -123,6 +123,21 @@ describe('DraftRestoreModal', () => {
     expect(screen.queryByRole('button', { name: '復元' })).toBeNull();
   });
 
+  it('invokes clear_draft when 破棄 is clicked on the draftLoadErrorState dialog', async () => {
+    useMetadataStore.setState({
+      draftLoadErrorState: { message: 'parse error: invalid JSON', hint: null, code: null },
+      filePath: '/tmp/metadata.json',
+    });
+    invokeMock.mockResolvedValueOnce(undefined);
+    render(<DraftRestoreModal />);
+    await userEvent.setup().click(screen.getByRole('button', { name: '破棄' }));
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith('clear_draft', {
+        path: '/tmp/metadata.json',
+      });
+    });
+  });
+
   // Review 指摘 2-2 (#517 × #514): ConflictModal が前に出ている間は
   // DraftRestoreModal を描画しない。両 Modal の同時表示で backdrop が
   // 重なる UX 崩壊を防ぐ (ConflictModal の 3 択を先に解消させる)。

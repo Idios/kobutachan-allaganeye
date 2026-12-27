@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { axe } from 'jest-axe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -6,6 +6,7 @@ import { useErrorStore } from '../state/errorStore';
 import { useMetadataStore } from '../state/metadataStore';
 import type { Metadata } from '../types/metadata';
 import { ErrorModal } from './ErrorModal';
+import styles from './ErrorModal.module.css';
 
 const invokeMock = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({
@@ -565,5 +566,160 @@ describe('ErrorModal Issue 本文をコピー button (#669, Plan B clipboard)', 
     // metadata=null path: GPU vendor list は formatSystemInfo() で "(unknown)"
     // sentinel になる (systemInfo.ts の null branch)
     expect(body).toContain('GPU: (unknown)');
+  });
+
+  it('covers initial state, exact hint paragraph spacing, panic button classes, log folder invoke, and null error/log fallbacks', async () => {
+    useErrorStore.getState().showError({
+      errorMessage: '',
+      errorStack: null,
+      errorHint: null,
+      errorCategory: 'panic',
+      isPanic: true,
+      isRecoverable: false,
+    });
+    const { container } = render(<ErrorModal />);
+    expect(screen.queryByText('コピー完了')).toBeNull();
+    expect(screen.queryByText('Issue 本文をコピーしました')).toBeNull();
+    expect(container.querySelector('details')).toBeNull();
+    const hintBlock = container.querySelector(`.${styles.hintBlock}`)!;
+    expect(hintBlock.querySelectorAll('p')).toHaveLength(1);
+    expect(hintBlock.querySelector('p')!.textContent).toBe(
+      '問題が継続する場合は Issue 本文をコピー してから Issue で報告する か、バグ報告ガイドを参照してください。',
+    );
+    const exitBtn = screen.getByRole('button', { name: 'アプリを終了' });
+    expect(exitBtn.className).toBe(`${styles.button} ${styles.buttonDanger}`);
+
+    fireEvent.click(screen.getByRole('button', { name: 'ログフォルダを開く' }));
+    expect(invokeMock).toHaveBeenCalledWith('open_folder_in_explorer', {
+      path: 'C:\\install\\logs',
+    });
+
+    // Null log tail + empty errorMessage/errorStack must not emit 'Stack:' or log section
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'probe_environment_info') return null;
+      if (cmd === 'read_error_log_tail') return null;
+      return undefined;
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Issue 本文をコピー' }));
+    await waitFor(() => expect(writeTextSpy).toHaveBeenCalledOnce());
+    const body = writeTextSpy.mock.calls[0][0] as string;
+    expect(body).toContain('## 実際の動作\n\n(なし)');
+    expect(body).not.toContain('Stack:');
+    expect(body).not.toContain('## ログファイル');
+  });
+
+  it('guards concurrent Issue 本文をコピー clicks while busy and handles null errorMessage', async () => {
+    let resolveProbe!: (v: null) => void;
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'probe_environment_info') {
+        return new Promise<null>((res) => {
+          resolveProbe = res;
+        });
+      }
+      if (cmd === 'read_error_log_tail') return Promise.resolve('');
+      return Promise.resolve(undefined);
+    });
+    useErrorStore.setState({
+      errorOpen: true,
+      errorTitle: null,
+      errorMessage: null,
+      errorStack: null,
+      errorHint: null,
+      errorCategory: 'panic',
+      isPanic: true,
+      isRecoverable: false,
+      logDir: 'C:\\install\\logs',
+      timestamp: null,
+    });
+    render(<ErrorModal />);
+    const btn = screen.getByRole('button', { name: 'Issue 本文をコピー' });
+    fireEvent.click(btn);
+    expect(btn).toBeDisabled();
+    fireEvent.click(btn);
+    expect(invokeMock.mock.calls.filter((c) => c[0] === 'probe_environment_info')).toHaveLength(1);
+
+    resolveProbe(null);
+    await waitFor(() => expect(btn).not.toBeDisabled());
+    expect(writeTextSpy).toHaveBeenCalledOnce();
+    const body = writeTextSpy.mock.calls[0][0] as string;
+    expect(body).toContain('## 実際の動作\n\n(なし)');
+    expect(body).not.toContain('Stryker was here!');
+
+    // Second click after completion must be allowed (busy reset in finally)
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === 'probe_environment_info') return null;
+      if (cmd === 'read_error_log_tail') return '';
+      return undefined;
+    });
+    fireEvent.click(btn);
+    await waitFor(() => expect(writeTextSpy).toHaveBeenCalledTimes(2));
+  });
+
+  it('auto-clears copy acks after 1500ms and clears immediately on clipboard rejection', async () => {
+    vi.useFakeTimers();
+    try {
+      useErrorStore.getState().showError({
+        errorMessage: 'msg',
+        errorCategory: 'js-error',
+        isPanic: false,
+        isRecoverable: true,
+      });
+      render(<ErrorModal />);
+
+      // 詳細をコピー: resolve -> ack shown -> 1500ms clears
+      writeTextSpy.mockResolvedValueOnce(undefined);
+      fireEvent.click(screen.getByRole('button', { name: '詳細をコピー' }));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.getByText('コピー完了')).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
+      expect(screen.queryByText('コピー完了')).toBeNull();
+
+      // 詳細をコピー: resolve then reject -> clears immediately before 1500ms
+      writeTextSpy.mockResolvedValueOnce(undefined);
+      fireEvent.click(screen.getByRole('button', { name: '詳細をコピー' }));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.getByText('コピー完了')).toBeInTheDocument();
+      writeTextSpy.mockRejectedValueOnce(new Error('denied'));
+      fireEvent.click(screen.getByRole('button', { name: '詳細をコピー' }));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.queryByText('コピー完了')).toBeNull();
+
+      // Issue 本文をコピー: resolve -> ack shown -> 1500ms clears
+      writeTextSpy.mockResolvedValueOnce(undefined);
+      fireEvent.click(screen.getByRole('button', { name: 'Issue 本文をコピー' }));
+      await act(async () => {
+        for (let i = 0; i < 8; i += 1) await Promise.resolve();
+      });
+      expect(screen.getByText('Issue 本文をコピーしました')).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
+      expect(screen.queryByText('Issue 本文をコピーしました')).toBeNull();
+
+      // Issue 本文をコピー: resolve then reject -> clears immediately before 1500ms
+      writeTextSpy.mockResolvedValueOnce(undefined);
+      fireEvent.click(screen.getByRole('button', { name: 'Issue 本文をコピー' }));
+      await act(async () => {
+        for (let i = 0; i < 8; i += 1) await Promise.resolve();
+      });
+      expect(screen.getByText('Issue 本文をコピーしました')).toBeInTheDocument();
+      writeTextSpy.mockRejectedValueOnce(new Error('denied'));
+      fireEvent.click(screen.getByRole('button', { name: 'Issue 本文をコピー' }));
+      await act(async () => {
+        for (let i = 0; i < 8; i += 1) await Promise.resolve();
+      });
+      expect(screen.queryByText('Issue 本文をコピーしました')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

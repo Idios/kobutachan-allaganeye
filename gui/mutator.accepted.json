@@ -1,4 +1,12 @@
 {
+  "10ktybmxzbr": {
+    "reason": "equivalent: result が空配列のときにガードを素通りしても result[0].file_path が try/catch 内で例外になりプレースホルダ描画のまま変化しない",
+    "where": "src/components/MatchThumb.tsx:72:13 result.length > 0 -> true"
+  },
+  "10zi1uvrza1": {
+    "reason": "equivalent: read_error_log_tail の catch が undefined を返しても後段の log ?? '' が空文字列へ正規化するため出力は変わらない",
+    "where": "src/components/ErrorModal.tsx:115:15 '' -> undefined"
+  },
   "11f12872gb": {
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (`load` / `loadDraft` / `reloadFromDisk` / `refreshFromDiskPreservingEdits` call `MetadataSchema.parse`) require the field via `SystemInfoSchema`, and the only unparsed ingress (`loadSample`) loads `sampleMetadata`, which carries no `system_info`, so ExportScreen's `if (!metadata)` early return returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:207:64 [] -> [\"Stryker was here!\"]"
@@ -51,9 +59,17 @@
     "reason": "equivalent: finite で後続の Number.isFinite が number 以外（undefined/null/string 等）に false を返すため、typeof 判定を除いても戻り値は変わらない",
     "where": "src/utils/clipWindow.ts:37:10 typeof value === 'number' -> true"
   },
+  "17znbtsl0ub": {
+    "reason": "equivalent: handleCloseRequested は空依存の useCallback で初回から不変のため useEffect の依存配列を空にしても購読の再登録は変わらない",
+    "where": "src/components/ConfirmExitModal.tsx:61:6 [handleCloseRequested] -> []"
+  },
   "18xxyf90471": {
     "reason": "equivalent: server is only read via .length>0 and rest.slice(0,idx) is non-empty whenever idx>0 (the only reachable case), same as rest",
     "where": "src/utils/path.ts:82:20 rest.slice(0, idx) -> rest"
+  },
+  "1b4cu2ygqj2": {
+    "reason": "unreachable defensive: ログフォルダを開くボタンは logDir が真のブロック内でのみ描画されるため、!logDir の早期 return は UI 上で到達しない",
+    "where": "src/components/ErrorModal.tsx:140:9 !logDir -> false"
   },
   "1cg2086i63y": {
     "reason": "equivalent: at exponent 0 both the shift path (scaled << 0n) and the denominator path (denominator = 1n) produce the same scaled integer, so the boundary comparison does not change the result (same mutants as 276ofkx46ol / 1ioe0f4vuv3 before round2 -> roundToDigits rename)",
@@ -103,6 +119,10 @@
     "reason": "masked: removing the clip-mode guard in handleKey has no observable effect. commitStart and commitEnd return early on clipMode, PreviewScreen's panes are unmounted so Space finds null video refs, and ClipRangeView's own window keydown handler preventDefaults the same keys.",
     "where": "src/screens/PreviewScreen.tsx:566:11 clipMode -> false"
   },
+  "1haocdmb37q": {
+    "reason": "uninstrumentable: StateSwitcher.test.tsx で vi.stubEnv により DEV=true/false の両経路を検証済みだが、import.meta.env.DEV 条件の網羅を mutator が計測できないため受け入れる",
+    "where": "src/components/StateSwitcher.tsx:46:7 !import.meta.env.DEV -> import.meta.env.DEV"
+  },
   "1hdfa5qr8v1": {
     "reason": "equivalent: fmtMatchDuration で seconds が 0 のとき 0 にクランプしても値は変わらない",
     "where": "src/utils/time.ts:114:36 seconds < 0 -> seconds <= 0"
@@ -147,6 +167,10 @@
     "reason": "equivalent: isSample is only read after the `if (!metadata)` early return in ExportScreen (every read is in the body after that return), so metadata is always non-null there and `s.metadata !== null` -> `true` cannot be observed. mutator counts a Timeout as detected: the default-scope cache holds a run where both the first attempt and the 3x re-run timed out, and ledger runs reuse it and report \"accepted, but detected now\". That is not a kill (no killing test); runs that finish the 3x re-run, such as single-file --include runs, show it survives (#1167 reopen comment, 2026-12-04).",
     "where": "src/screens/ExportScreen.tsx:139:35 s.metadata !== null -> true"
   },
+  "1p6nf8ez1zo": {
+    "reason": "equivalent: useCallback の依存配列へ定数文字列を入れても参照値は不変のため再生成タイミングは変わらない",
+    "where": "src/components/ConfirmExitModal.tsx:82:6 [] -> [\"Stryker was here!\"]"
+  },
   "1pjrismrff5": {
     "reason": "equivalent mutants: empty input and d==1.2 are unobservable (1.2 is not representable in binary, so < and <= classify identically)",
     "where": "src/utils/brightness.ts:19:7 n === 0 -> false"
@@ -179,6 +203,10 @@
     "reason": "unreachable: the timer clear in the selection-reset effect is dead. flushUpdate depends on matchIndex, so on every selection change the cleanup of the unmount-flush effect runs first (React passive destroys before creates) and has already cleared and nulled debounceTimerRef. #1180 lists the selection-reset effect under keep (not scheduled for deletion).",
     "where": "src/screens/PreviewScreen.tsx:176:44 { clearTimeout(debounceTimerRef.current); debounceTimerRef.… -> {}"
   },
+  "1t2zq28yl0o": {
+    "reason": "equivalent: hasBackup が真のときは disabled=false となり DisabledTooltip が reason を無視して title=undefined とするため分岐結果は観測されない",
+    "where": "src/components/RestoreButton.tsx:71:9 !hasBackup -> true"
+  },
   "1tol8s2p61a": {
     "reason": "equivalent: the early return becomes if (!outputDir); when rows is empty and outputDir is non-empty, every remaining loop iterates over zero rows and still returns an empty issues array",
     "where": "src/utils/namePatternSandbox.ts:182:21 rows.length === 0 -> false"
@@ -191,6 +219,10 @@
     "reason": "equivalent: MinimapScreen の getFrameDims は両次元が正のときだけ実寸を返し、消費者はいずれも frameW > 0 && frameH > 0 を再テストする。片側だけ緩めても {0, h} / {w, 0} になり、消費者は同じく検証をスキップする",
     "where": "src/screens/MinimapScreen.tsx:258:34 v.videoHeight > 0 -> v.videoHeight >= 0"
   },
+  "1ucm4hbyug6": {
+    "reason": "equivalent: disabled=false 時に返る reason の空文字列は DisabledTooltip に無視されるため観測されない",
+    "where": "src/components/RestoreButton.tsx:73:11 '' -> 'Stryker was here!'"
+  },
   "1uu953mv9kx": {
     "reason": "equivalent: editable already implies filePath is non-null, so checking filePath separately cannot change the clear-override button visibility",
     "where": "src/screens/ClipRangeView.tsx:603:28 filePath !== null -> true"
@@ -198,6 +230,10 @@
   "1vr6ms1jt0l": {
     "reason": "equivalent: touching pairs (a.end == b.start) always get boundary == a.end == b.start and the next guard skips the no-op assignment.",
     "where": "src/utils/clipWindow.ts:884:13 a.end <= b.start -> a.end < b.start"
+  },
+  "1wimiknaz2": {
+    "reason": "uninstrumentable: main.test.tsx で vi.stubEnv により DEV=true/false の両経路を検証済みだが、import.meta.env.DEV 条件の網羅を mutator が計測できないため受け入れる",
+    "where": "src/main.tsx:22:5 import.meta.env.DEV -> false"
   },
   "1wt6ltvuncd": {
     "reason": "unreachable defensive: status === 'running' の間は start() と reset() がともに ClipsRunActiveError で拒否されるため、listen 解決前の runId !== runSeq 経路は通常操作で到達しない",
@@ -218,6 +254,10 @@
   "21tut3axjyk": {
     "reason": "unreachable defensive: the indicators event list only renders after detection with metadata loaded; even with null metadata an empty array yields position null, identical to the mutant failing to match.",
     "where": "src/screens/IndicatorsScreen.tsx:396:34 [] -> [\"Stryker was here!\"]"
+  },
+  "227atylirzj": {
+    "reason": "equivalent: errorHint は pending かつ error 非 null 時のみ描画され、handleCancel が同時に pending=false と error=null を設定するため setErrorHint(null) 単独の削除は観測されない",
+    "where": "src/components/ConfirmExitModal.tsx:81:5 setErrorHint(null); -> ;"
   },
   "227ep62dlit": {
     "reason": "equivalent: exportStartMs is set in the same batch as START_CLICKED and never reset, so whenever it is null the phase is idle and the `phase !== 'running'` guard in ExportScreen's elapsed-tick effect returns anyway.",
@@ -243,6 +283,14 @@
     "reason": "equivalent mutants: empty input and d==1.2 are unobservable (1.2 is not representable in binary, so < and <= classify identically)",
     "where": "src/utils/brightness.ts:97:9 distFromEdge < 1.2 -> distFromEdge <= 1.2"
   },
+  "25nshqvzp23": {
+    "reason": "uninstrumentable: main.test.tsx で vi.stubEnv により PROD=true/false の両経路を検証済みだが、import.meta.env.PROD 条件の網羅を mutator が計測できないため受け入れる",
+    "where": "src/main.tsx:11:5 import.meta.env.PROD -> true"
+  },
+  "25pgw7jqx29": {
+    "reason": "equivalent: result が空配列のときにガードを素通りしても result[0].file_path が try/catch 内で例外になりプレースホルダ描画のまま変化しない",
+    "where": "src/components/MatchThumb.tsx:72:13 result.length > 0 -> result.length >= 0"
+  },
   "26c7ypuwobp": {
     "reason": "equivalent: openFolderErrorHint renders only inside the `completed && openFolderError` branch and every catch writes error and hint together, so clearing only the hint in handleOpenFolder is unobservable.",
     "where": "src/screens/ExportScreen.tsx:486:5 setOpenFolderErrorHint(null); -> ;"
@@ -254,6 +302,10 @@
   "2731zmdo5ws": {
     "reason": "equivalent: sec step values are +/-1 or +/-10, never 0, so '> 0' and '>= 0' select the same keyHint.",
     "where": "src/screens/PreviewScreen.tsx:807:17 step.value > 0 -> step.value >= 0"
+  },
+  "27k1gy53ext": {
+    "reason": "equivalent: errorHint は error 非 null 時のみ描画され、error を設定する catch 経路が常に setErrorHint(errorState.hint) で上書きするため setErrorHint(null) 単独の削除は観測されない",
+    "where": "src/components/ConfirmExitModal.tsx:66:5 setErrorHint(null); -> ;"
   },
   "27sg213xfdu": {
     "reason": "unreachable: 早期 return 節に入るのは !v || !dragStart || !dragCur のときだけだが、dragStart / dragCur / dragRect は mousedown ハンドラで同時に設定され、drag 終了・キャンセルで同時にクリアされるため 3 つとも既に null。setX(null) は no-op で return だけが効く。#1180 はこの箇所を「残す」に分類している（削除予定ではない）",
@@ -294,6 +346,14 @@
   "2b26pn8jggd": {
     "reason": "equivalent: React list reconciliation key is not exposed in the DOM or observable behavior",
     "where": "src/screens/ClipsScreen.tsx:984:28 `${failure.matchIndex}-${index}` -> ``"
+  },
+  "2b775jvy30r": {
+    "reason": "unreachable defensive: Issue 本文コピーのボタンは disabled={copyBodyBusy} のため、処理中に onClick ハンドラが呼ばれる経路は UI 上で到達しない",
+    "where": "src/components/ErrorModal.tsx:106:9 copyBodyBusy -> false"
+  },
+  "2c592kfnb03": {
+    "reason": "equivalent: useCallback の依存配列へ定数文字列を入れても参照値は不変のため再生成タイミングは変わらない",
+    "where": "src/components/ConfirmExitModal.tsx:49:6 [] -> [\"Stryker was here!\"]"
   },
   "2c59btghhox": {
     "reason": "equivalent mutants: empty input and d==1.2 are unobservable (1.2 is not representable in binary, so < and <= classify identically)",
@@ -371,6 +431,10 @@
     "reason": "unreachable: the only caller is the start button, which is disabled when !videoSource (both its disabled prop and handler guard); React never dispatches onClick for a disabled button.",
     "where": "src/screens/ExportScreen.tsx:377:9 !videoSource -> false"
   },
+  "9v5mrlgqjy": {
+    "reason": "equivalent: selectedMatchIndex は number | null であり空文字列にならないため、React key のフォールバック値を 'none' から '' へ変えてもどの試合番号とも衝突しない",
+    "where": "src/App.tsx:44:55 'none' -> ''"
+  },
   "argscejppv": {
     "reason": "equivalent: getFrameDims は両次元が正のときだけ実寸を返し、消費者はいずれも frameW > 0 && frameH > 0 を再テストする。getFrameDims の出力は「両方 0 か両方正」しかないため、片側の緩和や && -> || は同じ分岐になる",
     "where": "src/screens/MinimapScreen.tsx:299:9 frameW > 0 -> frameW >= 0"
@@ -394,6 +458,10 @@
   "eios313dhe": {
     "reason": "HTML select の先頭 option が 'original' のため、空文字を指定しても表示値・DOM value とも 'original' に解決される equivalent mutant",
     "where": "src/screens/ClipsScreen.tsx:878:47 'original' -> ''"
+  },
+  "ekvz6n0jpc": {
+    "reason": "uninstrumentable: main.test.tsx で vi.stubEnv により PROD=true/false の両経路を検証済みだが、import.meta.env.PROD 条件の網羅を mutator が計測できないため受け入れる",
+    "where": "src/main.tsx:11:5 import.meta.env.PROD -> false"
   },
   "exfdw6n4hc": {
     "reason": "equivalent: adjacent intervals split vs merged yield the same total length",
@@ -467,6 +535,10 @@
     "reason": "equivalent: the reason is used only when the wrapped control is disabled. When boundaryValid is false the control is already disabled via applyDisabled with the same text; when true the reason is unused.",
     "where": "src/screens/PreviewScreen.tsx:666:9 !boundaryValid -> true"
   },
+  "pklvkn0tsx": {
+    "reason": "uninstrumentable: main.test.tsx で vi.stubEnv により DEV=true/false の両経路を検証済みだが、import.meta.env.DEV 条件の網羅を mutator が計測できないため受け入れる",
+    "where": "src/main.tsx:22:5 import.meta.env.DEV -> true"
+  },
   "pv98qg110v": {
     "reason": "equivalent: this ?? default is unreachable - the parsed ingresses (`load` / `loadDraft` / `reloadFromDisk` / `refreshFromDiskPreservingEdits` call `MetadataSchema.parse`) require the field via `SystemInfoSchema`, and the only unparsed ingress (`loadSample`) loads `sampleMetadata`, which carries no `system_info`, so ExportScreen's `if (!metadata)` early return returns before the field is read.",
     "where": "src/screens/ExportScreen.tsx:208:81 'intel' -> ''"
@@ -478,6 +550,10 @@
   "r1u7mjqsx6": {
     "reason": "equivalent: in computeRepresentativeMap, the second loop skips candidates missing from windows, so inserting a windowless candidate into keyToFirst in the first loop cannot affect the returned map when planGroups only groups windowed candidates.",
     "where": "src/utils/clipsHelpers.ts:267:9 !windows.has(candidate.position) -> false"
+  },
+  "rydd9fi66a": {
+    "reason": "equivalent: useCallback の依存配列へ定数文字列を入れても参照値は不変のため再生成タイミングは変わらない",
+    "where": "src/components/ConfirmExitModal.tsx:76:6 [] -> [\"Stryker was here!\"]"
   },
   "sk6st2bovw": {
     "reason": "equivalent: splitOverlapBoundary returns null for non-overlapping pairs because validLow >= overlapStartC > overlapEndC >= validHigh.",
