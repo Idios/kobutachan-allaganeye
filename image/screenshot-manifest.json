@@ -46,7 +46,7 @@
     {
       "file": "08-clips.png",
       "screen": "clips",
-      "sha256": "c669cf7fe57e434eda95e4fd26d09a12abe006d883cec7a527d05b9f9f40998a"
+      "sha256": "addc481d4232abd623200604cdb64f9e676843c9f461981016acf06469a4eb1f"
     }
   ],
   "sources": [
@@ -67,7 +67,7 @@
     "gui/src/types/metadata.ts",
     "gui/src/utils/**/*"
   ],
-  "sources_sha256": "e13d1ff3abb19610de8e0c8df5913b2c9c0b686717afc43255e02ee21895aa6b",
+  "sources_sha256": "a52790ee60e0c8a8c5982a250085ba9de15b763d5fdcc409e3ed1d066a838132",
   "notes": {
     "gui/src/types/metadata.generated.ts": "型定義のみの生成物 (gui/scripts/generate-ts.mjs)。TS の型は build で消えるため描画結果に影響しない。schema 変更のたびに撮り直しを要求しないよう exclude する。",
     "gui/src/types/tauri-bindings.generated.ts": "tauri-specta が生成する Tauri IPC 型・invoke ラッパー (gui/src-tauri/src 由来)。画面描画に直接影響しないため、metadata.generated.ts と同様に exclude する。",
