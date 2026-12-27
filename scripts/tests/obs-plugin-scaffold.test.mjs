@@ -78,6 +78,7 @@ test('obs-plugin/CMakeLists.txt derives version from manifest.json and targets C
   assert.match(cmake, /obs-frontend-api\.lib/);
   assert.match(cmake, /\$\{RUST_CORE_LIB\}/);
   assert.match(cmake, /\/utf-8\s+\/W4/);
+  assert.match(cmake, /\bsynchronization\b/);
   assert.doesNotMatch(cmake, /\bpoc\b/i);
 });
 

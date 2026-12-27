@@ -57,6 +57,7 @@ if(MSVC)
     ntdll
     advapi32
     shell32
+    synchronization
   )
 endif()
 
