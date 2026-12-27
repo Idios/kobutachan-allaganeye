@@ -603,16 +603,31 @@ jobs:
           }
           New-Item -ItemType Directory -Force -Path $configDir | Out-Null
           [System.IO.File]::WriteAllText($configFile, '{"codec":"copy"}', [System.Text.UTF8Encoding]::new($false))
-          $rcUninstKeep = Invoke-TimedProcess -FilePath (Join-Path $installDir 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
-          if ($rcUninstKeep -ne 0) { throw "Silent uninstall (keep config) failed ($rcUninstKeep)" }
+          $uninstKeepLog = Join-Path $env:RUNNER_TEMP 'ae-uninst-keep.log'
+          $uninstDelLog = Join-Path $env:RUNNER_TEMP 'ae-uninst-del.log'
+          $rcUninstKeep = Invoke-TimedProcess -FilePath (Join-Path $installDir 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$uninstKeepLog")
+          if ($rcUninstKeep -ne 0) {
+            if (Test-Path -LiteralPath $uninstKeepLog) { Get-Content -LiteralPath $uninstKeepLog | Out-Host }
+            throw "Silent uninstall (keep config) failed ($rcUninstKeep)"
+          }
           Wait-DirRemoved -DirPath $installDir
-          if (-not (Test-Path -LiteralPath $configFile)) { throw 'config.json was unexpectedly deleted on default silent uninstall' }
+          if (-not (Test-Path -LiteralPath $configFile)) {
+            if (Test-Path -LiteralPath $uninstKeepLog) { Get-Content -LiteralPath $uninstKeepLog | Out-Host }
+            throw 'config.json was unexpectedly deleted on default silent uninstall'
+          }
           $rc2 = Invoke-TimedProcess -FilePath $installer -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
           if ($rc2 -ne 0) { throw "Second silent install failed ($rc2)" }
-          $rcUninstDel = Invoke-TimedProcess -FilePath (Join-Path $installDir 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/DELETECONFIG=1')
-          if ($rcUninstDel -ne 0) { throw "Silent uninstall (/DELETECONFIG=1) failed ($rcUninstDel)" }
+          $rcUninstDel = Invoke-TimedProcess -FilePath (Join-Path $installDir 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/DELETECONFIG=1', "/LOG=$uninstDelLog")
+          if ($rcUninstDel -ne 0) {
+            if (Test-Path -LiteralPath $uninstDelLog) { Get-Content -LiteralPath $uninstDelLog | Out-Host }
+            throw "Silent uninstall (/DELETECONFIG=1) failed ($rcUninstDel)"
+          }
           Wait-DirRemoved -DirPath $installDir
-          if (Test-Path -LiteralPath $configDir) { throw "config dir still exists after /DELETECONFIG=1: $configDir" }
+          if (Test-Path -LiteralPath $configDir) {
+            if (Test-Path -LiteralPath $uninstDelLog) { Get-Content -LiteralPath $uninstDelLog | Out-Host }
+            Get-ChildItem -LiteralPath $configDir -Force -ErrorAction SilentlyContinue | Out-Host
+            throw "config dir still exists after /DELETECONFIG=1: $configDir"
+          }
 
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))

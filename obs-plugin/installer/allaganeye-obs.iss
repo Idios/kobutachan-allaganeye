@@ -68,6 +68,7 @@ end;
 function HasDeleteConfigParam(): Boolean;
 var
   I: Integer;
+  Padded: String;
 begin
   Result := False;
   for I := 1 to ParamCount do
@@ -78,6 +79,8 @@ begin
       exit;
     end;
   end;
+  Padded := ' ' + UpperCase(GetCmdTail) + ' ';
+  Result := (Pos(' /DELETECONFIG=1 ', Padded) > 0) or (Pos(' "/DELETECONFIG=1" ', Padded) > 0);
 end;
 
 function InitializeSetup(): Boolean;
@@ -122,10 +125,11 @@ var
   ConfigFile: String;
   ShouldDelete: Boolean;
 begin
-  if CurUninstallStep = usPostUninstall then
+  if CurUninstallStep = usUninstall then
   begin
     ConfigDir := ExpandConstant('{userappdata}\obs-studio\plugin_config\{#MyPluginId}');
     ConfigFile := ConfigDir + '\config.json';
+    Log('AE uninstall check: cmdtail=' + GetCmdTail + ' silent=' + IntToStr(Ord(UninstallSilent())) + ' file=' + ConfigFile + ' exists=' + IntToStr(Ord(FileExists(ConfigFile))));
     if FileExists(ConfigFile) then
     begin
       if UninstallSilent() then
@@ -140,10 +144,11 @@ begin
           MB_YESNO or MB_DEFBUTTON2
         ) = IDYES);
       end;
+      Log('AE uninstall ShouldDelete=' + IntToStr(Ord(ShouldDelete)));
       if ShouldDelete then
       begin
-        DeleteFile(ConfigFile);
-        RemoveDir(ConfigDir);
+        Log('AE DeleteFile=' + IntToStr(Ord(DeleteFile(ConfigFile))));
+        Log('AE RemoveDir=' + IntToStr(Ord(RemoveDir(ConfigDir))));
       end;
     end;
   end;
