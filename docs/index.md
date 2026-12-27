@@ -8,6 +8,7 @@ Allagan Eye の公開ドキュメント索引です。リポジトリ内の Mark
 ## はじめに
 
 - [Quick Start Guide](quickstart.md) — Portable ZIP の展開、GUI / D&D の使い方、SmartScreen 警告への対処
+- [OBS プラグイン導入ガイド](obs-plugin-guide.md) — OBS Studio 33 以降向けプラグインの導入・使い方・アンインストール
 - [パラメータ調整ガイド](tuning-guide.md) — 試合分割がうまくいかないときの調整
 - [バグ報告ガイド](bug-report-guide.md) — Issue の書き方、動画添付時のプライバシー配慮
 - [Developer Setup Guide](developer-setup.md) — ソースから CLI / GUI を起動する
@@ -35,6 +36,7 @@ Allagan Eye の公開ドキュメント索引です。リポジトリ内の Mark
 
 - [GUI 開発ガイド](gui-development.md) — Tauri / React / Vite の開発手順
 - [WSL GUI E2E テスト](wsl-gui-test.md) — WSL2 + Xvfb + WebDriver のヘッドレス GUI テストとクリーンアップ
+- [OBS プラグイン自動 E2E テスト](obs-e2e-test.md) — Portable OBS 33.0.3 を使った Tier 3 自動 E2E（G12）
 - [テスト実行ガイド](testing-guide.md) — cargo nextest / node --test / vitest / mutation testing
 - [コーディング規約](coding-conventions.md) — 命名、テスト配置、ドキュメント SSoT
 - [L2 ワークフロー](l2-workflow.md) — issue / PR / レビューの運用

@@ -90,7 +90,8 @@ ZIP をデスクトップなどに展開<br/>
 </table>
 
 <p align="center">
-<sub>出力先: D&amp;D 時は <code>allaganeye-*\output\</code>、GUI 時は画面上で指定（既定は動画と同じフォルダ）。&nbsp;&nbsp;◆&nbsp;&nbsp;詳細手順は <a href="docs/quickstart.md">Quick Start Guide</a> へ。</sub>
+<sub>出力先: D&amp;D 時は <code>allaganeye-*\output\</code>、GUI 時は画面上で指定（既定は動画と同じフォルダ）。&nbsp;&nbsp;◆&nbsp;&nbsp;詳細手順は <a href="docs/quickstart.md">Quick Start Guide</a> へ。</sub><br/>
+<sub><b>OBS Studio 33 以降向けプラグイン</b>（<code>allaganeye-obs-plugin-*-windows-installer.exe</code> / <code>.zip</code>）を使う場合は <a href="docs/obs-plugin-guide.md">OBS プラグイン導入ガイド</a> を参照。</sub>
 </p>
 
 > [!WARNING]
@@ -378,6 +379,7 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 | | |
 | --- | --- |
 | 📖 | [**Quick Start Guide**](docs/quickstart.md)<br/><sub>Portable ZIP の使い方・SmartScreen 警告・トラブルシュート</sub> |
+| 🎥 | [**OBS プラグイン導入ガイド**](docs/obs-plugin-guide.md)<br/><sub>OBS Studio 33 以降での導入・常駐ドック設定・アンインストール</sub> |
 | 🎚️ | [**パラメータ調整ガイド**](docs/tuning-guide.md)<br/><sub>分割結果が期待と異なるときのチューニング</sub> |
 | 🐛 | [**バグ報告ガイド**](docs/bug-report-guide.md)<br/><sub>Issue の書き方とログ添付</sub> |
 | 🌐 | [**公開ドキュメントサイト**](https://idios.github.io/kobutachan-allaganeye/)<br/><sub>ブラウザで読めるドキュメント索引</sub> |
@@ -409,7 +411,7 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 | **CLI / API** | [CLI コマンド仕様](docs/cli-spec.md) · [metadata.json 仕様](docs/metadata-spec.md) · [出力仕様マトリクス](docs/output-spec.md) |
 | **設計** | [システム設計概要](docs/design-overview.md) · [動画処理設計](docs/video-processing.md) · [スコアバー検出設計](docs/scorebar-detection-design.md) |
 | **リリース** | [リリース戦略・手順](docs/release-process.md) · [バージョニング](docs/versioning.md) |
-| **品質** | [テストガイド](docs/testing-guide.md) · [L1 品質基準](docs/l1-quality-criteria.md) · [L2 E2E チェックリスト](docs/l2-e2e-checklist.md) |
+| **品質** | [テストガイド](docs/testing-guide.md) · [L1 品質基準](docs/l1-quality-criteria.md) · [L2 E2E チェックリスト](docs/l2-e2e-checklist.md) · [OBS プラグイン自動 E2E](docs/obs-e2e-test.md) |
 | **その他** | [コーディング規約](docs/coding-conventions.md) · [a11y ポリシー](docs/a11y-policy.md) · [ベンチマーク](docs/benchmarks.md) |
 
 </details>

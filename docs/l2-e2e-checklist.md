@@ -331,6 +331,29 @@ L2 (v0.2.0) の 2 スコープ (`l2a-gui` / `l2b-installer`) が合流したリ�
 - [ ] `logs/qa/v0.2.0/` 配下に screenshot + evidence log が保存される
 - [ ] T1.6 合計時間差分 ≤ 1s
 
+## §6.5 v0.5.0 L5 OBS プラグイン手動検証（M8 / M9）
+
+`v0.5.0` の別配布 OBS プラグイン（`#1107`）は、Windows 実機で以下の `M8` / `M9` を実施する。手順の詳細は [OBS プラグイン導入ガイド](obs-plugin-guide.md) を参照する。
+
+### M8: 別配布 2 アセットの導入・完全削除二段 smoke
+
+- [ ] **通常版 OBS 向けインストーラ `.exe`（`allaganeye-obs-plugin-v<version>-windows-installer.exe`）**:
+  - OBS Studio 33 起動中に実行すると導入が阻止される
+  - SmartScreen（「詳細情報」→「実行」）と UAC 承認後に `C:\ProgramData\obs-studio\plugins\allaganeye-obs\` へ配置される
+  - OBS 33 を起動すると「ドック」→「Allagan Eye」が表示され、OBS ログに `[allaganeye-obs] loaded` が記録される
+  - OBS 33 起動中に Windows「設定 → アプリ」からアンインストールすると削除が阻止される
+  - OBS 33 終了後にアンインストールすると配置フォルダ配下が残骸ゼロで削除され、`config.json` の残置 / 削除を選択できる
+- [ ] **Portable 版 OBS 向け `.zip`（`allaganeye-obs-plugin-v<version>-windows.zip`）**:
+  - ZIP のプロパティ「許可する」→ 展開 → `<OBS フォルダ>\plugins\allaganeye-obs\` 配置で OBS 33 に読み込まれる
+  - 配置フォルダの削除だけでアンインストールが完了し、レジストリへの書き込みが残らない
+
+### M9: 実機 OBS Studio 33 通し録画検証
+
+- [ ] 使用した OBS Studio のバージョンを明記する
+- [ ] 案 3b（既定）で実録画を実施し、録画停止後に試合分割（任意で `clips` / `minimap`）が自動完了し、録画フレームドロップ 0 を確認する
+- [ ] 出力された `<録画名>_allaganeye\metadata.json` を `allaganeye-gui.exe` で読み込み、試合境界・設定・出力結果が GUI / CLI と一致することを確認する
+- [ ] ドック画面の実機スクリーンショット（通常状態 / 設定展開状態）を撮影し、`docs/obs-plugin-guide.md` への添付可否を確認する
+
 ## §7 CI 自動化方針
 
 ### 現行方針 (v0.4.0 以降)
@@ -384,6 +407,8 @@ L2 (v0.2.0) の 2 スコープ (`l2a-gui` / `l2b-installer`) が合流したリ�
 - [`docs/wsl-gui-test.md`](./wsl-gui-test.md) — GUI 評価の標準機構 (WSL2 + Xvfb + WebDriver) の手順・クリーンアップ
 - skill [`gui-eval`](../.agents/skills/gui-eval/SKILL.md) — GUI 評価の運用
 - [`docs/gui-development.md`](./gui-development.md) — GUI 開発ガイド (CI 構成)
+- [`docs/obs-plugin-guide.md`](./obs-plugin-guide.md) — OBS プラグイン導入ガイド（M8 / M9 参照先）
+- [`docs/obs-e2e-test.md`](./obs-e2e-test.md) — Portable OBS 33.0.3 自動 E2E 手順（G12）
 - [`docs/release-process.md` §94 v0.2.0 (L2: GUI サポート + ゼロ環境構築配布) 固有項目](./release-process.md#v020-l2-gui-サポート--ゼロ環境構築配布-固有項目) — 本 doc を必須参照
 - [`docs/l2-workflow.md` §実機検証 trigger 表](./l2-workflow.md) — 実機検証ルール
 - [`docs/ui-architecture.md` §5 preview](./ui-architecture.md#5-各画面の-phase-state) — preview 画面の状態機械

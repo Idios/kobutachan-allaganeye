@@ -32,8 +32,8 @@ Allagan Eye は FF14 フロントラインの長時間録画動画を段階的�
 │  出力: events[] / クリップ mp4（clips、#1130）       │
 ├─────────────────────────────────────────────────┤
 │  L5: Rust 一本化 (#1277) + OBS 統合 (#1107)          │
-│  目的: Rust コア/CLI 一本化と OBS 上の作業完結       │
-│  処理: Rust コア一本化 + OBS から操作                │
+│  状態: 実装済み / 0.5.0（OBS 33 以降向け別配布）      │
+│  処理: Rust コア一本化 + OBS 常駐ドック完結           │
 ├─────────────────────────────────────────────────┤
 │  L6 (former L4): 価値評価（0.4.0 実装済み）          │
 │  入力: L4 のイベントデータ                         │
@@ -51,7 +51,7 @@ Allagan Eye は FF14 フロントラインの長時間録画動画を段階的�
 └─────────────────────────────────────────────────┘
 ```
 
-> L8 (former L6) は暫定計画。レイヤー番号の変遷（L5 = OBS プラグイン挿入に伴う繰り下げ）は `AGENTS.md` §段階的アーキテクチャ、リリース割当は `docs/release-process.md`、Rust 一本化設計は [`2026-12-20-rust-core-cli-unification-design.md`](superpowers/specs/2026-12-20-rust-core-cli-unification-design.md)、L5 OBS 33 プラグイン統合設計は [`2026-12-27-l5-obs-integration-design.md`](superpowers/specs/2026-12-27-l5-obs-integration-design.md) を参照。
+> L8 (former L6) は暫定計画。レイヤー番号の変遷（L5 = OBS プラグイン挿入に伴う繰り下げ）は `AGENTS.md` §段階的アーキテクチャ、リリース割当は `docs/release-process.md`、Rust 一本化設計は [`2026-12-20-rust-core-cli-unification-design.md`](superpowers/specs/2026-12-20-rust-core-cli-unification-design.md)、L5 OBS 33 プラグイン統合設計は [`2026-12-27-l5-obs-integration-design.md`](superpowers/specs/2026-12-27-l5-obs-integration-design.md)、利用手順は [obs-plugin-guide.md](obs-plugin-guide.md) を参照。
 
 ## L1: 試合分割の設計
 
