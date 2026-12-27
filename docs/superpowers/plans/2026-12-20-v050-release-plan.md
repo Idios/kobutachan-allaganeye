@@ -115,7 +115,7 @@
 | 2026-12-27 | PR 4-3 実装 | Tier 3 Portable OBS `33.0.3` 自動 E2E ハーネス `scripts/obs-e2e.mjs`（Node.js 22 組込み `WebSocket` のみ・ゼロ Python・全 7 シナリオ・spec §3.5 リトライ/起動設定反映）・`scripts/tests/obs-e2e.test.mjs`・`docs/obs-e2e-test.md` を追加し、`.github/workflows/ci.yml` に `obs-plugin-windows`（CMake MSVC `/W4` ビルド + `windows-latest` `--probe-startup` 実測）を追加した。あわせて `wsl-gui-docs-drift.test.mjs` の波及で `docs/gui-development.md` の CI ジョブ表（17 → 18 ジョブ）を同期した。`CI/obs-plugin-windows` 初回実行で Rust `std::sync`（futex / `Condvar`）が参照する `__imp_WaitOnAddress`・`__imp_WakeByAddressSingle`・`__imp_WakeByAddressAll` のリンク失敗を検出したため、`obs-plugin/CMakeLists.txt` の `if(MSVC)` リンクライブラリへ `synchronization` を追加し、`scripts/tests/obs-plugin-scaffold.test.mjs` へ pin テストを追加した。再実行（run `52061560390` / job `160975551892`）で DLL ビルド・リンクは成功したが、`--probe-startup` は 40 秒経過後に `obs-websocket` 接続タイムアウト（`exitInfo=null`）で exit 1 となったため、CI から `--probe-startup`（および未使用の `actions/setup-node@v7`）を削除して MSVC `/W4` ビルド検証のみ残し、実 OBS 起動・全 7 シナリオ検証は spec §6.2 どおり Windows ローカル必須ゲート `G12` に固定した。さらに、別セッションの OBS 起動中に単一起動ダイアログで止まらず実行できるよう、`scripts/obs-e2e.mjs` に `buildObsLaunchArgs()`（`--multi` 追加）と単体テスト、`docs/obs-e2e-test.md` の二重起動・競合注意点を追記した。 | `PR 4-3`（`#1380`）マージ済み。 | `done (#1380)` |
 | 2026-12-27 | PR 4-4 分割（規模管理） | 実質対象ファイル数と実質追加行数を 1,000 行以内に保つため、`PR 4-4` を 2 sub-PR へ分割する: `PR 4-4a`（`obs-plugin/installer/allaganeye-obs.iss`・`scripts/build-obs-plugin.ps1`・`scripts/tests/build-obs-plugin.Tests.ps1`・`scripts/check-version-consistency.mjs` `.iss` パーサ / `docs/versioning.md`・`.github/workflows/release{,-build,-publish}.yml`）および `PR 4-4b`（公開 `docs/obs-plugin-guide.md` と `README.md`・`docs/quickstart.md`・`docs/index.md`・`docs/system-architecture.md`・`docs/release-process.md`・`docs/l2-e2e-checklist.md`・`docs/spec-index.md`・`docs/design-overview.md`・`AGENTS.md` の 3 層文書同期）。`PR 4-4b` の独立俯瞰レビュー（指摘 7 件: P1=0 / P2=3 / P3=4）で `resolve_effective_mode` 通知条件・`derive_output_dir` 空欄パス・`release-process.md` `workflow_dispatch`/手動ビルド前提・ドック UI ラベル・`add_chapters`/Pass 1 条件・`log_root` 算出元・文章体裁を修正済み（`system-architecture.md` §2.5 の既存履歴行のみ維持）。 | `PR 4-4a`（`#1381`）および `PR 4-4b`（`#1382`）マージ済み。 | `done (#1381–#1382)` |
 | 2026-12-27 | PR 5-1 分割（`#1230`、Idios 承認） | 規模管理（30 ファイル / 1,000 行以内）と層別検証のため、`PR 5-1` を 2 sub-PR へ分割する: `PR 5-1a`（`#1383` マージ済み、`crates/` + `gui/src-tauri/` — AC-1 中断時 `.allaganeye-part.*` 即時削除・`partial` wire イベント・Windows 共有違反保護テスト、AC-3 `ExportProgress.hint` と `format_wire_error` 日本語化基盤、`os-docs-01`、`runner-06 (ae-eval4 & ae-eval6)`、`clip-plan-06`、`differential-03`/`adversarial-08` `split_overlaps` 最適化、`differential-11` Rust 側自ユニット core 検査）および `PR 5-1b`（`#1384` マージ済み、`gui/src/` + WSL E2E + docs + `CHANGELOG.md` `#1106` `2-10` + `#1230` 棚卸しコメント — AC-2 ハイライトあり時 `--rank` 統一と `ClipRangeView` 代表 1 件集約、`N18`/`gui-flows-05`、失敗一覧の行対応、`differential-02`/`04`/`11`、`N17`、`gui-flows-06`、`runner-06` GUI 鏡）。`gui-clips#4` と `compat-scale#8,#9` は原本喪失・Rust 一本化後のため棚卸し記録のみとする。 | `PR 5-1a`（`#1383`）・`PR 5-1b`（`#1384`）マージ済み。`close-issue` で `#1230` をクローズ（`docs-checks-08` → `#1280`、`clipWindow.test.ts` 任意乱数拡張 → `#1281` へ移管）。 | `done (#1383–#1384)` |
-| 2026-12-27 | PR 5-2 設計確定（`#1228`、Idios 承認 A1〜A4） | 出力プリセット 6 種（`copy`/`h264`/`youtube`/`x`/`discord`/`shorts` 縦長 9:16 ぼかしレターボックス）、結合順既定 `chronological`（`--digest-order chronological\|score`）、既存 `allaganeye clips` への `--digest`（既定は結合 1 本のみ、`--keep-clips` で個別保持）・`--digest-name`・`--preset` 追加、GUI `ClipsScreen` の「形式」統合とダイジェストボタン追加を確定した。2 段構成（Stage 1 並列セグメント生成 → Stage 2 concat demuxer 無劣化結合）を採用し、`PR 5-2` を `5-2a`（設計 spec）/ `5-2b`（Rust コア・CLI）/ `5-2c`（Tauri・GUI・E2E）の 3 sub-PR へ分割する。 | `PR 5-2a`（`docs/superpowers/specs/2026-12-27-highlight-digest-presets-design.md`）を作成する。 | `in-progress` |
+| 2026-12-27 | PR 5-2 設計確定（`#1228`、Idios 承認 A1〜A4） | プラットフォーム別プリセット（`--preset`）を廃止し、既存の `--codec copy\|h264` を主軸に `--resolution` 4 択（`original` / `1080p` / `720p` / `1080x1920` 縦長 9:16 上下ぼかし）と `--fps` 3 択（`original` / `60` / `30`）を追加する設計へ改訂した（画質・音声は既存の `H264Encoder::quality_args()` と `-c:a copy` を維持し、ビットレート・画質上書きオプションは設けない）。結合順既定 `chronological`（`--digest-order chronological\|score`）、既存 `allaganeye clips` への `--digest`（既定は結合 1 本のみ、`--keep-clips` で個別保持）・`--digest-name` 追加、GUI `ClipsScreen` の `h264` 時のみ有効な解像度/fps 選択とダイジェスト操作行追加を確定し、2 段構成（Stage 1 並列セグメント生成 → Stage 2 concat demuxer 無劣化結合）のまま `5-2a`（設計 spec）/ `5-2b`（Rust コア・CLI）/ `5-2c`（Tauri・GUI・E2E）の 3 sub-PR へ分割する。 | `PR 5-2a`（`docs/superpowers/specs/2026-12-27-highlight-digest-presets-design.md`）を更新して PR `#1385` の承認を待つ。 | `in-progress` |
 
 ---
 
@@ -124,7 +124,7 @@
 | ID | 論点 | 確定内容 |
 | --- | --- | --- |
 | D1 | `0.5.0` の主テーマと順序 | `#1277`（Rust 化本実装: `lib.rs` 分割・コア/CLI 一本化・製品 Python/PyInstaller 廃止）を先行完遂し、続けて `#1107`（L5 OBS 統合）を実装して両方を `0.5.0` に含める |
-| D2 | ハイライト拡張と繰り越し | 現役の `#1228`（ダイジェスト結合・出力プリセット・MoviePy 不採用で FFmpeg 一本化）と `#1230`（PR #1229 外部レビュー繰り越し、`deferred` 解除対象）を `0.5.0` に含め、`#1162`・`#136`・`#137` は `deferred` を維持する |
+| D2 | ハイライト拡張と繰り越し | 現役の `#1228`（ダイジェスト結合・解像度 / fps 出力オプション・MoviePy 不採用で FFmpeg 一本化）と `#1230`（PR #1229 外部レビュー繰り越し、`deferred` 解除対象）を `0.5.0` に含め、`#1162`・`#136`・`#137` は `deferred` を維持する |
 | D3 | Phase 0 キックオフ整備 | 陳腐化 L3 旧案（`#480`/`#809`/`#866`/`#867`/`#753`）整理、`#1230` active 化、`#957`/`#951`/`#975` ラベル・状態整合、常設メンテナンス親 issue 3 本（`docs`/`gui`/`cli`）の起票、残余 `deferred` 26 件の鮮度一覧化を Iron Law 2 事前確認を経て実施する |
 | D4 | OSS 最新化・代替採用 | §4 の一次実測値に基づき、Phase 0・Phase 2・Phase 3 で更新と代替移行を実施する（着手直前にレジストリを再確認する） |
 | D5 | Python = Oracle テスト移行 | Phase 1〜PR 3-7 は `allaganeye/` を仕様凍結した Oracle として保持し、§5 の 4 層無退行ゲートと Rust テスト堅牢化クレート群で退行を遮断する |
@@ -153,7 +153,7 @@
 
 | 区分 | 件数 | 対象 issue | `v0.5.0` での処置 |
 | --- | --- | --- | --- |
-| `0.5.0` 主対象（設計・実装） | 4 | `#1277`（Rust 化）、`#1107`（L5 OBS 統合）、`#1228`（ダイジェスト結合・出力プリセット・MoviePy 比較）、`#1230`（PR #1229 外部レビュー繰り越し、`deferred` 解除対象） | Phase 1〜5 で設計承認・実装・実機検証まで完了させる |
+| `0.5.0` 主対象（設計・実装） | 4 | `#1277`（Rust 化）、`#1107`（L5 OBS 統合）、`#1228`（ダイジェスト結合・解像度 / fps 出力オプション・MoviePy 比較）、`#1230`（PR #1229 外部レビュー繰り越し、`deferred` 解除対象） | Phase 1〜5 で設計承認・実装・実機検証まで完了させる |
 | Phase 0 整理・連動対象 | 8 | `#480`・`#809`・`#866`・`#867`・`#753`（L3 旧案）、`#957`（typer 0.26+）・`#951`（cv2 5.x）、`#975`（checker 乖離 8 形） | Phase 0 で Iron Law 2 確認を経て整理する。`#957`・`#951` は PR 3-8 完了時に手動 `close-issue` 候補となる |
 | `deferred` 維持（`0.6.0` / 継続監視） | 26 | `#1162`・`#136`・`#137`・`#1170`・`#968`・`#953`・`#670`・`#921`・`#861`・`#63`・`#28`・`#479`・`#518`・`#125`・`#126`・`#128`〜`#134`・`#139`・`#140`・`#150`・`#152` | Phase 0 で鮮度一覧を親 issue へ記録し、Phase 6（`release` Step 0c）で L8（`0.6.0`）スコープと合わせて再評価する |
 
@@ -180,7 +180,7 @@ flowchart TD
     P4A["Phase 4A: #1107 方式比較 + 録画並行PoC + 実OBS E2E実証"]
     G2{"承認ゲート 2: #1107 方式・MVP・E2E境界承認"}
     P4B["Phase 4B: L5 MVP + Tier 1〜3自動テスト + 別配布ZIP + 導入文書"]
-    P5["Phase 5: #1230 繰り越し改善 + #1228 ダイジェスト/プリセット実装"]
+    P5["Phase 5: #1230 繰り越し改善 + #1228 ダイジェスト / 解像度・fps オプション実装"]
     P6["Phase 6: v0.5.0 最終確認 + ゲート G8〜G12 / M8〜M11 + 出荷"]
 
     P0 --> P1A
@@ -288,7 +288,7 @@ flowchart TB
 - **CLI 契約・スナップショット固定（`assert_cmd 2.2.2` / `predicates 3.1.4` / `insta 1.49.0`）**: 全 8 サブコマンドと `--version` の exit code・エラーメッセージ・JSON Lines wire を固定する。
 - **両輪の差分 mutation testing**: Rust コアは `cargo-mutants 27.1.0`（`--in-diff` + baseline）、GUI TS は `@mizchi/mutator 0.5.9`（各 PR で最終コミット前 1 回台帳更新）でテスト抜けを継続検知する。
 - **高速実行と 0 件実行防止**: `cargo-nextest 0.9.154` と `collect > 0` ガードを運用し、黄金フィクスチャ（`tests/fixtures/oracle/`）を Python 廃止後も恒久資産として保持する。
-- **GUI E2E 拡充**: `scripts/wsl-gui-e2e.sh --workflow` に Rust 切替後フロー・`#1230` 中断後始末・`#1228` ダイジェスト/プリセットのシナリオを追加する。
+- **GUI E2E 拡充**: `scripts/wsl-gui-e2e.sh --workflow` に Rust 切替後フロー・`#1230` 中断後始末・`#1228` ダイジェスト結合 / 解像度・fps オプションのシナリオを追加する。
 
 ---
 
@@ -313,7 +313,7 @@ flowchart TB
 - **Phase 2（PR 2-0a〜2-3）**: `docs/ci-security-audit.md`・`docs/gui-development.md`・`docs/testing-guide.md`・`docs/axum-video-server.md`・`docs/tauri-commands.md`・`docs/l2-workflow.md`（`gui/eslint.config.js` 記述・§path 分類表・§実機検証 trigger 表）・`docs/release-process.md`（`gui-frontend` 説明）・`docs/issue-policy.md`・`docs/versioning.md`・`docs/declaration-catalog.md`・`.agents/skills/review-pr/SKILL.md`（§core 変更対象ファイル）
 - **Phase 3（PR 3-7〜3-8）**: `docs/system-architecture.md`・`docs/developer-setup.md`（FFmpeg 更新手順）・`docs/testing-guide.md`（`win-test-ci-scope` 改訂）・`docs/cli-spec.md`・`docs/video-processing.md`・`AGENTS.md`・`README.md`・`docs/quickstart.md`・同梱 `README.txt`・GitHub Pages・`docs/l2-workflow.md`（WSL2 FFmpeg 前提・schema 編集手順）
 - **Phase 4（PR 4-1〜4-4）**: `docs/superpowers/specs/YYYY-MM-DD-l5-obs-integration-design.md`（新規）、同梱 `README-obs-plugin.txt`（新規）、公開 `docs/obs-plugin-guide.md`（新規・実機スクショ付き）、`docs/obs-e2e-test.md`（新規）、`README.md`・`docs/quickstart.md`・`docs/system-architecture.md`・`docs/release-process.md`・`docs/l2-e2e-checklist.md`・`docs/spec-index.md`・`docs/versioning.md`・GitHub Pages
-- **Phase 5（PR 5-1〜5-2）**: `docs/superpowers/specs/YYYY-MM-DD-highlight-digest-presets-design.md`（新規）、`docs/cli-spec.md`・`docs/output-spec.md`・`docs/ui-interaction-spec.md`・`docs/l2-e2e-checklist.md`・`docs/tuning-guide.md`
+- **Phase 5（PR 5-1〜5-2）**: `docs/superpowers/specs/2026-12-27-highlight-digest-presets-design.md`（新規）、`docs/cli-spec.md`・`docs/output-spec.md`・`docs/ui-interaction-spec.md`・`docs/tauri-commands.md`・`docs/a11y-policy.md`・`docs/l2-e2e-checklist.md`
 - **Phase 6（リリース）**: `CHANGELOG.md`・`docs/release-process.md`（§`v0.5.0 (L5) 固有項目` 恒久化）・`docs/spec-index.md`・常設メンテナンス親 issue (`docs`) 棚卸し・README スクショ確認
 
 ---
@@ -379,10 +379,10 @@ flowchart TB
 - [x] **PR 4-3（`#1380` マージ済み）**: Tier 3 Windows Portable OBS `33.0.3` 自動 E2E ハーネス（`scripts/obs-e2e.mjs`、`masked` ケース・`--multi` 対応・`windows-latest` 起動可否確認込み）と `docs/obs-e2e-test.md` を整備した。
 - [x] **PR 4-4（destructive write boundary audit 必須、`#1381`・`#1382` マージ済み）**: 別配布ビルド 2 アセット（`allaganeye-obs-plugin-v<version>-windows.zip`・`allaganeye-obs-plugin-v<version>-windows-installer.exe`、`scripts/build-obs-plugin.ps1`・`obs-plugin/installer/allaganeye-obs.iss`・`release-build.yml`・`release-publish.yml`・`release.yml`・Pester・Windows CI `ISCC.exe` 導入/削除検証・`integrity-manifest.json`・`scripts/check-version-consistency.mjs` `.iss` パーサ / `docs/versioning.md`）と 3 層導入ドキュメントを整備した。
 
-### Phase 5: `#1230` 繰り越し改善 + `#1228` ダイジェスト結合・出力プリセット（WSL2 + Windows）
+### Phase 5: `#1230` 繰り越し改善 + `#1228` ダイジェスト結合・解像度 / fps 出力オプション（WSL2 + Windows）
 
 - [x] **PR 5-1（`#1230` クローズ済み、`#1383`・`#1384` マージ済み）**: 中断時 `.allaganeye-part.*` 即時削除（Windows 共有違反保護テスト付き）、一括/個別切り抜き重複防止、失敗一覧の行対応と日本語理由/hint、旧評価残件棚卸しを実装・検証し、残件を `#1280`（`docs-checks-08`）・`#1281`（`clipWindow.test.ts` 任意乱数拡張）へ移管した。
-- [ ] **PR 5-2（`#1228`、3 sub-PR 分割）**: `PR 5-2a`（設計 spec [`docs/superpowers/specs/2026-12-27-highlight-digest-presets-design.md`](../specs/2026-12-27-highlight-digest-presets-design.md)）承認後、`PR 5-2b`（Rust コア・CLI・統合テスト・`cli-spec.md`/`output-spec.md`）→ `PR 5-2c`（Tauri・GUI `ClipsScreen`・WSL GUI E2E・doc 同期・mutation 台帳とスクショ更新）を実装し、Phase 6 `M11` で Windows 実動画目視確認を実施する。
+- [ ] **PR 5-2（`#1228`、3 sub-PR 分割）**: `PR 5-2a`（設計 spec [`docs/superpowers/specs/2026-12-27-highlight-digest-presets-design.md`](../specs/2026-12-27-highlight-digest-presets-design.md) — ダイジェスト結合・解像度 / fps オプション）承認後、`PR 5-2b`（Rust コア・CLI・統合テスト・`cli-spec.md`/`output-spec.md`）→ `PR 5-2c`（Tauri・GUI `ClipsScreen`・WSL GUI E2E・doc 同期・mutation 台帳とスクショ更新）を実装し、Phase 6 `M11` で Windows 実動画目視確認を実施する。
 - [ ] **PR 5-3（`#1303`、領域別 sub-PR 分割予定）**: GUI 既存の未処理 mutation サバイバー（`8e9d44a` 時点で `Survived 926` + `NoCoverage 84`、47 ファイル）を `sampleMetadata.ts` 方針確定 → `utils・lib・state・hooks・types` → `components・App・main` → `screens` の領域別 sub-PR へ分割して解消し、未処理 `Survived` 0 件・`NoCoverage` 全件トリアージ済み・`gui/mutation-baseline.json` `FRESH` を達成する。
 
 ### Phase 6: `v0.5.0` 統合検証・リリース出荷（WSL2 + Windows、`release` skill 準拠）
@@ -415,4 +415,4 @@ flowchart TB
 | `M8` | 別配布 OBS プラグイン二段 smoke（通常版向け Inno Setup `.exe` の起動中ブロック・導入・OBS 33 ロード・アンインストール残骸ゼロ・`config.json` 選択削除、および Portable OBS 向け `.zip` 展開・削除） | 公開導入ガイドの手順どおりに導入・完全削除できる |
 | `M9` | 実機 OBS Studio（バージョン明記）での通し検証（録画並行モードまたは案 3b で「録画 → 試合分割 / minimap / KO・ASSIST 切り抜き」） | 録画フレームドロップ 0（または PoC 合意閾値内）、GUI/CLI と設定・出力が同一 |
 | `M10` | `#1230` 中断後始末実機確認（`copy` / `h264` NVENC 書き出し中の中断） | `.allaganeye-part.*` が即時削除され、完了済み MP4 が無傷 |
-| `M11` | `#1228` ダイジェスト結合と各出力プリセットの実動画目視確認 | 再生・音声同期・解像度・ビットレート・尺に破綻なし |
+| `M11` | `#1228` ダイジェスト結合と解像度 / fps 主要組み合わせの実動画目視確認 | 再生・音声同期・解像度・fps・画質・尺に破綻なし |

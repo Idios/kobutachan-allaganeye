@@ -43,7 +43,7 @@
 | [`2026-12-12-l7-scored-highlight-selection-design.md`](superpowers/specs/2026-12-12-l7-scored-highlight-selection-design.md) | [cli-spec.md](cli-spec.md)（`clips --rank/--top/--window`） / [ui-interaction-spec.md](ui-interaction-spec.md) §2.8 |
 | [`2026-12-20-rust-core-cli-unification-design.md`](superpowers/specs/2026-12-20-rust-core-cli-unification-design.md) | [release-process.md](release-process.md) / [design-overview.md](design-overview.md)（`v0.5.0` Rust 一本化 `#1277`、移行台帳は同設計書から参照し、実装完了後に公開 doc へ引き継ぐ） |
 | [`2026-12-27-l5-obs-integration-design.md`](superpowers/specs/2026-12-27-l5-obs-integration-design.md) | [release-process.md](release-process.md) / [design-overview.md](design-overview.md) / [obs-plugin-guide.md](obs-plugin-guide.md) / [obs-e2e-test.md](obs-e2e-test.md) / [system-architecture.md](system-architecture.md)（`v0.5.0` L5 OBS 33 プラグイン統合 `#1107`） |
-| [`2026-12-27-highlight-digest-presets-design.md`](superpowers/specs/2026-12-27-highlight-digest-presets-design.md) | [cli-spec.md](cli-spec.md) / [output-spec.md](output-spec.md) / [ui-interaction-spec.md](ui-interaction-spec.md)（`v0.5.0` ハイライトダイジェスト結合・出力プリセット `#1228`、実装完了後に公開 doc へ引き継ぐ） |
+| [`2026-12-27-highlight-digest-presets-design.md`](superpowers/specs/2026-12-27-highlight-digest-presets-design.md) | [cli-spec.md](cli-spec.md) / [output-spec.md](output-spec.md) / [ui-interaction-spec.md](ui-interaction-spec.md)（`v0.5.0` ハイライトダイジェスト結合・解像度 / fps 出力オプション `#1228`、実装完了後に公開 doc へ引き継ぐ） |
 
 ## 履歴のみ（公開 doc の契約を持たない）
 
