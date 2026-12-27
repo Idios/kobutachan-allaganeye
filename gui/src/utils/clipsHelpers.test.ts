@@ -6,10 +6,14 @@ import {
   buildHighlightScoreMap,
   collectClipCandidates,
   computeRepresentativeMap,
+  describeClipProgress,
   describeEmptyCandidates,
+  effectiveVideoOptions,
   formatClipFailureLine,
   groupClipCandidates,
   isAlreadyExistsError,
+  parseClipFpsCap,
+  parseClipResolution,
   parseGapSafe,
   parseMarginsSafe,
   parseTopCount,
@@ -366,5 +370,50 @@ describe('groupClipCandidates tie-breaking and failure labels (#1230)', () => {
       singleClip: { clipNumber: 3, label: 'ASSIST 00:03:26' },
     });
     expect(formatClipFailureLine(3, '失敗', singleLabels)).toBe('クリップ #3（ASSIST 00:03:26）: 失敗');
+  });
+
+  it('formats match_index 0 as ダイジェスト even when labels contain entry 0 (#1228)', () => {
+    const labels = new Map([[0, 'SHOULD_NOT_BE_USED']]);
+    expect(formatClipFailureLine(0, 'ロックされています', labels)).toBe('ダイジェスト: ロックされています');
+    expect(formatClipFailureLine(0, '結合失敗', new Map())).toBe('ダイジェスト: 結合失敗');
+  });
+});
+
+describe('digest and video option helpers (#1228)', () => {
+  it('describes progress header for null, concat, match_index 0, and regular clips', () => {
+    expect(describeClipProgress(null)).toEqual({ label: '切り抜き中', target: 'clip —' });
+    expect(describeClipProgress({ match_index: 0, stage: 'encoding' })).toEqual({
+      label: 'ダイジェスト結合中',
+      target: 'digest',
+    });
+    expect(describeClipProgress({ match_index: 2, stage: 'concat' })).toEqual({
+      label: 'ダイジェスト結合中',
+      target: 'digest',
+    });
+    expect(describeClipProgress({ match_index: 3, stage: 'encoding' })).toEqual({
+      label: '切り抜き中',
+      target: 'clip 003',
+    });
+  });
+
+  it('omits resolution and fps on copy or original values', () => {
+    expect(effectiveVideoOptions('copy', '1080x1920', '30')).toEqual({});
+    expect(effectiveVideoOptions('h264', 'original', 'original')).toEqual({});
+    expect(effectiveVideoOptions('h264', '1080p', 'original')).toEqual({ resolution: '1080p' });
+    expect(effectiveVideoOptions('h264', 'original', '60')).toEqual({ fps: '60' });
+    expect(effectiveVideoOptions('h264', '720p', '30')).toEqual({ resolution: '720p', fps: '30' });
+  });
+
+  it('parses resolution and fps cap values with original fallback', () => {
+    expect(parseClipResolution('1080p')).toBe('1080p');
+    expect(parseClipResolution('720p')).toBe('720p');
+    expect(parseClipResolution('1080x1920')).toBe('1080x1920');
+    expect(parseClipResolution('original')).toBe('original');
+    expect(parseClipResolution('4k')).toBe('original');
+
+    expect(parseClipFpsCap('60')).toBe('60');
+    expect(parseClipFpsCap('30')).toBe('30');
+    expect(parseClipFpsCap('original')).toBe('original');
+    expect(parseClipFpsCap('120')).toBe('original');
   });
 });

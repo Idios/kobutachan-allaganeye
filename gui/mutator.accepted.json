@@ -183,6 +183,10 @@
     "reason": "equivalent: isTenSec = kind==='sec' && |value|===10. The only rows with |value|===10 are already kind 'sec', so forcing the first operand true yields identical isTenSec for every row.",
     "where": "src/screens/PreviewScreen.tsx:790:28 step.kind === 'sec' -> true"
   },
+  "205bqyqngv9": {
+    "reason": "HTML select の先頭 option が 'original' のため、空文字を指定しても表示値・DOM value とも 'original' に解決される equivalent mutant",
+    "where": "src/screens/ClipsScreen.tsx:860:54 'original' -> ''"
+  },
   "21tut3axjyk": {
     "reason": "unreachable defensive: the indicators event list only renders after detection with metadata loaded; even with null metadata an empty array yields position null, identical to the mutant failing to match.",
     "where": "src/screens/IndicatorsScreen.tsx:396:34 [] -> [\"Stryker was here!\"]"
@@ -346,6 +350,10 @@
   "eibs41tb14": {
     "reason": "brightness は 0.08 / 0.35 / 0.85 の 3 値しか取らず 0.15 と等しくならないため < と <= は同値 (equivalent)",
     "where": "src/components/FrameStrip.tsx:206:33 f.brightness < 0.15 -> f.brightness <= 0.15"
+  },
+  "eios313dhe": {
+    "reason": "HTML select の先頭 option が 'original' のため、空文字を指定しても表示値・DOM value とも 'original' に解決される equivalent mutant",
+    "where": "src/screens/ClipsScreen.tsx:878:47 'original' -> ''"
   },
   "exfdw6n4hc": {
     "reason": "equivalent: adjacent intervals split vs merged yield the same total length",

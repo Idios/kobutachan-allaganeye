@@ -47,6 +47,15 @@
   text-align: left;
 }
 
+.controlField .resolutionSelect {
+  width: 304px;
+}
+
+.controlField select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .controlField input[type='number']:focus,
 .controlField select:focus {
   outline: 1px solid rgba(var(--ae-gold-rgb), 0.7);
@@ -295,6 +304,17 @@
   gap: 8px;
   flex-wrap: wrap;
   margin: 6px 0 2px;
+}
+
+.checkboxLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--ae-font-ui);
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  color: var(--ae-text);
+  cursor: pointer;
 }
 
 .failureList {

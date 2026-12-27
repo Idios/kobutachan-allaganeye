@@ -1,6 +1,7 @@
 /**
  * ClipsScreen 向けの純粋計算・検証ヘルパー。
  */
+import type { ClipFpsCap, ClipResolution } from '../state/clipsStore';
 import type { Highlight, HighlightEvent } from '../types/metadata.generated';
 import { signalLabel } from './signals';
 
@@ -302,8 +303,46 @@ export function formatClipFailureLine(
   message: string,
   labels: ReadonlyMap<number, string>,
 ): string {
+  if (matchIndex === 0) return `ダイジェスト: ${message}`;
   const label = labels.get(matchIndex);
   return label
     ? `クリップ #${matchIndex}（${label}）: ${message}`
     : `クリップ ${matchIndex}: ${message}`;
+}
+
+/** 進捗ヘッダの表示文言を組み立てる（Stage 2 の concat / match_index 0 を区別する）。 */
+export function describeClipProgress(
+  progress: { match_index: number; stage: string } | null,
+): { label: string; target: string } {
+  if (progress === null) return { label: '切り抜き中', target: 'clip —' };
+  if (progress.stage === 'concat' || progress.match_index === 0) {
+    return { label: 'ダイジェスト結合中', target: 'digest' };
+  }
+  return {
+    label: '切り抜き中',
+    target: `clip ${String(progress.match_index).padStart(3, '0')}`,
+  };
+}
+
+/** `codec === 'h264'` かつ `'original'` 以外の解像度・fps 上限だけをリクエストへ含める。 */
+export function effectiveVideoOptions(
+  codec: 'copy' | 'h264',
+  resolution: ClipResolution,
+  fps: ClipFpsCap,
+): { resolution?: ClipResolution; fps?: ClipFpsCap } {
+  if (codec !== 'h264') return {};
+  return {
+    ...(resolution !== 'original' ? { resolution } : {}),
+    ...(fps !== 'original' ? { fps } : {}),
+  };
+}
+
+export function parseClipResolution(value: string): ClipResolution {
+  if (value === '1080p' || value === '720p' || value === '1080x1920') return value;
+  return 'original';
+}
+
+export function parseClipFpsCap(value: string): ClipFpsCap {
+  if (value === '60' || value === '30') return value;
+  return 'original';
 }

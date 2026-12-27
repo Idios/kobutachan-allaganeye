@@ -53,7 +53,7 @@ function listMp4Files(dir) {
 
 function verifyVideoFile(
   filePath,
-  { label, width, height, minDuration = 0, maxDuration = Infinity },
+  { label, codec, width, height, maxFps, minDuration = 0, maxDuration = Infinity },
 ) {
   if (!existsSync(filePath) || !statSync(filePath).isFile()) {
     throw new Error(`${label}: output missing: ${filePath}`);
@@ -68,7 +68,7 @@ function verifyVideoFile(
       '-select_streams',
       'v:0',
       '-show_entries',
-      'stream=codec_name,width,height:format=duration',
+      'stream=codec_name,width,height,r_frame_rate,avg_frame_rate:format=duration',
       '-of',
       'json',
       filePath,
@@ -88,11 +88,26 @@ function verifyVideoFile(
   }
   const stream = data.streams && data.streams[0];
   if (!stream) throw new Error(`${label}: no video stream in ${filePath}`);
+  if (codec && String(stream.codec_name) !== codec) {
+    throw new Error(`${label}: codec ${stream.codec_name} != ${codec}`);
+  }
   if (width && Number(stream.width) !== width) {
     throw new Error(`${label}: width ${stream.width} != ${width}`);
   }
   if (height && Number(stream.height) !== height) {
     throw new Error(`${label}: height ${stream.height} != ${height}`);
+  }
+  const parseRate = (raw) => {
+    const [numStr, denStr = '1'] = String(raw ?? '').split('/', 2);
+    const num = Number(numStr);
+    const den = Number(denStr);
+    return Number.isFinite(num) && Number.isFinite(den) && den > 0 ? num / den : Number.NaN;
+  };
+  const fpsVal = Number.isFinite(parseRate(stream.avg_frame_rate)) && parseRate(stream.avg_frame_rate) > 0
+    ? parseRate(stream.avg_frame_rate)
+    : parseRate(stream.r_frame_rate);
+  if (maxFps && Number.isFinite(fpsVal) && fpsVal > maxFps + 0.5) {
+    throw new Error(`${label}: fps ${fpsVal.toFixed(2)} exceeds cap ${maxFps}`);
   }
   const duration = Number(data.format && data.format.duration);
   if (
@@ -916,9 +931,184 @@ async function main() {
           maxDuration: sourceDuration + 1,
         });
       }
-      const topState = await readScreenState('clips-screen', 'clips-result');
+      // 6) #1228 Digest + h264 resolution/fps options + overwrite retry.
+      const readDigestControls = async () =>
+        JSON.parse(
+          await exec(
+            `const codec = document.querySelector('[data-testid="clips-codec"]');
+             const res = document.querySelector('[data-testid="clips-resolution"]');
+             const fps = document.querySelector('[data-testid="clips-fps"]');
+             return JSON.stringify({
+               codec: codec?.value ?? null,
+               resValue: res?.value ?? null,
+               resDisabled: res?.disabled ?? null,
+               fpsValue: fps?.value ?? null,
+               fpsDisabled: fps?.disabled ?? null,
+               verticalNote: !!document.querySelector('[data-testid="clips-vertical-note"]'),
+               copyNote: !!document.querySelector('[data-testid="clips-copy-note"]'),
+             });`,
+          ),
+        );
+      const initialControls = await readDigestControls();
+      if (
+        initialControls.codec !== 'copy' ||
+        initialControls.resDisabled !== true ||
+        initialControls.resValue !== 'original' ||
+        initialControls.fpsDisabled !== true ||
+        initialControls.fpsValue !== 'original' ||
+        !initialControls.copyNote ||
+        initialControls.verticalNote
+      ) {
+        throw new Error(`unexpected initial video controls: ${JSON.stringify(initialControls)}`);
+      }
+      await setInputValue('[data-testid="clips-codec"]', 'h264');
+      await waitFor('video options enabled on h264', async () => {
+        const c = await readDigestControls();
+        return c.resDisabled === false && c.fpsDisabled === false && !c.copyNote;
+      });
+      await setInputValue('[data-testid="clips-resolution"]', '1080x1920');
+      await setInputValue('[data-testid="clips-fps"]', '30');
+      await waitFor('vertical note shown for 1080x1920', async () => {
+        const c = await readDigestControls();
+        return c.resValue === '1080x1920' && c.fpsValue === '30' && c.verticalNote;
+      });
+      // Toggle copy -> disabled + original, then back to h264 -> restored.
+      await setInputValue('[data-testid="clips-codec"]', 'copy');
+      await waitFor('video options disabled on copy', async () => {
+        const c = await readDigestControls();
+        return c.resDisabled === true && c.resValue === 'original' && c.fpsDisabled === true && c.fpsValue === 'original' && !c.verticalNote;
+      });
+      await setInputValue('[data-testid="clips-codec"]', 'h264');
+      await waitFor('video options restored on h264', async () => {
+        const c = await readDigestControls();
+        return c.resValue === '1080x1920' && c.fpsValue === '30' && c.verticalNote;
+      });
+
+      // Invalid topText must disable digest button too.
+      await setInputValue('[data-testid="clips-top"]', '0');
+      await waitFor('digest button disabled on topError', async () =>
+        exec(
+          "const b = document.querySelector('[data-testid=\"clips-cut-digest\"]'); return !!document.querySelector('[data-testid=\"clips-top-error\"]') && !!b && b.disabled;",
+        ),
+      );
+      await setInputValue('[data-testid="clips-top"]', '2');
+      await waitFor('digest button re-enabled for top 2', async () =>
+        exec(
+          "const b = document.querySelector('[data-testid=\"clips-cut-digest\"]'); return !!b && !b.disabled;",
+        ),
+      );
+
+      for (const topFile of topClipFiles) {
+        rmSync(path.join(clipsDir, topFile));
+      }
+      await setInputValue('[data-testid="clips-digest-order"]', 'chronological');
+      await click('[data-testid="clips-cut-digest"]');
+      await waitFor(
+        'ClipsScreen digest result',
+        async () => {
+          const state = await readScreenState('clips-screen', 'clips-result');
+          if (
+            state.status === 'complete' &&
+            /成功 1/.test(state.extra) &&
+            /失敗 0/.test(state.extra) &&
+            state.extra.includes('digest.mp4')
+          ) {
+            return true;
+          }
+          if (state.status === 'error') {
+            const err = await readScreenState('clips-screen', 'clips-error');
+            throw fatalError(`clips digest failed: ${err.extra || err.text}`);
+          }
+          return false;
+        },
+        120000,
+      );
+      await screenshot('09-clips-digest-completed.png');
+      const digestFiles = listMp4Files(clipsDir);
+      if (digestFiles.length !== 1 || digestFiles[0] !== 'digest.mp4') {
+        throw new Error(`expected only digest.mp4 in ${clipsDir}, got ${JSON.stringify(digestFiles)}`);
+      }
+      const leftoverPartials = readdirSync(clipsDir).filter((n) =>
+        n.startsWith('.allaganeye-part.'),
+      );
+      if (leftoverPartials.length > 0) {
+        throw new Error(`leftover temp files in ${clipsDir}: ${JSON.stringify(leftoverPartials)}`);
+      }
+      const digestPath = path.join(clipsDir, 'digest.mp4');
+      const expectedDigestTotal = metadata.events.reduce((sum, ev) => {
+        const s = Math.max(0, Number(ev.timestamp) - 10);
+        const e = Math.min(sourceDuration, Number(ev.end) + 10);
+        return sum + Math.max(0, e - s);
+      }, 0);
+      const digestDurationBounds = {
+        minDuration: Math.max(2, expectedDigestTotal * 0.75),
+        maxDuration: expectedDigestTotal + 10,
+      };
+      if (Number(metadata.source_fps) <= 30) {
+        log(`digest fps note: source_fps=${metadata.source_fps} <= 30, so fps=30 filter is intentionally omitted on this fixture`);
+      }
+      verifyVideoFile(digestPath, {
+        label: 'digest 1080x1920',
+        codec: 'h264',
+        width: 1080,
+        height: 1920,
+        maxFps: 30,
+        ...digestDurationBounds,
+      });
+
+      // Overwrite retry on existing digest.mp4.
+      const beforeOverwrite = statSync(digestPath, { bigint: true });
+      await click('[data-testid="clips-cut-digest"]');
+      await waitFor('overwrite retry button for existing digest', async () =>
+        exec("return !!document.querySelector('[data-testid=\"clips-overwrite-retry\"]');"),
+      );
+      await click('[data-testid="clips-overwrite-retry"]');
+      await waitFor(
+        'ClipsScreen digest overwrite retry result',
+        async () => {
+          const state = await readScreenState('clips-screen', 'clips-result');
+          if (
+            state.status === 'complete' &&
+            /成功 1/.test(state.extra) &&
+            /失敗 0/.test(state.extra) &&
+            state.extra.includes('digest.mp4')
+          ) {
+            return true;
+          }
+          if (state.status === 'error') {
+            const err = await readScreenState('clips-screen', 'clips-error');
+            throw fatalError(`clips digest overwrite failed: ${err.extra || err.text}`);
+          }
+          return false;
+        },
+        120000,
+      );
+      const afterOverwrite = statSync(digestPath, { bigint: true });
+      if (
+        afterOverwrite.ino === beforeOverwrite.ino &&
+        afterOverwrite.mtimeNs === beforeOverwrite.mtimeNs
+      ) {
+        throw new Error(`digest.mp4 was not replaced by overwrite retry: ${digestPath}`);
+      }
+      const leftoverAfterOverwrite = readdirSync(clipsDir).filter((n) =>
+        n.startsWith('.allaganeye-part.'),
+      );
+      if (leftoverAfterOverwrite.length > 0) {
+        throw new Error(
+          `leftover temp files after overwrite retry in ${clipsDir}: ${JSON.stringify(leftoverAfterOverwrite)}`,
+        );
+      }
+      verifyVideoFile(digestPath, {
+        label: 'digest 1080x1920 overwrite',
+        codec: 'h264',
+        width: 1080,
+        height: 1920,
+        maxFps: 30,
+        ...digestDurationBounds,
+      });
+      const digestState = await readScreenState('clips-screen', 'clips-result');
       log(
-        `OK (workflow: detect -> export -> minimap -> clips single + top 2; ${topState.extra.replace(/\s+/g, ' ').trim()})`,
+        `OK (workflow: detect -> export -> minimap -> clips single + top 2 + digest 1080x1920 + overwrite; ${digestState.extra.replace(/\s+/g, ' ').trim()})`,
       );
     } catch (err) {
       let body = '';

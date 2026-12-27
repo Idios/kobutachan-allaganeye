@@ -220,6 +220,28 @@ L2 (v0.2.0) の 2 スコープ (`l2a-gui` / `l2b-installer`) が合流したリ�
 - screenshot: `logs/qa/v0.4.0/T1-step8-clips-score.png`, `T1-step8-clips-top.png`
 - log: 出力 MP4 一覧と各 duration (`ffprobe`) → `logs/qa/v0.4.0/T1-step8-clips.log`
 
+### T1.8b ダイジェスト結合と解像度 / fps オプション (#1228)
+
+**操作:**
+
+1. ClipsScreen で「形式」が `無劣化 (copy)` の間、「解像度」「fps 上限」が disabled かつ `元のまま` 表示であることを確認する
+2. 「形式」を `再エンコード (h264)` に切り替え、「解像度」を `縦長 9:16（1080×1920・上下ぼかし）`、「fps 上限」を `上限 30fps` に変更する
+3. 「ダイジェスト並び順」で `発生順` / `スコア順` を切り替え、必要に応じて「個別クリップも残す」をオンにする
+4. `[⬦ ダイジェスト 1 本にまとめる]` をクリックし、完了後に `digest.mp4` の解像度・fps・長さ・音声同期を確認する
+5. 同名 `digest.mp4` が存在する状態でもう一度 `[⬦ ダイジェスト 1 本にまとめる]` を押し、`[上書きして切り抜く]` で再実行できることを確認する
+
+**Expected:**
+
+- `copy` と `h264` を往復すると選択中の「解像度」「fps 上限」が保持される
+- `digest.mp4` が 1 本だけ生成され（`個別クリップも残す` オフ時）、`.allaganeye-part.*` の一時ファイルが残らない
+- `ffprobe` で `codec_name=h264`、指定解像度（縦長 9:16 は `1080x1920`）、および指定 fps 上限以下であることを確認できる
+- CLI `allaganeye clips "$METADATA_JSON" --rank --digest --codec h264 --resolution 1080x1920 --fps 30` と同じ結合結果になる（`highlights[]` が無い録画では `--rank` なし。GUI で上位 N 件・`スコア順`・`個別クリップも残す` を指定した場合は `--top N` / `--digest-order score` / `--keep-clips` を併用する）
+
+**Evidence:**
+
+- screenshot: `logs/qa/v0.5.0/T1-step8b-digest.png`
+- log: `ffprobe` 出力と CLI 比較結果 → `logs/qa/v0.5.0/T1-step8b-digest.log`
+
 ### T1.9 CLI 等価経路 (clips --rank --top)
 
 **操作:**

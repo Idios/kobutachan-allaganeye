@@ -375,4 +375,63 @@ describe('clipsStore (#1131 Phase B1)', () => {
     useClipsStore.getState().cancel();
     expect(invokeMock).not.toHaveBeenCalled();
   });
+
+  it('forwards digest and video options and tracks concat progress and index 0 failure (#1228)', async () => {
+    let resolveInvoke!: (value: ClipsResult) => void;
+    invokeMock.mockReturnValue(
+      new Promise<ClipsResult>((resolve) => {
+        resolveInvoke = resolve;
+      }),
+    );
+
+    const promise = useClipsStore.getState().start({
+      metadataPath: 'C:/videos/metadata.json',
+      codec: 'h264',
+      resolution: '1080x1920',
+      fps: '30',
+      digest: true,
+      digestOrder: 'score',
+      digestName: 'highlights.mp4',
+      keepClips: true,
+      rank: true,
+      top: 2,
+    });
+    await flush();
+
+    expect(invokeMock).toHaveBeenCalledWith('start_clips', {
+      req: {
+        metadataPath: 'C:/videos/metadata.json',
+        codec: 'h264',
+        resolution: '1080x1920',
+        fps: '30',
+        digest: true,
+        digestOrder: 'score',
+        digestName: 'highlights.mp4',
+        keepClips: true,
+        rank: true,
+        top: 2,
+      },
+    });
+
+    emit({ match_index: 0, percent: 60, stage: 'concat' });
+    expect(useClipsStore.getState().progress).toEqual({
+      match_index: 0,
+      percent: 60,
+      stage: 'concat',
+    });
+
+    emit({ match_index: 0, percent: 0, stage: 'error', message: 'concat failed' });
+    expect(useClipsStore.getState().failures).toEqual([
+      { matchIndex: 0, message: 'concat failed', hint: null },
+    ]);
+
+    resolveInvoke({
+      success: 0,
+      failure: 1,
+      skipped: 0,
+      cancelled: false,
+      output_paths: [],
+    });
+    await promise;
+  });
 });

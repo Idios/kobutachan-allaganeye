@@ -39,6 +39,18 @@ pub struct StartClipsRequest {
     #[serde(default)]
     pub codec: Option<String>,
     #[serde(default)]
+    pub resolution: Option<String>,
+    #[serde(default)]
+    pub fps: Option<String>,
+    #[serde(default)]
+    pub digest: Option<bool>,
+    #[serde(default)]
+    pub digest_order: Option<String>,
+    #[serde(default)]
+    pub digest_name: Option<String>,
+    #[serde(default)]
+    pub keep_clips: Option<bool>,
+    #[serde(default)]
     pub name_pattern: Option<String>,
     #[serde(default)]
     pub rank: Option<bool>,
@@ -122,6 +134,28 @@ fn build_clips_argv(req: &StartClipsRequest) -> Vec<String> {
     if let Some(codec) = &req.codec {
         argv.push("--codec".to_string());
         argv.push(codec.clone());
+    }
+    if let Some(resolution) = &req.resolution {
+        argv.push("--resolution".to_string());
+        argv.push(resolution.clone());
+    }
+    if let Some(fps) = &req.fps {
+        argv.push("--fps".to_string());
+        argv.push(fps.clone());
+    }
+    if req.digest == Some(true) {
+        argv.push("--digest".to_string());
+    }
+    if let Some(digest_order) = &req.digest_order {
+        argv.push("--digest-order".to_string());
+        argv.push(digest_order.clone());
+    }
+    if let Some(digest_name) = &req.digest_name {
+        argv.push("--digest-name".to_string());
+        argv.push(digest_name.clone());
+    }
+    if req.keep_clips == Some(true) {
+        argv.push("--keep-clips".to_string());
     }
     if let Some(pattern) = &req.name_pattern {
         argv.push("--name-pattern".to_string());
@@ -374,7 +408,11 @@ pub async fn start_clips(
                             error_message,
                             error_hint,
                         }) => {
-                            clear_tracked_partial(&partial_paths, match_index);
+                            // Keep Stage 2 (match_index 0) partials tracked so `!status.success()`
+                            // retries removing a locked `.part.txt` / `.part.mp4` on exit.
+                            if match_index != 0 {
+                                clear_tracked_partial(&partial_paths, match_index);
+                            }
                             let (message, hint) = format_wire_error(
                                 &error_kind,
                                 &error_message,
@@ -473,6 +511,12 @@ mod start_clips_tests {
             post: None,
             gap: None,
             codec: None,
+            resolution: None,
+            fps: None,
+            digest: None,
+            digest_order: None,
+            digest_name: None,
+            keep_clips: None,
             name_pattern: None,
             rank: None,
             top: None,
@@ -532,6 +576,12 @@ mod start_clips_tests {
             post: Some(4.0),
             gap: Some(2.0),
             codec: Some("h264".into()),
+            resolution: Some("1080x1920".into()),
+            fps: Some("30".into()),
+            digest: Some(true),
+            digest_order: Some("score".into()),
+            digest_name: Some("out_{resolution}.mp4".into()),
+            keep_clips: Some(true),
             name_pattern: Some("clip_{idx:03}.mp4".into()),
             rank: None,
             top: None,
@@ -547,6 +597,18 @@ mod start_clips_tests {
         assert!(argv.windows(2).any(|w| w[0] == "--post" && w[1] == "4"));
         assert!(argv.windows(2).any(|w| w[0] == "--gap" && w[1] == "2"));
         assert!(argv.windows(2).any(|w| w[0] == "--codec" && w[1] == "h264"));
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--resolution" && w[1] == "1080x1920"));
+        assert!(argv.windows(2).any(|w| w[0] == "--fps" && w[1] == "30"));
+        assert!(argv.contains(&"--digest".to_string()));
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--digest-order" && w[1] == "score"));
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--digest-name" && w[1] == "out_{resolution}.mp4"));
+        assert!(argv.contains(&"--keep-clips".to_string()));
         assert!(argv
             .windows(2)
             .any(|w| w[0] == "--name-pattern" && w[1] == "clip_{idx:03}.mp4"));
@@ -868,5 +930,142 @@ mod start_clips_tests {
         assert_eq!(err.code, "subprocess.exit_failed");
         assert!(err.message.contains("status: Some(1)"));
         assert!(err.message.contains("ffmpeg: boom"));
+    }
+
+    #[test]
+    fn request_deserializes_digest_and_video_options_camel_case() {
+        let minimal: StartClipsRequest =
+            serde_json::from_str(r#"{"metadataPath":"m.json"}"#).expect("deserialize minimal");
+        assert!(minimal.resolution.is_none());
+        assert!(minimal.fps.is_none());
+        assert!(minimal.digest.is_none());
+        assert!(minimal.digest_order.is_none());
+        assert!(minimal.digest_name.is_none());
+        assert!(minimal.keep_clips.is_none());
+
+        let full: StartClipsRequest = serde_json::from_str(
+            r#"{"metadataPath":"m.json","resolution":"720p","fps":"60","digest":true,"digestOrder":"chronological","digestName":"d.mp4","keepClips":true}"#,
+        )
+        .expect("deserialize full");
+        assert_eq!(full.resolution.as_deref(), Some("720p"));
+        assert_eq!(full.fps.as_deref(), Some("60"));
+        assert_eq!(full.digest, Some(true));
+        assert_eq!(full.digest_order.as_deref(), Some("chronological"));
+        assert_eq!(full.digest_name.as_deref(), Some("d.mp4"));
+        assert_eq!(full.keep_clips, Some(true));
+    }
+
+    #[test]
+    fn argv_omits_false_digest_and_keep_clips_flags_and_passes_exclusion_values() {
+        let mut req = base_request();
+        req.digest = Some(false);
+        req.keep_clips = Some(false);
+        req.digest_order = Some("score".into());
+        req.digest_name = Some("d.mp4".into());
+        let argv = build_clips_argv(&req);
+        assert!(!argv.iter().any(|a| a == "--digest"));
+        assert!(!argv.iter().any(|a| a == "--keep-clips"));
+        // Pass through explicit values so CLI fail-closed exit 5 enforces exclusion rules.
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--digest-order" && w[1] == "score"));
+        assert!(argv
+            .windows(2)
+            .any(|w| w[0] == "--digest-name" && w[1] == "d.mp4"));
+    }
+
+    #[test]
+    fn parses_stage2_digest_wire_events_with_match_index_zero() {
+        match parse_clips_line(
+            r#"{"type":"progress","match_index":0,"percent":55.0,"stage":"concat"}"#,
+        ) {
+            ClipsLine::Event(WireEvent::Progress {
+                match_index,
+                percent,
+                stage,
+            }) => {
+                assert_eq!(match_index, 0);
+                assert!((percent - 55.0).abs() < 1e-9);
+                assert_eq!(stage, "concat");
+            }
+            other => panic!("expected Progress, got {:?}", other),
+        }
+        match parse_clips_line(
+            r#"{"type":"result","match_index":0,"output_path":"C:/out/digest.mp4","duration_ms":900,"encoder_used":"concat_copy"}"#,
+        ) {
+            ClipsLine::Event(WireEvent::Result {
+                match_index,
+                output_path,
+                ..
+            }) => {
+                assert_eq!(match_index, 0);
+                assert_eq!(output_path, "C:/out/digest.mp4");
+            }
+            other => panic!("expected Result, got {:?}", other),
+        }
+        match parse_clips_line(
+            r#"{"type":"error","match_index":0,"error_kind":"output.locked","error_message":"locked","error_hint":null}"#,
+        ) {
+            ClipsLine::Event(WireEvent::Error {
+                match_index,
+                error_kind,
+                error_message,
+                ..
+            }) => {
+                assert_eq!(match_index, 0);
+                assert_eq!(error_kind, "output.locked");
+                assert_eq!(error_message, "locked");
+            }
+            other => panic!("expected Error, got {:?}", other),
+        }
+        for name in [
+            ".allaganeye-part.digest-list.012345abcdef.part.txt",
+            ".allaganeye-part.digest.012345abcdef.part.mp4",
+        ] {
+            let line = format!(
+                r#"{{"type":"partial","match_index":0,"path":"C:/out/{}"}}"#,
+                name
+            );
+            match parse_clips_line(&line) {
+                ClipsLine::Event(WireEvent::Partial { match_index, path }) => {
+                    assert_eq!(match_index, 0);
+                    assert!(path.ends_with(name));
+                }
+                other => panic!("expected Partial, got {:?}", other),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn tracked_partials_delete_both_digest_list_and_mp4_under_match_index_zero() {
+        let dir = tempfile::TempDir::new().expect("tempdir");
+        let list_path = dir
+            .path()
+            .join(".allaganeye-part.digest-list.012345abcdef.part.txt");
+        let mp4_path = dir
+            .path()
+            .join(".allaganeye-part.digest.012345abcdef.part.mp4");
+        std::fs::write(&list_path, "file './seg.mp4'\n").expect("write list");
+        std::fs::write(&mp4_path, b"partial").expect("write mp4");
+
+        let partials = new_tracked_partials();
+        assert!(register_tracked_partial(
+            &partials,
+            0,
+            list_path.to_str().unwrap(),
+            dir.path()
+        ));
+        assert!(register_tracked_partial(
+            &partials,
+            0,
+            mp4_path.to_str().unwrap(),
+            dir.path()
+        ));
+
+        let drained = drain_tracked_partials(&partials);
+        assert_eq!(drained.len(), 2);
+        cleanup_tracked_partials(drained).await;
+        assert!(!list_path.exists());
+        assert!(!mp4_path.exists());
     }
 }

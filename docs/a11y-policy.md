@@ -66,9 +66,10 @@
 
 ### ClipsScreen (#1131 Phase B2)
 
-- Tab で全 button / input / select に到達
-- 候補行の [この範囲を確認] / [⬦ 切り抜く] は `<button>` なので Tab + Enter / Space で実行できる（クランプで 0 幅になる行は disabled）
-- 前後秒数は数値入力なので mouse なしで指定できる。形式 (`copy` / `h264`) は `select` なので矢印キーで切り替えられる
+- Tab で全 button / input / select / checkbox に到達
+- 候補行の [この範囲を確認] / [⬦ 切り抜く] と [⬦ ダイジェスト 1 本にまとめる] は `<button>` なので Tab + Enter / Space で実行できる（クランプで 0 幅になる行は disabled）
+- 前後秒数は数値入力なので mouse なしで指定できる。形式 (`copy` / `h264`)、解像度、fps 上限、およびダイジェスト並び順 (`発生順` / `スコア順`) は `select` なので矢印キーで切り替えられ、「個別クリップも残す」は `checkbox` なので Space で切り替えられる
+- 解像度 / fps 上限 / ダイジェスト並び順の `HelpTip` は Tab focus で開き Escape で閉じられる
 
 ### Modal (ConflictModal / ConfirmExitModal / ErrorModal)
 

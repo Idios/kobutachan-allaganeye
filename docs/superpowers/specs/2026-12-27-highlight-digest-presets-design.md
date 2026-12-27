@@ -183,7 +183,7 @@ flowchart LR
   - 「個別クリップも残す」チェックボックス（`--keep-clips`、既定オフ）。
 - 実行中の進捗表示では `progress.stage === 'concat'` または `progress.match_index === 0` を「ダイジェスト結合中」/ `digest` として表示し、`clip 000` の誤表示を防ぐ。
 - `formatClipFailureLine`（`gui/src/utils/clipsHelpers.ts`）で `matchIndex === 0` を「ダイジェスト」ラベルへ変換し、`クリップ 0:` の表示を防ぐ。
-- `LastAction` の `params` に任意の `resolution` / `fps` を追加し、さらに `'digest'` variant（`rank` / `digestOrder` / `keepClips` / `top` / `params`）を追加して、既存ファイル衝突（exit 5）時に `[上書きして切り抜く]` で同じ要求を再実行できるようにする。あわせて `cutOne` / `cutTop` / `cutDigest` は `codec === 'copy'` または `'original'` 時に `LastAction.params` からも `resolution` / `fps` を省略し、`buildLabelsForAction` に `action.type === 'digest'` 分岐（`rank` / `position` を参照しない）を追加する。
+- `LastAction` の `params` に任意の `resolution` / `fps` を追加し、さらに `'digest'` variant（`rank` / `digestOrder` / `keepClips` / `top` / `params`）を追加して、既存ファイル衝突（exit 5）時に `[上書きして切り抜く]` で同じ要求を再実行できるようにする。あわせて `cutOne` / `cutTop` / `cutDigest` は `codec === 'copy'` または `'original'` 時に `LastAction.params` からも `resolution` / `fps` を省略し、`buildLabelsForAction` では `rank: true` のダイジェストが Stage 1 の失敗ラベルにランク付き表示を使い、`rank: false` のダイジェストは `position` を参照せず空のラベル Map を返す分岐を追加する。
 - `clips-cancelled` の中断案内文に `.allaganeye-part.*.part.txt`（一時リスト）も残骸掃除対象として追記する。
 
 ## 6. 破壊的書き込み境界監査

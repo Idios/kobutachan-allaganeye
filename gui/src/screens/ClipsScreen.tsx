@@ -37,17 +37,27 @@ import { ScreenHeader } from '../components/ScreenHeader';
 import { CODEC_HELP } from '../constants/helpText';
 import { toErrorState } from '../lib/appError';
 import { useAppStateStore } from '../state/appStateStore';
-import { useClipsStore, type ClipsRequest } from '../state/clipsStore';
+import {
+  useClipsStore,
+  type ClipDigestOrder,
+  type ClipFpsCap,
+  type ClipResolution,
+  type ClipsRequest,
+} from '../state/clipsStore';
 import { useMetadataStore } from '../state/metadataStore';
 import {
   buildClipFailureLabels,
   buildHighlightScoreMap,
   collectClipCandidates,
   computeRepresentativeMap,
+  describeClipProgress,
   describeEmptyCandidates,
+  effectiveVideoOptions,
   formatClipFailureLine,
   groupClipCandidates,
   isAlreadyExistsError,
+  parseClipFpsCap,
+  parseClipResolution,
   parseGapSafe,
   parseMarginsSafe,
   parseTopCount,
@@ -121,11 +131,22 @@ const SORT_HELP =
 const TOP_HELP =
   'スコア上位の何件を切り抜くかです。空欄なら全ハイライトを 1 ハイライト = 1 クリップで表示します。数値を入れると上位 N 件に絞り込んでまとめて切り抜けます。入力できるのは 1 以上の整数です。';
 
+const RESOLUTION_HELP =
+  '再エンコード (h264) のときだけ選べる出力解像度です。1080p / 720p は縦横比を保ったまま拡大せず縮小します。縦長 9:16 は 1080×1920 固定で上下にぼかし背景を入れます。無劣化 (copy) のときは変更できません。';
+
+const FPS_HELP =
+  '再エンコード (h264) のときだけ選べるフレームレート上限です。元動画が上限以下なら元のまま出力されます。無劣化 (copy) のときは変更できません。';
+
+const DIGEST_ORDER_HELP =
+  'ダイジェスト 1 本に結合するときの並び順です。既定の発生順は元録画の時刻順、スコア順は見せ場の評価が高い順です。一覧の「並び順」とは別に指定できます。';
+
 interface CutParams {
   pre: number;
   post: number;
   gap: number;
   codec: 'copy' | 'h264';
+  resolution?: ClipResolution;
+  fps?: ClipFpsCap;
 }
 
 type LastAction =
@@ -136,7 +157,15 @@ type LastAction =
       top?: number | null;
       params: CutParams;
     }
-  | { type: 'top'; count: number; params: CutParams };
+  | { type: 'top'; count: number; params: CutParams }
+  | {
+      type: 'digest';
+      rank: boolean;
+      top?: number | null;
+      digestOrder: ClipDigestOrder;
+      keepClips: boolean;
+      params: CutParams;
+    };
 
 // ── Component ───────────────────────────────────────────────────────────────
 
@@ -148,6 +177,9 @@ export function ClipsScreen() {
   const postInputId = useId();
   const gapInputId = useId();
   const codecSelectId = useId();
+  const resolutionSelectId = useId();
+  const fpsSelectId = useId();
+  const digestOrderSelectId = useId();
   const sortSelectId = useId();
   const topInputId = useId();
 
@@ -189,6 +221,10 @@ export function ClipsScreen() {
   const [gapText, setGapText] = useState(String(clipMargins.gap));
 
   const [codec, setCodec] = useState<'copy' | 'h264'>('copy');
+  const [resolution, setResolution] = useState<ClipResolution>('original');
+  const [fps, setFps] = useState<ClipFpsCap>('original');
+  const [digestOrder, setDigestOrder] = useState<ClipDigestOrder>('chronological');
+  const [keepClips, setKeepClips] = useState(false);
   const [marginsError, setMarginsError] = useState<string | null>(null);
   /** 直近の実行対象 (上書き再実行のために覚えておく)。
    * 拒否された実行の内容（前後 / 束ね / 形式 / N）をそのまま再実行する。 */
@@ -427,6 +463,7 @@ export function ClipsScreen() {
         }),
       });
     }
+    if (action.type === 'digest') return buildClipFailureLabels({});
     if (allEvents === undefined) return buildClipFailureLabels({});
     const plan = planClipWindowsDetailed(
       allEvents,
@@ -461,6 +498,7 @@ export function ClipsScreen() {
 
   const percent =
     progress === null ? null : Math.max(0, Math.min(100, progress.percent));
+  const progressHeader = describeClipProgress(progress);
 
   /**
    * 1 件だけ切り抜く。`overwrite` は「既存出力あり」で一度止まった後の再実行でだけ
@@ -483,13 +521,16 @@ export function ClipsScreen() {
     const knownMtime = await freshMtimeOrNull(path);
     if (knownMtime === null) return;
 
-    const { pre, post, gap, codec: actionCodec } = action.params;
+    const { pre, post, gap, codec: actionCodec, resolution: actionResolution, fps: actionFps } =
+      action.params;
     const base = {
       metadataPath: path,
       pre,
       post,
       gap,
       codec: actionCodec,
+      ...(actionResolution !== undefined ? { resolution: actionResolution } : {}),
+      ...(actionFps !== undefined ? { fps: actionFps } : {}),
     };
     const request: ClipsRequest =
       action.type === 'one'
@@ -503,13 +544,24 @@ export function ClipsScreen() {
             // (上の mtime 照合と spawn の間に外部変更が入っても、CLI 側で exit 6 になる)。
             expectedMtime: knownMtime,
           }
-        : {
-            ...base,
-            rank: true,
-            top: action.count,
-            overwrite,
-            expectedMtime: knownMtime,
-          };
+        : action.type === 'top'
+          ? {
+              ...base,
+              rank: true,
+              top: action.count,
+              overwrite,
+              expectedMtime: knownMtime,
+            }
+          : {
+              ...base,
+              ...(action.rank ? { rank: true } : {}),
+              ...(action.top != null ? { top: action.top } : {}),
+              digest: true,
+              digestOrder: action.digestOrder,
+              ...(action.keepClips ? { keepClips: true } : {}),
+              overwrite,
+              expectedMtime: knownMtime,
+            };
     setFailureLabelsSnapshot(buildLabelsForAction(action));
     setLastAction(action);
     try {
@@ -519,20 +571,20 @@ export function ClipsScreen() {
     }
   }
 
-  async function cutOne(
+  function cutOne(
     position: number,
     rank: boolean,
     top: number | null = null,
-  ): Promise<void> {
+  ): void {
     // ボタンは formError / 実行中で無効なので、ここでの検証は行わない
     // (到達しない分岐を残すと mutation の未到達コードになる、ae-eval4 N24)。
-    await executeCut(
+    void executeCut(
       {
         type: 'one',
         position,
         rank,
         top,
-        params: { ...clipMargins, codec },
+        params: { ...clipMargins, codec, ...effectiveVideoOptions(codec, resolution, fps) },
       },
       false,
     );
@@ -542,13 +594,32 @@ export function ClipsScreen() {
    * 上位 N 件をまとめて切り抜く (#1229 review 1-2)。CLI の `--rank --top N` に
    * 委ねるので、GUI の一覧と同じハイライトが同じ順で選ばれる (T1.9)。
    */
-  async function cutTop(): Promise<void> {
+  function cutTop(): void {
     if (topCount === null) return;
-    await executeCut(
+    void executeCut(
       {
         type: 'top',
         count: topCount,
-        params: { ...clipMargins, codec },
+        params: { ...clipMargins, codec, ...effectiveVideoOptions(codec, resolution, fps) },
+      },
+      false,
+    );
+  }
+
+  /**
+   * 対象クリップを 1 本のダイジェスト MP4 に結合する (#1228)。
+   * `hasHighlights` 時は `topCount` の有無に関わらず `rank: true` を送り、
+   * 画面表示と CLI の計画単位を一致させる (#1230 A1)。
+   */
+  function cutDigest(): void {
+    void executeCut(
+      {
+        type: 'digest',
+        rank: hasHighlights,
+        top: topCount,
+        digestOrder: hasHighlights ? digestOrder : 'chronological',
+        keepClips,
+        params: { ...clipMargins, codec, ...effectiveVideoOptions(codec, resolution, fps) },
       },
       false,
     );
@@ -771,10 +842,47 @@ export function ClipsScreen() {
               id={codecSelectId}
               value={codec}
               aria-label="形式"
+              data-testid="clips-codec"
               onChange={(e) => setCodec(e.target.value === 'h264' ? 'h264' : 'copy')}
             >
               <option value="copy">無劣化 (copy)</option>
               <option value="h264">再エンコード (h264)</option>
+            </select>
+          </div>
+          <div className={styles.controlField}>
+            <label htmlFor={resolutionSelectId}>解像度</label>
+            <HelpTip label="解像度の説明" testId="clips-resolution-help">
+              {RESOLUTION_HELP}
+            </HelpTip>
+            <select
+              id={resolutionSelectId}
+              className={styles.resolutionSelect}
+              value={codec === 'h264' ? resolution : 'original'}
+              disabled={codec !== 'h264'}
+              data-testid="clips-resolution"
+              onChange={(e) => setResolution(parseClipResolution(e.target.value))}
+            >
+              <option value="original">元のまま</option>
+              <option value="1080p">1080p（最大 1920×1080）</option>
+              <option value="720p">720p（最大 1280×720）</option>
+              <option value="1080x1920">縦長 9:16（1080×1920・上下ぼかし）</option>
+            </select>
+          </div>
+          <div className={styles.controlField}>
+            <label htmlFor={fpsSelectId}>fps 上限</label>
+            <HelpTip label="fps 上限の説明" testId="clips-fps-help">
+              {FPS_HELP}
+            </HelpTip>
+            <select
+              id={fpsSelectId}
+              value={codec === 'h264' ? fps : 'original'}
+              disabled={codec !== 'h264'}
+              data-testid="clips-fps"
+              onChange={(e) => setFps(parseClipFpsCap(e.target.value))}
+            >
+              <option value="original">元のまま</option>
+              <option value="60">上限 60fps</option>
+              <option value="30">上限 30fps</option>
             </select>
           </div>
           {hasHighlights && (
@@ -832,7 +940,7 @@ export function ClipsScreen() {
             <button
               type="button"
               className={screenLayout.secondaryButtonCompact}
-              onClick={() => void cutTop()}
+              onClick={() => cutTop()}
               disabled={runDisabled || runningHere || topCount === null}
               data-testid="clips-cut-top"
             >
@@ -847,10 +955,60 @@ export function ClipsScreen() {
             </span>
           </div>
         )}
+        {candidates.length > 0 && (
+          <div className={styles.bulkRow} data-testid="clips-digest-row">
+            {hasHighlights && (
+              <div className={styles.controlField}>
+                <label htmlFor={digestOrderSelectId}>ダイジェスト並び順</label>
+                <HelpTip label="ダイジェスト並び順の説明" testId="clips-digest-order-help">
+                  {DIGEST_ORDER_HELP}
+                </HelpTip>
+                <select
+                  id={digestOrderSelectId}
+                  value={digestOrder}
+                  data-testid="clips-digest-order"
+                  onChange={(e) =>
+                    setDigestOrder(e.target.value === 'score' ? 'score' : 'chronological')
+                  }
+                >
+                  <option value="chronological">発生順</option>
+                  <option value="score">スコア順</option>
+                </select>
+              </div>
+            )}
+            <button
+              type="button"
+              className={screenLayout.secondaryButtonCompact}
+              onClick={() => cutDigest()}
+              disabled={
+                runDisabled ||
+                runningHere ||
+                topError !== null ||
+                visibleCandidates.length === 0
+              }
+              data-testid="clips-cut-digest"
+            >
+              ⬦ ダイジェスト 1 本にまとめる
+            </button>
+            <label className={styles.checkboxLabel}>
+              <input
+                type="checkbox"
+                checked={keepClips}
+                data-testid="clips-keep-clips"
+                onChange={(e) => setKeepClips(e.target.checked)}
+              />
+              個別クリップも残す
+            </label>
+          </div>
+        )}
         {codec === 'copy' && (
           <div className={styles.copyNote} data-testid="clips-copy-note">
-            無劣化 (copy) はキーフレーム単位で切るため、指定した秒数より前後することがあります。
-            厳密に指定したいときは「再エンコード (h264)」を選んでください。
+            無劣化 (copy) はキーフレーム単位で切るため、指定した秒数より前後することがあります。ダイジェスト結合時も結合境界で最大約 2 秒ずれる可能性があります。厳密に指定・結合したいときは「再エンコード (h264)」を選んでください。
+          </div>
+        )}
+        {codec === 'h264' && resolution === '1080x1920' && (
+          <div className={styles.copyNote} data-testid="clips-vertical-note">
+            縦長 9:16（1080×1920）で出力されます。前景は縦横比を保って中央に配置され、上下にぼかし背景が付きます。
           </div>
         )}
         {marginsError !== null && (
@@ -888,9 +1046,9 @@ export function ClipsScreen() {
           <div className={styles.stateBlock} data-testid="clips-progress">
             <div className={styles.progressBox} role="status">
               <div className={styles.progressHeader}>
-                <span className={styles.progressLabel}>切り抜き中</span>
+                <span className={styles.progressLabel}>{progressHeader.label}</span>
                 <span className={styles.progressTime}>
-                  clip {progress === null ? '—' : String(progress.match_index).padStart(3, '0')}
+                  {progressHeader.target}
                   {progress === null
                     ? ''
                     : ` ・ ${Math.round(percent ?? 0)}% ・ ${progress.stage}`}
@@ -998,7 +1156,7 @@ export function ClipsScreen() {
           <div className={styles.stateBlock} data-testid="clips-error">
             {cancelled ? (
               <div className={styles.note} role="status" data-testid="clips-cancelled">
-                {`切り抜きを中断しました。進行中の一時ファイル（.allaganeye-part.*.part.mp4）は自動で削除されます。保存先（${splitPath(filePath!).parentDir.replace(/\//g, '\\')}\\clips）に使用中などで万一残っている場合は削除して構いません（同じフォルダで次回書き出すと、1 時間より古い残骸も自動で掃除されます）。`}
+                {`切り抜きを中断しました。進行中の一時ファイル（.allaganeye-part.*.part.mp4 / .allaganeye-part.*.part.txt）は自動で削除されます。保存先（${splitPath(filePath!).parentDir.replace(/\//g, '\\')}\\clips）に使用中などで万一残っている場合は削除して構いません（同じフォルダで次回書き出すと、1 時間より古い残骸も自動で掃除されます）。`}
               </div>
             ) : (
               <div className={screenLayout.errorMessage} role="alert">
@@ -1181,7 +1339,7 @@ export function ClipsScreen() {
                           type="button"
                           className={styles.cutButton}
                           onClick={() =>
-                            void cutOne(
+                            cutOne(
                               position,
                               highlightView !== null,
                               topCount,
