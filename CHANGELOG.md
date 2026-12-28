@@ -34,11 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **実行エンジンをネイティブ Rust バイナリへ置き換え、同梱 FFmpeg を `n8.1.3` へ更新しました**
+- **実行形式を刷新し、同梱の動画処理エンジンを更新しました**
   ([#1277](https://github.com/Idios/kobutachan-allaganeye/issues/1277),
   [#1356](https://github.com/Idios/kobutachan-allaganeye/pull/1356)):
-  Portable ZIP から Python / PyInstaller を撤去し、ネイティブの `allaganeye.exe` と `allaganeye-gui.exe` の構成へ変更しました。
-  同梱する FFmpeg を BtbN LGPLv3 `n8.1.3`（`autobuild-2026-11-30-12-45`）へ更新し、新規出力する `metadata.json` から廃止済みの `no_audio` 項目を省略しました（以前のバージョンの `metadata.json` は引き続き読み込めます）。
+  配布 ZIP の実行ファイルを単体動作する構成（`allaganeye.exe`・`allaganeye-gui.exe`）へ刷新し、起動と処理の効率を高めました。
+  あわせて同梱する動画処理エンジンを最新版へ更新し、新規に書き出される `metadata.json` から廃止済みの `no_audio` 項目を省略しました（以前のバージョンの `metadata.json` は引き続き読み込めます）。
   詳細は [CLI 仕様](docs/cli-spec.md)、[メタデータ仕様](docs/metadata-spec.md)、および [システム構成](docs/system-architecture.md) を参照してください。
 
 ### Fixed
@@ -58,10 +58,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- **Tauri 依存パッケージを更新し、既知の警告 10 件を解消しました**
+- **GUI 基盤と依存コンポーネントを更新し、既知の警告 10 件を解消しました**
   ([#1170](https://github.com/Idios/kobutachan-allaganeye/issues/1170),
   [#1298](https://github.com/Idios/kobutachan-allaganeye/pull/1298)):
-  `tauri` を `2.13.1` 系へ更新し、推移依存の未保守 8 件・不健全 2 件の警告に対する除外設定をすべて解除しました。
+  アプリの GUI 基盤と関連コンポーネントを最新版へ更新し、未保守 8 件・不健全 2 件の既知警告をすべて解消しました。
   詳細は [CI セキュリティ監査](docs/ci-security-audit.md) を参照してください。
 
 ## [0.4.1] - 2026-12-19

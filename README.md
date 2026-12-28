@@ -76,7 +76,7 @@
 <sub>U N P A C K</sub>
 <br/><br/>
 ZIP をデスクトップなどに展開<br/>
-<sub>環境構築は不要 — FFmpeg まで ZIP に同梱済</sub>
+<sub>環境構築は不要 — すべて ZIP に同梱済</sub>
 </td>
 <td width="33%" valign="top" align="center">
 <h3>❸</h3>
@@ -155,7 +155,7 @@ flowchart LR
   </a>
   <br/>
   <b>② 検知中&nbsp;&nbsp;·&nbsp;&nbsp;D E T E C T I N G</b><br/>
-  <sub>粗スキャン (Detecting) → 精密計測 (Refining、scorebar 分類含む) の 2 フェーズをバーとライブログでリアルタイム表示。</sub>
+  <sub>粗スキャン → 精密計測（スコアバー分類含む）の 2 段階をバーとログでリアルタイム表示。</sub>
 </td>
 </tr>
 <tr>
@@ -183,7 +183,7 @@ flowchart LR
   </a>
   <br/>
   <b>⑤ 書き出し&nbsp;&nbsp;·&nbsp;&nbsp;E X P O R T</b><br/>
-  <sub>ffmpeg で試合動画を生成。無劣化 COPY / H.264 再エンコード・命名規則・出力先を選択可能。</sub>
+  <sub>試合ごとの動画を生成。無劣化 COPY / H.264 再エンコード・命名規則・出力先を選択可能。</sub>
 </td>
 <td width="50%" valign="top" align="center">
   <a href="image/06-minimap.png">
@@ -231,7 +231,7 @@ flowchart LR
 <b>無劣化分割</b><br/>
 <sub>L O S S L E S S&nbsp;&nbsp;C O P Y</sub>
 <br/><br/>
-<sub>ffmpeg の stream copy で<br/>再エンコードなし・高速</sub>
+<sub>映像・音声をそのままコピーして分割<br/>再エンコードなし・高速</sub>
 </td>
 <td width="25%" valign="top" align="center">
 <h3>◇</h3>
@@ -252,7 +252,7 @@ flowchart LR
 <b>同梱配布</b><br/>
 <sub>P O R T A B L E&nbsp;&nbsp;Z I P</sub>
 <br/><br/>
-<sub>FFmpeg まで<br/>ZIP に同梱・インストール不要</sub>
+<sub>すべてZIP に同梱・インストール不要</sub>
 </td>
 </tr>
 <tr>
@@ -268,7 +268,7 @@ flowchart LR
 <b>並列書き出し</b><br/>
 <sub>P A R A L L E L&nbsp;&nbsp;E X P O R T</sub>
 <br/><br/>
-<sub>複数試合を同時に処理<br/>NVENC / QSV / AMF 自動選択<br/><sub>v0.3.0</sub></sub>
+<sub>複数試合を同時に処理<br/>対応 GPU の高速書き出しを自動選択<br/><sub>v0.3.0</sub></sub>
 </td>
 <td width="25%" valign="top" align="center">
 <h3>◈</h3>
@@ -320,7 +320,7 @@ KO / ASSIST の検出は `detect` / `split` が既定で実行します。画面
 | `export` | `metadata.json` から並列で書き出す (H.264 再エンコード可) |
 | `minimap` | エリアマップ (ミニマップ) 領域の提案と切り抜き |
 | `indicators` | KO / ASSIST インジケータの発生時刻を検出する (`detect` / `split` は既定で実行済み) |
-| `clips` | L4 イベントの前後を切り抜く (既定は無劣化 copy)。`--rank --top N` で 1 ハイライト = 1 クリップのスコア上位 N 場面をまとめて切り抜く |
+| `clips` | KO / ASSIST の前後を切り抜く (既定は無劣化 copy)。`--rank --top N` で 1 ハイライト = 1 クリップのスコア上位 N 場面をまとめて切り抜く |
 | `debug-brightness` | フレーム輝度を CSV 出力 (しきい値の調整用) |
 
 ```bash
@@ -341,7 +341,7 @@ allaganeye minimap "C:\out\metadata.json" --region 1520,780,380,380
 allaganeye indicators "C:\out\metadata.json"
 allaganeye indicators "C:\out\metadata.json" -o "C:\out\indicators.json" --json
 
-# L4 イベントの前後を切り抜く (既定は前後 10 秒。束ね幅は max(gap, pre+post) で、前後込みで重なるイベントは 1 本に束ねる)
+# KO / ASSIST の前後を切り抜く (既定は前後 10 秒。束ね幅は max(gap, pre+post) で、前後込みで重なるイベントは 1 本に束ねる)
 allaganeye clips "C:\out\metadata.json"
 allaganeye clips "C:\out\metadata.json" --pre 5 --post 15 -o "C:\out\clips"
 
@@ -394,9 +394,9 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 
 | | |
 | --- | --- |
-| ⚙️ | [**Developer Setup**](docs/developer-setup.md)<br/><sub>Git / Rust / Node.js でソースから起動</sub> |
+| ⚙️ | [**Developer Setup**](docs/developer-setup.md)<br/><sub>ソースコードからビルドして起動</sub> |
 | 🏛️ | [**System Architecture**](docs/system-architecture.md)<br/><sub>CLI + GUI + installer の全体構成 (#527)</sub> |
-| 🖥️ | [**GUI UI Architecture**](docs/ui-architecture.md)<br/><sub>L2a Tauri GUI の screen / phase state machine</sub> |
+| 🖥️ | [**GUI UI Architecture**](docs/ui-architecture.md)<br/><sub>GUI の画面構成と状態遷移</sub> |
 
 </td>
 </tr>

@@ -171,7 +171,7 @@ allaganeye split your_recording.mkv --sample-interval 2.0
 allaganeye split your_recording.mkv --workers 16
 ```
 
-デフォルトでは CPU コア数に応じたワーカー数が自動設定されます（上限は実装側の cap に従います。正は `crates/allaganeye-core/src/video/scorebar.rs` の `resolve_workers`）。通常は変更不要ですが、他のプロセスとリソースを共有する場合は下げることも検討してください。
+デフォルトでは CPU コア数に応じたワーカー数が自動設定されます（上限は環境に応じて自動調整されます）。通常は変更不要ですが、他のプロセスとリソースを共有する場合は下げることも検討してください。
 
 **対処 3: `--gpu` で GPU アクセラレーションを使う**
 
@@ -179,7 +179,7 @@ allaganeye split your_recording.mkv --workers 16
 allaganeye split your_recording.mkv --gpu
 ```
 
-GPU 対応環境（NVIDIA CUDA, Intel QSV 等）では、暗転検知の処理を GPU で高速化できます。動画をチャンクに分割し、各チャンクで長寿命の ffmpeg プロセスを GPU デコードで並列実行します。GPU が利用できない場合は自動で CPU モードにフォールバックします。
+NVIDIA / AMD / Intel の対応 GPU がある環境では、暗転検知の読み込みを GPU で高速化できます。GPU が利用できない場合は自動で CPU モードに切り替わります。
 
 #### CPU と GPU の使い分け
 
@@ -187,16 +187,16 @@ GPU 対応環境（NVIDIA CUDA, Intel QSV 等）では、暗転検知の処理�
 
 | コーデック | 推奨モード | 理由 |
 | --- | --- | --- |
-| H.264 | GPU (`--gpu`) | GPU デコード支援が最も成熟しており、恩恵が大きい |
-| HEVC (H.265) | GPU (`--gpu`) | GPU 支援あり。AV1 より効率的 |
-| AV1 | GPU (`--gpu`) (NVDEC RTX 30+ / QSV Arc・Gen12+ / VCN 4.0+) | #414 で GPU auto-select 対象に追加。対応 GPU で decode 成功、未対応環境では自動で CPU フォールバック |
-| VP9 | GPU (`--gpu`) — Intel QSV は HW decode (#582), NVIDIA / AMD は soft (#538) | #414 で GPU auto-select 対象。NVIDIA は #538 で `vp9_cuvid` + swscaler gray 変換の非互換のため `-hwaccel auto` 経路で soft decode (speed 2.64x)。AMD d3d11va 用 dict には vp9 未登録で同様に soft fallback。Intel は #582 で `vp9_qsv` 登録、Tiger Lake で 8.29x speed (HW decode) 動作確認 |
+| H.264 | GPU (`--gpu`) | 対応 GPU での高速読み込みが最も安定しており、処理時間の短縮効果が大きい |
+| HEVC (H.265) | GPU (`--gpu`) | 対応 GPU で高速に読み込める |
+| AV1 | GPU (`--gpu`) | AV1 デコード対応 GPU（NVIDIA RTX 30 以降 / Intel Arc・第 12 世代以降 / AMD 新世代等）で高速化。未対応環境は自動で CPU に切り替わる |
+| VP9 | GPU (`--gpu`) | Intel 対応 GPU で高速化。未対応の環境では自動で CPU 読み込みに切り替わる |
 
 低コア数 CPU（4-8 コア）では、GPU モードが有利になりやすい傾向があります。
 
-#### GPU vendor の選択 (`--gpu-vendor`, #546 / #553 / #550 / #582)
+#### GPU メーカーの選択 (`--gpu-vendor`)
 
-実装済み vendor は NVIDIA (#546) / AMD (#553) / Intel (#550) の 3 つ。複数 GPU 環境では、デフォルトで NVIDIA dGPU が選択されます (`_VENDOR_PREFERENCE` = nvidia > amd > intel)。明示的に vendor を指定したい場合は `--gpu-vendor` オプションを使ってください。
+対応している GPU メーカーは NVIDIA / AMD / Intel の 3 つです。複数 GPU がある環境では、既定で NVIDIA → AMD → Intel の順に選ばれます。明示的に指定したい場合は `--gpu-vendor` オプションを使ってください。
 
 ```bash
 # NVIDIA GPU を明示使用 (dual GPU 環境で dGPU を強制)
@@ -212,14 +212,12 @@ allaganeye split your_recording.mkv --gpu --gpu-vendor intel
 allaganeye split your_recording.mkv --gpu --gpu-vendor auto
 ```
 
-| Vendor | 対応状況 | 備考 |
+| メーカー | 対応状況 | 備考 |
 | --- | --- | --- |
-| `nvidia` | 実装済み (#546) | NVDEC cuvid 経由、h264 / hevc / av1 対応 |
-| `amd` | 実装済み (#553) | d3d11va + native decoder + `hwdownload,format=nv12` 経由、h264 / hevc / av1 対応。RDNA2+ iGPU (Granite Ridge) で SW 比 3x 高速 |
-| `intel` | 実装済み (#550 / #582) | QSV 経由 (`-hwaccel qsv -hwaccel_output_format qsv` + `hwdownload,format=nv12`)、h264 / hevc / vp9 / av1 対応。AV1 は Alder Lake (12th gen) / Arc 以降のハードウェアで decode 可能。Tiger Lake (11th gen Iris Xe) は av1_qsv 非対応のため AV1 入力時は自動で CPU fallback (h264 / hevc / vp9 は QSV decode 動作確認済み) |
-| `auto` | 自動選択 | probe 結果から `_VENDOR_PREFERENCE` 順に実装済み vendor を選択 (NVIDIA > AMD > Intel) |
-
-**Intel QSV の追加引数 (実装メモ)**: Intel QSV は default で GPU surface (`pix_fmt=qsv`) を出力し、後段の swscaler が gray 変換時に `Function not implemented (-40)` で失敗します。`_decode_chunk` は AMD d3d11va と同じ `_HWACCELS_NEED_HWDOWNLOAD` 機構を再利用し、vendor=intel のとき自動で `-hwaccel_output_format qsv` を付与しつつ filter chain 先頭に `hwdownload,format=nv12,` を挿入します。実機ベンチ (i7-1185G7 / Iris Xe): h264_qsv 13.7x / hevc_qsv (720p) 3.76x (#550) / vp9_qsv (720p) 8.29x (#582)。
+| `nvidia` | 対応 | H.264 / HEVC / AV1 に対応 |
+| `amd` | 対応 | H.264 / HEVC / AV1 に対応 |
+| `intel` | 対応 | H.264 / HEVC / VP9 / AV1 に対応（第 11 世代以前の AV1 は自動で CPU へ切替） |
+| `auto` | 自動選択 | 環境を自動判別し、NVIDIA → AMD → Intel の順で選択 |
 
 #### ベンチマークで判断する
 
@@ -247,7 +245,7 @@ allaganeye split your_recording.mkv --dry-run --gpu
 | `--min-match-duration` | 300.0 | 0 より大きい値 | この秒数未満のセグメントを除外する。GUI: [詳細設定] の最小試合時間 (秒) (#1256) |
 | `--min-blackout-duration` | 3.0 | 0 以上 | この秒数未満の暗転を無視する（リスポーン暗転の除外用）。GUI: [詳細設定] の最小暗転時間 (秒) (#1255) |
 | `--sample-interval` | 1.0 | 0 より大きい値 | フレームチェックの間隔（秒）。大きくすると高速だが精度が下がる |
-| `--workers` | auto | 1 以上 | 並列ワーカー数。auto は CPU コア数から実装の cap で解決される (正: `_resolve_workers` docstring) |
+| `--workers` | auto | 1 以上 | 並列ワーカー数。auto は CPU コア数に応じて自動調整される |
 | `--gpu` / `--no-gpu` | auto | - | GPU アクセラレーション検知。**どちらも指定しない場合はコーデックから自動選択** (H.264/HEVC/AV1/VP9 → GPU、それ以外 → CPU、#414)。利用不可時は CPU フォールバック |
 | `--masked` | false | - | チャット欄マスク画像が全画面に合成された録画向け。mask のない領域を自動検出して再検知する。暗転が 1 件も検出できなかった場合は未指定でも自動発動し、本フラグは暗転が一部見つかる場合でもこの経路を強制する (#821 / #822)。GUI: [詳細設定] の検知経路「マスク録画」(#1136) |
 | `--vtuber` | false | - | VTuber 配信録画（ゲーム画面が inset）向けの timeline 検出。暗転ではなくスコアバーの有無 × 画面の動きから試合区間を抽出する。`--masked` との同時指定は排他エラー (exit 5) (#895)。GUI: [詳細設定] の検知経路「配信レイアウト」(#1136) |

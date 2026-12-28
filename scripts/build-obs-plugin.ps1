@@ -117,7 +117,7 @@ function Format-ObsReadmeContent {
 # Allagan Eye OBS Plugin v$Version (OBS Studio 33 以降向け)
 
 OBS Studio 33 以降でフロントライン録画の試合分割・書き出し・ミニマップ提案・KO/ASSIST 切り抜きを完結させるためのプラグインです。
-``allaganeye-obs.dll``・``allaganeye.exe``・FFmpeg LGPLv3 を同梱しているため、本体 Portable ZIP がなくても単体で動作します。
+プラグイン本体と動画処理エンジンをすべて同梱しているため、本体 ZIP がなくても単体で動作します。
 
 ## 動作要件
 
@@ -141,7 +141,7 @@ OBS Studio 33 以降でフロントライン録画の試合分割・書き出し
 ## 使い方
 
 1. OBS Studio を起動し、メニューの「ドック」→「Allagan Eye」を開きます。
-2. 既定の実行モードは「案 3b（録画中に輝度サンプルを収集し、停止直後に自動実行）」です。MKV 録画かつ検知経路が ``standard`` の場合のみ「案 3（録画中に -c copy で並行切り抜き）」へ切り替えられます（Hybrid MP4 / MP4 では末尾欠落を防ぐため自動で案 3b に切り替わります）。
+2. 既定の実行モードは「案 3b（録画中に輝度サンプルを収集し、停止直後に自動実行）」です。MKV 録画かつ検知経路が ``standard`` の場合のみ「案 3（録画中に無劣化コピーで並行切り抜き）」へ切り替えられます（Hybrid MP4 / MP4 では末尾欠落を防ぐため自動で案 3b に切り替わります）。
 3. 検知経路は ``standard`` / ``masked`` / ``vtuber`` を選択できます。``masked`` / ``vtuber`` では録画中の生フレームフックを使わず、録画停止後にフルスキャンが実行されます。
 4. 出力先には既存 GUI / CLI と同じ ``<録画名>_allaganeye\metadata.json`` と MP4 が保存されるため、境界の微調整は既存 GUI（``allaganeye-gui.exe``）へそのまま引き継げます。
 

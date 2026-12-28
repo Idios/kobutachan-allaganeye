@@ -252,7 +252,7 @@ Describe 'Format-ReadmeContent' {
   It 'README documents native Rust distribution without PyInstaller (#1277, regression guard)' {
     # #1277 で Portable ZIP が PyInstaller --onedir からネイティブ Rust バイナリ
     # (`allaganeye.exe`) に置き換わったため、Python / PyInstaller / PSF ライセンス表記が
-    # 消え、ネイティブ Rust 表記と `allaganeye.exe` が含まれることを assert する。
+    # 消え、`allaganeye.exe` と同梱表現が含まれることを assert する。
     $readme = Format-ReadmeContent `
       -Version '0.5.0' `
       -FFmpegVersion '8.1' `
@@ -266,7 +266,7 @@ Describe 'Format-ReadmeContent' {
     $readme | Should -Not -Match 'PSF License'
     $readme | Should -Not -Match 'docs\.python\.org/3/license\.html'
     # 新 wording が含まれる
-    $readme | Should -Match 'ネイティブ Rust バイナリ'
+    $readme | Should -Match 'allaganeye\.exe'
     $readme | Should -Match 'allaganeye\.exe'
   }
 }

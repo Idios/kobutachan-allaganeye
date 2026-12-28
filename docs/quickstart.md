@@ -34,7 +34,7 @@ Allagan Eye は FF14 フロントラインの長時間録画動画を、試合�
 
 ```text
 allaganeye-vX.Y.Z\
-├── allaganeye.exe          allaganeye 本体（ネイティブ Rust CLI、別途インストール不要）
+├── allaganeye.exe          コマンド実行用の本体（別途インストール不要）
 ├── ffmpeg\                 動画処理エンジン（同梱済み、別途インストール不要）
 ├── allaganeye.bat          ← このファイルを使います
 ├── allaganeye-gui.exe      GUI 本体（allaganeye.bat のダブルクリックで起動します）
@@ -156,7 +156,7 @@ Allagan Eye は FF14 フロントラインの一般的な録画に合わせて�
     rem 通常は detect / split が既定で一緒に検出するので、既存 metadata の再走査用
     allaganeye.bat indicators "%USERPROFILE%\Desktop\matches\metadata.json"
 
-    rem L4 イベントの前後を切り抜く (既定は前後 10 秒。束ね幅は max(gap, pre+post) で、前後込みで重なるイベントは 1 本に束ねる)
+    rem KO / ASSIST の前後を切り抜く (既定は前後 10 秒。束ね幅は max(gap, pre+post) で、前後込みで重なるイベントは 1 本に束ねる)
     allaganeye.bat clips "%USERPROFILE%\Desktop\matches\metadata.json"
     allaganeye.bat clips "%USERPROFILE%\Desktop\matches\metadata.json" --pre 5 --post 15
 
