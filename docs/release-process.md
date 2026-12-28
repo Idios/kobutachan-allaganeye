@@ -315,6 +315,33 @@ gh api 'repos/Idios/kobutachan-allaganeye/rulesets?includes_parents=true'
 
 **既知の制限**: 遮蔽された ASSIST（#1122、2026-12-12 に D5 で close）は recall 26/27 = 0.963 の範囲で取りこぼす。G4 の 0.8 ゲートは満たす。
 
+### v0.5.0 (L5) 固有項目
+
+0.5.0 は Rust コア・CLI 一本化（`#1277`）と L5（OBS Studio 33 以降向けプラグイン統合 `#1107`）に加え、中断時後始末・重複防止等の改善（`#1230`）、ハイライトのダイジェスト結合・解像度 / fps 出力オプション（`#1228`）、GUI mutation ギャップ解消（`#1303`）をまとめる。自動ゲート（`--ignored`）は実行件数が 0 でないこと（SKIP 0）を確認する。
+
+**自動ゲート (G)** — リリース PR の HEAD を独立ワークツリーに checkout して実行する。実行前後で `HEAD` が一致することを確認し、実行中に flip した場合は結果を無効として再実行する。
+
+- [ ] **G1–G7（再実行、Rust 版）**: 既存 v0.3.0 / v0.4.0 実動画回帰をネイティブ Rust `allaganeye.exe` で再実行する（Windows 実機、SKIP 0、`collect > 0`）
+  - `G1` / `G7`: `cargo test -p allaganeye-cli --test gate_g1_obs_and_masked_baseline -- --ignored`（OBS 5 本・masked 2 本）
+  - `G2`: `cargo test -p allaganeye-core --test gate_g2_areamap -- --ignored`（9 件）
+  - `G3`: `cargo test -p allaganeye-cli --test gate_g3_vtuber_gt -- --ignored`（6 配信者 / GT 67 試合）
+  - `G4`: `cargo test -p allaganeye-core --test gate_g4_indicators_gt -- --ignored`（KO / ASSIST 別 recall >= 0.8 / precision >= 0.8）
+  - `G5`: `cargo test -p allaganeye-core --test gate_g5_highlight_scoring_gt`（JSON fixture テストのため `-- --ignored` なしで実行し、既定窓 ±10 秒の rho / precision@10 が pin 済み下限以上であること）
+  - `G6`: `cargo test -p allaganeye-cli --test gate_g6_clips -- --ignored`（`copy` / `h264` の尺が許容内）
+- [ ] **G8: Rust ワークスペース全テスト・差分 mutation・repo-guards** — `cargo nextest run --workspace` + `node --test scripts/tests/*.test.mjs tests/functions-*.test.mjs` + `cargo mutants --in-diff <diff-file>`（WSL2 / CI、exit 0）
+- [ ] **G9: 旧ランタイム不在と配布整合（本体 ZIP・OBS 別配布 2 アセット）** — `scripts/build-portable-zip.ps1` + `scripts/build-obs-plugin.ps1` + Pester 全件 + integrity exit 7 E2E + `ISCC.exe` 導入 / `obs64` 起動中ブロック / アンインストール残骸ゼロ / `/DELETECONFIG=1`（Windows CI）
+- [ ] **G10: Python 製品残存掃討・doc-drift・機能告知検査** — `node scripts/check-python-retirement-sweep.mjs` + `node scripts/check-doc-code-refs.mjs` + `node scripts/check-declarations.mjs` + `node scripts/check-feature-announcement.mjs`（WSL2 / CI、全 exit 0）
+- [ ] **G11: ヘッドレス GUI E2E（Rust 切替後・`#1230`・`#1228` シナリオ込み）** — `env -u TMPDIR bash scripts/wsl-gui-e2e.sh --workflow`（WSL2、exit 0、全ワークフロー成果物の `ffprobe` 検証通過）
+- [ ] **G12: L5 OBS 連携 Tier 2 / Tier 3 E2E** — `cargo nextest run -p allaganeye-obs-core`（Tier 2、`ObsHost` モック + 実 `allaganeye.exe`）および `node scripts/obs-e2e.mjs --suite --encoder nvenc`（Tier 3、Windows 実機 Portable OBS `33.0.3` 全 7 シナリオ、`docs/obs-e2e-test.md`）。exit 0、GUI / CLI と `metadata.json`・MP4 出力が一致すること
+
+**手動検証 (M)** — GPU / 長時間動画 / GUI / 実 OBS / 配布物は mock 不可のため Windows 実機で実施する（Iron Law 6）。
+
+- [ ] **M1–M7（再実行）**: 本体 Portable ZIP 二段 smoke（リリース PR の CI artifact → Release 添付の本番 ZIP、`allaganeye.bat` 引数なし GUI・`--version` CLI）・export 並列・minimap crop・Indicators / Clips 目視・pre-0.5.0 `metadata.json` 後方互換（[`docs/l2-e2e-checklist.md`](l2-e2e-checklist.md) T1.1–T1.9）
+- [ ] **M8: 別配布 OBS プラグイン二段 smoke** — 通常版向け Inno Setup `.exe`（起動中ブロック・導入・OBS 33 ロード・アンインストール残骸ゼロ・`config.json` 選択削除）および Portable OBS 向け `.zip`（展開・削除）を公開導入ガイドの手順どおりに確認する（[`docs/l2-e2e-checklist.md`](l2-e2e-checklist.md) §6.5）
+- [ ] **M9: 実機 OBS Studio 33 通し検証** — 実機 OBS Studio（バージョンを PR 本文に明記）で録画 → 試合分割 / minimap / KO・ASSIST 切り抜きを実行し、録画フレームドロップ 0（または PoC 合意閾値内）かつ GUI / CLI と設定・出力が同一であることを確認する（[`docs/l2-e2e-checklist.md`](l2-e2e-checklist.md) §6.5）
+- [ ] **M10: `#1230` 中断後始末実機確認** — `copy` / `h264` NVENC 書き出し中の中断で `.allaganeye-part.*` が即時削除され、完了済み MP4 が無傷であることを確認する（[`docs/l2-e2e-checklist.md`](l2-e2e-checklist.md) §4 T2.4）
+- [ ] **M11: `#1228` ダイジェスト結合と解像度 / fps 実動画目視確認** — 主要組み合わせで再生・音声同期・解像度・fps・画質・尺に破綻がないことを確認する（[`docs/l2-e2e-checklist.md`](l2-e2e-checklist.md) §3 T1.8b）
+
 ### v0.3.0 以降のレイヤー固有ゲート枠組み
 
 各バージョン固有のチェックリストは「v0.x.0 (L?) 固有項目」節として §レイヤーリリース受け入れゲート 配下に追加していく（見出しは `release` skill が検索する `v0.x.0 (L?)` の形に揃える。0.4.0 なら `v0.4.0 (L4 + L6 + L7) 固有項目`）。リリース単位の品質ゲートを当該リリース直前のレビューで確定する。
@@ -323,7 +350,7 @@ gh api 'repos/Idios/kobutachan-allaganeye/rulesets?includes_parents=true'
 | --- | --- | --- |
 | v0.3.0 | L3 (new): 配信形式対応 + 性能改善 | **確定済 → 前節「v0.3.0 (L3) 固有項目」の G1-G3 / M1-M3 を参照**。当初の想定は「masked baseline 検知 ground truth 一致 + minimap 切抜き検証 + export 並列で encoder 出力 visual spot check + Portable ZIP 起動回帰」だったが、確定時に masked baseline が未整備であること (→ [#925](https://github.com/Idios/kobutachan-allaganeye/issues/925)) と minimap の自動ゲートが提案モードのみを覆うことが判明し、実態に合わせて再定義した |
 | v0.4.0 | L4 + L6 + L7（ハイライト機能） | **確定済 → 前節「v0.4.0 (L4 + L6 + L7) 固有項目」の G4-G7 / M4-M7 を参照** |
-| v0.5.0 | Rust 一本化 (`#1277`) + L5: OBS プラグイン統合 (`#1107`) | Rust コア・CLI 一本化（`G1–G7` Rust 版・移行完了・ネイティブバイナリ配布）、OBS 33 上での完結性（自動分割 / 書き出しが常駐ドックから実行できる）、GUI / CLI との設定・出力同一性。**Portable ZIP 哲学は評価軸**であり合否条件にはしない（本体 ZIP および Portable OBS 向けプラグイン ZIP は完全 Portable 維持、通常版 OBS 向け Inno Setup インストーラ `.exe` に限り `%ProgramData%\obs-studio\plugins\allaganeye-obs\` 配置と Windows アンインストール一覧登録を例外とし、残骸ゼロ削除を保証する。PATH・自動起動・ファイル関連付け変更は引き続き禁止する） |
+| v0.5.0 | Rust 一本化 (`#1277`) + L5: OBS プラグイン統合 (`#1107`) | **確定済 → 前節「v0.5.0 (L5) 固有項目」の G1–G12 / M1–M11 を参照**。Portable ZIP 哲学は評価軸であり、本体 ZIP および Portable OBS 向けプラグイン ZIP は完全 Portable 維持、通常版 OBS 向け Inno Setup インストーラ `.exe` に限り `%ProgramData%\obs-studio\plugins\allaganeye-obs\` 配置と Windows アンインストール一覧登録を例外とする（残骸ゼロ削除を保証し、PATH・自動起動・ファイル関連付け変更は引き続き禁止する） |
 | v0.6.0 | L8 (former L6): プライバシー・精密分割 | ぼかし品質、再エンコード分割の互換性 |
 
 各バージョン固有のゲート項目は、当該リリース PR の PR 本文または「v0.x.0 (L?) 固有項目」節で確定する。確定後は本 doc に追記して恒久化する。

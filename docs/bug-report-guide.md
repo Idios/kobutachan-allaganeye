@@ -27,10 +27,10 @@ Allagan Eye にバグ報告をいただく際の手順です。動画ファイ�
 
 ### 1.3 環境情報の収集
 
-`allaganeye split <video> -v` の出力ヘッダには OS・Python・ffmpeg・CPU・GPU・メモリ情報が含まれます (#336)。これを issue 本文の環境欄に貼り付けてください。
+`allaganeye split <video> -v` の出力ヘッダには OS・CPU・GPU・メモリ・空き容量などの環境情報が含まれます。これを issue 本文の環境欄に貼り付けてください。
 
 ```text
-allaganeye 0.2.0 (ffmpeg 8.1, Python 3.12.10, Windows 11)
+allaganeye 0.5.0 (Windows 11, ...)
   CPU: AMD Ryzen 9 9950X3D (16C/32T)
   GPU: NVIDIA GeForce RTX 5090 (32GB VRAM)
   Memory: 61.6 GB
@@ -43,9 +43,9 @@ allaganeye 0.2.0 (ffmpeg 8.1, Python 3.12.10, Windows 11)
 
 バグの内容によっては以下のログ出力が調査の助けになります。
 
-- **エラー発生時**: `-v` / `--verbose` を付けて再実行し、traceback を含む詳細出力を取得
+- **エラー発生時**: `-v` / `--verbose` を付けて再実行し、エラー詳細を含む出力を取得
 - **検知 (暗転判定) 関連のバグ**: `allaganeye debug-brightness <video> > brightness.csv` で輝度 CSV を取得し、圧縮して添付 (動画本体よりサイズが小さく、個人情報も含まれない)
-- **GUI クラッシュ・エラー時** (#614): アプリのインストール先 (`allaganeye-gui.exe` があるフォルダ) の `logs/error-YYYYMMDD.log` に Rust panic や想定外エラーが追記されます。ErrorModal の `[ログフォルダを開く]` ボタンからも辿れます。7 日経過したログは起動時に自動削除されます (個人情報を残さないため)。issue にはログ末尾の関連箇所のみ抜粋して貼り付けるか、ログファイル全体を圧縮して添付してください。
+- **GUI クラッシュ・エラー時** (#614): アプリのインストール先 (`allaganeye-gui.exe` があるフォルダ) の `logs/error-YYYYMMDD.log` に異常終了や想定外エラーの記録が追記されます。ErrorModal の `[ログフォルダを開く]` ボタンからも辿れます。7 日経過したログは起動時に自動削除されます (個人情報を残さないため)。issue にはログ末尾の関連箇所のみ抜粋して貼り付けるか、ログファイル全体を圧縮して添付してください。
 
 ## §2 動画添付時の注意
 
@@ -139,7 +139,7 @@ Issue Template には同意 checkbox が 2 件あります (両方 required)。*
 
 1. メンテナが FAIL の概要 (コンテンツに関する懸念・構造的な問題など) を issue にコメント
 2. 提供者に以下のいずれかを依頼:
-   - リエンコード (FFmpeg で `-c copy -f matroska output.mkv` 等) して再提出
+   - 動画編集ソフト等で再書き出し（MKV / MP4 形式）して再提出
    - 別の録画データで再試行
    - 最小再現の手順を文章のみで説明 (動画添付なし)
 3. 代替情報 (ログ / CSV / スクリーンショット) のみでの調査を試みる

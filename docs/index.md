@@ -1,6 +1,6 @@
 # ドキュメント
 
-Allagan Eye の公開ドキュメント索引です。リポジトリ内の Markdown をそのまま Jekyll で HTML 化しているため、ここに載っていない設計資料も [GitHub の docs ディレクトリ](https://github.com/Idios/kobutachan-allaganeye/tree/main/docs) から辿れます。
+Allagan Eye の公開ドキュメント索引です。リポジトリ内のドキュメントをそのまま公開しているため、ここに載っていない設計資料も [GitHub の docs ディレクトリ](https://github.com/Idios/kobutachan-allaganeye/tree/main/docs) から辿れます。
 
 > [!TIP]
 > はじめて使う方は [Quick Start Guide](quickstart.md) から読んでください。分割結果が期待と異なる場合は [パラメータ調整ガイド](tuning-guide.md) を参照してください。

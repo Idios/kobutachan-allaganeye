@@ -223,7 +223,7 @@ NOTE: GUI は Microsoft Edge WebView2 Runtime を必要とします (Windows 11 
   return @"
 # allaganeye v$Version (Windows 向け Portable ZIP)
 
-allaganeye 本体 (ネイティブ Rust バイナリ) と FFmpeg LGPL バイナリが同梱されています。
+allaganeye 本体と動画処理に必要なファイルがすべて同梱されています。
 
 ## 使い方
 $guiSection
@@ -261,7 +261,7 @@ $guiSection
     rem 通常は detect / split が既定で一緒に検出するので、既存 metadata の再走査用
     allaganeye.bat indicators "C:\path\to\output\metadata.json"
 
-    rem L4 イベントの前後を切り抜く (既定は前後 10 秒。束ね幅は max(gap, pre + post))
+    rem KO / ASSIST の前後を切り抜く (既定は前後 10 秒。束ね幅は max(gap, pre + post))
     allaganeye.bat clips "C:\path\to\output\metadata.json"
     allaganeye.bat clips "C:\path\to\output\metadata.json" --pre 5 --post 15
 

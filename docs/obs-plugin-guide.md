@@ -1,6 +1,6 @@
 # OBS プラグイン導入ガイド（OBS Studio 33 以降向け）
 
-Allagan Eye OBS プラグインを導入すると、OBS Studio を閉じずにフロントライン録画の試合分割・書き出し・ミニマップ提案・KO/ASSIST 切り抜きを自動実行できます。`allaganeye-obs.dll`・`allaganeye.exe`・FFmpeg LGPLv3 を同梱しているため、本体 Portable ZIP を別途展開せずに単体で動作します。
+Allagan Eye OBS プラグインを導入すると、OBS Studio を閉じずにフロントライン録画の試合分割・書き出し・ミニマップ提案・KO/ASSIST 切り抜きを自動実行できます。プラグイン本体と動画処理エンジンをすべて同梱しているため、本体 ZIP を別途展開せずに単体で動作します。
 
 ## 動作要件
 
@@ -50,17 +50,17 @@ OBS Studio を起動し、メニューの「ドック」→「Allagan Eye」を�
 | ミニマップ自動提案も実行する | `auto_minimap` | `false` | 有効にするとミニマップ領域の提案が実行されます |
 | 実行タイミング | `mode` | `option3b` | `録画停止直後に開始（推奨・案3b）`（`option3b`）または `録画並行切り抜き（MKV 専用・案3）`（`option3`） |
 | 検知経路 | `detect_route` | `standard` | `標準（全画面）`（`standard`）/ `マスク録画`（`masked`）/ `配信レイアウト`（`vtuber`） |
-| Hybrid MP4 に暫定チャプターを打刻する | `add_chapters` | `false` | 有効かつ Hybrid MP4 録画・`detect_route` が `standard` の場合のみ、ライブ検知した試合境界へ暫定チャプターが打刻されます（スコアバー V2 フィルタを通らないため最終 `metadata.json` とずれる場合があります） |
+| Hybrid MP4 に暫定チャプターを打刻する | `add_chapters` | `false` | 有効かつ Hybrid MP4 録画・`detect_route` が `standard` の場合のみ、ライブ検知した試合境界へ暫定チャプターが打刻されます（最終判定のフィルタを通らないため、確定した `metadata.json` の試合結果とずれる場合があります） |
 | 出力先 | `output_dir` | `""`（空欄） | 空欄なら `<録画フォルダ>\<録画名>_allaganeye\`、指定時は `<output_dir>\<録画名>_allaganeye\` へ保存されます |
 
-上記に加えて、`config.json` および `obs-websocket` Vendor API（`allaganeye` の `set_config`）では最小試合時間 `min_match_duration_s`（既定 `300.0`、範囲 `1.0〜86400.0`）と最小暗転時間 `min_blackout_duration_s`（既定 `3.0`、範囲 `0.25〜60.0`）も指定できます。
+上記に加えて、`config.json`（または OBS 外部連携 API）では最小試合時間 `min_match_duration_s`（既定 `300.0`、範囲 `1.0〜86400.0`）と最小暗転時間 `min_blackout_duration_s`（既定 `3.0`、範囲 `0.25〜60.0`）も指定できます。
 
 ## 実行モード・連続録画・配信者設定
 
 ### 案 3b（既定）と案 3（MKV 専用）
 
 - **案 3b（`option3b`、既定）**: 録画中に低負荷の輝度サンプルが収集され、`detect_route` が `standard` かつ有効なライブサンプルが得られた場合に Pass 1 全編走査を省いて後処理が自動開始されます（サンプルファイル欠損・破損・過疎時は通常の Pass 1 全編走査へ自動で切り替わります）。
-- **案 3（`option3`）**: 録画中に確定した試合区間が `-c copy` で並行して切り抜かれます。`detect_route` が `standard` かつコンテナが Hybrid MP4 / MP4 の場合は、未フラッシュ末尾の欠落を防ぐため自動で案 3b へ切り替えられ、ドック上に理由が表示されます。`detect_route` が `masked` または `vtuber` の場合は、常に案 3b として実行されます（切替理由の通知は表示されません）。
+- **案 3（`option3`）**: 録画中に確定した試合区間が無劣化コピーで並行して切り抜かれます。`detect_route` が `standard` かつコンテナが Hybrid MP4 / MP4 の場合は、未フラッシュ末尾の欠落を防ぐため自動で案 3b へ切り替えられ、ドック上に理由が表示されます。`detect_route` が `masked` または `vtuber` の場合は、常に案 3b として実行されます（切替理由の通知は表示されません）。
 
 ### 連続録画の保護
 
@@ -68,7 +68,7 @@ OBS Studio を起動し、メニューの「ドック」→「Allagan Eye」を�
 
 1. 録画停止からジョブ起動まで **3 秒のデバウンス待機** が置かれます。
 2. 各処理ステージ境界（`detect` → `export` → `minimap` → `clips`）で録画状態が再確認され、録画中であれば `pending_deferred` として保留されます。停止後は未完了ステージから再開されます。
-3. 起動された `allaganeye.exe` は `BELOW_NORMAL_PRIORITY_CLASS`（Windows 低優先度）および `CREATE_NO_WINDOW` で実行されます。
+3. 後処理はバックグラウンドの低優先度で実行されるため、録画への影響を抑えます。
 
 セッションごとの出力は別々の `<録画名>_allaganeye\` フォルダへ分離され、保留ジョブは先入れ先出し（FIFO）順で 1 件ずつ処理されます。
 
@@ -88,7 +88,7 @@ OBS Studio を起動し、メニューの「ドック」→「Allagan Eye」を�
 2. Windows の「設定」→「アプリ」から「Allagan Eye OBS Plugin」をアンインストールします。`C:\ProgramData\obs-studio\plugins\allaganeye-obs\` 配下の全ファイルが残骸なく削除されます。
 3. アンインストール時の確認ダイアログで、`%AppData%\obs-studio\plugin_config\allaganeye-obs\config.json` を削除するか残すかを選べます。
    - サイレント削除（`/VERYSILENT` 等）の既定は **残置** です。明示的に `/DELETECONFIG=1` を指定したときのみ `config.json` と空になった設定フォルダが削除されます。
-   - **別アカウントで UAC 昇格した場合の制約**: 標準ユーザーとは別の管理者アカウントで昇格してアンインストールした場合、Inno Setup が参照する `%AppData%`（`userappdata`）は昇格先アカウント側を指すため、元のユーザー側の `config.json` が削除対象にならないことがあります。その場合は元ユーザーで `%AppData%\obs-studio\plugin_config\allaganeye-obs\` を手動削除してください。
+   - **別アカウントで UAC 昇格した場合の制約**: 標準ユーザーとは別の管理者アカウントで昇格してアンインストールした場合、インストーラが参照する `%AppData%` は昇格先アカウント側を指すため、元のユーザー側の `config.json` が削除対象にならないことがあります。その場合は元ユーザーで `%AppData%\obs-studio\plugin_config\allaganeye-obs\` を手動削除してください。
 
 ### Portable 版 OBS Studio（`.zip`）
 

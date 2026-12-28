@@ -1,6 +1,6 @@
 /**
  * AUTO-GENERATED -- DO NOT EDIT.
- * Regenerate with `python scripts/codegen/generate.py` (issue #612).
+ * Regenerate with `cd gui && npm run generate-types` (issue #612).
  * Source: schemas/metadata.schema.json
  */
 
