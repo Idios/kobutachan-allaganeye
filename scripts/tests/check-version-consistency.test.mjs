@@ -48,6 +48,35 @@ function writeSyntheticRepo(root, versions = {}) {
   );
   writeFile(root, 'obs-plugin/data/manifest.json', JSON.stringify({ id: 'allaganeye-obs', version: v('obs_manifest') }));
   writeFile(root, 'obs-plugin/installer/allaganeye-obs.iss', `\uFEFF#define MyAppName "Allagan Eye OBS Plugin"\n#define MyAppVersion "${v('obs_iss')}" ; comment\n`);
+  const mainUrl = (ver) => `https://clip.allaganeye.cc/downloads/allaganeye-v${ver}-windows.zip`;
+  const obsExeUrl = (ver) => `https://clip.allaganeye.cc/downloads/allaganeye-obs-plugin-v${ver}-windows-installer.exe`;
+  const obsZipUrl = (ver) => `https://clip.allaganeye.cc/downloads/allaganeye-obs-plugin-v${ver}-windows.zip`;
+  writeFile(
+    root,
+    'README.md',
+    `<a href="${mainUrl(v('readme_main'))}"><img alt="Latest release" src="https://img.shields.io/github/v/release/Idios/kobutachan-allaganeye"/></a>\n`
+      + `<a href="${mainUrl(v('readme_main'))}"><b><code>allaganeye-v${v('readme_main')}-windows.zip</code></b></a>\n`
+      + `<a href="${obsExeUrl(v('readme_obs_installer'))}"><code>allaganeye-obs-plugin-v${v('readme_obs_installer')}-windows-installer.exe</code></a>\n`
+      + `<a href="${obsZipUrl(v('readme_obs_zip'))}"><code>allaganeye-obs-plugin-v${v('readme_obs_zip')}-windows.zip</code></a>\n`,
+  );
+  writeFile(
+    root,
+    'docs/quickstart.md',
+    `## 1.1\n\n[allaganeye-v${v('quickstart')}-windows.zip](${mainUrl(v('quickstart'))})\n\n`
+      + `## 7.\n\n1. [allaganeye-v${v('quickstart')}-windows.zip](${mainUrl(v('quickstart'))})\n`,
+  );
+  writeFile(
+    root,
+    'docs/obs-plugin-guide.md',
+    `| 通常版 | [allaganeye-obs-plugin-v${v('obs_guide_installer')}-windows-installer.exe](${obsExeUrl(v('obs_guide_installer'))}) |\n`
+      + `| Portable | [allaganeye-obs-plugin-v${v('obs_guide_zip')}-windows.zip](${obsZipUrl(v('obs_guide_zip'))}) |\n`,
+  );
+  writeFile(
+    root,
+    '_layouts/default.html',
+    `<nav><a href="${mainUrl(v('layout'))}">ダウンロード</a></nav>\n`
+      + `<footer><a href="${mainUrl(v('layout'))}">Download</a></footer>\n`,
+  );
 }
 
 function writeChangelog(root, entries, { crlf = false, extra = '' } = {}) {
@@ -73,7 +102,7 @@ test('all locations agree returns 0 and matching tag returns 0', () => {
     writeChangelog(dir, [['0.3.0', '2026-08-04'], ['0.2.1', '2026-05-17']]);
     const ok = runMain(['--repo-root', dir]);
     assert.equal(ok.code, 0, ok.out);
-    assert.match(ok.out, /OK: 全 11 箇所が 0\.3\.0 で一致しています/);
+    assert.match(ok.out, /OK: 全 18 箇所が 0\.3\.0 で一致しています/);
 
     const tagOk = runMain(['--repo-root', dir, '--tag', 'v0.3.0']);
     assert.equal(tagOk.code, 0, tagOk.out);
@@ -93,6 +122,13 @@ test('each location mismatch returns 1 and reports every offending location', ()
     'cargo_lock_obs_core',
     'obs_manifest',
     'obs_iss',
+    'readme_main',
+    'readme_obs_installer',
+    'readme_obs_zip',
+    'quickstart',
+    'obs_guide_installer',
+    'obs_guide_zip',
+    'layout',
   ];
   for (const key of keys) {
     withTempDir((dir) => {
@@ -281,8 +317,13 @@ test('CHANGELOG date, JST midnight, timezone parity, and doc check', () => {
 test('CHANGELOG heading validation, bump direction, pre-release, fences, and CRLF', () => {
   const prep = (dir, ver, date, prev = ['0.0.1', '2020-01-01'], extraOpts = {}) => {
     writeSyntheticRepo(dir, Object.fromEntries(
-      ['tauri', 'cargo_toml', 'pkg_json', 'pkg_lock_root', 'pkg_lock_nested', 'cargo_lock_gui', 'cargo_lock_core', 'cargo_lock_cli', 'cargo_lock_obs_core', 'obs_manifest', 'obs_iss']
-        .map((k) => [k, ver]),
+      [
+        'tauri', 'cargo_toml', 'pkg_json', 'pkg_lock_root', 'pkg_lock_nested',
+        'cargo_lock_gui', 'cargo_lock_core', 'cargo_lock_cli', 'cargo_lock_obs_core',
+        'obs_manifest', 'obs_iss',
+        'readme_main', 'readme_obs_installer', 'readme_obs_zip',
+        'quickstart', 'obs_guide_installer', 'obs_guide_zip', 'layout',
+      ].map((k) => [k, ver]),
     ));
     writeChangelog(dir, [[ver, date], prev], extraOpts);
   };
@@ -391,4 +432,216 @@ test('release workflows preserve taggerdate, explicit refspec, and job separatio
   assert.ok(publish.includes('uses: ./.github/workflows/release-build.yml'));
   assert.ok(publish.includes('allaganeye-obs-plugin-v*-windows.zip'));
   assert.ok(publish.includes('allaganeye-obs-plugin-v*-windows-installer.exe'));
+});
+
+test('download-doc checks detect partial mismatches, missing URLs, bad suffixes, and missing files', () => {
+  const mainUrl = (ver) => `https://clip.allaganeye.cc/downloads/allaganeye-v${ver}-windows.zip`;
+  const obsExeUrl = (ver) => `https://clip.allaganeye.cc/downloads/allaganeye-obs-plugin-v${ver}-windows-installer.exe`;
+  const obsZipUrl = (ver) => `https://clip.allaganeye.cc/downloads/allaganeye-obs-plugin-v${ver}-windows.zip`;
+
+  // README URL vs label mismatch
+  withTempDir((dir) => {
+    writeSyntheticRepo(dir);
+    writeFile(
+      dir,
+      'README.md',
+      `<a href="${mainUrl('0.3.0')}"><b><code>allaganeye-v0.2.9-windows.zip</code></b></a>\n`
+        + `<a href="${obsExeUrl('0.3.0')}">exe</a>\n`
+        + `<a href="${obsZipUrl('0.3.0')}">zip</a>\n`,
+    );
+    const res = runMain(['--repo-root', dir]);
+    assert.equal(res.code, 1, res.out);
+    assert.match(res.out, /0\.2\.9/);
+    assert.match(res.out, /README\.md/);
+  });
+
+  // README badge URL mismatch
+  withTempDir((dir) => {
+    writeSyntheticRepo(dir);
+    writeFile(
+      dir,
+      'README.md',
+      `<a href="${mainUrl('0.2.9')}"><img alt="Latest release" src="https://img.shields.io/github/v/release/Idios/kobutachan-allaganeye"/></a>\n`
+        + `<a href="${mainUrl('0.3.0')}"><b><code>allaganeye-v0.3.0-windows.zip</code></b></a>\n`
+        + `<a href="${obsExeUrl('0.3.0')}">exe</a>\n`
+        + `<a href="${obsZipUrl('0.3.0')}">zip</a>\n`,
+    );
+    const res = runMain(['--repo-root', dir]);
+    assert.equal(res.code, 1, res.out);
+    assert.match(res.out, /0\.2\.9/);
+    assert.match(res.out, /README\.md/);
+  });
+
+  // docs/quickstart.md partial URL mismatch
+  withTempDir((dir) => {
+    writeSyntheticRepo(dir);
+    writeFile(
+      dir,
+      'docs/quickstart.md',
+      `## 1.1\n\n[allaganeye-v0.3.0-windows.zip](${mainUrl('0.3.0')})\n\n`
+        + `## 7.\n\n1. [allaganeye-v0.2.9-windows.zip](${mainUrl('0.2.9')})\n`,
+    );
+    const res = runMain(['--repo-root', dir]);
+    assert.equal(res.code, 1, res.out);
+    assert.match(res.out, /0\.2\.9/);
+    assert.match(res.out, /docs\/quickstart\.md/);
+  });
+
+  // docs/obs-plugin-guide.md partial URL/label mismatch & missing OBS installer URL
+  withTempDir((dir) => {
+    writeSyntheticRepo(dir);
+    writeFile(
+      dir,
+      'docs/obs-plugin-guide.md',
+      `| 通常版 | [allaganeye-obs-plugin-v0.2.9-windows-installer.exe](${obsExeUrl('0.3.0')}) |\n`
+        + `| Portable | [allaganeye-obs-plugin-v0.3.0-windows.zip](${obsZipUrl('0.3.0')}) |\n`,
+    );
+    const res = runMain(['--repo-root', dir]);
+    assert.equal(res.code, 1, res.out);
+    assert.match(res.out, /0\.2\.9/);
+    assert.match(res.out, /docs\/obs-plugin-guide\.md/);
+  });
+
+  withTempDir((dir) => {
+    writeSyntheticRepo(dir);
+    writeFile(dir, 'docs/obs-plugin-guide.md', `[zip](${obsZipUrl('0.3.0')})\n`);
+    assert.equal(runMain(['--repo-root', dir]).code, 2);
+  });
+
+  // _layouts/default.html header vs footer mismatch & missing URL
+  withTempDir((dir) => {
+    writeSyntheticRepo(dir);
+    writeFile(
+      dir,
+      '_layouts/default.html',
+      `<nav><a href="${mainUrl('0.3.0')}">ダウンロード</a></nav>\n`
+        + `<footer><a href="${mainUrl('0.2.9')}">Download</a></footer>\n`,
+    );
+    const res = runMain(['--repo-root', dir]);
+    assert.equal(res.code, 1, res.out);
+    assert.match(res.out, /0\.2\.9/);
+    assert.match(res.out, /_layouts\/default\.html/);
+  });
+
+  withTempDir((dir) => {
+    writeSyntheticRepo(dir);
+    writeFile(dir, '_layouts/default.html', '<nav><a href="/">home</a></nav>\n');
+    assert.equal(runMain(['--repo-root', dir]).code, 2);
+  });
+
+  // bad suffixes (.zipx / .exex) return exit 2
+  withTempDir((dir) => {
+    writeSyntheticRepo(dir);
+    writeFile(
+      dir,
+      'README.md',
+      `<a href="${mainUrl('0.3.0')}x">dl</a>\n<a href="${obsExeUrl('0.3.0')}">exe</a>\n<a href="${obsZipUrl('0.3.0')}">zip</a>\n`,
+    );
+    assert.equal(runMain(['--repo-root', dir]).code, 2);
+  });
+
+  withTempDir((dir) => {
+    writeSyntheticRepo(dir);
+    writeFile(
+      dir,
+      'docs/obs-plugin-guide.md',
+      `<a href="${obsExeUrl('0.3.0')}x">exe</a>\n<a href="${obsZipUrl('0.3.0')}">zip</a>\n`,
+    );
+    assert.equal(runMain(['--repo-root', dir]).code, 2);
+  });
+
+  // missing docs/quickstart.md returns exit 2
+  withTempDir((dir) => {
+    writeSyntheticRepo(dir);
+    fs.unlinkSync(path.join(dir, 'docs/quickstart.md'));
+    assert.equal(runMain(['--repo-root', dir]).code, 2);
+  });
+
+  // dotted extensions (.sig / .bak / .sha256) cannot satisfy urlRe, while sentence-ending '.' passes
+  for (const suffix of ['.sig', '.bak', '.sha256']) {
+    withTempDir((dir) => {
+      writeSyntheticRepo(dir);
+      writeFile(
+        dir,
+        'README.md',
+        `<a href="${mainUrl('0.3.0')}${suffix}">dl</a>\n`
+          + `<a href="${obsExeUrl('0.3.0')}">exe</a>\n`
+          + `<a href="${obsZipUrl('0.3.0')}">zip</a>\n`,
+      );
+      assert.equal(runMain(['--repo-root', dir]).code, 2, `suffix ${suffix}`);
+    });
+  }
+
+  withTempDir((dir) => {
+    writeSyntheticRepo(dir);
+    writeFile(
+      dir,
+      'docs/quickstart.md',
+      `Download ${mainUrl('0.3.0')}.\n`
+        + `Ignored: foo-allaganeye-v0.2.9-windows.zip ${mainUrl('0.2.9')}.sig ${mainUrl('0.2.9')}.bak ${mainUrl('0.2.9')}.sha256x ${mainUrl('0.2.9')}.sha256.bak\n`,
+    );
+    const ok = runMain(['--repo-root', dir]);
+    assert.equal(ok.code, 0, ok.out);
+  });
+
+  // stale .sha256 checksum link is still caught by fileRe
+  withTempDir((dir) => {
+    writeSyntheticRepo(dir);
+    writeFile(
+      dir,
+      'docs/quickstart.md',
+      `${mainUrl('0.3.0')}\n${mainUrl('0.2.9')}.sha256\n`,
+    );
+    const res = runMain(['--repo-root', dir]);
+    assert.equal(res.code, 1, res.out);
+    assert.match(res.out, /0\.2\.9/);
+  });
+
+  // leading URL boundary rejects prefixed or redirect-wrapped URLs
+  for (const badPrefix of ['x', 'https://example.com/?next=']) {
+    withTempDir((dir) => {
+      writeSyntheticRepo(dir);
+      writeFile(dir, 'docs/quickstart.md', `${badPrefix}${mainUrl('0.3.0')}\n`);
+      assert.equal(runMain(['--repo-root', dir]).code, 2, badPrefix);
+    });
+  }
+
+  // fenced code blocks are masked (stale ignored; URL only in fence -> exit 2)
+  withTempDir((dir) => {
+    writeSyntheticRepo(dir);
+    writeFile(
+      dir,
+      'docs/quickstart.md',
+      `${mainUrl('0.3.0')}\n\`\`\`text\n${mainUrl('0.2.9')}\n\`\`\`\n`,
+    );
+    const ok = runMain(['--repo-root', dir]);
+    assert.equal(ok.code, 0, ok.out);
+  });
+
+  withTempDir((dir) => {
+    writeSyntheticRepo(dir);
+    writeFile(dir, 'docs/quickstart.md', `\`\`\`text\n${mainUrl('0.3.0')}\n\`\`\`\n`);
+    assert.equal(runMain(['--repo-root', dir]).code, 2);
+  });
+
+  // missing README.md and missing OBS zip URL return exit 2
+  withTempDir((dir) => {
+    writeSyntheticRepo(dir);
+    fs.unlinkSync(path.join(dir, 'README.md'));
+    assert.equal(runMain(['--repo-root', dir]).code, 2);
+  });
+
+  withTempDir((dir) => {
+    writeSyntheticRepo(dir);
+    writeFile(dir, 'docs/obs-plugin-guide.md', `[exe](${obsExeUrl('0.3.0')})\n`);
+    assert.equal(runMain(['--repo-root', dir]).code, 2);
+  });
+
+  // pre-release version in download-doc fails with exit 1 even without --tag
+  withTempDir((dir) => {
+    writeSyntheticRepo(dir, { quickstart: '0.5.0-rc.1' });
+    const res = runMain(['--repo-root', dir]);
+    assert.equal(res.code, 1, res.out);
+    assert.match(res.out, /pre-release/);
+  });
 });

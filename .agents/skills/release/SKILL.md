@@ -301,7 +301,7 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
    >
    > **裁定で `release/vX.Y.Z` を作らない場合も本手順は飛ばさない。** `<hop1 head>` が `claude/<slug>` に解決されるだけで、コマンド列は同一である。どちらの形でも「**編集前にブランチを確定させる**」という本 step の目的は変わらない。
 
-3. [`docs/versioning.md`](../../../docs/versioning.md) §バージョン管理場所 に挙がっている**全フィールド**の version を新バージョンへ更新する（フィールド一覧の機械可読な正は [`scripts/check-version-consistency.mjs`](../../../scripts/check-version-consistency.mjs) の `VERSION_LOCATIONS`、#911）。1 ファイルが複数フィールドを持つことがある（ファイル数 < フィールド数）ので、ファイル単位で数えて満足しないこと。lockfile (`gui/package-lock.json` / `Cargo.lock`) は **該当フィールドの直接編集を既定**とする（バンプでは version 以外を動かさないため。依存そのものを更新したい場合はパッケージマネージャを使い、バンプとは別コミットに分ける）。このとき**旧バージョン文字列の一括置換はしない** — lockfile には依存由来の部分一致（`0.3.0` に対する `30.3.0` 等）が多数あり誤爆する。該当フィールドの行だけをピンポイントで直す。更新できたら必ず検証する:
+3. [`docs/versioning.md`](../../../docs/versioning.md) §バージョン管理場所 に挙がっている**全フィールド**の version を新バージョンへ更新する（フィールド一覧の機械可読な正は [`scripts/check-version-consistency.mjs`](../../../scripts/check-version-consistency.mjs) の `VERSION_LOCATIONS`、#911）。1 ファイルが複数フィールドを持つことがある（ファイル数 < フィールド数）ので、ファイル単位で数えて満足しないこと。lockfile (`gui/package-lock.json` / `Cargo.lock`) は **該当フィールドの直接編集を既定**とする（バンプでは version 以外を動かさないため。依存そのものを更新したい場合はパッケージマネージャを使い、バンプとは別コミットに分ける）。このとき**旧バージョン文字列の一括置換はしない** — lockfile には依存由来の部分一致（`0.3.0` に対する `30.3.0` 等）が多数あり誤爆する。該当フィールドの行だけをピンポイントで直す。`README.md`・`docs/quickstart.md`・`docs/obs-plugin-guide.md`・`_layouts/default.html` についてもダウンロード URL と表記ファイル名の箇所のみを更新する（`README.md` 内の機能紹介バージョン `v0.3.0` / `v0.4.0` 等は置換しない）。なお、`main` マージから `release-publish.yml` 完了までの間は新バージョンの `/downloads/` URL（本体 ZIP・OBS プラグイン `.zip` / `-installer.exe`）が一時的に `404` になる（併記の GitHub Releases ミラーで回避できる）。更新できたら必ず検証する:
 
    - **あわせて `CHANGELOG.md` の節見出しを改名する**（#952）。開発中の節は `## [Unreleased]` で、リリース時に `## [<新バージョン>] - YYYY-MM-DD` へ改名する。**日付はこの時点では暫定**でよく、タグを打つ当日に Step 4 で確定させる。**この改名を飛ばすと直後の検証コマンドが失敗する** — `check-version-consistency.mjs --tag` は「バージョン `<新バージョン>` の節がありません」を返す（`checkChangelogHeading` は該当版の節の存在を必須にしている）。既にリリース済みのバージョン節は触らない（裁定 D7）
    - **entry の内容**は [`docs/release-process.md`](../../../docs/release-process.md) §CHANGELOG entry の記述規約 に従う。3 部構成（太字機能名 + issue 番号 / 使い方 2-3 行 / 詳細リンク）で書き、内部用語は spec 側へ寄せる。利用者から見た振る舞いが変わらない変更（CI ガード / 開発 doc / skill / テスト / 版 pin）に entry は不要
@@ -356,7 +356,7 @@ F8 (deferred 持ち越し: #374 / #458 / #743 / #749 / #756 が v0.2.1 まで漏
    git commit -m "chore: bump version to <新バージョン> [<session-id>]"
 
    # commit 後に stage 漏れを検出する。合格条件 = 出力に **3-3 で編集したファイル
-   # (バージョン保持 6 ファイル + CHANGELOG.md) が 1 つも現れない**こと。
+   # (バージョン保持 11 ファイル + CHANGELOG.md) が 1 つも現れない**こと。
    # 出力が空である必要はない (無関係な残留は可)。
    # 「バージョン保持ファイルが出ないこと」だけを条件にすると、外延を外部スクリプトに
    # 委ねているぶん CHANGELOG の漏れを見逃す

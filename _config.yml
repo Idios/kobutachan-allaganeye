@@ -1,8 +1,8 @@
-# GitHub Pages site configuration.
+# Documentation site configuration (Jekyll).
 #
 # The site is built by `.github/workflows/pages.yml` with
-# `actions/jekyll-build-pages` (the same `github-pages` gem used by GitHub's
-# native Pages build).  See `docs/github-pages.md` for the operating guide.
+# `actions/jekyll-build-pages` and deployed to Cloudflare Pages via Direct
+# Upload.  See `docs/cloudflare-pages.md` for the operating guide.
 #
 # The source is the repository root so that the README, `docs/` and `image/`
 # keep their repository-relative links.  Code directories are not excluded:
@@ -13,10 +13,11 @@ title: "ALLAGAN EYE — 観測器"
 description: "FF14 フロントラインの長時間録画を、試合ごとの戦果へ。試合分割・書き出し・イベント抽出をローカルで行う Windows 向けツール。"
 lang: ja
 
-# Project Pages URL.  Update both values together when the repository is
-# renamed or a custom domain is configured.
-url: "https://idios.github.io"
-baseurl: "/kobutachan-allaganeye"
+# Site URL.  The site is published on a custom domain (clip.allaganeye.cc),
+# so `baseurl` is empty: the domain serves the repository root, not a
+# project subpath.
+url: "https://clip.allaganeye.cc"
+baseurl: ""
 
 repository: "Idios/kobutachan-allaganeye"
 
@@ -107,6 +108,10 @@ exclude:
   - output
   - tmp
   - vendor
+
+  # Cloudflare Pages Functions are bundled by Wrangler from the repository
+  # root during Direct Upload, so exclude them from Jekyll's static `_site`.
+  - functions
 
   # Dot-directories and dotfiles are ignored by Jekyll automatically.  They are
   # listed here so the GitHub link redirect list in `assets/js/site.js` stays in

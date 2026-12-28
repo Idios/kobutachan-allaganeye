@@ -196,6 +196,30 @@ jobs:
             exit 1
           fi
 
+  pages-functions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Syntax check
+        run: node --check 'functions/downloads/[[path]].js'
+
+      - name: Unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          tests=(tests/functions-*.test.mjs)
+          if (( ${#tests[@]} == 0 )); then
+            echo "::error::tests/functions-*.test.mjs matched no files"
+            exit 1
+          fi
+          node --test "${tests[@]}"
+
   gui-rust:
     runs-on: windows-latest
     # #767 -- needs: gui-frontend を削除して並列実行可能に (~60s wall clock 短縮)。
