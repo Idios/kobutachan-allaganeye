@@ -1,15 +1,15 @@
 {
   "schemaVersion": 2,
-  "completedAt": "2026-12-27T23:56:50.947Z",
-  "head": "1f5f44951e9fbf60168614650f9985e3d564aa0a",
-  "mode": "incremental",
+  "completedAt": "2026-12-28T05:51:48.904Z",
+  "head": "c31a1ec2ffc77903d18822ff11b401d120ca8c61",
+  "mode": "full",
   "status": 0,
   "sources": {
     "count": 159,
-    "hash": "253cf586bc713c07b82e7a095588582643b3aa8f5a647cf8d0837dbdfa52598c"
+    "hash": "198dc3d54dcb45bb3ef8af2755bedd5f428ef987c47924e5853479d9ec0cba00"
   },
   "config": {
-    "hash": "ab69e09922afb715b995680bfd46dd946d85b803d3cafbd631a627c985d715ce"
+    "hash": "0d5b24aca2545ca732d2ea1dc80086df7b75cd61fa2c17c8da2594f3c0ff727b"
   },
   "entries": [
     {
@@ -22,11 +22,11 @@
     },
     {
       "path": "package-lock.json",
-      "sha256": "54918eb23ec4d948de79f3fdef69a53f0ab8d1ecd808f3217b67ebb18f23525b"
+      "sha256": "760899d1bbf147305bd42d1e94e684049dd379f73f855d09714fc3c19be80e3d"
     },
     {
       "path": "package.json",
-      "sha256": "3fd787e93a5d808d3dfa4850a332707afd49a11fcdd18c77a901285e4922db95"
+      "sha256": "eaf79b9bf197335ca54bbacb263e49e49c2755f18d57121de7c13e28f28ef265"
     },
     {
       "path": "scripts/mutation.mjs",
@@ -658,7 +658,7 @@
     },
     {
       "path": "src/types/metadata.generated.ts",
-      "sha256": "d60f744a17d5e6b64c783a2d6a84301b1ec46a563165b80b1471cda61bff2547"
+      "sha256": "1df3a5c520332cfc0f45a3dfbce9f631805fc1c7d7afb449a51236185e5aac69"
     },
     {
       "path": "src/types/metadata.schema.test.ts",
@@ -810,7 +810,7 @@
     },
     {
       "path": "vite.config.ts",
-      "sha256": "b3d76de8202faedf7b8459bb5b9e2064f439fdd17f3eedc3bd58281f74c7c80a"
+      "sha256": "555ada354a0a1e55b45a9f5865af689badeae8938d04047767afcb2d454dfd40"
     },
     {
       "path": "../schemas/metadata.schema.json",
@@ -818,23 +818,23 @@
     }
   ],
   "fullRun": {
-    "completedAt": "2026-12-27T14:11:31.912Z",
-    "mutants": 10653,
-    "killed": 5665,
-    "survived": 799,
-    "Survived": 799,
-    "Killed": 5665,
+    "completedAt": "2026-12-28T05:51:48.904Z",
+    "mutants": 10718,
+    "killed": 6352,
+    "survived": 215,
     "Ignored": 11,
-    "CompileError": 4073,
-    "Timeout": 11,
-    "RuntimeError": 7,
-    "NoCoverage": 87
+    "CompileError": 4092,
+    "Killed": 6352,
+    "Timeout": 12,
+    "Survived": 215,
+    "RuntimeError": 8,
+    "NoCoverage": 28
   },
-  "carriedFrom": "2026-12-27T16:05:39.208Z",
+  "carriedFrom": null,
   "gate": {
     "applied": true,
-    "base": "e58713cf65ce13eee8f0a76f8f8c5aa31ab9931e",
-    "source": "diff",
+    "base": "fa27d15623bc54cd42772db5f51fc1a659679372",
+    "source": "squash-ancestor",
     "notice": null,
     "skippedReason": null
   }
