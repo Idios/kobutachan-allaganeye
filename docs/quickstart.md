@@ -9,7 +9,9 @@ Allagan Eye は FF14 フロントラインの長時間録画動画を、試合�
 
 ### 1.1 ダウンロード
 
-[Releases ページ](https://github.com/Idios/kobutachan-allaganeye/releases/latest) を開き、**Assets** から `allaganeye-*-windows.zip` をクリックしてダウンロードします。
+[allaganeye-v0.5.0-windows.zip](https://clip.allaganeye.cc/downloads/allaganeye-v0.5.0-windows.zip) から直接ダウンロードします。
+
+ミラー・過去版・リリースノートは [GitHub Releases](https://github.com/Idios/kobutachan-allaganeye/releases/latest) で確認できます。
 
 ### 1.2 任意の場所に展開
 
@@ -183,7 +185,7 @@ KO / ASSIST の検出は `detect` / `split` が既定で実行します（`indic
 
 ## 7. 更新方法
 
-1. [Releases ページ](https://github.com/Idios/kobutachan-allaganeye/releases/latest) から最新の ZIP をダウンロード
+1. [allaganeye-v0.5.0-windows.zip](https://clip.allaganeye.cc/downloads/allaganeye-v0.5.0-windows.zip) をダウンロード（ミラー・確認先は [GitHub Releases](https://github.com/Idios/kobutachan-allaganeye/releases/latest)）
 2. 古い `allaganeye-vX.Y.Z` フォルダは、必要なら `output\` フォルダの中身を別の場所にコピーしてから削除
 3. 新しい ZIP を展開して同じように使う
 

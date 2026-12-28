@@ -20,7 +20,7 @@ export const PATH_SCOPE_MAP = Object.freeze([
   [/^\.github\/dependabot\.yml$/, 'l2-ci'], [/^\.github\/ISSUE_TEMPLATE\//, 'l2-workflow'],
   [/^\.github\/pull_request_template\.md$/, 'l2-workflow'], [/^\.agents\//, 'l2-workflow'],
   [/^\.vscode\//, 'l2-workflow'], [/^docs\//, 'l2-docs'], [/^image\//, 'l2-docs'],
-  [/^assets\//, 'l2-docs'], [/^_includes\//, 'l2-docs'], [/^_layouts\//, 'l2-docs'],
+  [/^assets\//, 'l2-docs'], [/^functions\//, 'l2-docs'], [/^_includes\//, 'l2-docs'], [/^_layouts\//, 'l2-docs'],
   [/^_config\.yml$/, 'l2-docs'], [/^404\.md$/, 'l2-docs'], [/^AGENTS\.md$/, 'l2-docs'],
   [/^README\.md$/, 'l2-docs'], [/^CHANGELOG\.md$/, 'l2-docs'], [/^LICENSE$/, 'l2-docs'],
   [/^\.rumdl\.toml$/, 'l2-ci'],

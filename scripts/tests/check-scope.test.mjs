@@ -66,6 +66,7 @@ test('classifyPath covers all scopes and rejects unknown paths', () => {
     ['.gitignore', 'l2-workflow'],
     ['.gitattributes', 'l2-workflow'],
     ['docs/cli-spec.md', 'l2-docs'],
+    ['functions/downloads/[[path]].js', 'l2-docs'],
     ['image/01-drop.png', 'l2-docs'],
     ['AGENTS.md', 'l2-docs'],
     ['README.md', 'l2-docs'],

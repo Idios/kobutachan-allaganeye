@@ -104,7 +104,7 @@ issue の優先度を示すラベル。全 issue に必須ではなく、優先�
 | `^\.agents/` | l2-workflow | refactor(skill) / chore(skills) |
 | `^\.vscode/` | l2-workflow | chore |
 | `^docs/` | l2-docs | doc |
-| `^image/` / `^assets/` / `^_includes/` / `^_layouts/` / `^_config\.yml$` / `^404\.md$` | l2-docs | doc |
+| `^image/` / `^assets/` / `^functions/` / `^_includes/` / `^_layouts/` / `^_config\.yml$` / `^404\.md$` | l2-docs | doc |
 | `^AGENTS\.md$` / `^README\.md$` / `^CHANGELOG\.md$` / `^LICENSE$` | l2-docs | doc |
 | `^\.rumdl\.toml$` | l2-ci | chore(ci) |
 | `^\.gitignore$` / `^\.gitattributes$` | l2-workflow | chore |

@@ -10,12 +10,12 @@ Allagan Eye OBS プラグインを導入すると、OBS Studio を閉じずに�
 
 ## 導入方法
 
-OBS Studio の利用形態に合わせて、[Releases ページ](https://github.com/Idios/kobutachan-allaganeye/releases/latest) から次のいずれかを取得します。
+OBS Studio の利用形態に合わせて、次から直接ダウンロードします（ミラー・過去版・リリースノートは [GitHub Releases](https://github.com/Idios/kobutachan-allaganeye/releases/latest) で確認できます）。
 
 | OBS の利用形態 | 取得するファイル | 配置先 |
 | --- | --- | --- |
-| 通常版 OBS Studio | `allaganeye-obs-plugin-v<version>-windows-installer.exe` | `C:\ProgramData\obs-studio\plugins\allaganeye-obs\`（固定） |
-| Portable 版 OBS Studio | `allaganeye-obs-plugin-v<version>-windows.zip` | `<OBS フォルダ>\plugins\allaganeye-obs\` |
+| 通常版 OBS Studio | [allaganeye-obs-plugin-v0.5.0-windows-installer.exe](https://clip.allaganeye.cc/downloads/allaganeye-obs-plugin-v0.5.0-windows-installer.exe) | `C:\ProgramData\obs-studio\plugins\allaganeye-obs\`（固定） |
+| Portable 版 OBS Studio | [allaganeye-obs-plugin-v0.5.0-windows.zip](https://clip.allaganeye.cc/downloads/allaganeye-obs-plugin-v0.5.0-windows.zip) | `<OBS フォルダ>\plugins\allaganeye-obs\` |
 
 ### 通常版 OBS Studio（インストーラ `.exe`）
 

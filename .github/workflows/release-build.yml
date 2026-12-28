@@ -54,7 +54,7 @@ jobs:
         with:
           node-version: '22'
 
-      # #911: バージョン保持箇所は Cargo.toml だけではない (実測 5 ファイル / 8 箇所)。
+      # #911: バージョン保持箇所は Cargo.toml だけではない (実測 11 ファイル / 18 箇所)。
       # 箇所リストの正は scripts/check-version-consistency.mjs の VERSION_LOCATIONS。
       # tag push 時は tag とも突合し、それ以外の起動 (PR / workflow_dispatch /
       # branch push) では箇所間の相互一致だけを検証する。

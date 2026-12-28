@@ -24,7 +24,7 @@
 </div>
 
 <p align="center">
-  <a href="https://github.com/Idios/kobutachan-allaganeye/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Idios/kobutachan-allaganeye?style=for-the-badge&label=%E2%97%87%20RELEASE&labelColor=0a0e14&color=c8a35c"/></a>
+  <a href="https://clip.allaganeye.cc/downloads/allaganeye-v0.5.0-windows.zip"><img alt="Latest release" src="https://img.shields.io/github/v/release/Idios/kobutachan-allaganeye?style=for-the-badge&label=%E2%97%87%20RELEASE&labelColor=0a0e14&color=c8a35c"/></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/%E2%97%87%20LICENSE-MIT-c8a35c?style=for-the-badge&labelColor=0a0e14"/></a>
   <img alt="Platform Windows" src="https://img.shields.io/badge/%E2%97%87%20PLATFORM-WINDOWS-4ac3d9?style=for-the-badge&labelColor=0a0e14"/>
   <img alt="For FFXIV / Frontline" src="https://img.shields.io/badge/%E2%97%87%20FFXIV-%E3%83%95%E3%83%AD%E3%83%B3%E3%83%88%E3%83%A9%E3%82%A4%E3%83%B3-c8a35c?style=for-the-badge&labelColor=0a0e14"/>
@@ -66,8 +66,9 @@
 <b>取得</b><br/>
 <sub>D O W N L O A D</sub>
 <br/><br/>
-<a href="https://github.com/Idios/kobutachan-allaganeye/releases/latest"><b><code>allaganeye-*-windows.zip</code></b></a><br/>
-を <a href="https://github.com/Idios/kobutachan-allaganeye/releases/latest">Releases</a> から取得
+<a href="https://clip.allaganeye.cc/downloads/allaganeye-v0.5.0-windows.zip"><b><code>allaganeye-v0.5.0-windows.zip</code></b></a><br/>
+を直接ダウンロード<br/>
+<sub>ミラー・確認先: <a href="https://github.com/Idios/kobutachan-allaganeye/releases/latest">GitHub Releases</a></sub>
 </td>
 <td width="33%" valign="top" align="center">
 <h3>❷</h3>
@@ -91,7 +92,7 @@ ZIP をデスクトップなどに展開<br/>
 
 <p align="center">
 <sub>出力先: D&amp;D 時は <code>allaganeye-*\output\</code>、GUI 時は画面上で指定（既定は動画と同じフォルダ）。&nbsp;&nbsp;◆&nbsp;&nbsp;詳細手順は <a href="docs/quickstart.md">Quick Start Guide</a> へ。</sub><br/>
-<sub><b>OBS Studio 33 以降向けプラグイン</b>（<code>allaganeye-obs-plugin-*-windows-installer.exe</code> / <code>.zip</code>）を使う場合は <a href="docs/obs-plugin-guide.md">OBS プラグイン導入ガイド</a> を参照。</sub>
+<sub><b>OBS Studio 33 以降向けプラグイン</b>（<a href="https://clip.allaganeye.cc/downloads/allaganeye-obs-plugin-v0.5.0-windows-installer.exe"><code>allaganeye-obs-plugin-v0.5.0-windows-installer.exe</code></a> / <a href="https://clip.allaganeye.cc/downloads/allaganeye-obs-plugin-v0.5.0-windows.zip"><code>allaganeye-obs-plugin-v0.5.0-windows.zip</code></a>）を使う場合は <a href="docs/obs-plugin-guide.md">OBS プラグイン導入ガイド</a> を参照。</sub>
 </p>
 
 > [!WARNING]
@@ -382,7 +383,7 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 | 🎥 | [**OBS プラグイン導入ガイド**](docs/obs-plugin-guide.md)<br/><sub>OBS Studio 33 以降での導入・常駐ドック設定・アンインストール</sub> |
 | 🎚️ | [**パラメータ調整ガイド**](docs/tuning-guide.md)<br/><sub>分割結果が期待と異なるときのチューニング</sub> |
 | 🐛 | [**バグ報告ガイド**](docs/bug-report-guide.md)<br/><sub>Issue の書き方とログ添付</sub> |
-| 🌐 | [**公開ドキュメントサイト**](https://idios.github.io/kobutachan-allaganeye/)<br/><sub>ブラウザで読めるドキュメント索引</sub> |
+| 🌐 | [**公開ドキュメントサイト**](https://clip.allaganeye.cc/)<br/><sub>ブラウザで読めるドキュメント索引</sub> |
 
 </td>
 <td width="50%" valign="top" markdown="1">

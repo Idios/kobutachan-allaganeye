@@ -30,6 +30,10 @@
 | `Cargo.lock` | `package[name=allaganeye-gui].version` / `package[name=allaganeye-core].version` / `package[name=allaganeye-cli].version` / `package[name=allaganeye-obs-core].version` | cargo が workspace `Cargo.toml` から同期 |
 | `obs-plugin/data/manifest.json` | `version` | OBS Studio 33+ プラグイン manifest |
 | `obs-plugin/installer/allaganeye-obs.iss` | `MyAppVersion` | OBS プラグイン Inno Setup インストーラ |
+| `README.md` | `https://clip.allaganeye.cc/downloads/allaganeye-v<version>-windows.zip` / `https://clip.allaganeye.cc/downloads/allaganeye-obs-plugin-v<version>-windows-installer.exe` / `https://clip.allaganeye.cc/downloads/allaganeye-obs-plugin-v<version>-windows.zip` | トップページの本体 ZIP・OBS プラグインダウンロードリンク |
+| `docs/quickstart.md` | `https://clip.allaganeye.cc/downloads/allaganeye-v<version>-windows.zip` | Quick Start Guide の配布 ZIP ダウンロードリンク |
+| `docs/obs-plugin-guide.md` | `https://clip.allaganeye.cc/downloads/allaganeye-obs-plugin-v<version>-windows-installer.exe` / `https://clip.allaganeye.cc/downloads/allaganeye-obs-plugin-v<version>-windows.zip` | OBS プラグイン導入ガイドのダウンロードリンク |
+| `_layouts/default.html` | `https://clip.allaganeye.cc/downloads/allaganeye-v<version>-windows.zip` | サイト共通ヘッダー・フッターの配布 ZIP ダウンロードリンク |
 
 タグ push 時は [`.github/workflows/release-build.yml`](../.github/workflows/release-build.yml) の `version-check` job が
 全箇所と tag の一致を検証し、1 つでも不一致なら fail する (#911)。
@@ -39,3 +43,5 @@
 1. `release [patch|minor|major]` でバージョンバンプ PR を作成
 2. メンテナ (Idios) がレビュー・マージ
 3. main ブランチに git tag を作成: `v<バージョン>`
+
+> **リリース直後の一時的な 404**: バージョンバンプ PR が `main` へマージされてからタグ push による `release-publish.yml` が完了するまでの間、新バージョンの `https://clip.allaganeye.cc/downloads/` URL（本体 ZIP・OBS プラグイン `.zip` / `-installer.exe`）は一時的に `404` が返されます。その間は併記している GitHub Releases ミラーから取得できます。

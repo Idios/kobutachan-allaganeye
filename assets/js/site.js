@@ -37,7 +37,7 @@ const EXCLUDED_SITE_PATHS = new Set([
   "/docs/ci-security-audit.md",
   "/.rumdl.toml",
 ]);
-const EXCLUDED_SITE_PREFIXES = ["/docs/superpowers/", "/.github/", "/.agents/"];
+const EXCLUDED_SITE_PREFIXES = ["/docs/superpowers/", "/functions/", "/.github/", "/.agents/"];
 
 document.querySelectorAll(".prose a[href]").forEach((link) => {
   const raw = link.getAttribute("href");

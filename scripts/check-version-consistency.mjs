@@ -14,6 +14,10 @@ export class VersionProbeError extends Error {
   constructor(message) { super(message); this.name = 'VersionProbeError'; }
 }
 
+export const DOWNLOAD_URL_FIELD = 'https://clip.allaganeye.cc/downloads/allaganeye-v<version>-windows.zip';
+export const OBS_INSTALLER_DOWNLOAD_URL_FIELD = 'https://clip.allaganeye.cc/downloads/allaganeye-obs-plugin-v<version>-windows-installer.exe';
+export const OBS_ZIP_DOWNLOAD_URL_FIELD = 'https://clip.allaganeye.cc/downloads/allaganeye-obs-plugin-v<version>-windows.zip';
+
 export const VERSION_LOCATIONS = Object.freeze([
   { path: 'gui/src-tauri/tauri.conf.json', fmt: 'json', keys: [['version']], consumer: 'Tauri bundle metadata / exe ファイルバージョン' },
   { path: 'Cargo.toml', fmt: 'toml', keys: [['workspace', 'package', 'version']], consumer: '[workspace.package].version -> allaganeye-gui / allaganeye-core / allaganeye-cli / allaganeye-obs-core' },
@@ -25,6 +29,20 @@ export const VERSION_LOCATIONS = Object.freeze([
   { path: 'Cargo.lock', fmt: 'toml', keys: [['version']], select: ['package', 'name', 'allaganeye-obs-core'], consumer: 'cargo が workspace Cargo.toml から同期 (allaganeye-obs-core)' },
   { path: 'obs-plugin/data/manifest.json', fmt: 'json', keys: [['version']], consumer: 'OBS Studio 33+ プラグイン manifest' },
   { path: 'obs-plugin/installer/allaganeye-obs.iss', fmt: 'iss', keys: [['MyAppVersion']], consumer: 'OBS プラグイン Inno Setup インストーラ' },
+  {
+    path: 'README.md',
+    fmt: 'download-doc',
+    keys: [[DOWNLOAD_URL_FIELD], [OBS_INSTALLER_DOWNLOAD_URL_FIELD], [OBS_ZIP_DOWNLOAD_URL_FIELD]],
+    consumer: 'トップページの本体 ZIP・OBS プラグインダウンロードリンク',
+  },
+  { path: 'docs/quickstart.md', fmt: 'download-doc', keys: [[DOWNLOAD_URL_FIELD]], consumer: 'Quick Start Guide の配布 ZIP ダウンロードリンク' },
+  {
+    path: 'docs/obs-plugin-guide.md',
+    fmt: 'download-doc',
+    keys: [[OBS_INSTALLER_DOWNLOAD_URL_FIELD], [OBS_ZIP_DOWNLOAD_URL_FIELD]],
+    consumer: 'OBS プラグイン導入ガイドのダウンロードリンク',
+  },
+  { path: '_layouts/default.html', fmt: 'download-doc', keys: [[DOWNLOAD_URL_FIELD]], consumer: 'サイト共通ヘッダー・フッターの配布 ZIP ダウンロードリンク' },
 ]);
 
 export const CHANGELOG_PATH = 'CHANGELOG.md';
@@ -373,9 +391,54 @@ function loadStructuredFile(filePath, fmt) {
   }
 }
 
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const SEMVER_CAPTURE = '(?<version>\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?)';
+
+function buildDownloadDocPatterns(urlTemplate) {
+  const parts = urlTemplate.split('<version>');
+  if (parts.length !== 2) {
+    throw new VersionProbeError(`invalid download-doc template: ${urlTemplate}`);
+  }
+  const [prefix, suffix] = parts;
+  const fileNameTemplate = urlTemplate.slice(urlTemplate.lastIndexOf('/') + 1);
+  const fileParts = fileNameTemplate.split('<version>');
+  if (fileParts.length !== 2) {
+    throw new VersionProbeError(`invalid download-doc filename template: ${fileNameTemplate}`);
+  }
+  const [filePrefix, fileSuffix] = fileParts;
+  return {
+    urlRe: new RegExp(`(?<![A-Za-z0-9_./:?=&%-])${escapeRegExp(prefix)}${SEMVER_CAPTURE}${escapeRegExp(suffix)}(?![A-Za-z0-9_-]|\\.[A-Za-z0-9])`),
+    fileRe: new RegExp(`(?<![A-Za-z0-9_.-])${escapeRegExp(filePrefix)}${SEMVER_CAPTURE}${escapeRegExp(fileSuffix)}(?![A-Za-z0-9_-]|\\.(?!sha256(?![A-Za-z0-9_-]|\\.[A-Za-z0-9]))[A-Za-z0-9])`, 'g'),
+  };
+}
+
 export function collectVersions(repoRoot) {
   const collected = [];
   for (const loc of VERSION_LOCATIONS) {
+    if (loc.fmt === 'download-doc') {
+      const filePath = path.join(repoRoot, loc.path);
+      let text;
+      try { text = fs.readFileSync(filePath, 'utf8'); } catch (err) { throw new VersionProbeError(`${filePath}: 読み込めません (${err.message})`); }
+      const masked = maskFencedBlocks(text);
+      for (const keys of loc.keys) {
+        const [urlTemplate] = keys;
+        const { urlRe, fileRe } = buildDownloadDocPatterns(urlTemplate);
+        if (!urlRe.test(masked)) {
+          throw new VersionProbeError(`${loc.path}: ダウンロード URL (${urlTemplate}) が見つかりません`);
+        }
+        const versions = [...masked.matchAll(fileRe)].map((m) => m.groups.version);
+        if (versions.length === 0) {
+          throw new VersionProbeError(`${loc.path}: ダウンロードファイル名からバージョンを抽出できません (${urlTemplate})`);
+        }
+        const label = `${loc.path} (${fieldLabel(loc, keys)})`;
+        if (new Set(versions).size === 1) {
+          collected.push([label, versions[0]]);
+        } else {
+          versions.forEach((version, idx) => collected.push([`${label} #${idx + 1}`, version]));
+        }
+      }
+      continue;
+    }
     let root = loadStructuredFile(path.join(repoRoot, loc.path), loc.fmt);
     if (loc.select) {
       const [arrayKey, field, expected] = loc.select;
@@ -443,6 +506,12 @@ export function main(argv = process.argv.slice(2), io = {}) {
       stdout(`::error::version "${ver}" at: ${labels.sort().join(', ')}\n`);
     }
     failed = true;
+  }
+  for (const [label, version] of collected) {
+    if (label.includes('https://clip.allaganeye.cc/downloads/') && VERSION_SUFFIX_RE.test(version)) {
+      stdout(`::error::${label}: ダウンロード URL は pre-release / build 識別子付きバージョン (${version}) に未対応です (functions/downloads/[[path]].js が 404 を返す)\n`);
+      failed = true;
+    }
   }
   let resolved = collected[0][1];
   if (args.tag !== null) {
