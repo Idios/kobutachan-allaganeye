@@ -2,7 +2,7 @@
 // Generates gui/src/types/metadata.generated.ts from
 // schemas/metadata.schema.json (issue #612). Resolved relative to this
 // file so it works whether invoked via `npm run generate-types` (cwd
-// = gui/) or via the Python orchestrator at scripts/codegen/generate.py.
+// = gui/) or directly via `node gui/scripts/generate-ts.mjs`.
 import { compile } from 'json-schema-to-typescript';
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +18,7 @@ const outPath = resolve(repoRoot, 'gui', 'src', 'types', 'metadata.generated.ts'
 const banner = [
   '/**',
   ' * AUTO-GENERATED -- DO NOT EDIT.',
-  ' * Regenerate with `python scripts/codegen/generate.py` (issue #612).',
+  ' * Regenerate with `cd gui && npm run generate-types` (issue #612).',
   ' * Source: schemas/metadata.schema.json',
   ' */',
 ].join('\n');
@@ -30,7 +30,7 @@ const ts = await compile(schema, 'Metadata', {
   // Default (when schema doesn't specify) -- emit no `[k: string]: unknown`
   // index signature. The JSON Schema is the strict writer contract; the
   // reader-side passthrough that allows forward-compat with unknown fields
-  // is provided by zod's `.passthrough()` (GUI) and Python's dict
+  // is provided by zod's `.passthrough()` (GUI) and Rust's `serde_json::Map`
   // (CLI), not by the generated TS interface (#612).
   additionalProperties: false,
   format: true,

@@ -41,9 +41,9 @@
 | [`2026-11-24-clip-range-editor-ux-design.md`](superpowers/specs/2026-11-24-clip-range-editor-ux-design.md) | [ui-interaction-spec.md](ui-interaction-spec.md) §2.8（ClipsScreen） |
 | [`2026-11-25-l6-streak-scoring-design.md`](superpowers/specs/2026-11-25-l6-streak-scoring-design.md) | [metadata-spec.md](metadata-spec.md)（`highlights[]`） / [design-overview.md](design-overview.md) §価値評価 |
 | [`2026-12-12-l7-scored-highlight-selection-design.md`](superpowers/specs/2026-12-12-l7-scored-highlight-selection-design.md) | [cli-spec.md](cli-spec.md)（`clips --rank/--top/--window`） / [ui-interaction-spec.md](ui-interaction-spec.md) §2.8 |
-| [`2026-12-20-rust-core-cli-unification-design.md`](superpowers/specs/2026-12-20-rust-core-cli-unification-design.md) | [release-process.md](release-process.md) / [design-overview.md](design-overview.md)（`v0.5.0` Rust 一本化 `#1277`、移行台帳は同設計書から参照し、実装完了後に公開 doc へ引き継ぐ） |
+| [`2026-12-20-rust-core-cli-unification-design.md`](superpowers/specs/2026-12-20-rust-core-cli-unification-design.md) | [release-process.md](release-process.md) / [design-overview.md](design-overview.md) / [system-architecture.md](system-architecture.md) / [cli-spec.md](cli-spec.md)（`v0.5.0` Rust 一本化 `#1277` 完了） |
 | [`2026-12-27-l5-obs-integration-design.md`](superpowers/specs/2026-12-27-l5-obs-integration-design.md) | [release-process.md](release-process.md) / [design-overview.md](design-overview.md) / [obs-plugin-guide.md](obs-plugin-guide.md) / [obs-e2e-test.md](obs-e2e-test.md) / [system-architecture.md](system-architecture.md)（`v0.5.0` L5 OBS 33 プラグイン統合 `#1107`） |
-| [`2026-12-27-highlight-digest-presets-design.md`](superpowers/specs/2026-12-27-highlight-digest-presets-design.md) | [cli-spec.md](cli-spec.md) / [output-spec.md](output-spec.md) / [ui-interaction-spec.md](ui-interaction-spec.md)（`v0.5.0` ハイライトダイジェスト結合・解像度 / fps 出力オプション `#1228`、実装完了後に公開 doc へ引き継ぐ） |
+| [`2026-12-27-highlight-digest-presets-design.md`](superpowers/specs/2026-12-27-highlight-digest-presets-design.md) | [cli-spec.md](cli-spec.md) / [output-spec.md](output-spec.md) / [ui-interaction-spec.md](ui-interaction-spec.md)（`v0.5.0` ハイライトダイジェスト結合・解像度 / fps 出力オプション `#1228`） |
 
 ## 履歴のみ（公開 doc の契約を持たない）
 
@@ -66,7 +66,7 @@ for pair in "capture_regions:docs/metadata-spec.md" "indicator_layout:docs/metad
             "highlights:docs/metadata-spec.md" "post_match:docs/metadata-spec.md" \
             "NVDEC:docs/video-processing.md" "fps filter:docs/video-processing.md" \
             "--rank:docs/cli-spec.md" "presence:docs/detection-map.md" \
-            "check_version_consistency:docs/versioning.md"; do
+            "check-version-consistency:docs/versioning.md"; do
   kw=${pair%%:*}; doc=${pair#*:}
   grep -qF -- "$kw" "$doc" || { echo "missing: $kw in $doc"; exit 1; }
 done

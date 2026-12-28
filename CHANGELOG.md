@@ -13,8 +13,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
      「CHANGELOG entry: 不要 (内部専用 -- <種別>)」を 1 行残す。
 
      空の `## [Unreleased]` を置いたままにしないこと。
-     scripts/check_changelog_style.py は `## [Unreleased]` があればそこだけを
+     scripts/check-changelog-style.mjs は `## [Unreleased]` があればそこだけを
      走査するため、空節を残すとリリース節が**検査対象から外れて緑になる**。 -->
+
+## [Unreleased]
+
+### Added
+
+- **OBS Studio 33 以降向けプラグインを追加しました**
+  ([#1107](https://github.com/Idios/kobutachan-allaganeye/issues/1107)):
+  OBS の常駐ドックから、録画停止後の試合分割・ミニマップ領域の自動提案・KO / ASSIST 切り抜きと設定管理を実行できるようになりました。
+  通常版 OBS 向けインストーラ（`allaganeye-obs-plugin-v0.5.0-windows-installer.exe`）と Portable OBS 向け ZIP（`allaganeye-obs-plugin-v0.5.0-windows.zip`）の 2 形式で別配布します。
+  導入・削除手順は [OBS プラグイン導入ガイド](docs/obs-plugin-guide.md) を参照してください。
+
+- **ハイライトのダイジェスト結合と解像度・フレームレート選択を追加しました**
+  ([#1228](https://github.com/Idios/kobutachan-allaganeye/issues/1228)):
+  `allaganeye clips` に `--digest`・`--keep-clips`・`--digest-order`・`--digest-name` を追加し、複数のハイライトを 1 本の動画へ結合できるようになりました。
+  あわせて `--resolution`（`original` / `1080p` / `720p` / `1080x1920`）と `--fps`（`original` / `60` / `30`）を追加しました。GUI の「KO / ASSIST の前後を切り抜く」画面（`クリップ切り抜き` から開く）からも、`--digest-name`（GUI は `digest.mp4` 固定）を除く各設定を選べます（解像度・fps は `h264` 再エンコード選択時のみ有効です）。
+  詳細は [CLI 仕様](docs/cli-spec.md) および [出力仕様](docs/output-spec.md) を参照してください。
+
+### Changed
+
+- **実行エンジンをネイティブ Rust バイナリへ置き換え、同梱 FFmpeg を `n8.1.3` へ更新しました**
+  ([#1277](https://github.com/Idios/kobutachan-allaganeye/issues/1277),
+  [#1356](https://github.com/Idios/kobutachan-allaganeye/pull/1356)):
+  Portable ZIP から Python / PyInstaller を撤去し、ネイティブの `allaganeye.exe` と `allaganeye-gui.exe` の構成へ変更しました。
+  同梱する FFmpeg を BtbN LGPLv3 `n8.1.3`（`autobuild-2026-11-30-12-45`）へ更新し、新規出力する `metadata.json` から廃止済みの `no_audio` 項目を省略しました（以前のバージョンの `metadata.json` は引き続き読み込めます）。
+  詳細は [CLI 仕様](docs/cli-spec.md)、[メタデータ仕様](docs/metadata-spec.md)、および [システム構成](docs/system-architecture.md) を参照してください。
+
+### Fixed
+
+- **書き出し中断時の後始末と、クリップ重複防止・エラー表示を改善しました**
+  ([#1230](https://github.com/Idios/kobutachan-allaganeye/issues/1230)):
+  `copy` / `h264` の書き出しやクリップ作成を途中で止めたとき、書きかけの一時ファイル（`.allaganeye-part.*`）を即座に削除して完了済みの MP4 を保護するようにしました。
+  一括切り抜きと個別切り抜きで同じクリップが重複しないようにし、失敗一覧では該当行と日本語の理由・対処ヒントが表示されます。
+  詳細は [UI 操作仕様](docs/ui-interaction-spec.md) および [CLI 仕様](docs/cli-spec.md) を参照してください。
+
+- **明るい画面での KO / ASSIST 一致度計算と、検知失敗画面の表示を修正しました**
+  ([#1352](https://github.com/Idios/kobutachan-allaganeye/pull/1352),
+  [#1394](https://github.com/Idios/kobutachan-allaganeye/pull/1394)):
+  一様に明るい領域で一致度が `1.0` を超えて誤検出や読み込みエラーになる不具合を、内部計算の精度を上げて解消しました。
+  また、検知失敗画面で長いエラー本文が見出しを押し上げて見切れる問題と、読み込みエラー時に試合 0 件向けの案内が出る問題を修正し、動画選択ダイアログの取得に失敗したときも画面が固まらないようにしました。
+  詳細は [UI 操作仕様](docs/ui-interaction-spec.md) を参照してください。
+
+### Security
+
+- **Tauri 依存パッケージを更新し、既知の警告 10 件を解消しました**
+  ([#1170](https://github.com/Idios/kobutachan-allaganeye/issues/1170),
+  [#1298](https://github.com/Idios/kobutachan-allaganeye/pull/1298)):
+  `tauri` を `2.13.1` 系へ更新し、推移依存の未保守 8 件・不健全 2 件の警告に対する除外設定をすべて解除しました。
+  詳細は [CI セキュリティ監査](docs/ci-security-audit.md) を参照してください。
 
 ## [0.4.1] - 2026-12-19
 

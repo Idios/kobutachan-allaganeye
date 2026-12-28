@@ -213,6 +213,7 @@ L2 (v0.2.0) の 2 スコープ (`l2a-gui` / `l2b-installer`) が合流したリ�
 - スコア順 / 時刻順の切替が両方向で動く。スコア列は `highlights[]` の値で、GUI 側で再計算しない
 - 上位 N 件で **スコア降順の先頭 N 件だけ**が切り抜かれる
 - `highlights[]` が無い旧 metadata ではスコア列が出ず、発生順のまま (クラッシュしない)
+- `pre-0.5.0` の `metadata.json`（`detection_params.no_audio` が `true` / `false` のもの）をそのまま読み込める（`M7`）。一方、`v0.5.0` 以降の新規出力には `no_audio` が含まれない
 - N に不正値 (0 / 非数値) を入れると理由が表示され、実行されない
 
 **Evidence:**
@@ -319,6 +320,26 @@ L2 (v0.2.0) の 2 スコープ (`l2a-gui` / `l2b-installer`) が合流したリ�
 
 - screenshot: `logs/qa/v0.2.0/T2-step3-restored.png`, `T2-step3-error-ui.png`
 - log: `logs/error-YYYYMMDD.log` の最新 + 再起動後の起動 log → `logs/qa/v0.2.0/T2-step3-restart.log`
+
+### T2.4 v0.5.0 中断後始末の実機確認（M10 / #1230）
+
+`v0.5.0` では、`T2.2` の旧注記（不完全または 0 byte を許容）に代わり、一時ファイル `.allaganeye-part.*` の即時削除と完了済み MP4 の無傷保護を確認する。
+
+**操作:**
+
+1. `copy` および `h264`（NVENC）のそれぞれで、複数本の書き出しまたはクリップ作成を開始する
+2. 1 本以上が完了したあと、次ファイルの出力中にキャンセル（またはウィンドウ × で中断）する
+3. 出力フォルダ直下のファイル一覧を確認し、完了済み MP4 を `ffprobe` で検査する
+
+**Expected:**
+
+- 書きかけの `.allaganeye-part.*` が即座に削除され、出力フォルダに残らない
+- 中断前に完了していた MP4 が破損せず、`ffprobe` で正常に再生時間とストリームを読める
+- 未着手の出力ファイルが存在しない
+
+**Evidence:**
+
+- log: 出力フォルダのファイル一覧と完了済み MP4 の `ffprobe` 出力 → `logs/qa/v0.5.0/T2-step4-cancel-cleanup.log`
 
 ### T2 skip 条件
 

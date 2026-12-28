@@ -76,7 +76,7 @@
 <sub>U N P A C K</sub>
 <br/><br/>
 ZIP をデスクトップなどに展開<br/>
-<sub>Python/FFmpeg は不要 — ZIP に同梱済</sub>
+<sub>環境構築は不要 — FFmpeg まで ZIP に同梱済</sub>
 </td>
 <td width="33%" valign="top" align="center">
 <h3>❸</h3>
@@ -252,7 +252,7 @@ flowchart LR
 <b>同梱配布</b><br/>
 <sub>P O R T A B L E&nbsp;&nbsp;Z I P</sub>
 <br/><br/>
-<sub>Python / FFmpeg は<br/>ZIP に同梱・インストール不要</sub>
+<sub>FFmpeg まで<br/>ZIP に同梱・インストール不要</sub>
 </td>
 </tr>
 <tr>
@@ -394,7 +394,7 @@ allaganeye debug-brightness "C:\videos\recording.mkv"
 
 | | |
 | --- | --- |
-| ⚙️ | [**Developer Setup**](docs/developer-setup.md)<br/><sub>Git / Python / venv でソースから起動</sub> |
+| ⚙️ | [**Developer Setup**](docs/developer-setup.md)<br/><sub>Git / Rust / Node.js でソースから起動</sub> |
 | 🏛️ | [**System Architecture**](docs/system-architecture.md)<br/><sub>CLI + GUI + installer の全体構成 (#527)</sub> |
 | 🖥️ | [**GUI UI Architecture**](docs/ui-architecture.md)<br/><sub>L2a Tauri GUI の screen / phase state machine</sub> |
 
