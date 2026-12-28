@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,9 +7,12 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn().mockResolvedValue(undefined),
 }));
 
+import { invoke } from '@tauri-apps/api/core';
 import { CompleteScreen, formatElapsed } from './CompleteScreen';
 import { useAppStateStore } from '../state/appStateStore';
 import { useMetadataStore } from '../state/metadataStore';
+import pathStyles from '../styles/path-display.module.css';
+import styles from './CompleteScreen.module.css';
 
 /** 3 つの導線 (ミニマップ / KO / ASSIST / クリップ) の disabled 理由 (§1.2)。 */
 const NO_MATCHES_REASON = '試合が検出されていません。先に動画を検出してください';
@@ -825,5 +828,294 @@ describe('#1136 CompleteScreen masked fallback notice x explicit path', () => {
   it('stays silent for the vtuber path (no masked fallback involved)', () => {
     mount({ vtuber: true, masked_fallback_used: false });
     expect(screen.queryByTestId('complete-masked-fallback-notice')).toBeNull();
+  });
+});
+
+describe('CompleteScreen mutation coverage (#1303)', () => {
+  beforeEach(() => {
+    useAppStateStore.getState().reset();
+    useMetadataStore.getState().clear();
+    useMetadataStore.getState().loadSample();
+    useAppStateStore.getState().navigate('complete');
+  });
+
+  it('formats equal timestamps as 00:00', () => {
+    expect(
+      formatElapsed('2026-04-19T12:34:56Z', '2026-04-19T12:34:56Z'),
+    ).toBe('00:00');
+  });
+
+  it('falls back to metadata.source and prefers selectedVideoPath for thumbnails', () => {
+    const invokeMock = vi.mocked(invoke);
+    invokeMock.mockClear();
+    render(<CompleteScreen />);
+    expect(invokeMock).toHaveBeenCalledWith(
+      'generate_match_thumbnails',
+      expect.objectContaining({
+        videoPath: 'E:/videos/2026-04-08 21-14-05.mkv',
+      }),
+    );
+
+    cleanup();
+    invokeMock.mockClear();
+    useAppStateStore.getState().setSelectedVideoPath('D:/override/rec.mkv');
+    render(<CompleteScreen />);
+    expect(invokeMock).toHaveBeenCalledWith(
+      'generate_match_thumbnails',
+      expect.objectContaining({
+        videoPath: 'D:/override/rec.mkv',
+      }),
+    );
+  });
+
+  it('auto-selects the first match when metadata loads after mount', () => {
+    useMetadataStore.getState().clear();
+    useAppStateStore.getState().selectMatch(null);
+    render(<CompleteScreen />);
+    expect(useAppStateStore.getState().selectedMatchIndex).toBeNull();
+
+    act(() => {
+      useMetadataStore.getState().loadSample();
+    });
+    expect(useAppStateStore.getState().selectedMatchIndex).toBe(1);
+  });
+
+  it('switches the rendered brightness SVG path when metadata.brightness_samples arrives', () => {
+    render(<CompleteScreen />);
+    const fallbackD = screen
+      .getByTestId('brightness-timeline')
+      .querySelector('path')
+      ?.getAttribute('d');
+    expect(fallbackD).toBeTruthy();
+
+    const base = useMetadataStore.getState().metadata!;
+    act(() => {
+      useMetadataStore.setState({
+        metadata: {
+          ...base,
+          brightness_samples: {
+            interval_s: 100,
+            values: [10, 80, 12.5, 90, 7],
+          },
+        },
+      });
+    });
+    const realD = screen
+      .getByTestId('brightness-timeline')
+      .querySelector('path')
+      ?.getAttribute('d');
+    expect(realD).toBeTruthy();
+    expect(realD).not.toBe(fallbackD);
+  });
+
+  it('renders (video) placeholder for empty source and hides parentDir for bare filename', () => {
+    const base = useMetadataStore.getState().metadata!;
+    useMetadataStore.setState({ metadata: { ...base, source: '' } });
+    useAppStateStore.setState({ selectedVideoPath: '' });
+    render(<CompleteScreen />);
+    const emptyPath = screen.getByTestId('complete-path');
+    expect(emptyPath).toHaveTextContent('(video)');
+    expect(emptyPath.querySelector(`.${pathStyles.pathSecondary}`)).toBeNull();
+
+    cleanup();
+    useAppStateStore.setState({ selectedVideoPath: 'clip.mkv' });
+    render(<CompleteScreen />);
+    const barePath = screen.getByTestId('complete-path');
+    expect(barePath).toHaveTextContent('clip.mkv');
+    expect(barePath.querySelector(`.${pathStyles.pathSecondary}`)).toBeNull();
+  });
+
+  it('hides post-match note when zero matches are post_match and wires selectedIndex to timeline', () => {
+    render(<CompleteScreen />);
+    expect(screen.queryByTestId('complete-post-match-note')).toBeNull();
+
+    const block1 = screen.getByTestId('match-block-1').querySelector('rect');
+    const block2 = screen.getByTestId('match-block-2').querySelector('rect');
+    expect(block1).toHaveAttribute('opacity', '1');
+    expect(block1).toHaveAttribute('stroke', 'var(--ae-gold-bright)');
+    expect(block2).toHaveAttribute('opacity', '0.55');
+    expect(block2).toHaveAttribute('stroke', 'none');
+  });
+
+  it('guards empty match list keydown and handles ArrowDown clamp, preventDefault, Space, and ignored keys', () => {
+    const base = useMetadataStore.getState().metadata!;
+    useMetadataStore.setState({ metadata: { ...base, matches: [] } });
+    const emptyView = render(<CompleteScreen />);
+    const emptyList = emptyView.container.querySelector('ul')!;
+    const emptyEv = new KeyboardEvent('keydown', {
+      key: 'ArrowDown',
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      emptyList.dispatchEvent(emptyEv);
+    });
+    expect(emptyEv.defaultPrevented).toBe(false);
+    cleanup();
+
+    useMetadataStore.getState().loadSample();
+    render(<CompleteScreen />);
+    const list = screen.getByTestId('match-row-1').parentElement!;
+
+    act(() => {
+      useAppStateStore.getState().selectMatch(9);
+    });
+    const downClamp = new KeyboardEvent('keydown', {
+      key: 'ArrowDown',
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      list.dispatchEvent(downClamp);
+    });
+    expect(downClamp.defaultPrevented).toBe(true);
+    expect(useAppStateStore.getState().selectedMatchIndex).toBe(9);
+
+    const upEv = new KeyboardEvent('keydown', {
+      key: 'ArrowUp',
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      list.dispatchEvent(upEv);
+    });
+    expect(upEv.defaultPrevented).toBe(true);
+    expect(useAppStateStore.getState().selectedMatchIndex).toBe(8);
+
+    const homeEv = new KeyboardEvent('keydown', {
+      key: 'Home',
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      list.dispatchEvent(homeEv);
+    });
+    expect(homeEv.defaultPrevented).toBe(true);
+    expect(useAppStateStore.getState().selectedMatchIndex).toBe(1);
+
+    const endEv = new KeyboardEvent('keydown', {
+      key: 'End',
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      list.dispatchEvent(endEv);
+    });
+    expect(endEv.defaultPrevented).toBe(true);
+    expect(useAppStateStore.getState().selectedMatchIndex).toBe(9);
+
+    for (const ignoredKey of ['a', '']) {
+      const ev = new KeyboardEvent('keydown', {
+        key: ignoredKey,
+        bubbles: true,
+        cancelable: true,
+      });
+      act(() => {
+        list.dispatchEvent(ev);
+      });
+      expect(ev.defaultPrevented).toBe(false);
+      expect(useAppStateStore.getState().screen).toBe('complete');
+    }
+
+    const enterEv = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      list.dispatchEvent(enterEv);
+    });
+    expect(enterEv.defaultPrevented).toBe(true);
+    expect(useAppStateStore.getState().screen).toBe('preview');
+
+    act(() => {
+      useAppStateStore.getState().navigate('complete');
+    });
+    const spaceEv = new KeyboardEvent('keydown', {
+      key: ' ',
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      list.dispatchEvent(spaceEv);
+    });
+    expect(spaceEv.defaultPrevented).toBe(true);
+    expect(useAppStateStore.getState().screen).toBe('preview');
+  });
+
+  it('pins row classes, data-selected, titles, badges, previewPane, and preview filename', () => {
+    const base = useMetadataStore.getState().metadata!;
+    useMetadataStore.setState({
+      metadata: {
+        ...base,
+        matches: [
+          {
+            index: 1,
+            start_time: 0,
+            end_time: 600,
+            start_display: '00:00',
+            end_display: '10:00',
+            duration: 600,
+            duration_display: '10m00s',
+            type: 'fl_match',
+            output_file: 'm1.mp4',
+          },
+          {
+            index: 2,
+            start_time: 600,
+            end_time: 720,
+            start_display: '10:00',
+            end_display: '12:00',
+            duration: 120,
+            duration_display: '2m00s',
+            type: 'unknown',
+            name: 'Custom Name',
+            post_match: true,
+          },
+          {
+            index: 3,
+            start_time: 720,
+            end_time: 1320,
+            start_display: '12:00',
+            end_display: '22:00',
+            duration: 600,
+            duration_display: '10m00s',
+            type: 'fl_match',
+            output_file: 'm3.mp4',
+          },
+        ],
+      },
+    });
+    const { container } = render(<CompleteScreen />);
+
+    const row1 = screen.getByTestId('match-row-1');
+    const row2 = screen.getByTestId('match-row-2');
+    const row3 = screen.getByTestId('match-row-3');
+    expect([...row1.classList]).toEqual([styles.listItem, styles.listItemActive]);
+    expect(row1).toHaveAttribute('data-selected', 'true');
+    expect([...row2.classList]).toEqual([styles.listItem, styles.listItemPostMatch]);
+    expect(row2).toHaveAttribute('data-selected', 'false');
+    expect([...row3.classList]).toEqual([styles.listItem]);
+    expect(row3).toHaveAttribute('data-selected', 'false');
+
+    expect(row1.querySelector(`.${styles.listItemTitle}`)?.textContent).toBe('MATCH_001');
+    expect(row2.querySelector(`.${styles.listItemTitle}`)?.textContent).toBe('Custom Name');
+
+    const postBadge = within(row2).getByText('試合後');
+    expect([...postBadge.classList]).toEqual([styles.typeBadge, styles.postMatchBadge]);
+    const flBadge = within(row1).getByText('FL');
+    expect([...flBadge.classList]).toEqual([styles.typeBadge, styles.typeBadgeFl]);
+    const unknownBadge = within(row2).getByText('?');
+    expect([...unknownBadge.classList]).toEqual([styles.typeBadge, styles.typeBadgeUnknown]);
+
+    expect(container.querySelector(`.${styles.previewPane}`)).not.toBeNull();
+    expect(container.querySelector(`.${styles.previewMetaTitle}`)?.textContent).toBe(
+      'match_001.mp4',
+    );
+
+    cleanup();
+    useMetadataStore.setState({ metadata: { ...base, matches: [] } });
+    const empty = render(<CompleteScreen />);
+    expect(empty.container.querySelector(`.${styles.previewPane}`)).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -46,6 +46,7 @@ import {
   type IndicatorsState,
 } from '../state/indicatorsStore';
 import { useMetadataStore } from '../state/metadataStore';
+import styles from './IndicatorsScreen.module.css';
 
 const METADATA_PATH = 'C:/x/metadata.json';
 const MTIME = 42;
@@ -972,4 +973,253 @@ describe('IndicatorsScreen region help (#1137)', () => {
     const container = screen.getByTestId('indicators-screen');
     expect(await axe(container)).toHaveNoViolations();
   }, 15000);
+});
+
+describe('IndicatorsScreen mutation coverage (#1303)', () => {
+  it('places match_index=null last even when it appears first in the input', () => {
+    const groups = groupEventsByMatch([EVENTS[3], EVENTS[0], EVENTS[1]]);
+    expect(groups.map((g) => g.matchIndex)).toEqual([1, 2, null]);
+  });
+
+  it('pins EMPTY_REGION_INPUTS and validates Y/W/H labels, trimming, and minimum bounds', () => {
+    expect(EMPTY_REGION_INPUTS).toEqual({ x: '', y: '', w: '', h: '' });
+    expect(validateRegionInputs({ x: '0', y: '-1', w: '20', h: '2' })).toBe(
+      'Y は 0 以上の整数 (px) で入力してください',
+    );
+    expect(validateRegionInputs({ x: '0', y: '0', w: 'x', h: '2' })).toBe(
+      'W は 0 以上の整数 (px) で入力してください',
+    );
+    expect(validateRegionInputs({ x: '0', y: '0', w: '20', h: '' })).toBe(
+      'H は 0 以上の整数 (px) で入力してください',
+    );
+    expect(
+      validateRegionInputs({ x: ' 10 ', y: ' 20 ', w: ' 20 ', h: ' 2 ' }),
+    ).toBeNull();
+  });
+
+  it('shows 不明 for null layout and 準備中 for null phase', () => {
+    renderIndicators(completePatch({ layout: null }));
+    expect(screen.getByTestId('indicators-layout-source')).toHaveTextContent(
+      '探索領域: 不明',
+    );
+    cleanup();
+
+    renderIndicators({ status: 'running', metadataPath: METADATA_PATH, phase: null });
+    expect(
+      screen.getByTestId('indicators-progress').querySelector(`.${styles.progressLabel}`)
+        ?.textContent,
+    ).toBe('準備中');
+  });
+
+  it('uses metadata.source fallback and prefers selectedVideoPath for the header path', () => {
+    renderIndicators();
+    expect(screen.getByTestId('indicators-path').textContent).toContain(
+      '2026-04-08 21-14-05.mkv',
+    );
+    cleanup();
+
+    renderIndicators();
+    act(() => {
+      useAppStateStore.getState().setSelectedVideoPath('D:/override/rec.mkv');
+    });
+    expect(screen.getByTestId('indicators-path').textContent).toContain('rec.mkv');
+  });
+
+  it('ignores null runMetadataPath in sample mode and hides progress when idle', () => {
+    useMetadataStore.getState().loadSample();
+    useAppStateStore.getState().navigate('indicators');
+    useIndicatorsStore.setState({
+      status: 'complete',
+      metadataPath: null,
+      events: EVENTS,
+    });
+    render(<IndicatorsScreen />);
+    expect(screen.getByTestId('indicators-screen')).toHaveAttribute('data-status', 'idle');
+    expect(screen.queryByTestId('indicators-progress')).toBeNull();
+  });
+
+  it('updates groups reactively and counts KO and ASSIST separately', () => {
+    renderIndicators(completePatch({ events: [] }));
+    expect(screen.queryByTestId('indicators-group-1')).toBeNull();
+
+    act(() => {
+      useIndicatorsStore.setState({ events: [EVENTS[1]] });
+    });
+    expect(screen.getByTestId('indicators-group-1')).toBeInTheDocument();
+    const summary = screen.getByTestId('indicators-summary');
+    expect(summary).toHaveTextContent('KO 1');
+    expect(summary).toHaveTextContent('ASSIST 0');
+  });
+
+  it('formats progressText and clamps progress bar width across edge cases', () => {
+    const cases: Array<{
+      processedSeconds: number | null;
+      totalSeconds: number | null;
+      text: string;
+      width: string;
+    }> = [
+      { processedSeconds: null, totalSeconds: null, text: '—', width: '0%' },
+      { processedSeconds: 12, totalSeconds: null, text: '00:12 / —', width: '0%' },
+      { processedSeconds: 120, totalSeconds: 600, text: '02:00 / 10:00', width: '20%' },
+      { processedSeconds: 10, totalSeconds: 0, text: '00:10 / 00:00', width: '0%' },
+      { processedSeconds: -10, totalSeconds: 600, text: '00:00 / 10:00', width: '0%' },
+      { processedSeconds: 700, totalSeconds: 600, text: '11:40 / 10:00', width: '100%' },
+    ];
+    for (const c of cases) {
+      renderIndicators({
+        status: 'running',
+        metadataPath: METADATA_PATH,
+        phase: 'scanning',
+        processedSeconds: c.processedSeconds,
+        totalSeconds: c.totalSeconds,
+      });
+      const progress = screen.getByTestId('indicators-progress');
+      expect(progress.querySelector(`.${styles.progressTime}`)?.textContent).toBe(c.text);
+      expect(
+        (progress.querySelector(`.${styles.progressFill}`) as HTMLElement).style.width,
+      ).toBe(c.width);
+      cleanup();
+    }
+  });
+
+  it('manages regionError, regionAttempted across region/plain retries, and omits null mtime/region', async () => {
+    const user = userEvent.setup();
+    const layoutError = {
+      message: '探索領域を解決できませんでした',
+      hint: null,
+      code: 'subprocess.exit_failed',
+    };
+    const genericError = {
+      message: 'boom',
+      hint: null,
+      code: 'subprocess.exit_failed',
+    };
+    const startMock = vi.fn().mockImplementation(() => {
+      useIndicatorsStore.setState({
+        status: 'error',
+        metadataPath: METADATA_PATH,
+        error: genericError,
+      });
+      return Promise.reject(genericError);
+    });
+    renderIndicators({
+      status: 'error',
+      metadataPath: METADATA_PATH,
+      error: layoutError,
+      start: startMock,
+    });
+
+    try {
+      expect(screen.queryByTestId('indicators-region-error')).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'この領域で再実行' }));
+      expect(screen.getByTestId('indicators-region-error')).toBeInTheDocument();
+      await user.type(screen.getByLabelText('region x'), '1');
+      expect(screen.queryByTestId('indicators-region-error')).toBeNull();
+
+      await user.clear(screen.getByLabelText('region x'));
+      await user.type(screen.getByLabelText('region x'), '640');
+      await user.type(screen.getByLabelText('region y'), '980');
+      await user.type(screen.getByLabelText('region width'), '320');
+      await user.type(screen.getByLabelText('region height'), '40');
+      await user.click(screen.getByRole('button', { name: 'この領域で再実行' }));
+      expect(screen.getByTestId('indicators-region-form')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: '再試行' }));
+      expect(screen.queryByTestId('indicators-region-form')).toBeNull();
+    } finally {
+      idleState();
+    }
+
+    cleanup();
+    mockInvoke.mockClear();
+    mockInvoke.mockImplementation((cmd: string) =>
+      cmd === 'start_indicators'
+        ? Promise.resolve({ ...COMPLETE_RESULT, wrote_metadata: false })
+        : Promise.resolve(undefined),
+    );
+    renderIndicators();
+    useMetadataStore.setState({ loadedMtimeMs: null });
+    await user.click(screen.getByRole('button', { name: '検出を開始' }));
+    await screen.findByTestId('indicators-summary');
+    const call = mockInvoke.mock.calls.find((c) => c[0] === 'start_indicators');
+    expect(call).toBeDefined();
+    const req = (call![1] as { req: Record<string, unknown> }).req;
+    expect(req).not.toHaveProperty('expectedMtime');
+    expect(req).not.toHaveProperty('region');
+  });
+
+  it('wires metadata-missing back button, failed-without-detail note, keys/classes/aria-label, and cancelled/error actions', async () => {
+    const user = userEvent.setup();
+
+    useAppStateStore.getState().navigate('indicators');
+    render(<IndicatorsScreen />);
+    await user.click(screen.getByRole('button', { name: '◀ 一覧へ' }));
+    expect(useAppStateStore.getState().screen).toBe('complete');
+    cleanup();
+
+    renderIndicators();
+    const base = useMetadataStore.getState().metadata!;
+    act(() => {
+      useMetadataStore.setState({
+        metadata: { ...base, indicator_status: 'failed', warnings: [] },
+      });
+    });
+    expect(screen.getByTestId('indicators-previous-failure').textContent).toBe(
+      '前回の KO / ASSIST 検出は失敗しました。もう一度実行できます。',
+    );
+    cleanup();
+
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      renderIndicators(completePatch());
+      const row = screen.getByTestId('indicators-event-1-0');
+      expect([...row.classList]).toEqual([styles.eventRow, styles.eventRowButton]);
+      expect(row).toHaveAttribute(
+        'aria-label',
+        'KO 00:00:05 - 00:00:05 のクリップ範囲をプレビューで調整',
+      );
+      expect(errorSpy).not.toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+    }
+    cleanup();
+
+    const cancelPatch: Partial<IndicatorsState> = {
+      status: 'error',
+      metadataPath: METADATA_PATH,
+      error: { message: 'cancelled', hint: null, code: 'subprocess.cancelled' },
+    };
+    mockInvoke.mockClear();
+    mockInvoke.mockImplementation((cmd: string) =>
+      cmd === 'start_indicators'
+        ? Promise.resolve({ ...COMPLETE_RESULT, wrote_metadata: false })
+        : Promise.resolve(undefined),
+    );
+    renderIndicators(cancelPatch);
+    await user.click(screen.getByRole('button', { name: '検出を開始' }));
+    await screen.findByTestId('indicators-summary');
+    expect(mockInvoke).toHaveBeenCalledWith('start_indicators', expect.anything());
+    cleanup();
+
+    renderIndicators(cancelPatch);
+    await user.click(screen.getByRole('button', { name: '戻る' }));
+    expect(useAppStateStore.getState().screen).toBe('complete');
+    cleanup();
+
+    const errPatch: Partial<IndicatorsState> = {
+      status: 'error',
+      metadataPath: METADATA_PATH,
+      error: { message: 'boom', hint: null, code: 'subprocess.exit_failed' },
+    };
+    mockInvoke.mockClear();
+    renderIndicators(errPatch);
+    await user.click(screen.getByRole('button', { name: '再試行' }));
+    await screen.findByTestId('indicators-summary');
+    expect(mockInvoke).toHaveBeenCalledWith('start_indicators', expect.anything());
+    cleanup();
+
+    renderIndicators(errPatch);
+    await user.click(screen.getByRole('button', { name: '戻る' }));
+    expect(useAppStateStore.getState().screen).toBe('complete');
+  });
 });
