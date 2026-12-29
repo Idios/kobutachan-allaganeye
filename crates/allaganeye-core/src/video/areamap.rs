@@ -43,7 +43,7 @@ const PEAK_NMS_RADIUS_AT_REF: f64 = 3.0;
 const PEAK_TOP_K: usize = 22;
 const SCREEN_EDGE_TOL_AT_REF: f64 = 2.0;
 const SCREEN_EDGE_DEPTH: f64 = 55.0;
-const SCREEN_EDGE_MIN_PARCHMENT: f64 = 0.40;
+const SCREEN_EDGE_MIN_PARCHMENT: f64 = 0.35;
 
 // Candidate rectangle geometry and appearance acceptance thresholds.
 const MIN_WIDTH_FRAC: f64 = 0.09;
@@ -262,6 +262,15 @@ fn build_integral(mask: &[u8], height: usize, width: usize) -> Vec<u32> {
 #[inline]
 fn rect_sum(ii: &[u32], stride: usize, x0: usize, y0: usize, x1: usize, y1: usize) -> u32 {
     ii[y1 * stride + x1] + ii[y0 * stride + x0] - ii[y0 * stride + x1] - ii[y1 * stride + x0]
+}
+
+#[inline]
+fn strip_meets_parchment(ii: &[u32], stride: usize, b: (usize, usize, usize, usize)) -> bool {
+    let (x0, y0, x1, y1) = b;
+    x1 > x0
+        && y1 > y0
+        && rect_sum(ii, stride, x0, y0, x1, y1) as f64
+            >= SCREEN_EDGE_MIN_PARCHMENT * ((x1 - x0) * (y1 - y0)) as f64
 }
 
 fn top_peaks(
@@ -644,38 +653,35 @@ pub fn detect_areamap_in_rgb(rgb: &[u8], height: usize, width: usize) -> Option<
                     let s_r = edge_stats_v(&drop_r, x1, y0, y1, w, screen_tol_x);
                     let s_t = edge_stats_h(&drop_t, y0, x0, x1, h, w, screen_tol_y);
                     let s_b = edge_stats_h(&drop_b, y1, x0, x1, h, w, screen_tol_y);
-                    // Reject forced screen-edge candidates when parchment does not reach that edge.
-                    if s_l.is_screen {
-                        let sx1 = (x0 + pad_x).min(ix1).max(x0 + 1);
-                        let strip = rect_sum(&p_ii, stride, x0, iy0, sx1, iy1) as f64
-                            / ((sx1 - x0) * (iy1 - iy0)) as f64;
-                        if strip < SCREEN_EDGE_MIN_PARCHMENT {
-                            continue;
-                        }
-                    }
-                    if s_r.is_screen {
-                        let sx0 = (x1 + 1).saturating_sub(pad_x).max(ix0).min(x1);
-                        let strip = rect_sum(&p_ii, stride, sx0, iy0, x1 + 1, iy1) as f64
-                            / ((x1 + 1 - sx0) * (iy1 - iy0)) as f64;
-                        if strip < SCREEN_EDGE_MIN_PARCHMENT {
-                            continue;
-                        }
-                    }
-                    if s_t.is_screen {
-                        let sy1 = (y0 + pad_y).min(iy1).max(y0 + 1);
-                        let strip = rect_sum(&p_ii, stride, ix0, y0, ix1, sy1) as f64
-                            / ((ix1 - ix0) * (sy1 - y0)) as f64;
-                        if strip < SCREEN_EDGE_MIN_PARCHMENT {
-                            continue;
-                        }
-                    }
-                    if s_b.is_screen {
-                        let sy0 = (y1 + 1).saturating_sub(pad_y).max(iy0).min(y1);
-                        let strip = rect_sum(&p_ii, stride, ix0, sy0, ix1, y1 + 1) as f64
-                            / ((ix1 - ix0) * (y1 + 1 - sy0)) as f64;
-                        if strip < SCREEN_EDGE_MIN_PARCHMENT {
-                            continue;
-                        }
+                    // Reject forced screen-edge candidates when parchment does not start just
+                    // inside the outer rim (2px left/right rim, ~5px top/bottom title ribbon).
+                    let (rx1, by1) = (
+                        (x1 + 1).saturating_sub(pad_x),
+                        (y1 + 1).saturating_sub(pad_y),
+                    );
+                    let edge_strips = [
+                        (
+                            s_l.is_screen,
+                            (x0 + pad_x, iy0, (x0 + 2 * pad_x).min(ix1), iy1),
+                        ),
+                        (
+                            s_r.is_screen,
+                            (rx1.saturating_sub(pad_x).max(ix0), iy0, rx1, iy1),
+                        ),
+                        (
+                            s_t.is_screen,
+                            (ix0, y0 + pad_y, ix1, (y0 + 4 * pad_y).min(iy1)),
+                        ),
+                        (
+                            s_b.is_screen,
+                            (ix0, by1.saturating_sub(3 * pad_y).max(iy0), ix1, by1),
+                        ),
+                    ];
+                    if edge_strips
+                        .iter()
+                        .any(|&(s, b)| s && !strip_meets_parchment(&p_ii, stride, b))
+                    {
+                        continue;
                     }
                     let all_sides = [s_l, s_r, s_t, s_b];
 

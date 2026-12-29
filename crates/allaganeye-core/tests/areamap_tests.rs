@@ -161,6 +161,21 @@ fn detector_handles_layouts_distractors_flash_and_hires_downscale() {
     let d_tl = detect_areamap_in_rgb(&top_left, h, w).expect("top-left map");
     assert_box_close(d_tl, (0.0, 0.0, 90.0 / w as f64, 94.0 / h as f64), 0.02);
 
+    // 1b. Flush top-left map with 2px dark bronze rim on ALL 4 sides (incl. x=0..1, y=0..1)
+    // and a 5px dark top ribbon must still pass the screen-edge parchment continuity check.
+    let mut top_left_rimmed = make_bg(h, w, DARK_BG);
+    draw_bordered_rect(
+        &mut top_left_rimmed,
+        (h, w),
+        (0, 0, 91, 95),
+        PARCHMENT,
+        BRONZE_RIM,
+        2,
+    );
+    fill_rect(&mut top_left_rimmed, w, 2, 2, 89, 5, BRONZE_RIM);
+    let d_tlr = detect_areamap_in_rgb(&top_left_rimmed, h, w).expect("flush top-left rimmed map");
+    assert_box_close(d_tlr, (0.0, 0.0, 90.0 / w as f64, 94.0 / h as f64), 0.02);
+
     // 2. Center, bottom-right, ultrawide (ar ~ 0.73), and wide (ar ~ 1.21) layouts.
     let cases = [
         (160usize, 65usize, 250usize, 155usize), // center-ish

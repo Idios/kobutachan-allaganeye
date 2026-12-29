@@ -33,4 +33,5 @@
 | 日付 | 内容 | 対応 |
 | --- | --- | --- |
 | 2026-12-30 | 着手時の影響調査完了（呼び出し元は `minimap.rs` の `resolve_match_regions` のみ） | 計画通り実装・テストへ進行 |
+| 2026-12-30 | レビュー修正後の Windows G2 再検証で `obs-20260116_1` が `2/3` に低下（`is_screen` 判定帯が 2px 外枠および上端リボン上に重なり `parch < 0.40` で除外） | 判定帯を枠内側（左右 `pad_x..2*pad_x`・上下 `pad_y..4*pad_y`）へずらし `SCREEN_EDGE_MIN_PARCHMENT = 0.35` に調整、4 辺 2px 枠＋上端リボンの回帰テストを追加 |
 | 2026-12-30 | Windows 実動画検証（BtbN LGPL `n8.1.3`）: G2 19/19 PASS（36.22s）、実動画 8/8 PASS（3.08–6.48s）、4K 6 試合 6/6 PASS（75.80s、旧 ~228s 比 3.0 倍高速）。独立敵対的レビューで 9 件（P2×5 / P3×4）を摘出 | `MIN_DETECT_DIM` 一致・非対称 downscale の短辺拡大防止と `u128`/`saturating_mul` 化・`PARCHMENT_MAX_MIN` 75 引き上げ・非有限/逆転/負タイムスタンプ除外・`is_screen` 端羊皮紙確認・NMS 内側タイブレーク（left/top は右端・right/bottom は左端）・projection ±1px 加重プーリングと到達不能 `MAX_AREA_FRAC` 削除・worker panic/err 警告と timestamp 重複計算除去・`docs/release-process.md` 件数更新・`gate_g2_areamap` `probe_rgb_scaled` 切替を全件修正し再検証 |
