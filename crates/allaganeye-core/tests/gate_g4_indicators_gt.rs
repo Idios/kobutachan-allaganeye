@@ -425,11 +425,17 @@ fn format_report(case: &GtCase, detected: &[IndicatorEvent]) -> String {
     lines.join("\n")
 }
 
+fn calibration_sample_timestamps(base: f64, span: f64, samples: usize) -> Vec<f64> {
+    let stride = span / samples as f64;
+    (0..samples)
+        .map(|index| base + (index as f64 + 0.5) * stride)
+        .collect()
+}
+
 fn calibrate_gt_layout(video: &Path, frame_size: (usize, usize)) -> IndicatorLayout {
-    let stride = CALIBRATION_SPAN / CALIBRATION_SAMPLES as f64;
-    let mut owned_frames: Vec<GrayFrame> = Vec::with_capacity(CALIBRATION_SAMPLES);
-    for index in 0..CALIBRATION_SAMPLES {
-        let start = 40.0 + index as f64 * stride;
+    let timestamps = calibration_sample_timestamps(40.0, CALIBRATION_SPAN, CALIBRATION_SAMPLES);
+    let mut owned_frames: Vec<GrayFrame> = Vec::with_capacity(timestamps.len());
+    for start in timestamps {
         let mut stream =
             iter_gray_frames(video, 1.0, Some(frame_size), start, Some(0.2), None, None)
                 .unwrap_or_else(|e| {
@@ -889,6 +895,14 @@ fn indicators_gt_kuhn_matching_and_scores_units() {
     assert_eq!(missed[0].start, 20.0);
     assert_eq!(extra.len(), 1);
     assert_eq!(extra[0].start, 30.0);
+}
+
+#[test]
+fn calibration_sample_timestamps_uses_interval_midpoints() {
+    assert_eq!(
+        calibration_sample_timestamps(40.0, CALIBRATION_SPAN, CALIBRATION_SAMPLES),
+        vec![115.0, 265.0, 415.0, 565.0, 715.0, 865.0]
+    );
 }
 
 #[test]

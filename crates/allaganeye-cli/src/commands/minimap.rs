@@ -13,7 +13,7 @@ use allaganeye_core::detection::metadata_writer::{
     file_mtime_ms, read_metadata, resolve_source_path, write_metadata_atomic,
 };
 use allaganeye_core::error::{AllaganEyeError, Result};
-use allaganeye_core::export::encoder::{enumerate_h264_encoders, EncoderSlot};
+use allaganeye_core::export::encoder::EncoderSlot;
 use allaganeye_core::export::paths::{display_io_error, os_path, path_error_note};
 use allaganeye_core::export::pool::{
     export_matches, resolve_output_paths, ExportMatch, ExportPoolConfig,
@@ -27,7 +27,7 @@ use allaganeye_core::video::capture_region::CaptureRegion;
 use allaganeye_core::video::probe::{probe_video, ProbeResult};
 use serde_json::{json, Map, Value};
 
-use crate::commands::export::{json_float, json_int, parse_indexes_csv, string_list};
+use crate::commands::export::{json_float, json_int, parse_indexes_csv, resolve_encoder_slots_from_metadata};
 use crate::error_report::{install_cancel_flag, report_app_error, writeln_tolerant};
 
 /// Options for `allaganeye minimap`.
@@ -302,20 +302,7 @@ where
     let (crop_w, crop_h, crop_filter) = build_crop_filter(rx, ry, rw, rh, frame_w, frame_h);
 
     // 6. encoder slots & output dir & preflight sandbox/collision guard BEFORE write-back / mkdir
-    let sys_info = metadata
-        .get("system_info")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    let vendors = string_list(&sys_info, "gpu_vendors_available");
-    let pref_raw = string_list(&sys_info, "vendor_preference");
-    let preference = if pref_raw.is_empty() {
-        vec!["nvidia".into(), "amd".into(), "intel".into()]
-    } else {
-        pref_raw
-    };
-    let gpu_models = string_list(&sys_info, "gpu");
-    let slots = enumerate_h264_encoders(&vendors, &preference, &gpu_models);
+    let slots = resolve_encoder_slots_from_metadata(&metadata, "h264", None);
 
     let eff_output_dir = opts.output_dir.clone().unwrap_or_else(|| {
         opts.metadata_path

@@ -1064,3 +1064,121 @@ fn synthetic_mp4_detect_and_split_e2e() {
         assert!(probe_video(&f).expect("probe split").duration > 2.0);
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn decode_chunk_cpu_cancel_aborts_promptly_with_cancelled_error() {
+    use allaganeye_core::video::detector::decode_chunk_cpu_with_bin_and_cancel;
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::{Duration, Instant};
+
+    let dir = TempDir::new().unwrap();
+    let slow = dir.path().join("slow_cpu.sh");
+    std::fs::write(&slow, "#!/bin/sh\nexec sleep 10\n").unwrap();
+    let mut perms = std::fs::metadata(&slow).unwrap().permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&slow, perms).unwrap();
+
+    let grid = [0.0, 5.0];
+    let params = CpuChunkDecodeParams {
+        video_path: Path::new("test.mp4"),
+        chunk_start: 0.0,
+        chunk_end: 10.0,
+        sample_interval: 5.0,
+        chunk_timestamps: &grid,
+        source_fps_num: Some(60),
+        source_fps_den: Some(1),
+        source_fps: None,
+        is_tail_chunk: false,
+        region: CaptureRegion::full_frame(),
+    };
+    let cancel = Arc::new(AtomicBool::new(false));
+    let cancel_bg = Arc::clone(&cancel);
+    let t0 = Instant::now();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(80));
+        cancel_bg.store(true, Ordering::Release);
+    });
+    let err = decode_chunk_cpu_with_bin_and_cancel(
+        &params,
+        &slow,
+        Some(Duration::from_secs(10)),
+        Some(&cancel),
+    )
+    .expect_err("cancel must abort CPU decode instead of returning 255.0 fallback");
+    assert_eq!(err.kind(), ErrorKind::Cancelled);
+    assert!(t0.elapsed() < Duration::from_secs(2), "cancel took {:?}", t0.elapsed());
+}
+
+#[test]
+fn scan_cpu_sibling_cancelled_error_does_not_mask_real_error() {
+    use std::time::Duration;
+
+    let opts = CpuScanOptions {
+        video_path: Path::new("test.mp4").to_path_buf(),
+        duration: 400.0,
+        sample_interval: 5.0,
+        blackout_threshold: 15.0,
+        workers: Some(2),
+        cpu_count_override: Some(4),
+        source_fps_num: None,
+        source_fps_den: None,
+        source_fps: None,
+        region: CaptureRegion::full_frame(),
+    };
+    let barrier = std::sync::Barrier::new(2);
+    let call_idx = AtomicUsize::new(0);
+    let err = scan_cpu_with_runner(&opts, None::<&mut fn(usize, usize, usize)>, |_spec| {
+        let id = call_idx.fetch_add(1, Ordering::AcqRel);
+        if id < 2 {
+            barrier.wait();
+        }
+        if id == 0 {
+            Err(AllaganEyeError::cancelled("sibling cancelled"))
+        } else {
+            std::thread::sleep(Duration::from_millis(25));
+            Err(AllaganEyeError::video_processing("real decode failure"))
+        }
+    })
+    .expect_err("real error must win over sibling Cancelled error");
+    assert_eq!(err.kind(), ErrorKind::VideoProcessing);
+    assert!(err.message().contains("real decode failure"));
+}
+
+#[test]
+fn detect_match_boundaries_returns_cancelled_when_masked_fallback_cancels() {
+    let mut opts = DetectOptions::new("test.mp4");
+    opts.duration_hint = Some(120.0);
+    opts.sample_interval = 5.0;
+    opts.masked = true;
+    let cancel = AtomicBool::new(false);
+    let region_cb_called = AtomicBool::new(false);
+    let cpu_ok = |_: &_, _: Option<&mut dyn FnMut(usize, usize, usize)>| {
+        Ok(vec![(0.0, 120.0), (60.0, 120.0)])
+    };
+    let mf_cancel = |_: &DetectOptions, _: &[(f64, f64)], _: Option<&mut DetectionStats>| {
+        cancel.store(true, Ordering::Release);
+        None
+    };
+    let hooks = DetectHooks {
+        frame_source: Some(&SyntheticFrameSource::new()),
+        cpu_scanner: Some(&cpu_ok),
+        masked_fallback: Some(&mf_cancel),
+        cancel: Some(&cancel),
+        ..DetectHooks::default()
+    };
+    let mut on_region = |_: &RegionTimeline| {
+        region_cb_called.store(true, Ordering::Release);
+    };
+    let mut cbs = DetectCallbacks {
+        region: Some(&mut on_region),
+        ..DetectCallbacks::default()
+    };
+    let err = detect_match_boundaries_with_hooks(&opts, None, &mut cbs, &hooks)
+        .expect_err("cancel during masked_fallback must return Cancelled");
+    assert_eq!(err.kind(), ErrorKind::Cancelled);
+    assert!(
+        !region_cb_called.load(Ordering::Acquire),
+        "must not fall through past masked_fallback after cancel"
+    );
+}

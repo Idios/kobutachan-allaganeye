@@ -159,7 +159,7 @@ OBS プラグイン固有の常駐設定は `obs_module_config_path("config.json
 | `detect_route` | `"standard"` | `"standard"`（引数なし）/ `"masked"`（`--masked`）/ `"vtuber"`（`--vtuber`） |
 | `codec` | `"copy"` | `export --codec copy` または `export --codec h264` |
 | `auto_clips` / `clips_top` | `false` / `3` | `true` のとき `detect` から `--no-indicators` を外し、続けて `clips --rank --top <N> --json` を実行する |
-| `auto_minimap` | `false` | `true` のとき `minimap --json`（提案モード）を実行する |
+| `auto_minimap` | `false` | `true` のとき `minimap --json`（提案モード）を実行し、領域が提案された試合を座標別にまとめて `minimap --region X,Y,W,H --include <indexes> --json` で自動切り抜きおよび `minimap_regions` 書き戻しまで行う（提案なし・切り抜き失敗時はソフトスキップする） |
 | `output_dir` | `""` | 空欄時は `<録画フォルダ>\<録画名>_allaganeye`、指定時は `<output_dir>\<録画名>_allaganeye`（`-o` 渡し） |
 | `add_chapters` | `false` | `true` かつ Hybrid MP4 録画時のみ `obs_frontend_recording_add_chapter` で暫定チャプターを打刻する |
 

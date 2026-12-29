@@ -12,8 +12,8 @@ use allaganeye_core::ffmpeg_path::{find_ffmpeg, find_ffprobe};
 use allaganeye_core::integrity::check_cli;
 use allaganeye_obs_core::detector::{compute_mean_brightness_y800, LiveMatchBoundary};
 use allaganeye_obs_core::host::{
-    resolve_bundled_tools, BundledTools, CliRunSpec, JobCancellation, ObsHost, Option3CutMetric,
-    SystemObsHost,
+    resolve_bundled_tools, BundledTools, CliRunSpec, CliStepOutcome, JobCancellation, ObsHost,
+    Option3CutMetric, SystemObsHost,
 };
 use allaganeye_obs_core::session::{JobStatus, SessionManager};
 use serde_json::Value;
@@ -38,7 +38,7 @@ impl ObsHost for FastDebounceHost {
         spec: &CliRunSpec,
         cancel: &JobCancellation,
         on_progress: &mut dyn FnMut(u32),
-    ) -> Result<i32, String> {
+    ) -> Result<CliStepOutcome, String> {
         self.inner.run_cli_step(spec, cancel, on_progress)
     }
     fn run_option3_cut(

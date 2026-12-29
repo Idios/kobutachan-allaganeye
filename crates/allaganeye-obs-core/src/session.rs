@@ -1,6 +1,6 @@
 //! Session manager with Option 3b `--live-samples`, MKV Option 3, and 3-layer recording protection.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -636,6 +636,103 @@ fn dispatcher_loop(ctx: DispatchCtx) {
     }
 }
 
+enum MinimapStageResult {
+    Done(u64),
+    Cancelled,
+    Deferred,
+}
+
+const MAX_MINIMAP_CROP_BATCHES: usize = 64;
+
+fn run_minimap_stage(
+    ctx: &DispatchCtx,
+    job: &JobRecord,
+    metadata_path: &Path,
+    cancel: &JobCancellation,
+    p0: u32,
+    p1: u32,
+) -> MinimapStageResult {
+    let step_t0 = Instant::now();
+    let proposal_mid = p0 + (p1.saturating_sub(p0)) / 2;
+    let proposal_spec = CliRunSpec {
+        args: vec![
+            OsString::from("minimap"),
+            metadata_path.as_os_str().to_os_string(),
+            OsString::from("--json"),
+        ],
+        phase: "minimap".to_string(),
+        pct_start: p0,
+        pct_end: proposal_mid,
+    };
+    let prop_res = ctx.host.run_cli_step(&proposal_spec, cancel, &mut |pct| {
+        update_job(ctx, job.job_id, |j| {
+            j.progress_pct = j.progress_pct.max(pct)
+        });
+    });
+    if cancel.is_cancelled() {
+        return MinimapStageResult::Cancelled;
+    }
+    let Ok(outcome) = prop_res else {
+        return MinimapStageResult::Done(step_t0.elapsed().as_millis() as u64);
+    };
+    if !matches!(outcome.exit_code, 0 | 4) {
+        return MinimapStageResult::Done(step_t0.elapsed().as_millis() as u64);
+    }
+    let valid_indexes = read_match_indexes(metadata_path);
+    let filtered_proposals: Vec<_> = outcome
+        .minimap_proposals
+        .iter()
+        .filter(|p| valid_indexes.contains(&p.match_index))
+        .cloned()
+        .collect();
+    let batches: Vec<_> = crate::host::group_minimap_crop_batches(&filtered_proposals)
+        .into_iter()
+        .take(MAX_MINIMAP_CROP_BATCHES)
+        .collect();
+    if batches.is_empty() {
+        return MinimapStageResult::Done(step_t0.elapsed().as_millis() as u64);
+    }
+    for ((x, y, w, h), indexes) in batches {
+        if cancel.is_cancelled() || is_shutdown(ctx) {
+            return MinimapStageResult::Cancelled;
+        }
+        if is_recording_active(ctx) {
+            return MinimapStageResult::Deferred;
+        }
+        let include_csv = indexes
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        let crop_spec = CliRunSpec {
+            args: vec![
+                OsString::from("minimap"),
+                metadata_path.as_os_str().to_os_string(),
+                OsString::from("--region"),
+                OsString::from(format!("{x},{y},{w},{h}")),
+                OsString::from("--include"),
+                OsString::from(include_csv),
+                OsString::from("--json"),
+            ],
+            phase: "minimap".to_string(),
+            pct_start: proposal_mid,
+            pct_end: p1,
+        };
+        let crop_res = ctx.host.run_cli_step(&crop_spec, cancel, &mut |pct| {
+            update_job(ctx, job.job_id, |j| {
+                j.progress_pct = j.progress_pct.max(pct)
+            });
+        });
+        if cancel.is_cancelled() {
+            return MinimapStageResult::Cancelled;
+        }
+        if !matches!(crop_res, Ok(o) if o.exit_code == 0) {
+            continue;
+        }
+    }
+    MinimapStageResult::Done(step_t0.elapsed().as_millis() as u64)
+}
+
 fn execute_job(
     ctx: &DispatchCtx,
     mut job: JobRecord,
@@ -671,6 +768,29 @@ fn execute_job(
         if is_recording_active(ctx) {
             return defer_job(ctx, job.job_id);
         }
+        if target == JobStage::MinimapDone {
+            update_job(ctx, job.job_id, |j| {
+                j.phase = phase.to_string();
+                j.progress_pct = j.progress_pct.max(p0);
+            });
+            match run_minimap_stage(ctx, &job, &metadata_path, &cancel, p0, p1) {
+                MinimapStageResult::Done(elapsed) => {
+                    job.completed_stage = target;
+                    update_job(ctx, job.job_id, |j| {
+                        j.completed_stage = target;
+                        j.progress_pct = p1;
+                        j.minimap_ms = Some(elapsed);
+                    });
+                    continue;
+                }
+                MinimapStageResult::Cancelled => {
+                    return finish_job(ctx, job.job_id, JobStatus::Cancelled, "cancelled", None, t0);
+                }
+                MinimapStageResult::Deferred => {
+                    return defer_job(ctx, job.job_id);
+                }
+            }
+        }
         let args = build_stage_args(target, &job, &cfg, &out_dir, &metadata_path);
         update_job(ctx, job.job_id, |j| {
             j.phase = phase.to_string();
@@ -693,7 +813,7 @@ fn execute_job(
             return finish_job(ctx, job.job_id, JobStatus::Cancelled, "cancelled", None, t0);
         }
         match res {
-            Ok(0) => {
+            Ok(outcome) if outcome.exit_code == 0 => {
                 job.completed_stage = target;
                 let mc = (target == JobStage::DetectDone).then(|| read_match_count(&metadata_path));
                 update_job(ctx, job.job_id, |j| {
@@ -712,13 +832,13 @@ fn execute_job(
                     }
                 });
             }
-            Ok(code) if matches!(target, JobStage::DetectDone | JobStage::ExportDone) => {
+            Ok(outcome) if matches!(target, JobStage::DetectDone | JobStage::ExportDone) => {
                 return finish_job(
                     ctx,
                     job.job_id,
                     JobStatus::Failed,
                     "failed",
-                    Some(format!("{phase} failed with exit code {code}")),
+                    Some(format!("{phase} failed with exit code {}", outcome.exit_code)),
                     t0,
                 );
             }
@@ -779,11 +899,6 @@ fn build_stage_args(
             OsString::from(&job.codec),
             OsString::from("--json"),
         ],
-        JobStage::MinimapDone => vec![
-            OsString::from("minimap"),
-            metadata_path.as_os_str().to_os_string(),
-            OsString::from("--json"),
-        ],
         JobStage::ClipsDone => vec![
             OsString::from("clips"),
             metadata_path.as_os_str().to_os_string(),
@@ -792,7 +907,7 @@ fn build_stage_args(
             OsString::from(format!("{}", cfg.clips_top)),
             OsString::from("--json"),
         ],
-        JobStage::Pending => Vec::new(),
+        JobStage::Pending | JobStage::MinimapDone => Vec::new(),
     }
 }
 
@@ -915,6 +1030,22 @@ fn read_match_count(metadata_path: &Path) -> usize {
         .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
         .and_then(|v| v.get("matches")?.as_array().map(Vec::len))
         .unwrap_or(0)
+}
+
+fn read_match_indexes(metadata_path: &Path) -> HashSet<usize> {
+    fs::read_to_string(metadata_path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| {
+            Some(
+                v.get("matches")?
+                    .as_array()?
+                    .iter()
+                    .filter_map(|m| m.get("index")?.as_u64().and_then(|n| usize::try_from(n).ok()))
+                    .collect(),
+            )
+        })
+        .unwrap_or_default()
 }
 
 fn now_ms() -> u64 {

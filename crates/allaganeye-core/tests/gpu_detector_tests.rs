@@ -8,9 +8,10 @@ use allaganeye_core::video::capture_region::CaptureRegion;
 use allaganeye_core::video::detector_alg::{frame_brightness, generate_timestamps};
 use allaganeye_core::video::gpu_detector::{
     build_gpu_chunk_args, chunk_decode_deadline_secs, classify_gpu_usage, decode_chunk,
-    decode_chunk_with_bin, gpu_decoder_for, hwaccel_output_format, plan_gpu_chunks, scan_gpu,
-    scan_gpu_with_runner, select_gpu_vendor, vendor_hwaccel, GpuChunkDecodeParams,
-    GpuScanCallbacks, GpuScanOptions, GpuUsageStatus, MAX_CHUNKS,
+    decode_chunk_with_bin, gpu_decoder_for, hwaccel_output_format, is_wsl2_kernel_version,
+    plan_gpu_chunks, plan_gpu_chunks_with_cap, scan_gpu, scan_gpu_with_runner, select_gpu_vendor,
+    vendor_hwaccel, GpuChunkDecodeParams, GpuScanCallbacks, GpuScanOptions, GpuUsageStatus,
+    MAX_CHUNKS, WSL2_MAX_PARALLEL_CAP,
 };
 use allaganeye_core::video::scorebar_eval::FRAME_SIZE;
 use proptest::prelude::*;
@@ -635,5 +636,69 @@ mod unix_subprocess_tests {
         let out = scan_gpu_with_bin(&opts, &script, &mut cbs).expect("e2e scan ok");
         assert_eq!(out, vec![(0.0, 100.0), (2.0, 5.0)]);
         assert_eq!(usage, vec![GpuUsageStatus::Active { decoder: "h264_cuvid".into() }]);
+    }
+
+    #[test]
+    fn wsl2_detection_cap_and_cancel_abort_behavior() {
+        use allaganeye_core::video::gpu_detector::{
+            decode_chunk_with_bin_and_cancel, scan_gpu_with_bin_and_cancel,
+        };
+        use std::sync::atomic::AtomicBool;
+        use std::time::Instant;
+
+        assert!(is_wsl2_kernel_version(
+            "Linux version 6.18.58.1-microsoft-standard-WSL2 (gcc)"
+        ));
+        assert!(is_wsl2_kernel_version("Linux version 5.15.0-wsl-custom"));
+        assert!(!is_wsl2_kernel_version("Linux version 6.8.0-45-generic (Ubuntu)"));
+        assert_eq!(WSL2_MAX_PARALLEL_CAP, 4);
+        let capped = plan_gpu_chunks_with_cap(100.0, 1.0, 16, WSL2_MAX_PARALLEL_CAP).unwrap();
+        assert_eq!(capped.max_parallel, 4);
+
+        // External cancel aborts an in-flight slow chunk promptly (< 1s) with ErrorKind::Cancelled.
+        let dir = TempDir::new().unwrap();
+        let slow = write_script(dir.path(), "slow.sh", "exec sleep 10");
+        let grid = [0.0, 5.0];
+        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel_bg = Arc::clone(&cancel);
+        let t0 = Instant::now();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(80));
+            cancel_bg.store(true, Ordering::Release);
+        });
+        let err = decode_chunk_with_bin_and_cancel(
+            &decode_params(Path::new("test.mp4"), 0.0, 10.0, 1.0, None, None, &grid),
+            &slow,
+            Some(Duration::from_secs(10)),
+            Some(&cancel),
+        )
+        .expect_err("cancel must abort slow child");
+        assert_eq!(err.kind(), ErrorKind::Cancelled);
+        assert!(t0.elapsed() < Duration::from_secs(2), "cancel took {:?}", t0.elapsed());
+
+        // Sibling chunk failure immediately aborts an in-flight slow sibling chunk.
+        let sibling_script = write_script(
+            dir.path(),
+            "sib.sh",
+            "case \"$*\" in *\"-ss 0 \"*) exit 1;; *) exec sleep 10;; esac",
+        );
+        let mut opts = GpuScanOptions::new("test.mp4", 10.0, 5.0, 15.0);
+        opts.source_fps_num = Some(60);
+        opts.source_fps_den = Some(1);
+        opts.cpu_count_override = Some(2);
+        let t1 = Instant::now();
+        let err_sib = scan_gpu_with_bin_and_cancel(
+            &opts,
+            &sibling_script,
+            &mut GpuScanCallbacks::default(),
+            None,
+        )
+        .expect_err("sibling failure must fail scan");
+        assert_eq!(err_sib.kind(), ErrorKind::VideoProcessing);
+        assert!(
+            t1.elapsed() < Duration::from_secs(3),
+            "sibling abort took {:?}",
+            t1.elapsed()
+        );
     }
 }

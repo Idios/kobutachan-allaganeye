@@ -29,8 +29,8 @@ use crate::video::detector_alg::{
 };
 use crate::video::frame_source::{FfmpegFrameSource, FrameSource};
 use crate::video::gpu_detector::{
-    chunk_decode_deadline_secs, scan_gpu, wait_with_deadline, GpuScanCallbacks, GpuScanOptions,
-    GpuUsageStatus,
+    chunk_decode_deadline_secs, configure_parent_death_signal, scan_gpu_with_cancel,
+    wait_with_deadline, GpuScanCallbacks, GpuScanOptions, GpuUsageStatus,
 };
 use crate::video::live_samples::validate_live_samples;
 use crate::video::masked::{
@@ -45,6 +45,7 @@ use crate::video::scorebar_eval::{has_scorebar_v2, scaled_height, SAMPLE_HEIGHT,
 use crate::video::vtuber_timeline::{detect_matches_timeline_with_source, DetectTimelineOptions};
 
 pub const CPU_CHUNK_CAP: usize = 32;
+const CANCEL_POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 /// Planned metadata for one overlapping CPU decode chunk (`#576`).
 #[derive(Debug, Clone, PartialEq)]
@@ -168,15 +169,20 @@ pub struct CpuChunkDecodeParams<'a> {
     pub region: CaptureRegion,
 }
 
-/// Decode one CPU chunk using an explicit `ffmpeg` binary and optional deadline override.
+/// Decode one CPU chunk using an explicit `ffmpeg` binary, optional deadline override,
+/// and optional abort flag.
 ///
 /// Watchdog kill, wait timeout, and non-zero exit degrade gracefully to `255.0` per frame (`#842`);
-/// dynamic VFR frame-count mismatch and missing `ffmpeg` propagate as errors.
-pub fn decode_chunk_cpu_with_bin_and_deadline(
+/// cancel abort, dynamic VFR frame-count mismatch, and missing `ffmpeg` propagate as errors.
+pub fn decode_chunk_cpu_with_bin_and_cancel(
     params: &CpuChunkDecodeParams<'_>,
     ffmpeg_bin: &Path,
     deadline_override: Option<Duration>,
+    cancel_flag: Option<&AtomicBool>,
 ) -> Result<Vec<(f64, f64)>> {
+    if cancel_flag.is_some_and(|f| f.load(Ordering::Acquire)) {
+        return Err(AllaganEyeError::cancelled("CPU decode cancelled"));
+    }
     if params.chunk_timestamps.is_empty() {
         return Ok(Vec::new());
     }
@@ -204,6 +210,7 @@ pub fn decode_chunk_cpu_with_bin_and_deadline(
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
+    configure_parent_death_signal(&mut cmd);
     let mut raw_child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -227,45 +234,77 @@ pub fn decode_chunk_cpu_with_bin_and_deadline(
     let stderr_handle = read_all_bytes(raw_child.stderr.take());
 
     let child: Arc<Mutex<Child>> = Arc::new(Mutex::new(raw_child));
-    let done = Arc::new((Mutex::new(false), Condvar::new()));
-    let watchdog_fired = Arc::new(AtomicBool::new(false));
-    let (child_wd, done_wd, fired_wd) = (
-        Arc::clone(&child),
-        Arc::clone(&done),
-        Arc::clone(&watchdog_fired),
-    );
-    let watchdog_handle = thread::spawn(move || {
-        let (lock, cvar) = &*done_wd;
-        let guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
-        let (guard, _) = cvar
-            .wait_timeout_while(guard, deadline, |finished| !*finished)
-            .unwrap_or_else(PoisonError::into_inner);
-        if !*guard {
-            fired_wd.store(true, Ordering::SeqCst);
-            let _ = child_wd.lock().unwrap_or_else(PoisonError::into_inner).kill();
+    let done = (Mutex::new(false), Condvar::new());
+    let watchdog_fired = AtomicBool::new(false);
+    let aborted_by_cancel = AtomicBool::new(false);
+
+    let (sample_res, exit_status, wait_timed_out) = thread::scope(|scope| {
+        let (child_wd, done_wd, fired_wd, cancel_wd) = (
+            Arc::clone(&child),
+            &done,
+            &watchdog_fired,
+            &aborted_by_cancel,
+        );
+        let started_wd = Instant::now();
+        let watchdog_handle = scope.spawn(move || {
+            let (lock, cvar) = done_wd;
+            let mut guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
+            while !*guard {
+                if cancel_flag.is_some_and(|f| f.load(Ordering::Acquire)) {
+                    cancel_wd.store(true, Ordering::SeqCst);
+                    let _ = child_wd.lock().unwrap_or_else(PoisonError::into_inner).kill();
+                    break;
+                }
+                let elapsed = started_wd.elapsed();
+                if elapsed >= deadline {
+                    fired_wd.store(true, Ordering::SeqCst);
+                    let _ = child_wd.lock().unwrap_or_else(PoisonError::into_inner).kill();
+                    break;
+                }
+                let remaining = deadline.saturating_sub(elapsed);
+                let wait_for = if cancel_flag.is_some() {
+                    remaining.min(CANCEL_POLL_INTERVAL)
+                } else {
+                    remaining
+                };
+                let (next_guard, _) = cvar
+                    .wait_timeout(guard, wait_for)
+                    .unwrap_or_else(PoisonError::into_inner);
+                guard = next_guard;
+            }
+        });
+
+        let sample_res = sample_chunk_frames(
+            &mut stdout,
+            params.chunk_timestamps,
+            fps_num,
+            fps_den,
+            params.chunk_timestamps.len(),
+            params.is_tail_chunk,
+            &params.region,
+        );
+        drop(stdout);
+
+        let (exit_status, wait_timed_out) =
+            wait_with_deadline(&child, deadline, sample_res.is_err());
+        {
+            let (lock, cvar) = &done;
+            *lock.lock().unwrap_or_else(PoisonError::into_inner) = true;
+            cvar.notify_all();
         }
+        let _ = watchdog_handle.join();
+        (sample_res, exit_status, wait_timed_out)
     });
-
-    let sample_res = sample_chunk_frames(
-        &mut stdout,
-        params.chunk_timestamps,
-        fps_num,
-        fps_den,
-        params.chunk_timestamps.len(),
-        params.is_tail_chunk,
-        &params.region,
-    );
-    drop(stdout);
-
-    let (exit_status, wait_timed_out) = wait_with_deadline(&child, deadline, sample_res.is_err());
-    {
-        let (lock, cvar) = &*done;
-        *lock.lock().unwrap_or_else(PoisonError::into_inner) = true;
-        cvar.notify_all();
-    }
-    let _ = watchdog_handle.join();
     let _ = stderr_handle.join();
 
+    if aborted_by_cancel.load(Ordering::SeqCst)
+        || cancel_flag.is_some_and(|f| f.load(Ordering::Acquire))
+    {
+        return Err(AllaganEyeError::cancelled(format!(
+            "CPU decode v2 cancelled for chunk {}",
+            params.chunk_start
+        )));
+    }
     let fallback = || params.chunk_timestamps.iter().map(|&t| (t, 255.0)).collect();
     if watchdog_fired.load(Ordering::SeqCst) || wait_timed_out {
         return Ok(fallback());
@@ -275,6 +314,18 @@ pub fn decode_chunk_cpu_with_bin_and_deadline(
         Some(st) if st.success() => Ok(results),
         _ => Ok(fallback()),
     }
+}
+
+/// Decode one CPU chunk using an explicit `ffmpeg` binary and optional deadline override.
+///
+/// Watchdog kill, wait timeout, and non-zero exit degrade gracefully to `255.0` per frame (`#842`);
+/// dynamic VFR frame-count mismatch and missing `ffmpeg` propagate as errors.
+pub fn decode_chunk_cpu_with_bin_and_deadline(
+    params: &CpuChunkDecodeParams<'_>,
+    ffmpeg_bin: &Path,
+    deadline_override: Option<Duration>,
+) -> Result<Vec<(f64, f64)>> {
+    decode_chunk_cpu_with_bin_and_cancel(params, ffmpeg_bin, deadline_override, None)
 }
 
 /// Decode one CPU chunk using an explicit `ffmpeg` binary and default scaled deadline.
@@ -328,16 +379,20 @@ impl CpuScanOptions {
     }
 }
 
-/// Execute chunked parallel CPU Pass 1 scan using an injected chunk runner (first-writer-wins).
-pub fn scan_cpu_with_runner<F, P>(
+fn scan_cpu_core<F, P>(
     options: &CpuScanOptions,
     mut progress_callback: Option<&mut P>,
+    external_cancel: Option<&AtomicBool>,
+    chunk_abort: &AtomicBool,
     chunk_runner: F,
 ) -> Result<Vec<(f64, f64)>>
 where
     F: Fn(&CpuChunkSpec) -> Result<Vec<(f64, f64)>> + Send + Sync,
     P: FnMut(usize, usize, usize) + ?Sized,
 {
+    if external_cancel.is_some_and(|f| f.load(Ordering::Acquire)) {
+        return Err(AllaganEyeError::cancelled("CPU scan cancelled by user"));
+    }
     let cpu = options
         .cpu_count_override
         .unwrap_or_else(|| thread::available_parallelism().map(usize::from).unwrap_or(4));
@@ -351,18 +406,22 @@ where
         .min(resolve_workers(options.workers))
         .min(plan.chunks.len());
     let queue = Mutex::new(VecDeque::from(plan.chunks));
-    let cancelled = AtomicBool::new(false);
     let (tx, rx) = mpsc::channel();
     let mut merged: BTreeMap<u64, (f64, f64)> = BTreeMap::new();
     let (mut completed, mut blackout_count) = (0usize, 0usize);
     let mut first_err: Option<AllaganEyeError> = None;
+    let mut fallback_cancel_err: Option<AllaganEyeError> = None;
+    let mut cancelled_by_user = false;
 
     thread::scope(|scope| {
         for _ in 0..worker_count {
             let tx_w = tx.clone();
-            let (q_ref, c_ref, r_ref) = (&queue, &cancelled, &chunk_runner);
+            let (q_ref, abort_ref, r_ref) = (&queue, chunk_abort, &chunk_runner);
             scope.spawn(move || loop {
-                if c_ref.load(Ordering::Acquire) {
+                if abort_ref.load(Ordering::Acquire)
+                    || external_cancel.is_some_and(|f| f.load(Ordering::Acquire))
+                {
+                    abort_ref.store(true, Ordering::Release);
                     break;
                 }
                 let next = q_ref
@@ -373,7 +432,7 @@ where
                 let res = r_ref(&spec);
                 let failed = res.is_err();
                 if failed {
-                    c_ref.store(true, Ordering::Release);
+                    abort_ref.store(true, Ordering::Release);
                 }
                 if tx_w.send(res).is_err() || failed {
                     break;
@@ -381,11 +440,32 @@ where
             });
         }
         drop(tx);
-        for outcome in rx {
+        loop {
+            if external_cancel.is_some_and(|f| f.load(Ordering::Acquire)) {
+                chunk_abort.store(true, Ordering::Release);
+                cancelled_by_user = true;
+                break;
+            }
+            let outcome = match rx.recv_timeout(CANCEL_POLL_INTERVAL) {
+                Ok(msg) => msg,
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            };
             let chunk_results = match outcome {
                 Ok(v) => v,
                 Err(e) => {
-                    cancelled.store(true, Ordering::Release);
+                    if external_cancel.is_some_and(|f| f.load(Ordering::Acquire)) {
+                        chunk_abort.store(true, Ordering::Release);
+                        cancelled_by_user = true;
+                        break;
+                    }
+                    if e.kind() == ErrorKind::Cancelled {
+                        if fallback_cancel_err.is_none() {
+                            fallback_cancel_err = Some(e);
+                        }
+                        continue;
+                    }
+                    chunk_abort.store(true, Ordering::Release);
                     first_err = Some(e);
                     break;
                 }
@@ -406,7 +486,10 @@ where
         }
     });
 
-    if let Some(err) = first_err {
+    if cancelled_by_user || external_cancel.is_some_and(|f| f.load(Ordering::Acquire)) {
+        return Err(AllaganEyeError::cancelled("CPU scan cancelled by user"));
+    }
+    if let Some(err) = first_err.or(fallback_cancel_err) {
         return Err(err);
     }
     for t in plan.timestamps {
@@ -417,16 +500,32 @@ where
     Ok(out)
 }
 
-/// Execute chunked parallel CPU Pass 1 scan using an explicit `ffmpeg` binary.
-pub fn scan_cpu_with_bin<P>(
+/// Execute chunked parallel CPU Pass 1 scan using an injected chunk runner (first-writer-wins).
+pub fn scan_cpu_with_runner<F, P>(
+    options: &CpuScanOptions,
+    progress_callback: Option<&mut P>,
+    chunk_runner: F,
+) -> Result<Vec<(f64, f64)>>
+where
+    F: Fn(&CpuChunkSpec) -> Result<Vec<(f64, f64)>> + Send + Sync,
+    P: FnMut(usize, usize, usize) + ?Sized,
+{
+    let chunk_abort = AtomicBool::new(false);
+    scan_cpu_core(options, progress_callback, None, &chunk_abort, chunk_runner)
+}
+
+/// Execute chunked parallel CPU Pass 1 scan using an explicit `ffmpeg` binary and optional cancel flag.
+pub fn scan_cpu_with_bin_and_cancel<P>(
     options: &CpuScanOptions,
     ffmpeg_bin: &Path,
     progress_callback: Option<&mut P>,
+    external_cancel: Option<&AtomicBool>,
 ) -> Result<Vec<(f64, f64)>>
 where
     P: FnMut(usize, usize, usize) + ?Sized,
 {
-    scan_cpu_with_runner(options, progress_callback, |spec| {
+    let chunk_abort = AtomicBool::new(false);
+    scan_cpu_core(options, progress_callback, external_cancel, &chunk_abort, |spec| {
         let params = CpuChunkDecodeParams {
             video_path: &options.video_path,
             chunk_start: spec.chunk_start,
@@ -439,8 +538,33 @@ where
             is_tail_chunk: spec.is_tail,
             region: options.region.clone(),
         };
-        decode_chunk_cpu_with_bin(&params, ffmpeg_bin)
+        decode_chunk_cpu_with_bin_and_cancel(&params, ffmpeg_bin, None, Some(&chunk_abort))
     })
+}
+
+/// Execute chunked parallel CPU Pass 1 scan using an explicit `ffmpeg` binary.
+pub fn scan_cpu_with_bin<P>(
+    options: &CpuScanOptions,
+    ffmpeg_bin: &Path,
+    progress_callback: Option<&mut P>,
+) -> Result<Vec<(f64, f64)>>
+where
+    P: FnMut(usize, usize, usize) + ?Sized,
+{
+    scan_cpu_with_bin_and_cancel(options, ffmpeg_bin, progress_callback, None)
+}
+
+/// Execute chunked parallel CPU Pass 1 scan using auto-discovered `ffmpeg` and optional cancel flag.
+pub fn scan_cpu_with_cancel<P>(
+    options: &CpuScanOptions,
+    progress_callback: Option<&mut P>,
+    external_cancel: Option<&AtomicBool>,
+) -> Result<Vec<(f64, f64)>>
+where
+    P: FnMut(usize, usize, usize) + ?Sized,
+{
+    let bin: OsString = find_ffmpeg()?.into_os_string();
+    scan_cpu_with_bin_and_cancel(options, Path::new(&bin), progress_callback, external_cancel)
 }
 
 /// Execute chunked parallel CPU Pass 1 scan using auto-discovered `ffmpeg`.
@@ -451,8 +575,7 @@ pub fn scan_cpu<P>(
 where
     P: FnMut(usize, usize, usize) + ?Sized,
 {
-    let bin: OsString = find_ffmpeg()?.into_os_string();
-    scan_cpu_with_bin(options, Path::new(&bin), progress_callback)
+    scan_cpu_with_cancel(options, progress_callback, None)
 }
 
 /// Compute deduplicated, sorted Pass 2 fine-probe timestamps rounded to 4 decimals (`#77`).
@@ -681,7 +804,7 @@ pub type MaskedFallbackHook<'a> = dyn Fn(&DetectOptions, &[(f64, f64)], Option<&
     + 'a;
 
 /// Optional dependency-injection hooks (used by tests and `PR 3-3` VTuber/masked modules).
-#[derive(Default)]
+#[derive(Default, Clone, Copy)]
 pub struct DetectHooks<'a> {
     pub frame_source: Option<&'a dyn FrameSource>,
     pub gpu_scanner: Option<&'a GpuScannerHook<'a>>,
@@ -690,6 +813,7 @@ pub struct DetectHooks<'a> {
     pub stage0_region_resolver: Option<&'a Stage0RegionHook<'a>>,
     pub masked_fallback: Option<&'a MaskedFallbackHook<'a>>,
     pub scorebar_localizer: Option<&'a ScorebarLocalizer>,
+    pub cancel: Option<&'a AtomicBool>,
 }
 
 /// Run the full match-boundary detection pipeline with optional extension hooks.
@@ -762,7 +886,7 @@ pub fn detect_match_boundaries_with_hooks(
         let cb = has_p.then_some(&mut p_wrap as &mut dyn FnMut(usize, usize, usize));
         match hooks.cpu_scanner {
             Some(f) => f(&cpu_opts, cb),
-            None => scan_cpu(&cpu_opts, cb),
+            None => scan_cpu_with_cancel(&cpu_opts, cb, hooks.cancel),
         }
     };
 
@@ -841,7 +965,7 @@ pub fn detect_match_boundaries_with_hooks(
             };
             match hooks.gpu_scanner {
                 Some(f) => f(&gpu_opts, &mut gpu_cbs),
-                None => scan_gpu(&gpu_opts, &mut gpu_cbs),
+                None => scan_gpu_with_cancel(&gpu_opts, &mut gpu_cbs, hooks.cancel),
             }
         };
         match gpu_res {
@@ -895,6 +1019,9 @@ pub fn detect_match_boundaries_with_hooks(
                     });
                 }
                 return Ok(masked_segs);
+            }
+            if hooks.cancel.is_some_and(|f| f.load(Ordering::Acquire)) {
+                return Err(AllaganEyeError::cancelled("detection cancelled by user"));
             }
         }
     }
@@ -1071,6 +1198,7 @@ pub fn detect_match_boundaries_with_defaults(
             gpu_scanner: overrides.gpu_scanner,
             cpu_scanner: overrides.cpu_scanner,
             scorebar_localizer: overrides.scorebar_localizer,
+            cancel: overrides.cancel,
             ..MaskedFallbackDeps::default()
         };
         detect_masked_fallback_with(opts, brightness, st, &deps)
@@ -1085,6 +1213,7 @@ pub fn detect_match_boundaries_with_defaults(
         scorebar_localizer: overrides
             .scorebar_localizer
             .or(Some(&default_presence_localizer)),
+        cancel: overrides.cancel,
     };
     detect_match_boundaries_with_hooks(options, stats, callbacks, &merged)
 }

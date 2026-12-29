@@ -3,6 +3,7 @@
 //! `_resolve_masked_region`, `_resolve_scorebar_anchor`, `_validate_match_segments`,
 //! and `_detect_masked_fallback` from `allaganeye/video/detector.py`).
 
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
@@ -14,7 +15,7 @@ use crate::video::capture_region::{
     MIN_REGION_AREA_FRAC, OVERLAP_BRIGHT, OVERLAP_DARK,
 };
 use crate::video::detector::{
-    refine_blackout_regions, scan_cpu, CpuScanOptions, CpuScannerHook, DetectOptions,
+    refine_blackout_regions, scan_cpu_with_cancel, CpuScanOptions, CpuScannerHook, DetectOptions,
     GpuScannerHook,
 };
 use crate::video::detector_alg::{
@@ -24,7 +25,7 @@ use crate::video::detector_alg::{
     TRANSITION_THRESHOLD,
 };
 use crate::video::frame_source::{FfmpegFrameSource, FrameSource};
-use crate::video::gpu_detector::{scan_gpu, GpuScanCallbacks, GpuScanOptions};
+use crate::video::gpu_detector::{scan_gpu_with_cancel, GpuScanCallbacks, GpuScanOptions};
 use crate::video::presence::scan_presence_with;
 use crate::video::probe_state::{PresenceSample, PresenceState};
 use crate::video::scorebar::{
@@ -449,6 +450,7 @@ pub struct MaskedFallbackDeps<'a> {
     pub gpu_scanner: Option<&'a GpuScannerHook<'a>>,
     pub cpu_scanner: Option<&'a CpuScannerHook<'a>>,
     pub scorebar_localizer: Option<&'a ScorebarLocalizer>,
+    pub cancel: Option<&'a AtomicBool>,
 }
 
 /// Masked-OBS fallback detection (`#753`, `#822`) with injectable dependencies.
@@ -493,7 +495,7 @@ pub fn detect_masked_fallback_with(
     };
     let run_cpu = || match deps.cpu_scanner {
         Some(f) => f(&cpu_opts, None),
-        None => scan_cpu(&cpu_opts, None::<&mut fn(usize, usize, usize)>),
+        None => scan_cpu_with_cancel(&cpu_opts, None::<&mut fn(usize, usize, usize)>, deps.cancel),
     };
 
     let results = if options.use_gpu {
@@ -513,7 +515,7 @@ pub fn detect_masked_fallback_with(
         let mut gpu_cbs = GpuScanCallbacks::default();
         let gpu_res = match deps.gpu_scanner {
             Some(f) => f(&gpu_opts, &mut gpu_cbs),
-            None => scan_gpu(&gpu_opts, &mut gpu_cbs),
+            None => scan_gpu_with_cancel(&gpu_opts, &mut gpu_cbs, deps.cancel),
         };
         match gpu_res {
             Ok(r) => r,

@@ -22,7 +22,7 @@ use allaganeye_core::export::digest::{
     export_digest, order_clips_for_digest, resolve_digest_path, DigestConfig, DigestOrder,
     DEFAULT_DIGEST_NAME,
 };
-use allaganeye_core::export::encoder::{enumerate_h264_encoders, EncoderSlot};
+use allaganeye_core::export::encoder::EncoderSlot;
 use allaganeye_core::export::paths::{display_io_error, os_path, path_error_note};
 use allaganeye_core::export::pool::{
     export_matches, resolve_output_paths, ExportMatch, ExportPoolConfig,
@@ -35,7 +35,7 @@ use allaganeye_core::highlights::selection::{
 };
 use serde_json::{json, Map, Value};
 
-use crate::commands::export::string_list;
+use crate::commands::export::resolve_encoder_slots_from_metadata;
 use crate::error_report::{install_cancel_flag, writeln_tolerant};
 
 /// Default output filename pattern (`{idx}` is the 1-based clip index).
@@ -534,25 +534,7 @@ where
             }
         }
 
-        let sys_info = payload
-            .get("system_info")
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        let vendors = string_list(&sys_info, "gpu_vendors_available");
-        let pref_raw = string_list(&sys_info, "vendor_preference");
-        let preference = if pref_raw.is_empty() {
-            vec!["nvidia".into(), "amd".into(), "intel".into()]
-        } else {
-            pref_raw
-        };
-        let gpu_models = string_list(&sys_info, "gpu");
-        let mut slots = enumerate_h264_encoders(&vendors, &preference, &gpu_models);
-        if opts.codec == "copy" {
-            slots.truncate(1);
-        } else if let Some(cap) = opts.concurrency {
-            slots.truncate(cap as usize);
-        }
+        let slots = resolve_encoder_slots_from_metadata(&payload, &opts.codec, opts.concurrency);
 
         let source_fps = payload.get("source_fps").and_then(Value::as_f64);
         let video_filter = if opts.codec == "h264" { video_opts.build_video_filter(source_fps) } else { None };

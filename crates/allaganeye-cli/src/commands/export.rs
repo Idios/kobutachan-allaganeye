@@ -148,6 +148,70 @@ pub(crate) fn string_list(obj: &Map<String, Value>, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Resolve H.264 encoder slots from `metadata["system_info"]`, falling back to live GPU probes
+/// only when `system_info` is absent or `null` (and never when `codec == "copy"`).
+pub fn resolve_encoder_slots_from_metadata_with<Fv, Fg>(
+    metadata: &Map<String, Value>,
+    codec: &str,
+    concurrency: Option<i32>,
+    probe_vendors: Fv,
+    probe_gpus: Fg,
+) -> Vec<EncoderSlot>
+where
+    Fv: FnOnce() -> Vec<String>,
+    Fg: FnOnce() -> Vec<String>,
+{
+    let default_pref = || vec!["nvidia".into(), "amd".into(), "intel".into()];
+    let (vendors, preference, gpu_models) = if codec == "copy" {
+        (Vec::new(), default_pref(), Vec::new())
+    } else {
+        match metadata.get("system_info") {
+            None | Some(Value::Null) => {
+                let vendors = probe_vendors();
+                let gpu_models = if vendors.is_empty() {
+                    Vec::new()
+                } else {
+                    probe_gpus()
+                };
+                (vendors, default_pref(), gpu_models)
+            }
+            Some(sys_val) => {
+                let sys_info = sys_val.as_object().cloned().unwrap_or_default();
+                let vendors = string_list(&sys_info, "gpu_vendors_available");
+                let pref_raw = string_list(&sys_info, "vendor_preference");
+                let preference = if pref_raw.is_empty() {
+                    default_pref()
+                } else {
+                    pref_raw
+                };
+                let gpu_models = string_list(&sys_info, "gpu");
+                (vendors, preference, gpu_models)
+            }
+        }
+    };
+    let mut slots = enumerate_h264_encoders(&vendors, &preference, &gpu_models);
+    if codec == "copy" {
+        slots.truncate(1);
+    } else if let Some(cap) = concurrency {
+        slots.truncate(cap as usize);
+    }
+    slots
+}
+
+pub(crate) fn resolve_encoder_slots_from_metadata(
+    metadata: &Map<String, Value>,
+    codec: &str,
+    concurrency: Option<i32>,
+) -> Vec<EncoderSlot> {
+    resolve_encoder_slots_from_metadata_with(
+        metadata,
+        codec,
+        concurrency,
+        allaganeye_core::system_info::probe_gpu_vendors,
+        allaganeye_core::system_info::get_gpu_info_lines,
+    )
+}
+
 /// Run `allaganeye export` using live `export_matches` and process stdin/SIGINT.
 pub fn run_export(
     opts: &ExportOptions,
@@ -391,20 +455,6 @@ fn parse_export_plan(
     opts: &ExportOptions,
     err: &mut impl Write,
 ) -> std::result::Result<(Vec<ExportMatch>, usize, Vec<EncoderSlot>), String> {
-    let sys_info = metadata
-        .get("system_info")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    let vendors = string_list(&sys_info, "gpu_vendors_available");
-    let pref_raw = string_list(&sys_info, "vendor_preference");
-    let preference = if pref_raw.is_empty() {
-        vec!["nvidia".into(), "amd".into(), "intel".into()]
-    } else {
-        pref_raw
-    };
-    let gpu_models = string_list(&sys_info, "gpu");
-
     let all_matches = match metadata.get("matches") {
         None | Some(Value::Null) => Vec::new(),
         Some(Value::Array(arr)) => arr.clone(),
@@ -484,12 +534,7 @@ fn parse_export_plan(
         }
     }
 
-    let mut slots = enumerate_h264_encoders(&vendors, &preference, &gpu_models);
-    if opts.codec == "copy" {
-        slots.truncate(1);
-    } else if let Some(cap) = opts.concurrency {
-        slots.truncate(cap as usize);
-    }
+    let slots = resolve_encoder_slots_from_metadata(metadata, &opts.codec, opts.concurrency);
 
     Ok((filtered, skipped_count, slots))
 }

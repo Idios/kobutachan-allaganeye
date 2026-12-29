@@ -458,8 +458,8 @@ fn run_export_into_partial_covers_tier2_tier3_cancel_and_unlink() {
     assert!(partial.exists());
 
     // Direct Tier 3 (encode-stage failure) -> libx264 retry with fallback callback
-    let mut fallbacks = Vec::new();
-    let mut fb = |from: H264Encoder, to: H264Encoder, _msg: &str| fallbacks.push((from, to));
+    let mut fallbacks: Vec<(String, String)> = Vec::new();
+    let mut fb = |from: &str, to: &str, _msg: &str| fallbacks.push((from.to_string(), to.to_string()));
     let mut n = 0usize;
     let res3 = run_export_into_partial_with(
         &req,
@@ -487,7 +487,7 @@ fn run_export_into_partial_covers_tier2_tier3_cancel_and_unlink() {
     assert_eq!(n, 2);
     assert_eq!(res3.encoder_used, "libx264");
     assert_eq!(res3.fallback_from.as_deref(), Some("h264_nvenc"));
-    assert_eq!(fallbacks, vec![(H264Encoder::Nvenc, H264Encoder::Libx264)]);
+    assert_eq!(fallbacks, vec![("h264_nvenc".to_string(), "libx264".to_string())]);
 
     // Tier 2 -> Tier 3 escalation on persistent decode failure
     let mut n_esc = 0usize;
@@ -540,7 +540,37 @@ fn run_export_into_partial_covers_tier2_tier3_cancel_and_unlink() {
         },
     )
     .unwrap_err();
-    assert!(err_t3.message.contains("libx264 retry exited with 1"));
+    assert!(err_t3
+        .message
+        .contains("libopenh264 retry after unavailable libx264 exited with 1"));
+    assert!(err_t3.message.contains("Unknown encoder 'libx264'"));
+    assert!(!partial.exists());
+
+    // Tier 3 non-availability libx264 failure does not retry libopenh264
+    fs::write(&partial, b"tmp").unwrap();
+    let mut n_t3_other = 0usize;
+    let err_t3_other = run_export_into_partial_with(
+        &req,
+        &partial,
+        OsStr::new("ffmpeg"),
+        &mut progress,
+        None,
+        &cancel,
+        &mut |_args, _d, _cb, _c| {
+            n_t3_other += 1;
+            Ok(AttemptOutcome {
+                returncode: 1,
+                stderr_tail: if n_t3_other == 1 {
+                    "No NVENC capable devices found".into()
+                } else {
+                    "generic libx264 failure".into()
+                },
+            })
+        },
+    )
+    .unwrap_err();
+    assert_eq!(n_t3_other, 2);
+    assert!(err_t3_other.message.contains("libx264 retry exited with 1"));
     assert!(!partial.exists());
 
     // Runner Err unlinks partial
@@ -1105,4 +1135,247 @@ fn digest_ffmpeg_e2e_faststart_quote_longpath_audioless_and_vertical() {
         None => rate.parse::<f64>().unwrap(),
     };
     assert!((fps - 30.0).abs() < 0.5, "expected ~30fps, got {fps}");
+}
+
+#[test]
+fn runner_falls_back_to_libopenh264_direct_and_tier3_and_digest_unifies() {
+    let dir = tempfile::tempdir().unwrap();
+    let partial = dir.path().join("p.part.mp4");
+    let cancel = AtomicBool::new(false);
+    let mut progress = |_p: f64, _s: &str| {};
+
+    // 1. Direct Libx264 -> Unknown encoder 'libx264' -> libopenh264 succeeds
+    let req_sw = ExportAttemptRequest {
+        video: Path::new("in.mp4"),
+        start: 0.0,
+        end: 2.0,
+        output: Path::new("out.mp4"),
+        codec: "h264",
+        encoder: H264Encoder::Libx264,
+        video_filter: None,
+    };
+    let mut seen_codecs = Vec::new();
+    let mut direct_fbs: Vec<(String, String)> = Vec::new();
+    let mut direct_fb_cb = |from: &str, to: &str, _msg: &str| {
+        direct_fbs.push((from.to_string(), to.to_string()));
+    };
+    let res = run_export_into_partial_with(
+        &req_sw,
+        &partial,
+        OsStr::new("ffmpeg"),
+        &mut progress,
+        Some(&mut direct_fb_cb),
+        &cancel,
+        &mut |args, _d, _cb, _c| {
+            let s: Vec<String> = args.iter().map(|a| a.to_string_lossy().into_owned()).collect();
+            let cv = s.windows(2).find(|w| w[0] == "-c:v").unwrap()[1].clone();
+            seen_codecs.push(cv);
+            if seen_codecs.len() == 1 {
+                Ok(AttemptOutcome {
+                    returncode: 1,
+                    stderr_tail: "Unknown encoder 'libx264'".into(),
+                })
+            } else {
+                Ok(AttemptOutcome {
+                    returncode: 0,
+                    stderr_tail: String::new(),
+                })
+            }
+        },
+    )
+    .unwrap();
+    assert_eq!(seen_codecs, vec!["libx264", "libopenh264"]);
+    assert_eq!(res.encoder_used, "libopenh264");
+    assert_eq!(res.fallback_from.as_deref(), Some("libx264"));
+    assert_eq!(direct_fbs, vec![("libx264".to_string(), "libopenh264".to_string())]);
+
+    // 2. Direct Libx264 -> libopenh264 also fails -> unlinks partial & preserves original stderr
+    fs::write(&partial, b"tmp").unwrap();
+    let mut n = 0;
+    let err = run_export_into_partial_with(
+        &req_sw,
+        &partial,
+        OsStr::new("ffmpeg"),
+        &mut progress,
+        None,
+        &cancel,
+        &mut |_args, _d, _cb, _c| {
+            n += 1;
+            let msg = if n == 1 {
+                "Unknown encoder 'libx264'"
+            } else {
+                "Unknown encoder 'libopenh264'"
+            };
+            Ok(AttemptOutcome {
+                returncode: 1,
+                stderr_tail: msg.into(),
+            })
+        },
+    )
+    .unwrap_err();
+    assert_eq!(err.kind, "ffmpeg.exit_failed");
+    assert!(err.message.contains("libopenh264"));
+    assert!(err.message.contains("Unknown encoder 'libx264'"));
+    assert!(!partial.exists());
+
+    // 3. Tier 3 Nvenc -> libx264 unavailable -> libopenh264 succeeds
+    let req_gpu = ExportAttemptRequest {
+        encoder: H264Encoder::Nvenc,
+        ..req_sw
+    };
+    let mut tier_codecs = Vec::new();
+    let mut tier_fbs: Vec<(String, String)> = Vec::new();
+    let mut tier_fb_cb = |from: &str, to: &str, _msg: &str| {
+        tier_fbs.push((from.to_string(), to.to_string()));
+    };
+    let res_t3 = run_export_into_partial_with(
+        &req_gpu,
+        &partial,
+        OsStr::new("ffmpeg"),
+        &mut progress,
+        Some(&mut tier_fb_cb),
+        &cancel,
+        &mut |args, _d, _cb, _c| {
+            let s: Vec<String> = args.iter().map(|a| a.to_string_lossy().into_owned()).collect();
+            tier_codecs.push(s.windows(2).find(|w| w[0] == "-c:v").unwrap()[1].clone());
+            match tier_codecs.len() {
+                1 => Ok(AttemptOutcome {
+                    returncode: 1,
+                    stderr_tail: "No NVENC capable devices found".into(),
+                }),
+                2 => Ok(AttemptOutcome {
+                    returncode: 1,
+                    stderr_tail: "Unknown encoder 'libx264'".into(),
+                }),
+                _ => Ok(AttemptOutcome {
+                    returncode: 0,
+                    stderr_tail: String::new(),
+                }),
+            }
+        },
+    )
+    .unwrap();
+    assert_eq!(tier_codecs, vec!["h264_nvenc", "libx264", "libopenh264"]);
+    assert_eq!(res_t3.encoder_used, "libopenh264");
+    assert_eq!(res_t3.fallback_from.as_deref(), Some("h264_nvenc"));
+    assert_eq!(
+        tier_fbs,
+        vec![
+            ("h264_nvenc".to_string(), "libx264".to_string()),
+            ("h264_nvenc".to_string(), "libopenh264".to_string()),
+        ]
+    );
+
+    // 4. Digest Stage 1 mixed h264_nvenc + libopenh264 unifies to libopenh264
+    let src = dir.path().join("src.mp4");
+    fs::write(&src, b"src").unwrap();
+    let digest = dir.path().join("digest.mp4");
+    let matches = vec![
+        match_entry(1, 0.0, 5.0, None),
+        match_entry(2, 10.0, 15.0, None),
+    ];
+    let slots = vec![slot(0, H264Encoder::Nvenc), slot(1, H264Encoder::Nvenc)];
+    let cfg = DigestConfig {
+        source_video: &src,
+        output_dir: dir.path(),
+        digest_path: &digest,
+        codec: "h264",
+        keep_clips: false,
+        keep_clip_paths: &[],
+    };
+    let events = Mutex::new(Vec::new());
+    let reencoded = Mutex::new(Vec::new());
+    let summary = export_digest_with_hooks(
+        &matches,
+        &slots,
+        &cfg,
+        OsStr::new("ffmpeg"),
+        |ev| events.lock().unwrap().push(ev),
+        &cancel,
+        |req, p, _prog, _fb, _c| {
+            fs::write(p, b"seg").unwrap();
+            let enc = if req.encoder == H264Encoder::Libx264 {
+                reencoded.lock().unwrap().push(req.start);
+                "libopenh264"
+            } else if req.start == 0.0 {
+                "h264_nvenc"
+            } else {
+                "libopenh264"
+            };
+            Ok(ExportResult {
+                match_index: 0,
+                output_path: p.to_path_buf(),
+                duration_ms: 5,
+                encoder_used: enc.into(),
+                fallback_from: None,
+            })
+        },
+        |_args, _cwd, _dur, _p, _c| {
+            Ok(AttemptOutcome {
+                returncode: 0,
+                stderr_tail: String::new(),
+            })
+        },
+    )
+    .unwrap();
+    assert_eq!((summary.success, summary.failure), (1, 0));
+    assert_eq!(*reencoded.lock().unwrap(), vec![0.0]);
+    let evs = events.lock().unwrap();
+    assert!(evs.iter().any(|e| {
+        e.payload()["type"] == "fallback" && e.payload()["fallback_to"] == "libopenh264"
+    }));
+
+    // 5. Digest Stage 1 re-encode returning mismatched encoder fails cleanly instead of mixing codecs
+    let events_bad = Mutex::new(Vec::new());
+    let bad_dir = tempfile::tempdir().unwrap();
+    let bad_digest = bad_dir.path().join("digest_bad.mp4");
+    let bad_cfg = DigestConfig {
+        source_video: &src,
+        output_dir: bad_dir.path(),
+        digest_path: &bad_digest,
+        codec: "h264",
+        keep_clips: false,
+        keep_clip_paths: &[],
+    };
+    let concat_called = AtomicBool::new(false);
+    let bad_summary = export_digest_with_hooks(
+        &matches,
+        &slots,
+        &bad_cfg,
+        OsStr::new("ffmpeg"),
+        |ev| events_bad.lock().unwrap().push(ev),
+        &cancel,
+        |req, p, _prog, _fb, _c| {
+            fs::write(p, b"seg").unwrap();
+            // Also return "h264_nvenc" on the Libx264 re-encode (mismatched from target "libopenh264").
+            let enc = if req.encoder == H264Encoder::Libx264 || req.start == 0.0 {
+                "h264_nvenc"
+            } else {
+                "libopenh264"
+            };
+            Ok(ExportResult {
+                match_index: 0,
+                output_path: p.to_path_buf(),
+                duration_ms: 5,
+                encoder_used: enc.into(),
+                fallback_from: None,
+            })
+        },
+        |_args, _cwd, _dur, _p, _c| {
+            concat_called.store(true, Ordering::Release);
+            Ok(AttemptOutcome {
+                returncode: 0,
+                stderr_tail: String::new(),
+            })
+        },
+    )
+    .unwrap();
+    assert_eq!((bad_summary.success, bad_summary.failure), (0, 1));
+    assert!(!concat_called.load(Ordering::Acquire), "must not concat mismatched codecs");
+    assert!(events_bad.lock().unwrap().iter().any(|e| {
+        e.payload()["type"] == "error"
+            && e.payload()["error_message"]
+                .as_str()
+                .is_some_and(|m| m.contains("instead of expected 'libopenh264'"))
+    }));
 }

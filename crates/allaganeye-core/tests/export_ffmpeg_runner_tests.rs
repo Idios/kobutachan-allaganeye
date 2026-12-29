@@ -10,11 +10,13 @@ use std::time::{Duration, SystemTime};
 
 use allaganeye_core::export::encoder::H264Encoder;
 use allaganeye_core::export::ffmpeg_runner::{
-    assert_output_replaceable, build_ffmpeg_args, cleanup_stale_partials_at, decode_hwaccel_args,
-    is_gpu_encoder_failure, is_managed_partial_name, is_nvenc_decode_stage_failure,
+    assert_output_replaceable, build_ffmpeg_args, build_libopenh264_ffmpeg_args,
+    cleanup_stale_partials_at, decode_hwaccel_args, is_gpu_encoder_failure,
+    is_libx264_unavailable, is_managed_partial_name, is_nvenc_decode_stage_failure,
     name_utf16_units, parse_ffmpeg_progress_line, partial_suffix, publish_output,
     publish_output_with, reserve_partial_output_path, reserve_partial_output_path_with,
-    unlink_partial, FfmpegArgsParams, MAX_FILENAME_UTF16_UNITS, STALE_PARTIAL_MIN_AGE_SECS,
+    unlink_partial, FfmpegArgsParams, LIBOPENH264_CODEC, LIBOPENH264_QUALITY_ARGS,
+    MAX_FILENAME_UTF16_UNITS, STALE_PARTIAL_MIN_AGE_SECS,
 };
 use proptest::prelude::*;
 use tempfile::TempDir;
@@ -616,5 +618,36 @@ proptest! {
         let (pct, stage) = parse_ffmpeg_progress_line(&line, dur).unwrap();
         prop_assert_eq!(stage, "encoding");
         prop_assert!((0.0..=100.0).contains(&pct));
+    }
+}
+
+#[test]
+fn libopenh264_detection_and_argv_builder() {
+    assert!(is_libx264_unavailable("Unknown encoder 'libx264'"));
+    assert!(is_libx264_unavailable("ERROR: encoder 'libx264' not found"));
+    assert!(!is_libx264_unavailable("Conversion failed!"));
+
+    let params = FfmpegArgsParams {
+        ffmpeg: OsStr::new("ffmpeg"),
+        video: Path::new("in.mp4"),
+        start: 1.5,
+        end: 4.0,
+        output: Path::new("out.mp4"),
+        codec: "h264",
+        encoder: H264Encoder::Libx264,
+        video_filter: Some("crop=300:300:10:20"),
+        force_software_decode: true,
+    };
+    let args: Vec<String> = build_libopenh264_ffmpeg_args(&params)
+        .into_iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    assert!(!args.iter().any(|a| a == "-hwaccel"));
+    assert!(!args.iter().any(|a| a == "-crf"));
+    assert!(!args.iter().any(|a| a == "-preset"));
+    assert!(args.windows(2).any(|w| w == ["-c:v", LIBOPENH264_CODEC]));
+    assert!(args.windows(2).any(|w| w == ["-vf", "crop=300:300:10:20"]));
+    for pair in LIBOPENH264_QUALITY_ARGS.chunks(2) {
+        assert!(args.windows(2).any(|w| w == pair), "missing {pair:?} in {args:?}");
     }
 }
