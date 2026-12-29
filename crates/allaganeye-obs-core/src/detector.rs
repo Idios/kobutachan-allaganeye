@@ -6,7 +6,7 @@ use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
-use allaganeye_core::video::detector::plan_trailing_probe_points;
+use allaganeye_core::video::detector::{plan_leading_probe_points, plan_trailing_probe_points};
 use allaganeye_core::video::detector_alg::{
     filter_and_extract_segments, group_blackout_regions, MatchBoundary, OnlineMatchDetector,
     BLACKOUT_THRESHOLD_UPPER_MARGIN, REFINE_INTERVAL, REFINED_MIN_BLACKOUT, TRANSITION_THRESHOLD,
@@ -542,6 +542,35 @@ pub fn finalize_live_boundaries_with_trace(
     );
     if segs.is_empty() {
         return None;
+    }
+
+    if segs.len() >= 2
+        && segs[0].match_type == "unknown"
+        && (0.0..1.0).contains(&segs[0].start)
+        && segs[1..].iter().any(|m| m.match_type == "fl_match")
+    {
+        let first = &segs[0];
+        let pts = plan_leading_probe_points(first.start, first.end, config.min_match_duration_s);
+        let (lead_lo, lead_hi) = if first.end - first.start > 2.0 {
+            (first.start + 1.0, first.end - 1.0)
+        } else {
+            (first.start, first.end)
+        };
+        let lead_samples: Vec<bool> = sorted_sb
+            .iter()
+            .filter(|&&(t, _)| t >= lead_lo && t <= lead_hi)
+            .map(|&(_, p)| p)
+            .collect();
+        let probes_all_absent = !pts.is_empty()
+            && pts
+                .iter()
+                .all(|&pt| nearest_scorebar_sample(&sorted_sb, pt, 1.5) == Some(false));
+        if probes_all_absent
+            && !lead_samples.is_empty()
+            && lead_samples.iter().all(|&p| !p)
+        {
+            segs.remove(0);
+        }
     }
 
     if segs.len() >= 2 {

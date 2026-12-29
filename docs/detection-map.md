@@ -34,6 +34,7 @@
 | audio Fanfare promotion | （廃止済み、#865） | 旧 in_match→boundary 昇格 | #288 | 廃止 |
 | `filter_and_extract_segments` | `crates/allaganeye-core/src/video/detector_alg.rs` | duration filter + segment 抽出 | #77/#388 | load-bearing (backstop) |
 | `flag_post_match_trailing` | `crates/allaganeye-core/src/video/detector.rs` | 試合後 trailing を post_match フラグ付与 (非破壊) | #797/#806/#805 | load-bearing (再編対象) |
+| `drop_pre_match_leading` | `crates/allaganeye-core/src/video/detector.rs` | 後続に `fl_match` がある先頭 `unknown` 区間でスコアバー不在が確認された場合のみ除外（途中録画・`None` は保持） | v0.5.0 実機検証 | load-bearing |
 | GPU Pass1 (`scan_gpu`) | `crates/allaganeye-core/src/video/gpu_detector.rs` | チャンク並列 GPU デコード | #37 | load-bearing |
 | legacy fps filter path | （撤去済み、#576/#864） | #576 で retire 済の旧 path | #575/#576 | 撤去済み |
 | `localize_scorebar` (P1) | `crates/allaganeye-core/src/video/capture_region.rs` | 位置独立 scorebar 局在化 | #811 | load-bearing (新基盤) |
@@ -57,6 +58,7 @@
 - **audio Fanfare promotion（廃止済み、#865）**: 旧実装では scorebar 残像で `in_match` に誤分類された境界を音声で救済していた (#288)。試合中にも弱いピークが出て FP 余地が残ったため、#865 で凍結・廃止された。
 - **`_filter_and_extract_segments`**: `min_match_duration` (default 300 s) でリザルト画面を backstop 除去する。spec §3.5 でこの duration filter が真の backstop と実証されている。
 - **`_flag_post_match_trailing` (`detector.rs` の `flag_post_match_trailing`)**: 試合後 trailing を scorebar 不在 (弱い否定信号) を根拠に判定するが、#805 段階2 で**削除を廃止し `post_match: true` フラグ方式に置換**した (旧 `_drop_post_match_trailing` の `segments[:-1]` 不可逆削除を撤去)。flag された segment は metadata に保持され default split (MP4) からのみ除外されるため、`_has_scorebar_v2` FN 環境でも実試合を silent に削除する事故 (試合 1 本喪失) は構造的に起こらない (削除という操作自体が存在しない)。`_has_scorebar_v2` を直接呼ぶ coupling は維持 (§4)。load-bearing (再編対象)。
+- **`drop_pre_match_leading` (`detector.rs`)**: `segments.len() >= 2` かつ先頭が `unknown`（`0.0 <= start < 1.0`）かつ `segments[1..]` に `fl_match` が含まれる（同動画内で V2 スコアバー判定が成立している）場合のみ、`plan_leading_probe_points`（間隔上限 `clamp(min_match_duration * 0.5, 2.0, 150.0)` 秒）の全プローブが `Some(false)` であることを確認して先頭区間を除外する。`--vtuber` および `--masked`（フォールバック経由を含む）では実行せず、`Some(true)`（試合途中からの録画）または `None`（判定不能）が 1 点でもあれば保持する。`#805` が問題視した「弱否定信号のみによる試合喪失」とは異なり、同動画内の `fl_match` 確認と `<= 0.5 * min_match_duration` のプローブ間隔で誤除外を抑えるため、ユーザー方針に従い先頭待機区間は出力から外す。`obs-core` の `finalize_live_boundaries_with_trace` でも同じ条件で先頭区間を除外し、`DETECTION_CACHE_VERSION` を `6` へ引き上げて旧キャッシュの誤再利用を防ぐ。
 - **GPU Pass1 (`scan_gpu`)**: `--gpu` 経路の主実装。CPU Pass1 と結果 parity が必要 (Codex #8)。load-bearing。
 - **legacy fps filter path**: #576 で新 path を default 化し、#864 で rollback 用 env var ごと撤去済み。`_decode_chunk_cpu_legacy` / `_decode_chunk_legacy` は現存しない。撤去完了。
 - **`localize_scorebar` (P1)**: 再アーキの分類器核。VTuber 配信の任意 inset 位置に対応する anchor として設計。load-bearing (新基盤)。

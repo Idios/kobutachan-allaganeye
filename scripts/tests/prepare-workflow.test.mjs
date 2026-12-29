@@ -52,7 +52,7 @@ test('prepare writes v5 cache and metadata with stub runner and rejects invalid 
     const outDir = pw.prepare(video, { runner, stdout: () => {} });
     const cache = JSON.parse(fs.readFileSync(path.join(outDir, '.detection_cache.json'), 'utf8'));
     const meta = JSON.parse(fs.readFileSync(path.join(outDir, 'metadata.json'), 'utf8'));
-    assert.equal(cache.cache_version, 5);
+    assert.equal(cache.cache_version, 6);
     assert.equal(cache.params.masked_algo, 3);
     assert.equal(cache.params.vtuber_algo, 7);
     assert.equal(cache.params.min_blackout_duration, 0.5);

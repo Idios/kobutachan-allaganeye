@@ -77,7 +77,7 @@ fn edit_cache(cache_path: &Path, f: impl FnOnce(&mut serde_json::Map<String, Val
 
 #[test]
 fn cache_round_trip_versions_and_key_validation() {
-    assert_eq!(DETECTION_CACHE_VERSION, 5);
+    assert_eq!(DETECTION_CACHE_VERSION, 6);
     assert_eq!(MASKED_ALGO_VERSION, 3);
     assert_eq!(VTUBER_ALGO_VERSION, 7);
 
@@ -98,7 +98,7 @@ fn cache_round_trip_versions_and_key_validation() {
     // Save without capture_regions omits the key; load synthesizes FULL_FRAME.
     save_default(&cache, &video, &cfg, false, None);
     let raw: Value = serde_json::from_str(&fs::read_to_string(&cache).unwrap()).unwrap();
-    assert_eq!(raw["cache_version"], 5);
+    assert_eq!(raw["cache_version"], 6);
     assert_eq!(raw["params"]["masked_algo"], 3);
     assert_eq!(raw["params"]["vtuber_algo"], 7);
     assert!(raw["params"].get("no_audio").is_none());
@@ -300,6 +300,21 @@ fn cache_helpers_and_display_edge_cases() {
     assert_eq!(
         format_detection_stats_lines(&zero_cand_drop),
         vec!["  Filter: 0 candidates -> -1 matches", "    1 dropped (other)"]
+    );
+
+    let mut one_lead = std::collections::BTreeMap::new();
+    one_lead.insert("pre_match_leading".to_string(), 1);
+    let lead_drop = DetectionStats {
+        filter_candidates: Some(7),
+        filter_drops: Some(one_lead),
+        ..DetectionStats::default()
+    };
+    assert_eq!(
+        format_detection_stats_lines(&lead_drop),
+        vec![
+            "  Filter: 7 candidates -> 6 matches",
+            "    1 dropped (pre_match_leading)"
+        ]
     );
 
     // Environment header: 0, 1, 2 GPUs + warning.

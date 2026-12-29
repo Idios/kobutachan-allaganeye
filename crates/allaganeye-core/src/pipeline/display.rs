@@ -257,6 +257,9 @@ pub fn format_detection_stats_lines(stats: &DetectionStats) -> Vec<String> {
             if let Some(&n) = drops.get("below_min_match_duration").filter(|&&n| n > 0) {
                 lines.push(format!("    {n} dropped (below min_match_duration)"));
             }
+            if let Some(&n) = drops.get("pre_match_leading").filter(|&&n| n > 0) {
+                lines.push(format!("    {n} dropped (pre_match_leading)"));
+            }
             if let Some(&n) = drops.get("other").filter(|&&n| n > 0) {
                 lines.push(format!("    {n} dropped (other)"));
             }
