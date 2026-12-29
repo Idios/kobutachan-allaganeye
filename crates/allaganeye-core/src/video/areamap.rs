@@ -1,29 +1,68 @@
-//! Area-map seed detection and per-match windowed consensus (port of `allaganeye/video/areamap.py`).
+//! Appearance-based FF14 area-map detection and per-match windowed consensus.
+//!
+//! Detects the rectangular warm-parchment area-map window surrounded by its 4-sided dark bronze
+//! rim on a `480x270` RGB temporal median, rejecting circular minimaps, white cards, black chat
+//! masks, and translucent background motion without relying on hard temporal-std thresholds.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::video::capture_region::CaptureRegion;
-use crate::video::frame_source::{FfmpegFrameSource, FrameSource};
-use crate::video::image_ops::{
-    canny_edges_u8, connected_components_8, cvt_rgb_to_gray_u8, morph_close_rect, morph_open_rect,
-};
+use crate::video::frame_source::FfmpegFrameSource;
+use crate::video::image_ops::cvt_rgb_to_gray_u8;
 
 pub const AREAMAP_FRAME_W: usize = 1920;
 pub const AREAMAP_FRAME_H: usize = 1080;
+pub const AREAMAP_WORK_W: usize = 480;
+pub const AREAMAP_WORK_H: usize = 270;
 
-pub const A_STD_THRESH: f32 = 12.0;
-pub const A_MIN_AREA_FRAC: f64 = 0.03;
-pub const A_AR_MIN: f64 = 0.6;
-pub const A_AR_MAX: f64 = 2.0;
-pub const A_MIN_EDGE_DENSITY: f64 = 0.05;
-pub const A_MAX_DIM_FRAC: f64 = 0.95;
+const AREAMAP_PROBE_WORKERS: usize = 4;
+const MIN_DETECT_DIM: usize = 32;
 
-pub const SEED_LUM_FLOOR: f64 = 105.0;
-pub const SEED_LUM_CEIL: f64 = 175.0;
-pub const SEED_STD_LUM_MAX: f64 = 50.0;
-pub const SEED_STD_LUM_PENALTY: f64 = 5.0;
+// Warm sepia/parchment RGB/HSV signature gates.
+const PARCHMENT_MAX_MIN: u8 = 45;
+const PARCHMENT_MAX_CEIL: u8 = 235;
+const PARCHMENT_SAT_MIN_PCT: u32 = 7;
+const PARCHMENT_SAT_MAX_PCT: u32 = 56;
+const PARCHMENT_RG_TOL: i32 = 8;
+const PARCHMENT_GB_MIN: i32 = 5;
+const PARCHMENT_HUE_RED_MIN_DEG: i32 = 28;
+const PARCHMENT_HUE_GREEN_COEFF: i32 = 50; // (r - b) * 60 >= 50 * d => H <= 70 deg
 
-const MORPH_KSIZE: usize = 9;
+// High-brightness neutral white gate (rejects white anime masks, chat bubbles, result sheets).
+const WHITE_MAX_THRESH: u8 = 225;
+const WHITE_SAT_MAX_PCT: u32 = 12;
+const MAX_WHITE_RATIO: f64 = 0.05;
+
+// Directional dark-rim drop and 1D projection peak parameters (tuned at 480x270).
+const RIM_DROP_THRESH: u8 = 18;
+const RIM_DROP_SCORE_CAP: u8 = 80;
+const RIM_DROP_DEPTH_CAP: u8 = 90;
+const PEAK_MIN_SCORE_AT_REF: f64 = 900.0;
+const PEAK_NMS_RADIUS_AT_REF: f64 = 3.0;
+const PEAK_TOP_K: usize = 22;
+const SCREEN_EDGE_TOL_AT_REF: f64 = 2.0;
+const SCREEN_EDGE_DEPTH: f64 = 55.0;
+
+// Candidate rectangle geometry and appearance acceptance thresholds.
+const MIN_WIDTH_FRAC: f64 = 0.09;
+const MAX_WIDTH_FRAC: f64 = 0.45;
+const MIN_HEIGHT_FRAC: f64 = 0.20;
+const MAX_HEIGHT_FRAC: f64 = 0.65;
+const MIN_AREA_FRAC: f64 = 0.025;
+const MAX_AREA_FRAC: f64 = 0.35;
+const MIN_ASPECT_RATIO: f64 = 0.45;
+const MAX_ASPECT_RATIO: f64 = 1.75;
+const MIN_PARCHMENT_RATIO: f64 = 0.72;
+const CORNER_QUADRANT_FRAC: f64 = 0.22;
+const MIN_THIRD_CORNER_PARCHMENT: f64 = 0.65;
+const MIN_REAL_SIDES: usize = 2;
+const MIN_RIM_FRAC_WORST: f64 = 0.78;
+const MIN_RIM_FRAC_SECOND: f64 = 0.88;
+const MIN_RIM_FRAC_MEAN: f64 = 0.90;
+const MIN_REAL_RIM_DEPTH: f64 = 24.0;
+const MIN_MEAN_REAL_RIM_DEPTH: f64 = 32.0;
+const RIM_DEPTH_NORM: f64 = 65.0;
 
 /// Single-window normalized area-map detection `(x, y, w, h, score)`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -33,16 +72,6 @@ pub struct AreaMapDetection {
     pub w: f64,
     pub h: f64,
     pub score: f64,
-}
-
-/// Static candidate bbox `(x, y, w, h, edge_density)` in pixel space.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct StaticCandidate {
-    pub x: usize,
-    pub y: usize,
-    pub w: usize,
-    pub h: usize,
-    pub edge_density: f64,
 }
 
 /// Per-match consensus output from [`resolve_match_regions_with`].
@@ -73,14 +102,11 @@ impl Default for ResolveMatchRegionsOptions {
     }
 }
 
-fn median_f32_slice(vals: &mut [f32]) -> f32 {
-    vals.sort_by(|a, b| a.total_cmp(b));
-    let mid = vals.len() / 2;
-    if vals.len() % 2 == 1 {
-        vals[mid]
-    } else {
-        (vals[mid - 1] + vals[mid]) * 0.5
-    }
+#[derive(Debug, Clone, Copy)]
+struct EdgeStats {
+    frac: f64,
+    depth: f64,
+    is_screen: bool,
 }
 
 fn median_f64_slice(vals: &mut [f64]) -> f64 {
@@ -93,183 +119,524 @@ fn median_f64_slice(vals: &mut [f64]) -> f64 {
     }
 }
 
-/// Compute per-pixel `(median_gray, std_gray)` across packed RGB24 frames (`ddof=0`, `f32`).
-pub fn temporal_stack(frames: &[&[u8]], height: usize, width: usize) -> (Vec<f32>, Vec<f32>) {
-    let Some(px_count) = height.checked_mul(width) else {
-        return (Vec::new(), Vec::new());
-    };
-    let Some(rgb_len) = px_count.checked_mul(3) else {
-        return (Vec::new(), Vec::new());
-    };
-    if frames.is_empty() || px_count == 0 || frames.iter().any(|f| f.len() < rgb_len) {
-        return (Vec::new(), Vec::new());
-    }
-    let grays: Vec<Vec<u8>> = frames.iter().map(|f| cvt_rgb_to_gray_u8(&f[..rgb_len])).collect();
-    let n = grays.len();
-    let nf = n as f64;
-    let mut med = vec![0.0f32; px_count];
-    let mut std_out = vec![0.0f32; px_count];
-    let mut col = vec![0.0f32; n];
-    for i in 0..px_count {
-        let mut sum = 0.0f64;
-        for (fi, g) in grays.iter().enumerate() {
-            let v = f64::from(g[i]);
-            col[fi] = v as f32;
-            sum += v;
-        }
-        let mean = sum / nf;
-        let mut sq = 0.0f64;
-        for &v in &col {
-            let d = f64::from(v) - mean;
-            sq += d * d;
-        }
-        std_out[i] = (sq / nf).sqrt() as f32;
-        med[i] = median_f32_slice(&mut col);
-    }
-    (med, std_out)
+fn scale_offset(base: f64, scale: f64) -> usize {
+    (base * scale).round().max(1.0) as usize
 }
 
-fn build_static_mask(std_gray: &[f32], height: usize, width: usize) -> Vec<u8> {
-    let raw: Vec<u8> = std_gray.iter().map(|&s| u8::from(s < A_STD_THRESH)).collect();
-    let closed = morph_close_rect(&raw, height, width, MORPH_KSIZE);
-    morph_open_rect(&closed, height, width, MORPH_KSIZE)
+/// Return `true` if `(r, g, b)` matches the FF14 area-map warm parchment/sepia hue band.
+pub fn is_parchment_rgb(r: u8, g: u8, b: u8) -> bool {
+    let mx = r.max(g).max(b);
+    let mn = r.min(g).min(b);
+    if !(PARCHMENT_MAX_MIN..=PARCHMENT_MAX_CEIL).contains(&mx) {
+        return false;
+    }
+    let d = u32::from(mx - mn);
+    let mx_u = u32::from(mx);
+    if d == 0 || d * 100 < mx_u * PARCHMENT_SAT_MIN_PCT || d * 100 > mx_u * PARCHMENT_SAT_MAX_PCT {
+        return false;
+    }
+    let ri = i32::from(r);
+    let gi = i32::from(g);
+    let bi = i32::from(b);
+    if ri + PARCHMENT_RG_TOL < gi || gi <= bi + PARCHMENT_GB_MIN {
+        return false;
+    }
+    let di = d as i32;
+    if mx == r {
+        (gi - bi) * 60 >= PARCHMENT_HUE_RED_MIN_DEG * di
+    } else if mx == g {
+        (ri - bi) * 60 >= PARCHMENT_HUE_GREEN_COEFF * di
+    } else {
+        false
+    }
 }
 
-/// Extract static-overlay candidate bounding boxes passing area, whole-frame, aspect, and Canny gates.
-pub fn static_components(
-    med: &[f32],
-    std_gray: &[f32],
-    height: usize,
-    width: usize,
-) -> Vec<StaticCandidate> {
-    let Some(px_count) = height.checked_mul(width) else {
-        return Vec::new();
-    };
-    if px_count == 0 || med.len() < px_count || std_gray.len() < px_count {
+fn downscale_rgb_area(
+    rgb: &[u8],
+    src_h: usize,
+    src_w: usize,
+    dst_h: usize,
+    dst_w: usize,
+) -> Vec<u8> {
+    if src_h == 0 || src_w == 0 || dst_h == 0 || dst_w == 0 {
         return Vec::new();
     }
-    let mask = build_static_mask(&std_gray[..px_count], height, width);
-    let (_, stats) = connected_components_8(&mask, height, width);
-    let img_area = (width * height) as f64;
-    let mut out = Vec::new();
-    for st in stats.into_iter().skip(1) {
-        if (st.area as f64) < A_MIN_AREA_FRAC * img_area {
-            continue;
-        }
-        if (st.width as f64) >= A_MAX_DIM_FRAC * width as f64
-            && (st.height as f64) >= A_MAX_DIM_FRAC * height as f64
-        {
-            continue;
-        }
-        let ar = st.width as f64 / st.height.max(1) as f64;
-        if !(A_AR_MIN..=A_AR_MAX).contains(&ar) {
-            continue;
-        }
-        let mut roi = Vec::with_capacity(st.height * st.width);
-        for ry in st.top..(st.top + st.height) {
-            let row = ry * width;
-            for rx in st.left..(st.left + st.width) {
-                roi.push(med[row + rx] as u8);
+    let Some(src_len) = src_h.checked_mul(src_w).and_then(|px| px.checked_mul(3)) else {
+        return Vec::new();
+    };
+    let Some(dst_len) = dst_h.checked_mul(dst_w).and_then(|px| px.checked_mul(3)) else {
+        return Vec::new();
+    };
+    if rgb.len() < src_len {
+        return Vec::new();
+    }
+    if src_h == dst_h && src_w == dst_w {
+        return rgb[..src_len].to_vec();
+    }
+
+    let mut out = vec![0u8; dst_len];
+    for dy in 0..dst_h {
+        let sy0 = ((dy * src_h) / dst_h).min(src_h - 1);
+        let sy1 = (((dy + 1) * src_h) / dst_h).max(sy0 + 1).min(src_h);
+        for dx in 0..dst_w {
+            let sx0 = ((dx * src_w) / dst_w).min(src_w - 1);
+            let sx1 = (((dx + 1) * src_w) / dst_w).max(sx0 + 1).min(src_w);
+            let mut sum_r = 0u64;
+            let mut sum_g = 0u64;
+            let mut sum_b = 0u64;
+            let mut count = 0u64;
+            for sy in sy0..sy1 {
+                let row = sy * src_w;
+                for sx in sx0..sx1 {
+                    let i = (row + sx) * 3;
+                    sum_r += u64::from(rgb[i]);
+                    sum_g += u64::from(rgb[i + 1]);
+                    sum_b += u64::from(rgb[i + 2]);
+                    count += 1;
+                }
             }
+            let half = count / 2;
+            let di = (dy * dst_w + dx) * 3;
+            out[di] = ((sum_r + half) / count) as u8;
+            out[di + 1] = ((sum_g + half) / count) as u8;
+            out[di + 2] = ((sum_b + half) / count) as u8;
         }
-        let edges = canny_edges_u8(&roi, st.height, st.width, 50.0, 150.0);
-        let nonzero = edges.iter().filter(|&&e| e > 0).count();
-        let density = nonzero as f64 / edges.len().max(1) as f64;
-        if density < A_MIN_EDGE_DENSITY {
-            continue;
-        }
-        out.push(StaticCandidate {
-            x: st.left,
-            y: st.top,
-            w: st.width,
-            h: st.height,
-            edge_density: density,
-        });
     }
     out
 }
 
-/// Compute `(mean_lum, std_lum)` over static-component RGB pixels inside `bbox` (`#481`).
-pub fn component_luma_stats(
-    frames: &[&[u8]],
-    std_gray: &[f32],
+/// Compute per-byte exact temporal median across packed RGB24 frames.
+pub fn temporal_median_rgb(frames: &[&[u8]], height: usize, width: usize) -> Vec<u8> {
+    let Some(rgb_len) = height.checked_mul(width).and_then(|px| px.checked_mul(3)) else {
+        return Vec::new();
+    };
+    if frames.is_empty() || rgb_len == 0 || frames.iter().any(|f| f.len() < rgb_len) {
+        return Vec::new();
+    }
+    let n = frames.len();
+    let mid = n / 2;
+    let is_odd = n % 2 == 1;
+    let mut out = vec![0u8; rgb_len];
+    let mut col = vec![0u8; n];
+    for (byte_idx, slot) in out.iter_mut().enumerate() {
+        for (fi, f) in frames.iter().enumerate() {
+            col[fi] = f[byte_idx];
+        }
+        col.sort_unstable();
+        *slot = if is_odd {
+            col[mid]
+        } else {
+            ((u16::from(col[mid - 1]) + u16::from(col[mid])) / 2) as u8
+        };
+    }
+    out
+}
+
+fn build_integral(mask: &[u8], height: usize, width: usize) -> Vec<u32> {
+    let stride = width + 1;
+    let mut ii = vec![0u32; (height + 1) * stride];
+    for y in 0..height {
+        let mut row_sum = 0u32;
+        let row_off = y * width;
+        let prev = y * stride;
+        let curr = (y + 1) * stride;
+        for x in 0..width {
+            row_sum += u32::from(mask[row_off + x]);
+            ii[curr + x + 1] = ii[prev + x + 1] + row_sum;
+        }
+    }
+    ii
+}
+
+#[inline]
+fn rect_sum(ii: &[u32], stride: usize, x0: usize, y0: usize, x1: usize, y1: usize) -> u32 {
+    ii[y1 * stride + x1] + ii[y0 * stride + x0] - ii[y0 * stride + x1] - ii[y1 * stride + x0]
+}
+
+fn top_peaks(
+    arr: &[f64],
+    min_val: f64,
+    nms_r: usize,
+    max_k: usize,
+    force_idx: usize,
+) -> Vec<usize> {
+    let mut peaks: Vec<(usize, f64)> = Vec::new();
+    for (i, &val) in arr.iter().enumerate() {
+        if val < min_val {
+            continue;
+        }
+        let lo = i.saturating_sub(nms_r);
+        let hi = (i + nms_r + 1).min(arr.len());
+        if arr[lo..hi].iter().any(|&other| other > val) {
+            continue;
+        }
+        peaks.push((i, val));
+    }
+    peaks.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let mut out: Vec<usize> = peaks.into_iter().take(max_k).map(|(idx, _)| idx).collect();
+    if !out.contains(&force_idx) {
+        out.push(force_idx);
+    }
+    out
+}
+
+fn edge_stats_v(
+    drop: &[u8],
+    x: usize,
+    y0: usize,
+    y1: usize,
+    width: usize,
+    screen_tol: usize,
+) -> EdgeStats {
+    if x <= screen_tol || x + screen_tol + 1 >= width {
+        return EdgeStats {
+            frac: 1.0,
+            depth: SCREEN_EDGE_DEPTH,
+            is_screen: true,
+        };
+    }
+    let mut hits = 0usize;
+    let mut sum = 0.0f64;
+    for y in y0..y1 {
+        let i = y * width + x;
+        let mut d = drop[i];
+        if x > 0 {
+            d = d.max(drop[i - 1]);
+        }
+        if x + 1 < width {
+            d = d.max(drop[i + 1]);
+        }
+        if d >= RIM_DROP_THRESH {
+            hits += 1;
+        }
+        sum += f64::from(d.min(RIM_DROP_DEPTH_CAP));
+    }
+    let len = (y1 - y0).max(1) as f64;
+    EdgeStats {
+        frac: hits as f64 / len,
+        depth: sum / len,
+        is_screen: false,
+    }
+}
+
+fn edge_stats_h(
+    drop: &[u8],
+    y: usize,
+    x0: usize,
+    x1: usize,
     height: usize,
     width: usize,
-    bbox: (usize, usize, usize, usize),
-) -> (f64, f64) {
-    let (bx, by, bw, bh) = bbox;
-    let Some(px_count) = height.checked_mul(width) else {
-        return (0.0, 0.0);
-    };
-    let Some(rgb_len) = px_count.checked_mul(3) else {
-        return (0.0, 0.0);
-    };
-    if frames.is_empty()
-        || bw == 0
-        || bh == 0
-        || bx + bw > width
-        || by + bh > height
-        || std_gray.len() < px_count
-        || frames.iter().any(|f| f.len() < rgb_len)
-    {
-        return (0.0, 0.0);
+    screen_tol: usize,
+) -> EdgeStats {
+    if y <= screen_tol || y + screen_tol + 1 >= height {
+        return EdgeStats {
+            frac: 1.0,
+            depth: SCREEN_EDGE_DEPTH,
+            is_screen: true,
+        };
     }
-    let mask = build_static_mask(&std_gray[..px_count], height, width);
-    let (labels, stats) = connected_components_8(&mask, height, width);
-    let comp_idx = stats
-        .iter()
-        .enumerate()
-        .skip(1)
-        .find(|(_, st)| st.left == bx && st.top == by && st.width == bw && st.height == bh)
-        .map(|(i, _)| i as u32);
+    let mut hits = 0usize;
+    let mut sum = 0.0f64;
+    for x in x0..x1 {
+        let i = y * width + x;
+        let mut d = drop[i];
+        if y > 0 {
+            d = d.max(drop[i - width]);
+        }
+        if y + 1 < height {
+            d = d.max(drop[i + width]);
+        }
+        if d >= RIM_DROP_THRESH {
+            hits += 1;
+        }
+        sum += f64::from(d.min(RIM_DROP_DEPTH_CAP));
+    }
+    let len = (x1 - x0).max(1) as f64;
+    EdgeStats {
+        frac: hits as f64 / len,
+        depth: sum / len,
+        is_screen: false,
+    }
+}
 
-    let mut col = vec![0.0f32; frames.len()];
-    let mut collect_region = |use_label: Option<u32>| -> Vec<f32> {
-        let mut out = Vec::new();
-        for ry in by..(by + bh) {
-            for rx in bx..(bx + bw) {
-                let pidx = ry * width + rx;
-                if let Some(lbl) = use_label {
-                    if labels[pidx] != lbl {
-                        continue;
-                    }
+/// Detect the FF14 area-map window in a single packed RGB24 image.
+///
+/// Images larger than `480x270` are box-area downscaled first; smaller images (`>= 32x32`) run
+/// natively with scale-proportional offsets.
+pub fn detect_areamap_in_rgb(rgb: &[u8], height: usize, width: usize) -> Option<AreaMapDetection> {
+    if height < MIN_DETECT_DIM || width < MIN_DETECT_DIM {
+        return None;
+    }
+    let rgb_len = height.checked_mul(width)?.checked_mul(3)?;
+    if rgb.len() < rgb_len {
+        return None;
+    }
+
+    let scaled;
+    let (work_rgb, h, w): (&[u8], usize, usize) =
+        if height > AREAMAP_WORK_H || width > AREAMAP_WORK_W {
+            scaled = downscale_rgb_area(rgb, height, width, AREAMAP_WORK_H, AREAMAP_WORK_W);
+            if scaled.is_empty() {
+                return None;
+            }
+            (&scaled, AREAMAP_WORK_H, AREAMAP_WORK_W)
+        } else {
+            (&rgb[..rgb_len], height, width)
+        };
+
+    let px_count = h * w;
+    let mut parch = vec![0u8; px_count];
+    let mut white = vec![0u8; px_count];
+    for (i, px) in work_rgb.as_chunks::<3>().0.iter().enumerate() {
+        let (r, g, b) = (px[0], px[1], px[2]);
+        if is_parchment_rgb(r, g, b) {
+            parch[i] = 1;
+        }
+        let mx = r.max(g).max(b);
+        let mn = r.min(g).min(b);
+        if mx > WHITE_MAX_THRESH && u32::from(mx - mn) * 100 < u32::from(mx) * WHITE_SAT_MAX_PCT {
+            white[i] = 1;
+        }
+    }
+    let gray = cvt_rgb_to_gray_u8(work_rgb);
+
+    let sx = (w as f64 / AREAMAP_WORK_W as f64).max(0.25);
+    let sy = (h as f64 / AREAMAP_WORK_H as f64).max(0.25);
+    let dx1 = scale_offset(3.0, sx);
+    let dx2 = scale_offset(5.0, sx).max(dx1 + 1);
+    let dx3 = scale_offset(6.0, sx).max(dx2 + 1);
+    let dy1 = scale_offset(3.0, sy);
+    let dy2 = scale_offset(5.0, sy).max(dy1 + 1);
+    let dy3 = scale_offset(6.0, sy).max(dy2 + 1);
+
+    let px1 = scale_offset(4.0, sx);
+    let px2 = scale_offset(7.0, sx).max(px1 + 1);
+    let px3 = scale_offset(10.0, sx).max(px2 + 1);
+    let py1 = scale_offset(4.0, sy);
+    let py2 = scale_offset(7.0, sy).max(py1 + 1);
+    let py3 = scale_offset(10.0, sy).max(py2 + 1);
+
+    let mut drop_l = vec![0u8; px_count];
+    let mut drop_r = vec![0u8; px_count];
+    let mut drop_t = vec![0u8; px_count];
+    let mut drop_b = vec![0u8; px_count];
+    for y in 0..h {
+        let row = y * w;
+        for x in 0..w {
+            let idx = row + x;
+            let g0 = gray[idx];
+            if x + dx3 < w {
+                let g_in = gray[idx + dx1].max(gray[idx + dx2]).max(gray[idx + dx3]);
+                drop_l[idx] = g_in.saturating_sub(g0);
+            }
+            if x >= dx3 {
+                let g_in = gray[idx - dx1].max(gray[idx - dx2]).max(gray[idx - dx3]);
+                drop_r[idx] = g_in.saturating_sub(g0);
+            }
+            if y + dy3 < h {
+                let g_in = gray[idx + dy1 * w]
+                    .max(gray[idx + dy2 * w])
+                    .max(gray[idx + dy3 * w]);
+                drop_t[idx] = g_in.saturating_sub(g0);
+            }
+            if y >= dy3 {
+                let g_in = gray[idx - dy1 * w]
+                    .max(gray[idx - dy2 * w])
+                    .max(gray[idx - dy3 * w]);
+                drop_b[idx] = g_in.saturating_sub(g0);
+            }
+        }
+    }
+
+    let p_ii = build_integral(&parch, h, w);
+    let w_ii = build_integral(&white, h, w);
+    let stride = w + 1;
+
+    let mut col_score_l = vec![0.0f64; w];
+    let mut col_score_r = vec![0.0f64; w];
+    for x in 0..w {
+        let mut s_l = 0.0f64;
+        let mut s_r = 0.0f64;
+        for y in 0..h {
+            let idx = y * w + x;
+            if x + px3 < w && (parch[idx + px1] | parch[idx + px2] | parch[idx + px3]) != 0 {
+                let d = drop_l[idx];
+                if d >= RIM_DROP_THRESH {
+                    s_l += f64::from(d.min(RIM_DROP_SCORE_CAP));
                 }
-                for ch in 0..3 {
-                    let bidx = pidx * 3 + ch;
-                    for (fi, f) in frames.iter().enumerate() {
-                        col[fi] = f32::from(f[bidx]);
-                    }
-                    out.push(median_f32_slice(&mut col));
+            }
+            if x >= px3 && (parch[idx - px1] | parch[idx - px2] | parch[idx - px3]) != 0 {
+                let d = drop_r[idx];
+                if d >= RIM_DROP_THRESH {
+                    s_r += f64::from(d.min(RIM_DROP_SCORE_CAP));
                 }
             }
         }
-        out
-    };
-    let mut samples = collect_region(comp_idx);
-    if samples.is_empty() {
-        samples = collect_region(None);
+        col_score_l[x] = s_l;
+        col_score_r[x] = s_r;
     }
-    let n = samples.len() as f64;
-    let mean = samples.iter().map(|&v| f64::from(v)).sum::<f64>() / n;
-    let var = samples
-        .iter()
-        .map(|&v| {
-            let d = f64::from(v) - mean;
-            d * d
-        })
-        .sum::<f64>()
-        / n;
-    (mean, var.sqrt())
+
+    let mut row_score_t = vec![0.0f64; h];
+    let mut row_score_b = vec![0.0f64; h];
+    for y in 0..h {
+        let row = y * w;
+        let mut s_t = 0.0f64;
+        let mut s_b = 0.0f64;
+        for x in 0..w {
+            let idx = row + x;
+            if y + py3 < h
+                && (parch[idx + py1 * w] | parch[idx + py2 * w] | parch[idx + py3 * w]) != 0
+            {
+                let d = drop_t[idx];
+                if d >= RIM_DROP_THRESH {
+                    s_t += f64::from(d.min(RIM_DROP_SCORE_CAP));
+                }
+            }
+            if y >= py3 && (parch[idx - py1 * w] | parch[idx - py2 * w] | parch[idx - py3 * w]) != 0
+            {
+                let d = drop_b[idx];
+                if d >= RIM_DROP_THRESH {
+                    s_b += f64::from(d.min(RIM_DROP_SCORE_CAP));
+                }
+            }
+        }
+        row_score_t[y] = s_t;
+        row_score_b[y] = s_b;
+    }
+
+    let nms_r_x = (PEAK_NMS_RADIUS_AT_REF * sx).round().max(2.0) as usize;
+    let nms_r_y = (PEAK_NMS_RADIUS_AT_REF * sy).round().max(2.0) as usize;
+    let min_col_peak = PEAK_MIN_SCORE_AT_REF * (h as f64 / AREAMAP_WORK_H as f64);
+    let min_row_peak = PEAK_MIN_SCORE_AT_REF * (w as f64 / AREAMAP_WORK_W as f64);
+
+    let xs_l = top_peaks(&col_score_l, min_col_peak, nms_r_x, PEAK_TOP_K, 0);
+    let xs_r = top_peaks(&col_score_r, min_col_peak, nms_r_x, PEAK_TOP_K, w - 1);
+    let ys_t = top_peaks(&row_score_t, min_row_peak, nms_r_y, PEAK_TOP_K, 0);
+    let ys_b = top_peaks(&row_score_b, min_row_peak, nms_r_y, PEAK_TOP_K, h - 1);
+
+    let pad_x = scale_offset(2.0, sx);
+    let pad_y = scale_offset(2.0, sy);
+    let screen_tol_x = (SCREEN_EDGE_TOL_AT_REF * sx).round() as usize;
+    let screen_tol_y = (SCREEN_EDGE_TOL_AT_REF * sy).round() as usize;
+    let wf = w as f64;
+    let hf = h as f64;
+    let img_area = wf * hf;
+
+    let mut best: Option<AreaMapDetection> = None;
+    for &x0 in &xs_l {
+        for &x1 in &xs_r {
+            if x1 <= x0 {
+                continue;
+            }
+            let box_w = (x1 - x0 + 1).min(w - x0);
+            let box_wf = box_w as f64;
+            if box_wf < wf * MIN_WIDTH_FRAC || box_wf > wf * MAX_WIDTH_FRAC {
+                continue;
+            }
+            for &y0 in &ys_t {
+                for &y1 in &ys_b {
+                    if y1 <= y0 {
+                        continue;
+                    }
+                    let box_h = (y1 - y0 + 1).min(h - y0);
+                    let box_hf = box_h as f64;
+                    if box_hf < hf * MIN_HEIGHT_FRAC || box_hf > hf * MAX_HEIGHT_FRAC {
+                        continue;
+                    }
+                    let area_frac = (box_wf * box_hf) / img_area;
+                    if !(MIN_AREA_FRAC..=MAX_AREA_FRAC).contains(&area_frac) {
+                        continue;
+                    }
+                    let ar = box_wf / box_hf;
+                    if !(MIN_ASPECT_RATIO..=MAX_ASPECT_RATIO).contains(&ar) {
+                        continue;
+                    }
+
+                    let ix0 = (x0 + pad_x).min(x1 - 1);
+                    let ix1 = x1.saturating_sub(pad_x).max(ix0 + 1);
+                    let iy0 = (y0 + pad_y).min(y1 - 1);
+                    let iy1 = y1.saturating_sub(pad_y).max(iy0 + 1);
+                    let i_area = ((ix1 - ix0) * (iy1 - iy0)) as f64;
+                    let p_ratio = rect_sum(&p_ii, stride, ix0, iy0, ix1, iy1) as f64 / i_area;
+                    if p_ratio < MIN_PARCHMENT_RATIO {
+                        continue;
+                    }
+                    let w_ratio = rect_sum(&w_ii, stride, ix0, iy0, ix1, iy1) as f64 / i_area;
+                    if w_ratio > MAX_WHITE_RATIO {
+                        continue;
+                    }
+
+                    let cw = (((ix1 - ix0) as f64 * CORNER_QUADRANT_FRAC).floor() as usize)
+                        .max(2)
+                        .min(ix1 - ix0);
+                    let ch = (((iy1 - iy0) as f64 * CORNER_QUADRANT_FRAC).floor() as usize)
+                        .max(2)
+                        .min(iy1 - iy0);
+                    let c_area = (cw * ch) as f64;
+                    let mut corners = [
+                        rect_sum(&p_ii, stride, ix0, iy0, ix0 + cw, iy0 + ch) as f64 / c_area,
+                        rect_sum(&p_ii, stride, ix1 - cw, iy0, ix1, iy0 + ch) as f64 / c_area,
+                        rect_sum(&p_ii, stride, ix0, iy1 - ch, ix0 + cw, iy1) as f64 / c_area,
+                        rect_sum(&p_ii, stride, ix1 - cw, iy1 - ch, ix1, iy1) as f64 / c_area,
+                    ];
+                    corners.sort_by(|a, b| a.total_cmp(b));
+                    if corners[1] < MIN_THIRD_CORNER_PARCHMENT {
+                        continue;
+                    }
+
+                    let s_l = edge_stats_v(&drop_l, x0, y0, y1, w, screen_tol_x);
+                    let s_r = edge_stats_v(&drop_r, x1, y0, y1, w, screen_tol_x);
+                    let s_t = edge_stats_h(&drop_t, y0, x0, x1, h, w, screen_tol_y);
+                    let s_b = edge_stats_h(&drop_b, y1, x0, x1, h, w, screen_tol_y);
+                    let all_sides = [s_l, s_r, s_t, s_b];
+
+                    let mut real_count = 0usize;
+                    let mut d_real_min = f64::INFINITY;
+                    let mut d_real_sum = 0.0f64;
+                    for s in all_sides {
+                        if !s.is_screen {
+                            real_count += 1;
+                            d_real_min = d_real_min.min(s.depth);
+                            d_real_sum += s.depth;
+                        }
+                    }
+                    if real_count < MIN_REAL_SIDES {
+                        continue;
+                    }
+
+                    let mut fracs = [s_l.frac, s_r.frac, s_t.frac, s_b.frac];
+                    fracs.sort_by(|a, b| a.total_cmp(b));
+                    let f_mean = (fracs[0] + fracs[1] + fracs[2] + fracs[3]) * 0.25;
+                    let d_real_mean = d_real_sum / real_count as f64;
+                    if fracs[0] < MIN_RIM_FRAC_WORST
+                        || fracs[1] < MIN_RIM_FRAC_SECOND
+                        || f_mean < MIN_RIM_FRAC_MEAN
+                        || d_real_min < MIN_REAL_RIM_DEPTH
+                        || d_real_mean < MIN_MEAN_REAL_RIM_DEPTH
+                    {
+                        continue;
+                    }
+
+                    let depth_term = (d_real_mean / RIM_DEPTH_NORM).min(1.0);
+                    let score =
+                        p_ratio * p_ratio * f_mean * f_mean * fracs[0] * (0.5 + 0.5 * depth_term);
+                    if best.is_none_or(|b| score > b.score) {
+                        best = Some(AreaMapDetection {
+                            x: x0 as f64 / wf,
+                            y: y0 as f64 / hf,
+                            w: box_wf / wf,
+                            h: box_hf / hf,
+                            score,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    best
 }
 
-/// Soft geometric/texture seed selection score (lower is better, `#481`).
-pub fn seed_score(mean_lum: f64, std_lum: f64) -> f64 {
-    let lum_penalty = (mean_lum - SEED_LUM_CEIL).max(0.0) + (SEED_LUM_FLOOR - mean_lum).max(0.0);
-    let std_penalty = SEED_STD_LUM_PENALTY * (std_lum - SEED_STD_LUM_MAX).max(0.0);
-    std_lum + lum_penalty + std_penalty
-}
-
-/// Detect the area-map seed region from a temporal stack of RGB24 frames (requires >= 3 frames).
+/// Detect the area-map region from a temporal median of RGB24 frames (requires `>= 3` frames).
 pub fn detect_areamap_seed(
     frames: &[&[u8]],
     height: usize,
@@ -278,31 +645,27 @@ pub fn detect_areamap_seed(
     if frames.len() < 3 || height == 0 || width == 0 {
         return None;
     }
-    let (med, std_gray) = temporal_stack(frames, height, width);
-    if med.is_empty() {
+    let rgb_len = height.checked_mul(width)?.checked_mul(3)?;
+    if frames.iter().any(|f| f.len() < rgb_len) {
         return None;
     }
-    let cands = static_components(&med, &std_gray, height, width);
-    if cands.is_empty() {
-        return None;
-    }
-    let mut best: Option<(f64, StaticCandidate)> = None;
-    for cand in cands {
-        let (mean_lum, std_lum) =
-            component_luma_stats(frames, &std_gray, height, width, (cand.x, cand.y, cand.w, cand.h));
-        let sc = seed_score(mean_lum, std_lum);
-        if best.is_none_or(|(b_sc, _)| sc < b_sc) {
-            best = Some((sc, cand));
+    if height > AREAMAP_WORK_H || width > AREAMAP_WORK_W {
+        let downscaled: Vec<Vec<u8>> = frames
+            .iter()
+            .map(|f| {
+                downscale_rgb_area(&f[..rgb_len], height, width, AREAMAP_WORK_H, AREAMAP_WORK_W)
+            })
+            .collect();
+        if downscaled.iter().any(Vec::is_empty) {
+            return None;
         }
+        let refs: Vec<&[u8]> = downscaled.iter().map(Vec::as_slice).collect();
+        let med = temporal_median_rgb(&refs, AREAMAP_WORK_H, AREAMAP_WORK_W);
+        detect_areamap_in_rgb(&med, AREAMAP_WORK_H, AREAMAP_WORK_W)
+    } else {
+        let med = temporal_median_rgb(frames, height, width);
+        detect_areamap_in_rgb(&med, height, width)
     }
-    let c = best?.1;
-    Some(AreaMapDetection {
-        x: c.x as f64 / width as f64,
-        y: c.y as f64 / height as f64,
-        w: c.w as f64 / width as f64,
-        h: c.h as f64 / height as f64,
-        score: c.edge_density,
-    })
 }
 
 /// IoU between two `(x, y, w, h)` rectangles.
@@ -320,10 +683,53 @@ pub fn iou_xywh(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> f64 {
     }
 }
 
-/// Per-match windowed consensus with injectable `probe_fn` and `detect_fn` (`#481`).
-pub fn resolve_match_regions_with<P, D>(
+fn compute_window_timestamps(
+    start_time: f64,
+    end_time: f64,
+    options: &ResolveMatchRegionsOptions,
+) -> Vec<Vec<f64>> {
+    let windows = options.windows;
+    let fpw = options.frames_per_window;
+    if windows == 0 || fpw == 0 {
+        return Vec::new();
+    }
+    let mut usable_start = start_time + options.edge_margin;
+    let mut usable_end = end_time - options.edge_margin;
+    let min_usable_span = (windows * fpw) as f64 * 2.0;
+    if usable_end - usable_start < min_usable_span {
+        usable_start = start_time;
+        usable_end = end_time;
+    }
+    let centers: Vec<f64> = if windows == 1 {
+        vec![(usable_start + usable_end) / 2.0]
+    } else {
+        let step = (usable_end - usable_start) / (windows - 1) as f64;
+        (0..windows)
+            .map(|i| usable_start + i as f64 * step)
+            .collect()
+    };
+
+    let half_span = (fpw - 1) as f64 * 2.0;
+    centers
+        .into_iter()
+        .map(|center| {
+            let ts_start = (center - half_span / 2.0).max(start_time);
+            let ts_end = (center + half_span / 2.0).min(end_time);
+            if fpw == 1 {
+                vec![center]
+            } else {
+                (0..fpw)
+                    .map(|i| ts_start + i as f64 * (ts_end - ts_start) / (fpw - 1) as f64)
+                    .collect()
+            }
+        })
+        .collect()
+}
+
+fn resolve_match_regions_with_min_bytes<P, D>(
     matches: &[(usize, f64, f64)],
     options: &ResolveMatchRegionsOptions,
+    min_frame_bytes: usize,
     mut probe_fn: P,
     mut detect_fn: D,
 ) -> (Vec<MatchRegionResult>, Vec<String>)
@@ -337,41 +743,16 @@ where
         return (results, warn_msgs);
     }
     let windows = options.windows;
-    let fpw = options.frames_per_window;
     let majority_thresh = windows.div_ceil(2);
-    let expected_bytes = AREAMAP_FRAME_H * AREAMAP_FRAME_W * 3;
 
     for &(match_index, start_time, end_time) in matches {
-        let mut usable_start = start_time + options.edge_margin;
-        let mut usable_end = end_time - options.edge_margin;
-        let min_usable_span = (windows * fpw) as f64 * 2.0;
-        if usable_end - usable_start < min_usable_span {
-            usable_start = start_time;
-            usable_end = end_time;
-        }
-        let centers: Vec<f64> = if windows == 1 {
-            vec![(usable_start + usable_end) / 2.0]
-        } else {
-            let step = (usable_end - usable_start) / (windows - 1) as f64;
-            (0..windows).map(|i| usable_start + i as f64 * step).collect()
-        };
-
+        let window_ts = compute_window_timestamps(start_time, end_time, options);
         let mut valid_results: Vec<AreaMapDetection> = Vec::new();
-        for center in centers {
-            let half_span = (fpw - 1) as f64 * 2.0;
-            let ts_start = (center - half_span / 2.0).max(start_time);
-            let ts_end = (center + half_span / 2.0).min(end_time);
-            let timestamps: Vec<f64> = if fpw == 1 {
-                vec![center]
-            } else {
-                (0..fpw)
-                    .map(|i| ts_start + i as f64 * (ts_end - ts_start) / (fpw - 1) as f64)
-                    .collect()
-            };
+        for timestamps in window_ts {
             let mut owned_frames: Vec<Vec<u8>> = Vec::new();
             for t in timestamps {
                 if let Some(raw) = probe_fn(t) {
-                    if raw.len() >= expected_bytes {
+                    if raw.len() >= min_frame_bytes {
                         owned_frames.push(raw);
                     }
                 }
@@ -445,17 +826,99 @@ where
     (results, warn_msgs)
 }
 
-/// Production entry point probing 1920x1080 RGB frames via FFmpeg and detecting area-map seeds.
+/// Per-match windowed consensus with injectable `probe_fn` and `detect_fn`.
+///
+/// Requires each probed frame to contain at least `AREAMAP_FRAME_H * AREAMAP_FRAME_W * 3` bytes.
+pub fn resolve_match_regions_with<P, D>(
+    matches: &[(usize, f64, f64)],
+    options: &ResolveMatchRegionsOptions,
+    probe_fn: P,
+    detect_fn: D,
+) -> (Vec<MatchRegionResult>, Vec<String>)
+where
+    P: FnMut(f64) -> Option<Vec<u8>>,
+    D: FnMut(&[&[u8]]) -> Option<AreaMapDetection>,
+{
+    resolve_match_regions_with_min_bytes(
+        matches,
+        options,
+        AREAMAP_FRAME_H * AREAMAP_FRAME_W * 3,
+        probe_fn,
+        detect_fn,
+    )
+}
+
+/// Production entry point probing `480x270` RGB frames in parallel via FFmpeg and running
+/// appearance-based area-map detection per match.
 pub fn resolve_match_regions(
     video_path: &Path,
     matches: &[(usize, f64, f64)],
     options: &ResolveMatchRegionsOptions,
 ) -> (Vec<MatchRegionResult>, Vec<String>) {
+    if options.windows == 0 || options.frames_per_window == 0 {
+        return (Vec::new(), Vec::new());
+    }
     let source = FfmpegFrameSource::new(video_path.to_path_buf());
-    resolve_match_regions_with(
-        matches,
-        options,
-        |t| source.probe_rgb_hires(t).ok().flatten(),
-        |frames| detect_areamap_seed(frames, AREAMAP_FRAME_H, AREAMAP_FRAME_W),
-    )
+    let work_bytes = AREAMAP_WORK_H * AREAMAP_WORK_W * 3;
+    let mut results = Vec::new();
+    let mut warn_msgs = Vec::new();
+
+    for &(match_index, start_time, end_time) in matches {
+        let flat_ts: Vec<f64> = compute_window_timestamps(start_time, end_time, options)
+            .into_iter()
+            .flatten()
+            .collect();
+        let mut frames: Vec<Option<Vec<u8>>> = vec![None; flat_ts.len()];
+        let workers = AREAMAP_PROBE_WORKERS.min(flat_ts.len()).max(1);
+        let next_idx = AtomicUsize::new(0);
+        let batches: Vec<Vec<(usize, Option<Vec<u8>>)>> = std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..workers)
+                .map(|_| {
+                    let source = &source;
+                    let flat_ts = &flat_ts;
+                    let next_idx = &next_idx;
+                    scope.spawn(move || {
+                        let mut local = Vec::new();
+                        loop {
+                            let idx = next_idx.fetch_add(1, Ordering::Relaxed);
+                            if idx >= flat_ts.len() {
+                                break;
+                            }
+                            let frame = source
+                                .probe_rgb_scaled(flat_ts[idx], AREAMAP_WORK_W, AREAMAP_WORK_H)
+                                .ok()
+                                .flatten();
+                            local.push((idx, frame));
+                        }
+                        local
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| h.join().unwrap_or_default())
+                .collect()
+        });
+        for batch in batches {
+            for (idx, frame) in batch {
+                frames[idx] = frame;
+            }
+        }
+
+        let mut cursor = 0usize;
+        let (mut m_res, mut m_warns) = resolve_match_regions_with_min_bytes(
+            &[(match_index, start_time, end_time)],
+            options,
+            work_bytes,
+            |_| {
+                let item = frames.get_mut(cursor).and_then(Option::take);
+                cursor += 1;
+                item
+            },
+            |fs| detect_areamap_seed(fs, AREAMAP_WORK_H, AREAMAP_WORK_W),
+        );
+        results.append(&mut m_res);
+        warn_msgs.append(&mut m_warns);
+    }
+    (results, warn_msgs)
 }

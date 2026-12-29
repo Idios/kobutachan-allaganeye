@@ -6,7 +6,7 @@ use allaganeye_core::error::{AllaganEyeError, ErrorKind};
 use allaganeye_core::video::detector_alg::MatchBoundary;
 use allaganeye_core::video::frame_source::{
     build_gray_probe_args, build_rgb_hires_probe_args, build_rgb_lowres_probe_args,
-    FfmpegFrameSource, FrameSource, SyntheticFrameSource,
+    build_rgb_scaled_probe_args, FfmpegFrameSource, FrameSource, SyntheticFrameSource,
 };
 use allaganeye_core::video::scorebar_eval::{
     FRAME_SIZE, SAMPLE_HEIGHT, SAMPLE_WIDTH, SCOREBAR_V2_PROBE_HEIGHT, SCOREBAR_V2_PROBE_WIDTH,
@@ -46,12 +46,7 @@ fn test_split_nonexistent_file() {
 
 #[test]
 fn test_split_command_ss_before_i_and_values() {
-    let args = build_ffmpeg_split_args(
-        Path::new("input.mp4"),
-        600.0,
-        1200.0,
-        Path::new("out.mp4"),
-    );
+    let args = build_ffmpeg_split_args(Path::new("input.mp4"), 600.0, 1200.0, Path::new("out.mp4"));
     assert_eq!(
         args,
         os_vec(&[
@@ -73,12 +68,8 @@ fn test_split_command_ss_before_i_and_values() {
     let i_idx = args.iter().position(|a| a == "-i").expect("-i");
     assert!(ss_idx < i_idx);
 
-    let frac_args = build_ffmpeg_split_args(
-        Path::new("input.mp4"),
-        120.5,
-        1380.2,
-        Path::new("out.mp4"),
-    );
+    let frac_args =
+        build_ffmpeg_split_args(Path::new("input.mp4"), 120.5, 1380.2, Path::new("out.mp4"));
     let ss_val: f64 = frac_args[2].to_str().unwrap().parse().unwrap();
     let to_val: f64 = frac_args[6].to_str().unwrap().parse().unwrap();
     assert!((ss_val - 120.5).abs() < 1e-9);
@@ -206,13 +197,41 @@ fn frame_source_probe_arg_builders_and_guards() {
             "-frames:v",
             "1",
             "-vf",
-            &format!(
-                "scale={SCOREBAR_V2_PROBE_WIDTH}:{SCOREBAR_V2_PROBE_HEIGHT},format=rgb24"
-            ),
+            &format!("scale={SCOREBAR_V2_PROBE_WIDTH}:{SCOREBAR_V2_PROBE_HEIGHT},format=rgb24"),
             "-f",
             "rawvideo",
             "pipe:1",
         ])
+    );
+    assert_eq!(
+        build_rgb_scaled_probe_args(Path::new("v.mp4"), 12.5, 480, 270),
+        os_vec(&[
+            "-threads",
+            "1",
+            "-ss",
+            "12.5",
+            "-i",
+            "v.mp4",
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale=480:270:flags=area,format=rgb24",
+            "-f",
+            "rawvideo",
+            "pipe:1",
+        ])
+    );
+    assert_eq!(
+        build_rgb_scaled_probe_args(Path::new("v.mp4"), -5.0, 480, 270)[3],
+        OsString::from("0")
+    );
+    assert_eq!(
+        build_rgb_scaled_probe_args(Path::new("v.mp4"), f64::NAN, 480, 270)[3],
+        OsString::from("0")
+    );
+    assert_eq!(
+        build_rgb_scaled_probe_args(Path::new("v.mp4"), f64::INFINITY, 480, 270)[3],
+        OsString::from("0")
     );
 
     let missing = Path::new("/nonexistent-dir-pr3-2b2/missing-ffmpeg");
@@ -221,6 +240,8 @@ fn frame_source_probe_arg_builders_and_guards() {
         src.probe_gray_320x180(1.0).expect_err("gray missing"),
         src.probe_rgb_lowres(1.0, 180).expect_err("lowres missing"),
         src.probe_rgb_hires(1.0).expect_err("hires missing"),
+        src.probe_rgb_scaled(1.0, 480, 270)
+            .expect_err("scaled missing"),
     ] {
         assert_eq!(err.kind(), ErrorKind::VideoProcessing);
         assert!(err.message().contains("ffmpeg not found"));
@@ -230,6 +251,13 @@ fn frame_source_probe_arg_builders_and_guards() {
     assert_eq!(
         src.probe_rgb_lowres(1.0, usize::MAX)
             .expect("height overflow"),
+        None
+    );
+    assert_eq!(src.probe_rgb_scaled(1.0, 0, 270).expect("width 0"), None);
+    assert_eq!(src.probe_rgb_scaled(1.0, 480, 0).expect("height 0"), None);
+    assert_eq!(
+        src.probe_rgb_scaled(1.0, usize::MAX, 2)
+            .expect("dims overflow"),
         None
     );
 
@@ -267,7 +295,10 @@ fn synthetic_frame_source_defaults_and_hooks() {
             Ok(Some(vec![9; 4]))
         });
 
-    assert_eq!(src.probe_gray_320x180(2.5).unwrap().unwrap().len(), FRAME_SIZE);
+    assert_eq!(
+        src.probe_gray_320x180(2.5).unwrap().unwrap().len(),
+        FRAME_SIZE
+    );
     let err = src.probe_rgb_lowres(3.0, 90).expect_err("hook error");
     assert_eq!(err.message(), "boom");
     assert_eq!(src.probe_rgb_hires(4.5).unwrap(), Some(vec![9; 4]));
@@ -399,7 +430,9 @@ mod unix_subprocess_tests {
         )
         .expect_err("nonzero must fail");
         assert_eq!(err.kind(), ErrorKind::VideoProcessing);
-        assert!(err.message().contains("ffmpeg split failed for match_001.mp4: "));
+        assert!(err
+            .message()
+            .contains("ffmpeg split failed for match_001.mp4: "));
         assert!(err.message().contains(&"y".repeat(500)));
         assert!(!err.message().contains('x'));
         assert!(err
@@ -431,7 +464,9 @@ mod unix_subprocess_tests {
         )
         .expect_err("second segment must fail");
         assert_eq!(err.kind(), ErrorKind::VideoProcessing);
-        assert!(err.message().contains("ffmpeg split failed for match_002.mp4"));
+        assert!(err
+            .message()
+            .contains("ffmpeg split failed for match_002.mp4"));
         assert!(err.message().contains("disk full"));
         assert_eq!(fs::read_to_string(&counter).unwrap(), "2");
         assert_eq!(progress, vec![(1, 2)]);
@@ -472,7 +507,9 @@ mod unix_subprocess_tests {
         )
         .expect_err("non-executable must fail");
         assert_eq!(err.kind(), ErrorKind::VideoProcessing);
-        assert!(err.message().contains("ffmpeg split failed for match_001.mp4"));
+        assert!(err
+            .message()
+            .contains("ffmpeg split failed for match_001.mp4"));
     }
 
     #[test]
@@ -627,6 +664,30 @@ mod unix_subprocess_tests {
         assert_eq!(
             FfmpegFrameSource::with_bin("v.mp4", &hi_short)
                 .probe_rgb_hires(0.0)
+                .unwrap(),
+            None
+        );
+
+        let sc_exact = write_script(
+            dir.path(),
+            "sc_exact.sh",
+            "printf 'S'\ndd if=/dev/zero bs=299 count=1 2>/dev/null",
+        );
+        let sc = FfmpegFrameSource::with_bin("v.mp4", &sc_exact)
+            .probe_rgb_scaled(0.0, 10, 10)
+            .unwrap()
+            .unwrap();
+        assert_eq!(sc.len(), 300);
+        assert_eq!(sc[0], b'S');
+
+        let sc_short = write_script(
+            dir.path(),
+            "sc_short.sh",
+            "dd if=/dev/zero bs=299 count=1 2>/dev/null",
+        );
+        assert_eq!(
+            FfmpegFrameSource::with_bin("v.mp4", &sc_short)
+                .probe_rgb_scaled(0.0, 10, 10)
                 .unwrap(),
             None
         );

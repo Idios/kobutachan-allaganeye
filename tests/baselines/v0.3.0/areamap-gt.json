@@ -1,5 +1,5 @@
 {
-  "note": "areamap PoC / slow-test GT. bbox = normalized [x, y, w, h] of the area-map window incl. frame. visible=false means the window is closed at t. masked-a29-m001 bboxes have ~+-15px right-edge uncertainty (terrain/window boundary is soft). t1106 was relabeled visible=true (city map window) on 2026-07-09.",
+  "note": "areamap PoC / slow-test GT. bbox = normalized [x, y, w, h] of the area-map window incl. frame. visible=false means the window is closed at t. masked-a29-m001 bboxes have ~+-15px right-edge uncertainty (terrain/window boundary is soft). obs-20260209-mkv t1106 was relabeled visible=true (city map window) on 2026-07-09; t2354 was relabeled visible=true (city map window in Empyreum lobby) on 2026-12-30, and masked-20260527 plus all 6 VTuber layouts and 3 closed-map negative windows were added.",
   "videos": [
     {
       "id": "obs-20260116-1",
@@ -35,7 +35,65 @@
           "visible": true,
           "note": "city map window open (non-FL content); mislabeled as negative until 2026-07-09. Excluded from slow assertions: proposal-mode never samples out-of-match frames."
         },
-        { "t": 2354.0, "bbox": null, "map_name": null, "visible": false }
+        {
+          "t": 2354.0,
+          "bbox": null,
+          "map_name": null,
+          "visible": true,
+          "note": "city map window open in Empyreum lobby (non-FL content, t=2324..2358); mislabeled as visible=false until 2026-12-30. Excluded from slow assertions like t=1106."
+        }
+      ]
+    },
+    {
+      "id": "masked-20260527",
+      "video": "${ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER}/masked-20260527.mkv",
+      "cases": [
+        { "t": 120.0, "bbox": null, "map_name": null, "visible": false },
+        { "t": 800.0, "bbox": [0.035, 0.16, 0.2, 0.44], "map_name": null, "visible": true }
+      ]
+    },
+    {
+      "id": "vtuber-gyawa",
+      "video": "${ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER}/vtuber-gyawa.mp4",
+      "cases": [
+        { "t": 150.0, "bbox": null, "map_name": null, "visible": false },
+        { "t": 600.0, "bbox": [0.665, 0.25, 0.195, 0.32], "map_name": "borderland_ruins", "visible": true }
+      ]
+    },
+    {
+      "id": "vtuber-kyuma",
+      "video": "${ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER}/vtuber-kyuma.mp4",
+      "cases": [
+        { "t": 400.0, "bbox": [0.755, 0.57, 0.235, 0.34], "map_name": "onsal_hakair", "visible": true }
+      ]
+    },
+    {
+      "id": "vtuber-meteor",
+      "video": "${ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER}/vtuber-meteor.mp4",
+      "cases": [
+        { "t": 700.0, "bbox": [0.04, 0.31, 0.205, 0.41], "map_name": "onsal_hakair", "visible": true }
+      ]
+    },
+    {
+      "id": "vtuber-shikke",
+      "video": "${ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER}/vtuber-shikke.mp4",
+      "cases": [
+        { "t": 600.0, "bbox": [0.735, 0.56, 0.265, 0.4], "map_name": "onsal_hakair", "visible": true }
+      ]
+    },
+    {
+      "id": "vtuber-shinryu",
+      "video": "${ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER}/vtuber-shinryu.mp4",
+      "cases": [
+        { "t": 700.0, "bbox": [0.0, 0.05, 0.215, 0.375], "map_name": "borderland_ruins", "visible": true }
+      ]
+    },
+    {
+      "id": "vtuber-shirurori",
+      "video": "${ALLAGANEYE_SAMPLE_VIDEO_DIR_VTUBER}/vtuber-shirurori.mp4",
+      "cases": [
+        { "t": 350.0, "bbox": null, "map_name": null, "visible": false },
+        { "t": 900.0, "bbox": [0.79, 0.4, 0.185, 0.285], "map_name": "seal_rock", "visible": true }
       ]
     }
   ]

@@ -39,7 +39,7 @@ cargo test -p allaganeye-cli --test gate_g6_clips -- --ignored
 
 ### エリアマップ GT の被覆ガード (`crates/allaganeye-core/tests/gate_g2_areamap.rs`、#997)
 
-エリアマップ提案の回帰テストは GT manifest `tests/baselines/v0.3.0/areamap-gt.json` の case を検証する。実動画テスト（9 件の `#[ignore]` ケース）は CI では走らないが、`gate_g2_areamap.rs` 自身が非 `#[ignore]` の単体テスト（manifest 形状・被覆・role・availability drift 検証）を含み、通常の `cargo nextest run -p allaganeye-core` で常時走る。
+エリアマップ提案の回帰テストは GT manifest `tests/baselines/v0.3.0/areamap-gt.json` の case を検証する。実動画テスト（19 件の `#[ignore]` ケース）は CI では走らないが、`gate_g2_areamap.rs` 自身が非 `#[ignore]` の単体テスト（manifest 形状・被覆・role・availability drift 検証）を含み、通常の `cargo nextest run -p allaganeye-core` で常時走る。
 
 ### 開発時の推奨テスト実行パターン
 
