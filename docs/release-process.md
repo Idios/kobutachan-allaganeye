@@ -284,7 +284,7 @@ gh api 'repos/Idios/kobutachan-allaganeye/rulesets?includes_parents=true'
 **自動ゲート (G)** — リリース PR の HEAD を独立ワークツリーに checkout して実行する。実行前後で `HEAD` が一致することを guard で確認し、実行中に flip した場合は結果を無効として再実行する ([worktree の branch flip は長時間ゲートを silent に無効化する](l2-workflow.md))。各 `--ignored` ゲートテストは実行件数が 0 でないことも確認する。
 
 - [ ] **G1: OBS baseline bit-exact 回帰** — `cargo test -p allaganeye-cli --test gate_g1_obs_and_masked_baseline -- --ignored`。5 本の OBS 録画 (obs-20260116 / 118 / 119 / 127 / 209) の検知結果が pin 済み baseline と一致すること。
-- [ ] **G2: minimap 領域提案の回帰** — `cargo test -p allaganeye-core --test gate_g2_areamap -- --ignored`。エリアマップ window の seed 検出と per-match consensus の提案精度を検証する。**crop / encode 経路は対象外**で、切り抜き映像そのものの妥当性は M3 で目視確認する。9 件が実行され PASS することを確認する。GT 動画が実機から欠けている場合は `tests/baselines/source-videos.sha256.json` の台帳から動画を復元して再実行する (§サンプル動画/GT データの保全 は [`docs/testing-guide.md`](testing-guide.md) 参照)。
+- [ ] **G2: minimap 領域提案の回帰** — `cargo test -p allaganeye-core --test gate_g2_areamap -- --ignored`。エリアマップ window の seed 検出と per-match consensus の提案精度を検証する。**crop / encode 経路は対象外**で、切り抜き映像そのものの妥当性は M3 で目視確認する。19 件が実行され PASS することを確認する。GT 動画が実機から欠けている場合は `tests/baselines/source-videos.sha256.json` の台帳から動画を復元して再実行する (§サンプル動画/GT データの保全 は [`docs/testing-guide.md`](testing-guide.md) 参照)。
 - [ ] **G3: VTuber timeline GT 回帰** — `cargo test -p allaganeye-cli --test gate_g3_vtuber_gt -- --ignored`。6 配信者 / GT 67 試合に対する recall と spurious を検証する。**検出ロジック / GT データ / ハーネスのいずれかを触った commit の後は再実行する**。
 
 > **masked 検出の根拠**: `cargo test -p allaganeye-cli --test gate_g1_obs_and_masked_baseline -- --ignored` が masked 録画 2 本（`masked-20260527` / `masked-20260529`）の `matches` / `gaps` が pin 済み baseline と bit-exact 一致することを検証する。
@@ -323,7 +323,7 @@ gh api 'repos/Idios/kobutachan-allaganeye/rulesets?includes_parents=true'
 
 - [ ] **G1–G7（再実行、Rust 版）**: 既存 v0.3.0 / v0.4.0 実動画回帰をネイティブ Rust `allaganeye.exe` で再実行する（Windows 実機、SKIP 0、`collect > 0`）
   - `G1` / `G7`: `cargo test -p allaganeye-cli --test gate_g1_obs_and_masked_baseline -- --ignored`（OBS 5 本・masked 2 本）
-  - `G2`: `cargo test -p allaganeye-core --test gate_g2_areamap -- --ignored`（9 件）
+  - `G2`: `cargo test -p allaganeye-core --test gate_g2_areamap -- --ignored`（19 件）
   - `G3`: `cargo test -p allaganeye-cli --test gate_g3_vtuber_gt -- --ignored`（6 配信者 / GT 67 試合）
   - `G4`: `cargo test -p allaganeye-core --test gate_g4_indicators_gt -- --ignored`（KO / ASSIST 別 recall >= 0.8 / precision >= 0.8）
   - `G5`: `cargo test -p allaganeye-core --test gate_g5_highlight_scoring_gt`（JSON fixture テストのため `-- --ignored` なしで実行し、既定窓 ±10 秒の rho / precision@10 が pin 済み下限以上であること）

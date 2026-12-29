@@ -20,7 +20,7 @@ const AREAMAP_PROBE_WORKERS: usize = 4;
 const MIN_DETECT_DIM: usize = 32;
 
 // Warm sepia/parchment RGB/HSV signature gates.
-const PARCHMENT_MAX_MIN: u8 = 45;
+const PARCHMENT_MAX_MIN: u8 = 75;
 const PARCHMENT_MAX_CEIL: u8 = 235;
 const PARCHMENT_SAT_MIN_PCT: u32 = 7;
 const PARCHMENT_SAT_MAX_PCT: u32 = 56;
@@ -43,14 +43,15 @@ const PEAK_NMS_RADIUS_AT_REF: f64 = 3.0;
 const PEAK_TOP_K: usize = 22;
 const SCREEN_EDGE_TOL_AT_REF: f64 = 2.0;
 const SCREEN_EDGE_DEPTH: f64 = 55.0;
+const SCREEN_EDGE_MIN_PARCHMENT: f64 = 0.40;
 
 // Candidate rectangle geometry and appearance acceptance thresholds.
 const MIN_WIDTH_FRAC: f64 = 0.09;
 const MAX_WIDTH_FRAC: f64 = 0.45;
 const MIN_HEIGHT_FRAC: f64 = 0.20;
 const MAX_HEIGHT_FRAC: f64 = 0.65;
+// Note: MAX_WIDTH_FRAC * MAX_HEIGHT_FRAC = 0.2925 bounds area from above automatically.
 const MIN_AREA_FRAC: f64 = 0.025;
-const MAX_AREA_FRAC: f64 = 0.35;
 const MIN_ASPECT_RATIO: f64 = 0.45;
 const MAX_ASPECT_RATIO: f64 = 1.75;
 const MIN_PARCHMENT_RATIO: f64 = 0.72;
@@ -175,12 +176,22 @@ fn downscale_rgb_area(
     }
 
     let mut out = vec![0u8; dst_len];
+    let src_hu = src_h as u128;
+    let src_wu = src_w as u128;
+    let dst_hu = dst_h as u128;
+    let dst_wu = dst_w as u128;
     for dy in 0..dst_h {
-        let sy0 = ((dy * src_h) / dst_h).min(src_h - 1);
-        let sy1 = (((dy + 1) * src_h) / dst_h).max(sy0 + 1).min(src_h);
+        let dyu = dy as u128;
+        let sy0 = ((dyu * src_hu) / dst_hu).min(src_hu - 1) as usize;
+        let sy1 = (((dyu + 1) * src_hu) / dst_hu)
+            .max(sy0 as u128 + 1)
+            .min(src_hu) as usize;
         for dx in 0..dst_w {
-            let sx0 = ((dx * src_w) / dst_w).min(src_w - 1);
-            let sx1 = (((dx + 1) * src_w) / dst_w).max(sx0 + 1).min(src_w);
+            let dxu = dx as u128;
+            let sx0 = ((dxu * src_wu) / dst_wu).min(src_wu - 1) as usize;
+            let sx1 = (((dxu + 1) * src_wu) / dst_wu)
+                .max(sx0 as u128 + 1)
+                .min(src_wu) as usize;
             let mut sum_r = 0u64;
             let mut sum_g = 0u64;
             let mut sum_b = 0u64;
@@ -259,6 +270,7 @@ fn top_peaks(
     nms_r: usize,
     max_k: usize,
     force_idx: usize,
+    prefer_rightmost: bool,
 ) -> Vec<usize> {
     let mut peaks: Vec<(usize, f64)> = Vec::new();
     for (i, &val) in arr.iter().enumerate() {
@@ -267,7 +279,16 @@ fn top_peaks(
         }
         let lo = i.saturating_sub(nms_r);
         let hi = (i + nms_r + 1).min(arr.len());
-        if arr[lo..hi].iter().any(|&other| other > val) {
+        // Break flat-plateau ties toward the map interior (rightmost for left/top rims,
+        // leftmost for right/bottom rims) so rims next to dark backgrounds do not drift outward.
+        let shadowed = if prefer_rightmost {
+            arr[lo..i].iter().any(|&other| other > val)
+                || arr[i + 1..hi].iter().any(|&other| other >= val)
+        } else {
+            arr[lo..i].iter().any(|&other| other >= val)
+                || arr[i + 1..hi].iter().any(|&other| other > val)
+        };
+        if shadowed {
             continue;
         }
         peaks.push((i, val));
@@ -361,8 +382,8 @@ fn edge_stats_h(
 
 /// Detect the FF14 area-map window in a single packed RGB24 image.
 ///
-/// Images larger than `480x270` are box-area downscaled first; smaller images (`>= 32x32`) run
-/// natively with scale-proportional offsets.
+/// Axes larger than `480x270` are box-area downscaled to fit within `480x270` without upscaling
+/// shorter axes; smaller images (`>= 32x32`) run natively with scale-proportional offsets.
 pub fn detect_areamap_in_rgb(rgb: &[u8], height: usize, width: usize) -> Option<AreaMapDetection> {
     if height < MIN_DETECT_DIM || width < MIN_DETECT_DIM {
         return None;
@@ -372,17 +393,18 @@ pub fn detect_areamap_in_rgb(rgb: &[u8], height: usize, width: usize) -> Option<
         return None;
     }
 
+    let dst_h = height.min(AREAMAP_WORK_H);
+    let dst_w = width.min(AREAMAP_WORK_W);
     let scaled;
-    let (work_rgb, h, w): (&[u8], usize, usize) =
-        if height > AREAMAP_WORK_H || width > AREAMAP_WORK_W {
-            scaled = downscale_rgb_area(rgb, height, width, AREAMAP_WORK_H, AREAMAP_WORK_W);
-            if scaled.is_empty() {
-                return None;
-            }
-            (&scaled, AREAMAP_WORK_H, AREAMAP_WORK_W)
-        } else {
-            (&rgb[..rgb_len], height, width)
-        };
+    let (work_rgb, h, w): (&[u8], usize, usize) = if dst_h != height || dst_w != width {
+        scaled = downscale_rgb_area(rgb, height, width, dst_h, dst_w);
+        if scaled.is_empty() {
+            return None;
+        }
+        (&scaled, dst_h, dst_w)
+    } else {
+        (&rgb[..rgb_len], height, width)
+    };
 
     let px_count = h * w;
     let mut parch = vec![0u8; px_count];
@@ -460,13 +482,23 @@ pub fn detect_areamap_in_rgb(rgb: &[u8], height: usize, width: usize) -> Option<
         for y in 0..h {
             let idx = y * w + x;
             if x + px3 < w && (parch[idx + px1] | parch[idx + px2] | parch[idx + px3]) != 0 {
-                let d = drop_l[idx];
+                let nb = (if x > 0 { drop_l[idx - 1] } else { 0 }).max(if x + 1 < w {
+                    drop_l[idx + 1]
+                } else {
+                    0
+                });
+                let d = drop_l[idx].saturating_add(nb / 2);
                 if d >= RIM_DROP_THRESH {
                     s_l += f64::from(d.min(RIM_DROP_SCORE_CAP));
                 }
             }
             if x >= px3 && (parch[idx - px1] | parch[idx - px2] | parch[idx - px3]) != 0 {
-                let d = drop_r[idx];
+                let nb = (if x > 0 { drop_r[idx - 1] } else { 0 }).max(if x + 1 < w {
+                    drop_r[idx + 1]
+                } else {
+                    0
+                });
+                let d = drop_r[idx].saturating_add(nb / 2);
                 if d >= RIM_DROP_THRESH {
                     s_r += f64::from(d.min(RIM_DROP_SCORE_CAP));
                 }
@@ -487,14 +519,24 @@ pub fn detect_areamap_in_rgb(rgb: &[u8], height: usize, width: usize) -> Option<
             if y + py3 < h
                 && (parch[idx + py1 * w] | parch[idx + py2 * w] | parch[idx + py3 * w]) != 0
             {
-                let d = drop_t[idx];
+                let nb = (if y > 0 { drop_t[idx - w] } else { 0 }).max(if y + 1 < h {
+                    drop_t[idx + w]
+                } else {
+                    0
+                });
+                let d = drop_t[idx].saturating_add(nb / 2);
                 if d >= RIM_DROP_THRESH {
                     s_t += f64::from(d.min(RIM_DROP_SCORE_CAP));
                 }
             }
             if y >= py3 && (parch[idx - py1 * w] | parch[idx - py2 * w] | parch[idx - py3 * w]) != 0
             {
-                let d = drop_b[idx];
+                let nb = (if y > 0 { drop_b[idx - w] } else { 0 }).max(if y + 1 < h {
+                    drop_b[idx + w]
+                } else {
+                    0
+                });
+                let d = drop_b[idx].saturating_add(nb / 2);
                 if d >= RIM_DROP_THRESH {
                     s_b += f64::from(d.min(RIM_DROP_SCORE_CAP));
                 }
@@ -509,10 +551,24 @@ pub fn detect_areamap_in_rgb(rgb: &[u8], height: usize, width: usize) -> Option<
     let min_col_peak = PEAK_MIN_SCORE_AT_REF * (h as f64 / AREAMAP_WORK_H as f64);
     let min_row_peak = PEAK_MIN_SCORE_AT_REF * (w as f64 / AREAMAP_WORK_W as f64);
 
-    let xs_l = top_peaks(&col_score_l, min_col_peak, nms_r_x, PEAK_TOP_K, 0);
-    let xs_r = top_peaks(&col_score_r, min_col_peak, nms_r_x, PEAK_TOP_K, w - 1);
-    let ys_t = top_peaks(&row_score_t, min_row_peak, nms_r_y, PEAK_TOP_K, 0);
-    let ys_b = top_peaks(&row_score_b, min_row_peak, nms_r_y, PEAK_TOP_K, h - 1);
+    let xs_l = top_peaks(&col_score_l, min_col_peak, nms_r_x, PEAK_TOP_K, 0, true);
+    let xs_r = top_peaks(
+        &col_score_r,
+        min_col_peak,
+        nms_r_x,
+        PEAK_TOP_K,
+        w - 1,
+        false,
+    );
+    let ys_t = top_peaks(&row_score_t, min_row_peak, nms_r_y, PEAK_TOP_K, 0, true);
+    let ys_b = top_peaks(
+        &row_score_b,
+        min_row_peak,
+        nms_r_y,
+        PEAK_TOP_K,
+        h - 1,
+        false,
+    );
 
     let pad_x = scale_offset(2.0, sx);
     let pad_y = scale_offset(2.0, sy);
@@ -544,7 +600,7 @@ pub fn detect_areamap_in_rgb(rgb: &[u8], height: usize, width: usize) -> Option<
                         continue;
                     }
                     let area_frac = (box_wf * box_hf) / img_area;
-                    if !(MIN_AREA_FRAC..=MAX_AREA_FRAC).contains(&area_frac) {
+                    if area_frac < MIN_AREA_FRAC {
                         continue;
                     }
                     let ar = box_wf / box_hf;
@@ -588,6 +644,39 @@ pub fn detect_areamap_in_rgb(rgb: &[u8], height: usize, width: usize) -> Option<
                     let s_r = edge_stats_v(&drop_r, x1, y0, y1, w, screen_tol_x);
                     let s_t = edge_stats_h(&drop_t, y0, x0, x1, h, w, screen_tol_y);
                     let s_b = edge_stats_h(&drop_b, y1, x0, x1, h, w, screen_tol_y);
+                    // Reject forced screen-edge candidates when parchment does not reach that edge.
+                    if s_l.is_screen {
+                        let sx1 = (x0 + pad_x).min(ix1).max(x0 + 1);
+                        let strip = rect_sum(&p_ii, stride, x0, iy0, sx1, iy1) as f64
+                            / ((sx1 - x0) * (iy1 - iy0)) as f64;
+                        if strip < SCREEN_EDGE_MIN_PARCHMENT {
+                            continue;
+                        }
+                    }
+                    if s_r.is_screen {
+                        let sx0 = (x1 + 1).saturating_sub(pad_x).max(ix0).min(x1);
+                        let strip = rect_sum(&p_ii, stride, sx0, iy0, x1 + 1, iy1) as f64
+                            / ((x1 + 1 - sx0) * (iy1 - iy0)) as f64;
+                        if strip < SCREEN_EDGE_MIN_PARCHMENT {
+                            continue;
+                        }
+                    }
+                    if s_t.is_screen {
+                        let sy1 = (y0 + pad_y).min(iy1).max(y0 + 1);
+                        let strip = rect_sum(&p_ii, stride, ix0, y0, ix1, sy1) as f64
+                            / ((ix1 - ix0) * (sy1 - y0)) as f64;
+                        if strip < SCREEN_EDGE_MIN_PARCHMENT {
+                            continue;
+                        }
+                    }
+                    if s_b.is_screen {
+                        let sy0 = (y1 + 1).saturating_sub(pad_y).max(iy0).min(y1);
+                        let strip = rect_sum(&p_ii, stride, ix0, sy0, ix1, y1 + 1) as f64
+                            / ((ix1 - ix0) * (y1 + 1 - sy0)) as f64;
+                        if strip < SCREEN_EDGE_MIN_PARCHMENT {
+                            continue;
+                        }
+                    }
                     let all_sides = [s_l, s_r, s_t, s_b];
 
                     let mut real_count = 0usize;
@@ -642,26 +731,26 @@ pub fn detect_areamap_seed(
     height: usize,
     width: usize,
 ) -> Option<AreaMapDetection> {
-    if frames.len() < 3 || height == 0 || width == 0 {
+    if frames.len() < 3 || height < MIN_DETECT_DIM || width < MIN_DETECT_DIM {
         return None;
     }
     let rgb_len = height.checked_mul(width)?.checked_mul(3)?;
     if frames.iter().any(|f| f.len() < rgb_len) {
         return None;
     }
-    if height > AREAMAP_WORK_H || width > AREAMAP_WORK_W {
+    let dst_h = height.min(AREAMAP_WORK_H);
+    let dst_w = width.min(AREAMAP_WORK_W);
+    if dst_h != height || dst_w != width {
         let downscaled: Vec<Vec<u8>> = frames
             .iter()
-            .map(|f| {
-                downscale_rgb_area(&f[..rgb_len], height, width, AREAMAP_WORK_H, AREAMAP_WORK_W)
-            })
+            .map(|f| downscale_rgb_area(&f[..rgb_len], height, width, dst_h, dst_w))
             .collect();
         if downscaled.iter().any(Vec::is_empty) {
             return None;
         }
         let refs: Vec<&[u8]> = downscaled.iter().map(Vec::as_slice).collect();
-        let med = temporal_median_rgb(&refs, AREAMAP_WORK_H, AREAMAP_WORK_W);
-        detect_areamap_in_rgb(&med, AREAMAP_WORK_H, AREAMAP_WORK_W)
+        let med = temporal_median_rgb(&refs, dst_h, dst_w);
+        detect_areamap_in_rgb(&med, dst_h, dst_w)
     } else {
         let med = temporal_median_rgb(frames, height, width);
         detect_areamap_in_rgb(&med, height, width)
@@ -690,12 +779,19 @@ fn compute_window_timestamps(
 ) -> Vec<Vec<f64>> {
     let windows = options.windows;
     let fpw = options.frames_per_window;
-    if windows == 0 || fpw == 0 {
+    if windows == 0
+        || fpw == 0
+        || !start_time.is_finite()
+        || !end_time.is_finite()
+        || end_time < start_time
+        || end_time < 0.0
+    {
         return Vec::new();
     }
+    let start_time = start_time.max(0.0);
     let mut usable_start = start_time + options.edge_margin;
     let mut usable_end = end_time - options.edge_margin;
-    let min_usable_span = (windows * fpw) as f64 * 2.0;
+    let min_usable_span = windows.saturating_mul(fpw) as f64 * 2.0;
     if usable_end - usable_start < min_usable_span {
         usable_start = start_time;
         usable_end = end_time;
@@ -726,6 +822,108 @@ fn compute_window_timestamps(
         .collect()
 }
 
+fn resolve_single_match_with_min_bytes<P, D>(
+    match_spec: (usize, f64, f64),
+    window_ts: Vec<Vec<f64>>,
+    options: &ResolveMatchRegionsOptions,
+    min_frame_bytes: usize,
+    probe_fn: &mut P,
+    detect_fn: &mut D,
+) -> (Option<MatchRegionResult>, Vec<String>)
+where
+    P: FnMut(f64) -> Option<Vec<u8>>,
+    D: FnMut(&[&[u8]]) -> Option<AreaMapDetection>,
+{
+    let (match_index, start_time, end_time) = match_spec;
+    let mut warn_msgs = Vec::new();
+    if window_ts.is_empty() {
+        warn_msgs.push(format!(
+            "match {match_index}: invalid timestamp range ({start_time}..{end_time}) -- skipped"
+        ));
+        return (None, warn_msgs);
+    }
+    let windows = options.windows;
+    let majority_thresh = windows.div_ceil(2);
+    let mut valid_results: Vec<AreaMapDetection> = Vec::new();
+    for timestamps in window_ts {
+        let mut owned_frames: Vec<Vec<u8>> = Vec::new();
+        for t in timestamps {
+            if let Some(raw) = probe_fn(t) {
+                if raw.len() >= min_frame_bytes {
+                    owned_frames.push(raw);
+                }
+            }
+        }
+        let refs: Vec<&[u8]> = owned_frames.iter().map(Vec::as_slice).collect();
+        if let Some(det) = detect_fn(&refs) {
+            valid_results.push(det);
+        }
+    }
+
+    let valid_count = valid_results.len();
+    if valid_count == 0 {
+        warn_msgs.push(format!(
+            "match {match_index}: all {windows} windows produced no detection -- skipped"
+        ));
+        return (None, warn_msgs);
+    }
+
+    let mut best_cluster: Vec<AreaMapDetection> = Vec::new();
+    for (i, &seed) in valid_results.iter().enumerate() {
+        let mut cluster = vec![seed];
+        let seed_box = (seed.x, seed.y, seed.w, seed.h);
+        for (j, &other) in valid_results.iter().enumerate() {
+            if i == j {
+                continue;
+            }
+            if iou_xywh(seed_box, (other.x, other.y, other.w, other.h)) >= options.iou_cluster {
+                cluster.push(other);
+            }
+        }
+        if cluster.len() > best_cluster.len() {
+            best_cluster = cluster;
+        }
+    }
+
+    if best_cluster.len() < majority_thresh {
+        warn_msgs.push(format!(
+            "match {match_index}: no majority cluster (best={}/{windows}) -- skipped",
+            best_cluster.len()
+        ));
+        return (None, warn_msgs);
+    }
+
+    let mut xs: Vec<f64> = best_cluster.iter().map(|r| r.x).collect();
+    let mut ys: Vec<f64> = best_cluster.iter().map(|r| r.y).collect();
+    let mut ws: Vec<f64> = best_cluster.iter().map(|r| r.w).collect();
+    let mut hs: Vec<f64> = best_cluster.iter().map(|r| r.h).collect();
+    let confidence = best_cluster.len() as f64 / valid_count as f64;
+    let scattered = best_cluster.len() < valid_count;
+    if scattered {
+        warn_msgs.push(format!(
+            "match {match_index}: {} window(s) outside cluster -- possible map movement",
+            valid_count - best_cluster.len()
+        ));
+    }
+    let region = CaptureRegion {
+        x: median_f64_slice(&mut xs),
+        y: median_f64_slice(&mut ys),
+        w: median_f64_slice(&mut ws),
+        h: median_f64_slice(&mut hs),
+        confidence,
+        source: "auto".to_string(),
+    }
+    .clamp();
+    (
+        Some(MatchRegionResult {
+            match_index,
+            region,
+            scattered,
+        }),
+        warn_msgs,
+    )
+}
+
 fn resolve_match_regions_with_min_bytes<P, D>(
     matches: &[(usize, f64, f64)],
     options: &ResolveMatchRegionsOptions,
@@ -742,86 +940,22 @@ where
     if options.windows == 0 || options.frames_per_window == 0 {
         return (results, warn_msgs);
     }
-    let windows = options.windows;
-    let majority_thresh = windows.div_ceil(2);
 
-    for &(match_index, start_time, end_time) in matches {
+    for &match_spec in matches {
+        let (_, start_time, end_time) = match_spec;
         let window_ts = compute_window_timestamps(start_time, end_time, options);
-        let mut valid_results: Vec<AreaMapDetection> = Vec::new();
-        for timestamps in window_ts {
-            let mut owned_frames: Vec<Vec<u8>> = Vec::new();
-            for t in timestamps {
-                if let Some(raw) = probe_fn(t) {
-                    if raw.len() >= min_frame_bytes {
-                        owned_frames.push(raw);
-                    }
-                }
-            }
-            let refs: Vec<&[u8]> = owned_frames.iter().map(Vec::as_slice).collect();
-            if let Some(det) = detect_fn(&refs) {
-                valid_results.push(det);
-            }
+        let (m_res, mut m_warns) = resolve_single_match_with_min_bytes(
+            match_spec,
+            window_ts,
+            options,
+            min_frame_bytes,
+            &mut probe_fn,
+            &mut detect_fn,
+        );
+        if let Some(res) = m_res {
+            results.push(res);
         }
-
-        let valid_count = valid_results.len();
-        if valid_count == 0 {
-            warn_msgs.push(format!(
-                "match {match_index}: all {windows} windows produced no detection -- skipped"
-            ));
-            continue;
-        }
-
-        let mut best_cluster: Vec<AreaMapDetection> = Vec::new();
-        for (i, &seed) in valid_results.iter().enumerate() {
-            let mut cluster = vec![seed];
-            let seed_box = (seed.x, seed.y, seed.w, seed.h);
-            for (j, &other) in valid_results.iter().enumerate() {
-                if i == j {
-                    continue;
-                }
-                if iou_xywh(seed_box, (other.x, other.y, other.w, other.h)) >= options.iou_cluster {
-                    cluster.push(other);
-                }
-            }
-            if cluster.len() > best_cluster.len() {
-                best_cluster = cluster;
-            }
-        }
-
-        if best_cluster.len() < majority_thresh {
-            warn_msgs.push(format!(
-                "match {match_index}: no majority cluster (best={}/{windows}) -- skipped",
-                best_cluster.len()
-            ));
-            continue;
-        }
-
-        let mut xs: Vec<f64> = best_cluster.iter().map(|r| r.x).collect();
-        let mut ys: Vec<f64> = best_cluster.iter().map(|r| r.y).collect();
-        let mut ws: Vec<f64> = best_cluster.iter().map(|r| r.w).collect();
-        let mut hs: Vec<f64> = best_cluster.iter().map(|r| r.h).collect();
-        let confidence = best_cluster.len() as f64 / valid_count as f64;
-        let scattered = best_cluster.len() < valid_count;
-        if scattered {
-            warn_msgs.push(format!(
-                "match {match_index}: {} window(s) outside cluster -- possible map movement",
-                valid_count - best_cluster.len()
-            ));
-        }
-        let region = CaptureRegion {
-            x: median_f64_slice(&mut xs),
-            y: median_f64_slice(&mut ys),
-            w: median_f64_slice(&mut ws),
-            h: median_f64_slice(&mut hs),
-            confidence,
-            source: "auto".to_string(),
-        }
-        .clamp();
-        results.push(MatchRegionResult {
-            match_index,
-            region,
-            scattered,
-        });
+        warn_msgs.append(&mut m_warns);
     }
     (results, warn_msgs)
 }
@@ -864,14 +998,18 @@ pub fn resolve_match_regions(
     let mut warn_msgs = Vec::new();
 
     for &(match_index, start_time, end_time) in matches {
-        let flat_ts: Vec<f64> = compute_window_timestamps(start_time, end_time, options)
-            .into_iter()
-            .flatten()
-            .collect();
+        let window_ts = compute_window_timestamps(start_time, end_time, options);
+        if window_ts.is_empty() {
+            warn_msgs.push(format!(
+                "match {match_index}: invalid timestamp range ({start_time}..{end_time}) -- skipped"
+            ));
+            continue;
+        }
+        let flat_ts: Vec<f64> = window_ts.iter().flatten().copied().collect();
         let mut frames: Vec<Option<Vec<u8>>> = vec![None; flat_ts.len()];
         let workers = AREAMAP_PROBE_WORKERS.min(flat_ts.len()).max(1);
         let next_idx = AtomicUsize::new(0);
-        let batches: Vec<Vec<(usize, Option<Vec<u8>>)>> = std::thread::scope(|scope| {
+        let outcomes = std::thread::scope(|scope| {
             let handles: Vec<_> = (0..workers)
                 .map(|_| {
                     let source = &source;
@@ -879,45 +1017,72 @@ pub fn resolve_match_regions(
                     let next_idx = &next_idx;
                     scope.spawn(move || {
                         let mut local = Vec::new();
+                        let mut first_err: Option<String> = None;
                         loop {
                             let idx = next_idx.fetch_add(1, Ordering::Relaxed);
                             if idx >= flat_ts.len() {
                                 break;
                             }
-                            let frame = source
-                                .probe_rgb_scaled(flat_ts[idx], AREAMAP_WORK_W, AREAMAP_WORK_H)
-                                .ok()
-                                .flatten();
-                            local.push((idx, frame));
+                            match source.probe_rgb_scaled(
+                                flat_ts[idx],
+                                AREAMAP_WORK_W,
+                                AREAMAP_WORK_H,
+                            ) {
+                                Ok(frame) => local.push((idx, frame)),
+                                Err(err) => {
+                                    if first_err.is_none() {
+                                        first_err = Some(err.message().to_string());
+                                    }
+                                    local.push((idx, None));
+                                }
+                            }
                         }
-                        local
+                        (local, first_err)
                     })
                 })
                 .collect();
-            handles
-                .into_iter()
-                .map(|h| h.join().unwrap_or_default())
-                .collect()
+            handles.into_iter().map(|h| h.join()).collect::<Vec<_>>()
         });
-        for batch in batches {
-            for (idx, frame) in batch {
-                frames[idx] = frame;
+        let mut first_probe_err: Option<String> = None;
+        for outcome in outcomes {
+            match outcome {
+                Ok((batch, worker_err)) => {
+                    if first_probe_err.is_none() {
+                        first_probe_err = worker_err;
+                    }
+                    for (idx, frame) in batch {
+                        frames[idx] = frame;
+                    }
+                }
+                Err(_) => {
+                    warn_msgs.push(format!("match {match_index}: frame-probe worker panicked"));
+                }
             }
+        }
+        if let Some(err_msg) = first_probe_err {
+            warn_msgs.push(format!(
+                "match {match_index}: frame-probe error ({err_msg})"
+            ));
         }
 
         let mut cursor = 0usize;
-        let (mut m_res, mut m_warns) = resolve_match_regions_with_min_bytes(
-            &[(match_index, start_time, end_time)],
+        let mut probe_cached = |_| {
+            let item = frames.get_mut(cursor).and_then(Option::take);
+            cursor += 1;
+            item
+        };
+        let mut detect = |fs: &[&[u8]]| detect_areamap_seed(fs, AREAMAP_WORK_H, AREAMAP_WORK_W);
+        let (m_res, mut m_warns) = resolve_single_match_with_min_bytes(
+            (match_index, start_time, end_time),
+            window_ts,
             options,
             work_bytes,
-            |_| {
-                let item = frames.get_mut(cursor).and_then(Option::take);
-                cursor += 1;
-                item
-            },
-            |fs| detect_areamap_seed(fs, AREAMAP_WORK_H, AREAMAP_WORK_W),
+            &mut probe_cached,
+            &mut detect,
         );
-        results.append(&mut m_res);
+        if let Some(res) = m_res {
+            results.push(res);
+        }
         warn_msgs.append(&mut m_warns);
     }
     (results, warn_msgs)

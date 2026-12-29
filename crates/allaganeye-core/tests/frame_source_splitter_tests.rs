@@ -260,6 +260,11 @@ fn frame_source_probe_arg_builders_and_guards() {
             .expect("dims overflow"),
         None
     );
+    assert_eq!(src.probe_rgb_scaled(f64::NAN, 480, 270).expect("nan"), None);
+    assert_eq!(
+        src.probe_rgb_scaled(f64::INFINITY, 480, 270).expect("inf"),
+        None
+    );
 
     let dir = TempDir::new().expect("tempdir");
     let live = FfmpegFrameSource::new(dir.path().join("nonexistent.mp4"));

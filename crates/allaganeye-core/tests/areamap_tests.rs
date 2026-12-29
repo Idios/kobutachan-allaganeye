@@ -118,6 +118,8 @@ fn parchment_color_and_temporal_median_boundaries() {
 
     // Rejected tones: too dark, too bright/white, neutral gray, vivid orange/cork, vivid lava, blue/cyan.
     assert!(!is_parchment_rgb(44, 41, 30));
+    assert!(!is_parchment_rgb(55, 48, 35)); // dark bronze rim must not count as parchment
+    assert!(!is_parchment_rgb(74, 68, 50)); // below PARCHMENT_MAX_MIN = 75
     assert!(!is_parchment_rgb(236, 224, 180));
     assert!(!is_parchment_rgb(150, 150, 150));
     assert!(!is_parchment_rgb(250, 250, 248));
@@ -297,6 +299,41 @@ fn detector_rejects_negatives_and_invalid_inputs() {
     assert_eq!(detect_areamap_seed(&[&blank, &blank], h, w), None);
     assert_eq!(detect_areamap_seed(&[&blank, &blank, &blank], 0, w), None);
     assert_eq!(detect_areamap_seed(&[&small, &small, &small], h, w), None);
+
+    // Sub-minimum asymmetric strips must be rejected identically by seed and single-frame APIs.
+    let strip = vec![128u8; 10 * 600 * 3];
+    assert_eq!(detect_areamap_in_rgb(&strip, 10, 600), None);
+    assert_eq!(
+        detect_areamap_seed(&[&strip, &strip, &strip], 10, 600),
+        None
+    );
+    assert_eq!(
+        detect_areamap_seed(&[&strip, &strip, &strip], 600, 10),
+        None
+    );
+
+    // Dark brown/bronze rectangle on black background must not falsely pass as parchment.
+    let mut dark_brown = make_bg(h, w, [0, 0, 0]);
+    fill_rect(&mut dark_brown, w, 24, 48, 110, 158, BRONZE_RIM);
+    assert_eq!(detect_areamap_in_rgb(&dark_brown, h, w), None);
+
+    // Near-edge map (x0=5) with slightly degraded left rim must not snap to screen edge x=0.
+    let mut near_edge = make_bg(h, w, DARK_BG);
+    draw_bordered_rect(
+        &mut near_edge,
+        (h, w),
+        (5, 48, 95, 158),
+        PARCHMENT,
+        BRONZE_RIM,
+        2,
+    );
+    // Partially interrupt 14% of the left rim with parchment.
+    fill_rect(&mut near_edge, w, 5, 70, 7, 85, PARCHMENT);
+    let d_near = detect_areamap_in_rgb(&near_edge, h, w).expect("near-edge map");
+    assert!(
+        d_near.x > 0.005,
+        "near-edge map snapped to screen edge: {d_near:?}"
+    );
 
     // Whole-frame solid parchment.
     let all_parch = make_bg(h, w, PARCHMENT);
@@ -483,6 +520,47 @@ fn areamap_consensus_branches_short_buffer_and_window_timestamps() {
     let r = &res[0].region;
     assert!((r.x - 0.11).abs() < 1e-12 && (r.y - 0.21).abs() < 1e-12);
     assert!((r.w - 0.30).abs() < 1e-12 && (r.h - 0.40).abs() < 1e-12);
+
+    // Invalid timestamp ranges (NaN, Inf, reversed, fully negative) warn and skip without probing.
+    let mut bad_probed = 0usize;
+    let (res_bad, warns_bad) = resolve_match_regions_with(
+        &[
+            (1, f64::NAN, 100.0),
+            (2, 0.0, f64::INFINITY),
+            (3, 200.0, 100.0),
+            (4, -50.0, -10.0),
+        ],
+        &ResolveMatchRegionsOptions::default(),
+        |_| {
+            bad_probed += 1;
+            Some(vec![0u8; 1920 * 1080 * 3])
+        },
+        |_| b1,
+    );
+    assert_eq!(bad_probed, 0);
+    assert!(res_bad.is_empty());
+    assert_eq!(warns_bad.len(), 4);
+    assert!(warns_bad
+        .iter()
+        .all(|w| w.contains("invalid timestamp range")));
+
+    // Partial negative start clamps cleanly to 0.0.
+    let mut clamped_ts = Vec::new();
+    let (res_clamped, _) = resolve_match_regions_with(
+        &[(5, -5.0, 90.0)],
+        &ResolveMatchRegionsOptions {
+            windows: 1,
+            frames_per_window: 1,
+            ..ResolveMatchRegionsOptions::default()
+        },
+        |t| {
+            clamped_ts.push(t);
+            Some(vec![0u8; 1920 * 1080 * 3])
+        },
+        |_| b1,
+    );
+    assert_eq!(clamped_ts, vec![45.0]);
+    assert_eq!(res_clamped.len(), 1);
 }
 
 proptest! {

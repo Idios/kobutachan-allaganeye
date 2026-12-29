@@ -157,14 +157,14 @@ impl FfmpegFrameSource {
         }
     }
 
-    /// Return an area-scaled `width x height` RGB24 frame, or `Ok(None)` on failure or invalid dims.
+    /// Return an area-scaled `width x height` RGB24 frame, or `Ok(None)` on failure or invalid args.
     pub fn probe_rgb_scaled(
         &self,
         timestamp_s: f64,
         width: usize,
         height: usize,
     ) -> Result<Option<Vec<u8>>> {
-        if width == 0 || height == 0 {
+        if width == 0 || height == 0 || !timestamp_s.is_finite() {
             return Ok(None);
         }
         let Some(expected) = width.checked_mul(height).and_then(|px| px.checked_mul(3)) else {

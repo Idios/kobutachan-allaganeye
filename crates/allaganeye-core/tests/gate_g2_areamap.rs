@@ -11,8 +11,10 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use allaganeye_core::video::areamap::{resolve_match_regions, ResolveMatchRegionsOptions};
-use allaganeye_core::video::frame_source::{FfmpegFrameSource, FrameSource};
+use allaganeye_core::video::areamap::{
+    resolve_match_regions, ResolveMatchRegionsOptions, AREAMAP_WORK_H, AREAMAP_WORK_W,
+};
+use allaganeye_core::video::frame_source::FfmpegFrameSource;
 use serde_json::{json, Value};
 
 type CaseKey = (String, i64);
@@ -674,7 +676,7 @@ fn g2_areamap_gt_video_availability() {
             .unwrap_or(&[]);
         let mut failed = Vec::new();
         for &t in pinned_ts {
-            match source.probe_rgb_hires(t) {
+            match source.probe_rgb_scaled(t, AREAMAP_WORK_W, AREAMAP_WORK_H) {
                 Ok(Some(_)) => {}
                 Ok(None) | Err(_) => failed.push(t),
             }

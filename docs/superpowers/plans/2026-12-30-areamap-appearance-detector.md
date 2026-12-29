@@ -15,7 +15,7 @@
 | `crates/allaganeye-core/tests/frame_source_splitter_tests.rs` | `build_rgb_scaled_probe_args` の引数・非有限/負タイムスタンプ clamp 検証を追加 |
 | `tests/baselines/v0.3.0/areamap-gt.json` | `obs-20260209-mkv` `t=2354.0` を `visible: true`（都市マップ・非 FL）へ訂正。`masked-20260527` と VTuber 6 名の positive GT および実測負例 3 件を追加 |
 | `crates/allaganeye-core/tests/gate_g2_areamap.rs` | 新 GT の被覆・role・availability ガードと `OBS 3/3`・`masked 3/3`・`VTuber 6/6`・負例 3 件の検証へ拡張 |
-| `docs/testing-guide.md` | `gate_g2_areamap.rs` の `#[ignore]` 件数記載を実測値へ更新 |
+| `docs/testing-guide.md` / `docs/release-process.md` | `gate_g2_areamap.rs` の `#[ignore]` 件数記載を実測値 `19 件` へ更新 |
 
 ## 非対象（競合・不要変更の回避）
 
@@ -33,3 +33,4 @@
 | 日付 | 内容 | 対応 |
 | --- | --- | --- |
 | 2026-12-30 | 着手時の影響調査完了（呼び出し元は `minimap.rs` の `resolve_match_regions` のみ） | 計画通り実装・テストへ進行 |
+| 2026-12-30 | Windows 実動画検証（BtbN LGPL `n8.1.3`）: G2 19/19 PASS（36.22s）、実動画 8/8 PASS（3.08–6.48s）、4K 6 試合 6/6 PASS（75.80s、旧 ~228s 比 3.0 倍高速）。独立敵対的レビューで 9 件（P2×5 / P3×4）を摘出 | `MIN_DETECT_DIM` 一致・非対称 downscale の短辺拡大防止と `u128`/`saturating_mul` 化・`PARCHMENT_MAX_MIN` 75 引き上げ・非有限/逆転/負タイムスタンプ除外・`is_screen` 端羊皮紙確認・NMS 内側タイブレーク（left/top は右端・right/bottom は左端）・projection ±1px 加重プーリングと到達不能 `MAX_AREA_FRAC` 削除・worker panic/err 警告と timestamp 重複計算除去・`docs/release-process.md` 件数更新・`gate_g2_areamap` `probe_rgb_scaled` 切替を全件修正し再検証 |
