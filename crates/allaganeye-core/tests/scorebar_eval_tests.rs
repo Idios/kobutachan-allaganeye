@@ -2,9 +2,10 @@ use allaganeye_core::video::capture_region::CaptureRegion;
 use allaganeye_core::video::probe_state::PresenceState;
 use allaganeye_core::video::scorebar_eval::{
     band_mad_min, emblem_and_check, emblem_metrics, find_scorebar_horizontal_range,
-    has_scorebar_v1, has_scorebar_v2, is_static_from_frames, majority_presence, majority_scorebar,
+    find_scorebar_horizontal_range_in_strip, has_scorebar_v1, has_scorebar_v2,
+    has_scorebar_v2_top_strip, is_static_from_frames, majority_presence, majority_scorebar,
     saturated_column_runs, scaled_height, SAMPLE_HEIGHT, SAMPLE_WIDTH, SCOREBAR_SCAN_MAX_GAP_PX,
-    SCOREBAR_V2_PROBE_HEIGHT, SCOREBAR_V2_PROBE_WIDTH,
+    SCOREBAR_V2_PROBE_HEIGHT, SCOREBAR_V2_PROBE_WIDTH, SCOREBAR_V2_TOP_STRIP_HEIGHT,
 };
 use proptest::prelude::*;
 
@@ -146,7 +147,36 @@ fn emblem_metrics_and_horizontal_range_boundaries() {
             fill_checker(&mut half, SCOREBAR_V2_PROBE_WIDTH, [cx1, y1, cx2, y2], [255, 20, 20], [20, 20, 20]);
         }
         assert_eq!(has_scorebar_v2(Some(&half)), Some(true), "keep_left={keep_left}");
+        let strip_bytes = SCOREBAR_V2_PROBE_WIDTH * SCOREBAR_V2_TOP_STRIP_HEIGHT * 3;
+        assert_eq!(
+            has_scorebar_v2_top_strip(Some(&half[..strip_bytes]), SCOREBAR_V2_TOP_STRIP_HEIGHT),
+            has_scorebar_v2(Some(&half)),
+            "top strip parity keep_left={keep_left}"
+        );
     }
+
+    // Top-strip helper parity on fixed-emblem positive, negative, short height, and truncated slice.
+    let mut neg = solid_rgb(SCOREBAR_V2_PROBE_HEIGHT, SCOREBAR_V2_PROBE_WIDTH, [30, 30, 30]);
+    let strip_bytes = SCOREBAR_V2_PROBE_WIDTH * SCOREBAR_V2_TOP_STRIP_HEIGHT * 3;
+    assert_eq!(
+        has_scorebar_v2_top_strip(Some(&neg[..strip_bytes]), SCOREBAR_V2_TOP_STRIP_HEIGHT),
+        Some(false)
+    );
+    assert_eq!(has_scorebar_v2_top_strip(Some(&neg[..strip_bytes]), SCOREBAR_V2_TOP_STRIP_HEIGHT - 1), None);
+    assert_eq!(has_scorebar_v2_top_strip(Some(&neg[..strip_bytes - 1]), SCOREBAR_V2_TOP_STRIP_HEIGHT), None);
+    assert_eq!(has_scorebar_v2_top_strip(None, SCOREBAR_V2_TOP_STRIP_HEIGHT), None);
+    assert_eq!(
+        find_scorebar_horizontal_range_in_strip(&neg[..strip_bytes], SCOREBAR_V2_TOP_STRIP_HEIGHT - 1),
+        None
+    );
+    for rect in [[600, 2, 665, 40], [828, 22, 862, 42], [1263, 2, 1318, 40]] {
+        fill_checker(&mut neg, SCOREBAR_V2_PROBE_WIDTH, rect, [255, 20, 20], [20, 20, 20]);
+    }
+    assert_eq!(has_scorebar_v2(Some(&neg)), Some(true));
+    assert_eq!(
+        has_scorebar_v2_top_strip(Some(&neg[..strip_bytes]), SCOREBAR_V2_TOP_STRIP_HEIGHT),
+        Some(true)
+    );
 }
 
 #[test]

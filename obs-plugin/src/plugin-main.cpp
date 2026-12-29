@@ -16,6 +16,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 
 #include "allaganeye_obs.h"
 #include "dock-widget.hpp"
@@ -36,6 +37,7 @@ AeObsHandle *g_handle = nullptr;
 QPointer<AllaganEyeDock> g_dock;
 obs_websocket_vendor g_vendor = nullptr;
 std::atomic<bool> g_raw_cb_active{false};
+std::atomic<bool> g_scorebar_cb_active{false};
 
 QString takeCoreString(char *ptr) {
   if (!ptr) {
@@ -87,9 +89,24 @@ void raw_video_callback(void *param, struct video_data *frame) {
   ae_obs_record_callback_us(handle, raw_us > 0 ? static_cast<uint64_t>(raw_us) : 0);
 }
 
+void raw_scorebar_callback(void *param, struct video_data *frame) {
+  auto *handle = static_cast<AeObsHandle *>(param);
+  if (!handle || !frame || !frame->data[0]) {
+    return;
+  }
+  const auto t0 = std::chrono::steady_clock::now();
+  ae_obs_push_scorebar_rgba(handle, frame->data[0], 1920, 45, frame->linesize[0], frame->timestamp);
+  const auto t1 = std::chrono::steady_clock::now();
+  const auto raw_us = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
+  ae_obs_record_callback_us(handle, raw_us > 0 ? static_cast<uint64_t>(raw_us) : 0);
+}
+
 void detach_raw_video_callback() {
   if (g_raw_cb_active.exchange(false)) {
     obs_remove_raw_video_callback(raw_video_callback, g_handle);
+  }
+  if (g_scorebar_cb_active.exchange(false)) {
+    obs_remove_raw_video_callback(raw_scorebar_callback, g_handle);
   }
 }
 
@@ -97,20 +114,28 @@ void maybe_attach_raw_video_callback() {
   if (!g_handle) {
     return;
   }
-  const QString cfgText = takeCoreString(ae_obs_get_config_json(g_handle));
-  const QJsonObject cfg = QJsonDocument::fromJson(cfgText.toUtf8()).object();
-  const QString route =
-      cfg.value(QStringLiteral("detect_route")).toString(QStringLiteral("standard"));
+  const QString stateText = takeCoreString(ae_obs_get_state_json(g_handle));
+  const QJsonObject state = QJsonDocument::fromJson(stateText.toUtf8()).object();
+  QString route = state.value(QStringLiteral("active_route")).toString();
+  if (route.isEmpty()) {
+    const QString cfgText = takeCoreString(ae_obs_get_config_json(g_handle));
+    const QJsonObject cfg = QJsonDocument::fromJson(cfgText.toUtf8()).object();
+    route = cfg.value(QStringLiteral("detect_route")).toString(QStringLiteral("standard"));
+  }
 
   if (route != QStringLiteral("standard")) {
     return;
   }
 
   obs_video_info ovi{};
-  uint32_t divisor = 30;
+  uint32_t sb_divisor = 30;
+  uint32_t y800_divisor = 8;
   if (obs_get_video_info(&ovi) && ovi.fps_den > 0 && ovi.fps_num > 0) {
     const double fps = static_cast<double>(ovi.fps_num) / static_cast<double>(ovi.fps_den);
-    divisor = static_cast<uint32_t>(std::max<long long>(1LL, std::llround(fps)));
+    const long long max_div = static_cast<long long>(std::numeric_limits<uint32_t>::max());
+    sb_divisor = static_cast<uint32_t>(std::clamp<long long>(std::llround(fps), 1LL, max_div));
+    y800_divisor =
+        static_cast<uint32_t>(std::clamp<long long>(std::llround(fps / 4.0), 1LL, max_div));
   }
 
   video_scale_info conv{};
@@ -121,9 +146,23 @@ void maybe_attach_raw_video_callback() {
   conv.colorspace = VIDEO_CS_DEFAULT;
 
   if (!g_raw_cb_active.exchange(true)) {
-    obs_add_raw_video_callback2(&conv, divisor, raw_video_callback, g_handle);
+    obs_add_raw_video_callback2(&conv, y800_divisor, raw_video_callback, g_handle);
     blog(LOG_INFO, "[allaganeye-obs] attached raw video callback (320x180 Y800, divisor=%u)",
-         divisor);
+         y800_divisor);
+  }
+
+  video_scale_info sb_conv{};
+  sb_conv.format = VIDEO_FORMAT_RGBA;
+  sb_conv.width = 1920;
+  sb_conv.height = 1080;
+  sb_conv.range = VIDEO_RANGE_FULL;
+  sb_conv.colorspace = VIDEO_CS_DEFAULT;
+
+  if (!g_scorebar_cb_active.exchange(true)) {
+    obs_add_raw_video_callback2(&sb_conv, sb_divisor, raw_scorebar_callback, g_handle);
+    blog(LOG_INFO,
+         "[allaganeye-obs] attached scorebar video callback (1920x45 RGBA strip, divisor=%u)",
+         sb_divisor);
   }
 }
 
@@ -165,7 +204,18 @@ void on_frontend_event(enum obs_frontend_event event, void * /*private_data*/) {
     break;
   }
   case OBS_FRONTEND_EVENT_RECORDING_STOPPED: {
+    const QString preStopState = takeCoreString(ae_obs_get_state_json(g_handle));
+    const QJsonObject preObj = QJsonDocument::fromJson(preStopState.toUtf8()).object();
+    const bool hadScorebarCb = g_scorebar_cb_active.load();
     detach_raw_video_callback();
+    if (hadScorebarCb &&
+        preObj.value(QStringLiteral("active_route")).toString() == QStringLiteral("standard") &&
+        preObj.value(QStringLiteral("frames_received")).toInteger(0) >= 12 &&
+        preObj.value(QStringLiteral("live_scorebar_frames")).toInteger(0) == 0) {
+      blog(LOG_WARNING,
+           "[allaganeye-obs] scorebar callback received 0 frames during standard recording; "
+           "falling back to post-recording detection");
+    }
 
     uint64_t dropped = 0;
     uint64_t total = 0;

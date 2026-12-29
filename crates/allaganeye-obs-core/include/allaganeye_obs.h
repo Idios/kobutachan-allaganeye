@@ -33,6 +33,14 @@ bool ae_obs_push_frame_y800(
     uint32_t linesize,
     uint64_t timestamp_ns
 );
+bool ae_obs_push_scorebar_rgba(
+    AeObsHandle *handle,
+    const uint8_t *plane_data,
+    uint32_t width,
+    uint32_t height,
+    uint32_t linesize,
+    uint64_t timestamp_ns
+);
 void ae_obs_record_callback_us(AeObsHandle *handle, uint64_t elapsed_us);
 
 char *ae_obs_process_file_json(AeObsHandle *handle, const char *video_path_utf8);

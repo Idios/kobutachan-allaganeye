@@ -9,20 +9,23 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use allaganeye_core::integrity::{check_install_dir_with_log_root, IntegrityErrorPayload};
+use allaganeye_core::video::probe::ProbeResult;
+use allaganeye_core::video::scorebar_eval::{SCOREBAR_V2_PROBE_WIDTH, SCOREBAR_V2_TOP_STRIP_HEIGHT};
 use allaganeye_obs_core::config::{
     derive_output_dir, resolve_effective_mode, validate_output_dir, validate_video_file,
     write_config_atomic, PluginConfig,
 };
 use allaganeye_obs_core::detector::{
-    compute_mean_brightness_y800, summarize_latency_us, LiveDetectorConfig, LiveDetectorWorker,
+    compute_mean_brightness_y800, finalize_live_boundaries, finalize_live_boundaries_with_trace,
+    rgba_strip_to_rgb24, summarize_latency_us, LiveDetectorConfig, LiveDetectorWorker,
     LiveMatchBoundary, LiveMatchState,
 };
 use allaganeye_obs_core::ffi::{
     ae_obs_cancel_all, ae_obs_create, ae_obs_destroy, ae_obs_free_string, ae_obs_get_config_json,
     ae_obs_get_metrics_json, ae_obs_get_state_json, ae_obs_on_recording_start,
     ae_obs_on_recording_stop, ae_obs_process_file_json, ae_obs_push_frame_y800,
-    ae_obs_record_callback_us, ae_obs_set_config_json, ae_obs_take_pending_chapters_json,
-    AeObsHandle,
+    ae_obs_push_scorebar_rgba, ae_obs_record_callback_us, ae_obs_set_config_json,
+    ae_obs_take_pending_chapters_json, AeObsHandle,
 };
 use allaganeye_obs_core::host::{
     group_minimap_crop_batches, parse_minimap_proposal_value, resolve_bundled_tools, BundledTools,
@@ -79,14 +82,15 @@ fn live_match_state_uses_core_defaults_and_offline_delegate() {
     assert!(st.trace().is_empty());
 
     // Exact cutoff boundary: 17.0 is NOT blackout (< 17.0); 16.9 IS blackout.
+    // Effective blackout floor matches offline REFINED_MIN_BLACKOUT (1.5s).
     for s in 0..=10 {
         assert!(st.push_brightness_ns(s * 1_000_000_000, 17.0).is_none());
     }
     assert!(st.push_brightness_ns(11 * 1_000_000_000, 16.9).is_none());
-    assert!(st.push_brightness_ns(13 * 1_000_000_000, 16.9).is_none());
+    assert!(st.push_brightness_ns(12_400_000_000, 16.9).is_none());
     let b = st
-        .push_brightness_ns(14 * 1_000_000_000, 16.9)
-        .expect("exact 10s match emitted at exact 3s blackout");
+        .push_brightness_ns(12_500_000_000, 16.9)
+        .expect("exact 10s match emitted at effective 1.5s blackout");
     assert_eq!(
         b,
         LiveMatchBoundary {
@@ -99,17 +103,17 @@ fn live_match_state_uses_core_defaults_and_offline_delegate() {
     assert_eq!(st.trace().len(), 14);
     assert_eq!(st.matches().len(), 1);
 
-    // Offline delegate uses non-transition bright frames (140.0 >= TRANSITION_THRESHOLD 55.0).
+    // Offline delegate uses 0.25s-spaced non-transition bright frames (matching REFINE_INTERVAL).
     let mut offline_st = LiveMatchState::new(LiveDetectorConfig {
         min_match_duration_s: 10.0,
         min_blackout_duration_s: 3.0,
         ..Default::default()
     });
-    for s in 0..=10 {
-        offline_st.push_brightness_ns(s * 1_000_000_000, 140.0);
+    for i in 0..=40u64 {
+        offline_st.push_brightness_ns(i * 250_000_000, 140.0);
     }
-    for s in 11..=14 {
-        offline_st.push_brightness_ns(s * 1_000_000_000, 5.0);
+    for i in 41..=56u64 {
+        offline_st.push_brightness_ns(i * 250_000_000, 5.0);
     }
     assert_eq!(offline_st.finalize_offline(14.0).len(), 1);
 
@@ -117,15 +121,15 @@ fn live_match_state_uses_core_defaults_and_offline_delegate() {
     assert!(st.push_brightness_ns(15 * 1_000_000_000, 5.0).is_none());
     assert_eq!(st.matches().len(), 1);
 
-    // Second match with non-zero start_s=16.0, end_s=26.0 (kills - -> / and next_match_index += -> -=/*=).
+    // Second match with non-zero start_s=16.0, end_s=26.0 emits at effective 1.5s floor (s=29).
     for s in 16..=26 {
         assert!(st.push_brightness_ns(s * 1_000_000_000, 140.0).is_none());
     }
-    for s in 27..=29 {
+    for s in 27..=28 {
         assert!(st.push_brightness_ns(s * 1_000_000_000, 5.0).is_none());
     }
     let b2 = st
-        .push_brightness_ns(30 * 1_000_000_000, 5.0)
+        .push_brightness_ns(29 * 1_000_000_000, 5.0)
         .expect("second match emitted");
     assert_eq!(
         b2,
@@ -174,13 +178,13 @@ fn live_worker_drops_when_full_and_records_current_latency() {
         worker.record_callback_latency_us(10 + (i % 5));
     }
     assert!(!worker.try_push_y800(&bright[..4], 64, 64, 64, 0));
-    let (snap, trace) = worker.stop_and_take_result();
+    let (snap, live_data) = worker.stop_and_take_result();
     assert_eq!(snap.frames_received, 201);
     assert_eq!(snap.frames_dropped_channel, dropped + 1);
     assert!(snap.frames_processed > 0);
     assert_eq!(snap.callback_latency.count, 200);
     assert!(snap.callback_latency.p50_us >= 10 && snap.callback_latency.max_us <= 14);
-    assert_eq!(trace.len() as u64, snap.frames_processed);
+    assert_eq!(live_data.brightness_trace.len() as u64, snap.frames_processed);
     assert_eq!(snap.matches.len(), emitted.lock().unwrap().len());
 
     // Bounded worker drains all queued frames on stop_and_take_result (kills stop_thread -> ()).
@@ -189,9 +193,9 @@ fn live_worker_drops_when_full_and_records_current_latency() {
     for i in 0..64u64 {
         assert!(w_drain.try_push_y800(&bright, 64, 64, 64, i * 1_000_000_000));
     }
-    let (drain_snap, drain_trace) = w_drain.stop_and_take_result();
+    let (drain_snap, drain_data) = w_drain.stop_and_take_result();
     assert_eq!(drain_snap.frames_processed, 64);
-    assert_eq!(drain_trace.len(), 64);
+    assert_eq!(drain_data.brightness_trace.len(), 64);
 
     // Drop joins worker thread so callbacks finish before returning (kills Drop::drop -> ()).
     let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -481,6 +485,8 @@ struct MockState {
     minimap_crop_exit_code: i32,
     fail_first_minimap_crop: bool,
     write_match_count: Option<usize>,
+    probe_result: Option<ProbeResult>,
+    indicators_exit_code: Option<i32>,
 }
 
 struct MockHost {
@@ -522,7 +528,8 @@ impl ObsHost for MockHost {
         let is_minimap_proposal =
             spec.phase == "minimap" && !args.iter().any(|a| a == "--region");
         let is_minimap_crop = spec.phase == "minimap" && args.iter().any(|a| a == "--region");
-        let (cb, match_count, proposals, prop_exit, crop_exit) = {
+        let is_indicators = args.first().map(String::as_str) == Some("indicators");
+        let (cb, match_count, proposals, prop_exit, crop_exit, ind_exit) = {
             let mut st = self.state.lock().unwrap();
             st.calls.push((spec.phase.clone(), args.clone()));
             let cb = if spec.phase == "detecting" {
@@ -549,6 +556,7 @@ impl ObsHost for MockHost {
                 proposals,
                 st.minimap_proposal_exit_code.unwrap_or(4),
                 crop_exit,
+                st.indicators_exit_code.unwrap_or(0),
             )
         };
         if spec.phase == "detecting" {
@@ -575,6 +583,9 @@ impl ObsHost for MockHost {
         if is_minimap_crop {
             return Ok(CliStepOutcome::from_code(crop_exit));
         }
+        if is_indicators {
+            return Ok(CliStepOutcome::from_code(ind_exit));
+        }
         Ok(CliStepOutcome::from_code(0))
     }
 
@@ -600,6 +611,15 @@ impl ObsHost for MockHost {
 
     fn debounce_duration(&self) -> Duration {
         self.debounce
+    }
+
+    fn probe_video(&self, _video_path: &Path) -> Result<ProbeResult, String> {
+        self.state
+            .lock()
+            .unwrap()
+            .probe_result
+            .clone()
+            .ok_or_else(|| "probe unavailable".to_string())
     }
 }
 
@@ -1247,4 +1267,553 @@ fn auto_minimap_runs_crop_after_proposal_soft_skips_and_defers() {
         .collect();
     assert_eq!(crop_calls.len(), 64);
     assert!(!crop_calls.iter().any(|a| a.iter().any(|x| x == "999")));
+}
+
+fn fill_scorebar_emblem_strip(has_scorebar: bool) -> Vec<u8> {
+    let w = SCOREBAR_V2_PROBE_WIDTH;
+    let h = SCOREBAR_V2_TOP_STRIP_HEIGHT;
+    let mut rgba = vec![0u8; w * h * 4];
+    if !has_scorebar {
+        for px in rgba.as_chunks_mut::<4>().0 {
+            px.copy_from_slice(&[30, 30, 30, 255]);
+        }
+        return rgba;
+    }
+    for [x1, y1, x2, y2] in [[600usize, 2, 665, 40], [828, 22, 862, 42], [1263, 2, 1318, 40]] {
+        for y in y1..y2 {
+            for x in x1..x2 {
+                let c = if ((x / 2) + (y / 2)).is_multiple_of(2) {
+                    [255u8, 20, 20, 255]
+                } else {
+                    [20u8, 20, 20, 255]
+                };
+                let i = (y * w + x) * 4;
+                rgba[i..i + 4].copy_from_slice(&c);
+            }
+        }
+    }
+    rgba
+}
+
+#[test]
+fn real_match_2s_exit_blackout_transition_and_in_frontline_debounce() {
+    let cfg = LiveDetectorConfig::default();
+    let mut st = LiveMatchState::new(cfg.clone());
+    assert!(!st.in_frontline());
+
+    let mut brightness_trace = Vec::new();
+    let mut scorebar_trace = Vec::new();
+    let mut emitted = Vec::new();
+
+    for q in 0..=(1103u32 * 4) {
+        let t = q as f64 * 0.25;
+        let b = if (104.0..105.0).contains(&t) {
+            6.3
+        } else if (105.0..117.0).contains(&t) {
+            1.5
+        } else if (117.0..118.0).contains(&t) {
+            2.7
+        } else if (910.0..=911.75).contains(&t) {
+            1.9
+        } else if (912.0..913.0).contains(&t) {
+            27.5 // exit transition frame (< 55.0)
+        } else if t >= 913.0 {
+            63.5
+        } else {
+            90.0
+        };
+        if let Some(m) = st.push_brightness_s(t, b) {
+            emitted.push((t, m));
+        }
+        brightness_trace.push((t, b));
+        if q % 4 == 0 {
+            let sec = q / 4;
+            let has_sb = (118..=909).contains(&sec);
+            st.push_scorebar_s(t, has_sb);
+            scorebar_trace.push((t, has_sb));
+
+            if sec == 100 {
+                assert!(!st.in_frontline(), "lobby must not report in_frontline");
+            }
+            if sec == 118 {
+                assert!(!st.in_frontline(), "first positive sample waits for 2-of-3 debounce");
+            }
+            if sec == 119 {
+                assert!(st.in_frontline(), "second positive sample activates in_frontline");
+            }
+            if sec == 500 {
+                assert!(st.in_frontline());
+            }
+            if sec == 910 {
+                assert!(!st.in_frontline(), "blackout clears in_frontline");
+            }
+            if sec == 913 || sec == 915 {
+                assert!(!st.in_frontline(), "post-blackout false sample must not ghost in_frontline");
+            }
+        }
+    }
+
+    assert_eq!(emitted.len(), 1);
+    assert!(
+        (emitted[0].0 - 911.5).abs() < 1e-9,
+        "2s exit blackout at 4fps must emit at 911.5s, got {}",
+        emitted[0].0
+    );
+
+    let segs = finalize_live_boundaries(&brightness_trace, &scorebar_trace, 1103.5, &cfg)
+        .expect("live boundaries should finalize cleanly");
+    assert_eq!(segs.len(), 1);
+    assert_eq!(segs[0].match_type, "fl_match");
+    assert!((segs[0].start - 114.0).abs() <= 1.0);
+    assert!((segs[0].end - 910.0).abs() <= 1.0);
+    assert_eq!(segs[0].post_match, None);
+}
+
+#[test]
+fn finalize_live_boundaries_fallback_merge_non_fl_and_post_match() {
+    let cfg = LiveDetectorConfig {
+        min_match_duration_s: 10.0,
+        min_blackout_duration_s: 3.0,
+        ..Default::default()
+    };
+    let mut b_trace = Vec::new();
+    let mut sb_trace = Vec::new();
+    for i in 0..=200 {
+        let t = i as f64 * 0.25;
+        let b = if (10.0..=12.0).contains(&t) || (30.0..=32.0).contains(&t) {
+            2.0
+        } else {
+            100.0
+        };
+        let has_sb = t > 12.0 && t < 30.0;
+        b_trace.push((t, b));
+        sb_trace.push((t, has_sb));
+    }
+
+    // Empty or sparse scorebar trace falls back (None).
+    assert!(finalize_live_boundaries(&b_trace, &[], 50.0, &cfg).is_none());
+    assert!(finalize_live_boundaries(&b_trace, &[(15.0, true)], 50.0, &cfg).is_none());
+
+    // Zero blackouts falls back (None) to preserve offline masked_fallback.
+    let no_dark: Vec<(f64, f64)> = (0..=200).map(|i| (i as f64 * 0.25, 100.0)).collect();
+    assert!(finalize_live_boundaries(&no_dark, &sb_trace, 50.0, &cfg).is_none());
+
+    // Valid lobby segment (0..10s) + FL match (12..30s) + trailing non-FL post_match segment (32..50s).
+    let segs = finalize_live_boundaries(&b_trace, &sb_trace, 50.0, &cfg).unwrap();
+    assert_eq!(segs.len(), 3);
+    assert_eq!(segs[0].match_type, "unknown");
+    assert_eq!(segs[0].post_match, None);
+    assert_eq!(segs[1].match_type, "fl_match");
+    assert_eq!(segs[2].match_type, "unknown");
+    assert_eq!(segs[2].post_match, Some(true));
+
+    // Non-FL video (all scorebar=false) drops non_fl blackouts -> 1 unknown segment (CLI parity).
+    let all_false: Vec<(f64, bool)> = (0..=50).map(|i| (i as f64, false)).collect();
+    let non_fl_segs = finalize_live_boundaries(&b_trace, &all_false, 50.0, &cfg).unwrap();
+    assert_eq!(non_fl_segs.len(), 1);
+    assert_eq!(non_fl_segs[0].match_type, "unknown");
+    assert_eq!(non_fl_segs[0].post_match, None);
+
+    // Adjacent match_boundary pair with false-only interior gap merges into one blackout.
+    let mut b_merge = Vec::new();
+    let mut sb_merge = Vec::new();
+    for i in 0..=240 {
+        let t = i as f64 * 0.25;
+        let b = if (10.0..=12.0).contains(&t)
+            || (16.0..=18.0).contains(&t)
+            || (40.0..=42.0).contains(&t)
+        {
+            2.0
+        } else {
+            100.0
+        };
+        let has_sb = (0.0..10.0).contains(&t) || (t > 18.0 && t < 40.0);
+        b_merge.push((t, b));
+        sb_merge.push((t, has_sb));
+    }
+    let merged = finalize_live_boundaries(&b_merge, &sb_merge, 60.0, &cfg).unwrap();
+    assert!(
+        merged.len() == 3
+            && (merged[0].end - 13.0).abs() <= 0.5
+            && merged[1].match_type == "fl_match"
+            && (merged[1].start - 15.0).abs() <= 0.5
+            && merged[1].end < 43.0,
+        "expected merged boundary around 10..18s, got {merged:?}"
+    );
+}
+
+#[test]
+fn rgba_strip_to_rgb24_and_ffi_push_scorebar_rgba_bounds() {
+    let w = SCOREBAR_V2_PROBE_WIDTH;
+    let h = SCOREBAR_V2_TOP_STRIP_HEIGHT;
+    let stride = w * 4 + 16; // padded row stride
+    let mut padded = vec![0xAAu8; (h - 1) * stride + w * 4];
+    padded[0..4].copy_from_slice(&[11, 22, 33, 255]);
+    let last_row = (h - 1) * stride;
+    padded[last_row..last_row + 4].copy_from_slice(&[44, 55, 66, 255]);
+    let rgb = rgba_strip_to_rgb24(&padded, w, h, stride).expect("valid padded RGBA strip");
+    assert_eq!(rgb.len(), w * h * 3);
+    assert_eq!(&rgb[..3], &[11, 22, 33]);
+    let last_rgb = (h - 1) * w * 3;
+    assert_eq!(&rgb[last_rgb..last_rgb + 3], &[44, 55, 66]);
+
+    assert!(rgba_strip_to_rgb24(&padded, w - 1, h, stride).is_none());
+    assert!(rgba_strip_to_rgb24(&padded, w, h - 1, stride).is_none());
+    assert!(rgba_strip_to_rgb24(&padded, w, h, w * 4 - 4).is_none());
+    assert!(rgba_strip_to_rgb24(&padded[..padded.len() - 1], w, h, stride).is_none());
+
+    unsafe {
+        let dir = tempfile::tempdir().unwrap();
+        let pd = CString::new(dir.path().to_str().unwrap()).unwrap();
+        let cp = CString::new(dir.path().join("config.json").to_str().unwrap()).unwrap();
+        let handle = ae_obs_create(pd.as_ptr(), cp.as_ptr());
+        assert!(!handle.is_null());
+
+        let pos_strip = fill_scorebar_emblem_strip(true);
+        assert!(!ae_obs_push_scorebar_rgba(std::ptr::null_mut(), pos_strip.as_ptr(), w as u32, h as u32, (w * 4) as u32, 0));
+        assert!(!ae_obs_push_scorebar_rgba(handle, std::ptr::null(), w as u32, h as u32, (w * 4) as u32, 0));
+        assert!(!ae_obs_push_scorebar_rgba(handle, pos_strip.as_ptr(), 1280, h as u32, (1280 * 4) as u32, 0));
+        assert!(!ae_obs_push_scorebar_rgba(handle, pos_strip.as_ptr(), w as u32, 44, (w * 4) as u32, 0));
+        assert!(!ae_obs_push_scorebar_rgba(handle, pos_strip.as_ptr(), w as u32, 1080, (w * 4) as u32, 0));
+        assert!(!ae_obs_push_scorebar_rgba(handle, pos_strip.as_ptr(), w as u32, h as u32, (w * 4 - 4) as u32, 0));
+        assert!(!ae_obs_push_scorebar_rgba(handle, pos_strip.as_ptr(), w as u32, 10000, (w * 4) as u32, 0));
+
+        let mkv = CString::new(dir.path().join("sb.mkv").to_str().unwrap()).unwrap();
+        ae_obs_on_recording_start(handle, mkv.as_ptr());
+        assert!(ae_obs_push_scorebar_rgba(handle, pos_strip.as_ptr(), w as u32, h as u32, (w * 4) as u32, 0));
+        assert!(ae_obs_push_scorebar_rgba(handle, pos_strip.as_ptr(), w as u32, h as u32, (w * 4) as u32, 1_000_000_000));
+        wait_until(Duration::from_secs(3), || {
+            let ptr = ae_obs_get_state_json(handle);
+            let s = CStr::from_ptr(ptr).to_str().unwrap().to_string();
+            ae_obs_free_string(ptr);
+            let v: Value = serde_json::from_str(&s).unwrap();
+            v["live_scorebar_frames"] == 2 && v["live_in_frontline"] == true
+        });
+        ae_obs_cancel_all(handle);
+        ae_obs_destroy(handle);
+    }
+
+    // Separate drop counters: rejected scorebar frames never inflate Y800 frames_dropped_channel.
+    let worker = LiveDetectorWorker::spawn_with_capacity(LiveDetectorConfig::default(), 4, |_| {});
+    let tiny = vec![0u8; 64];
+    assert!(!worker.try_push_scorebar_rgba(&tiny, 1920, 45, 1920 * 4, 0));
+    assert!(!worker.try_push_scorebar_rgba(&tiny, 1920, 1080, 1920 * 4, 0));
+    let (snap, _) = worker.stop_and_take_result();
+    assert_eq!(snap.frames_received, 0);
+    assert_eq!(snap.frames_dropped_channel, 0);
+    assert_eq!(snap.scorebar_frames_received, 2);
+    assert_eq!(snap.scorebar_frames_dropped, 2);
+}
+
+#[test]
+fn session_writes_live_metadata_skips_cli_detect_and_runs_indicators_before_clips() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = Arc::new(Mutex::new(MockState {
+        probe_result: Some(ProbeResult {
+            duration: 24.0,
+            width: 1920,
+            height: 1080,
+            fps: 60.0,
+            fps_num: 60,
+            fps_den: 1,
+            codec: "av1".into(),
+            audio_codec: Some("aac".into()),
+        }),
+        ..Default::default()
+    }));
+    let host = Arc::new(MockHost {
+        tools: resolve_bundled_tools(dir.path()),
+        debounce: Duration::from_millis(20),
+        integrity: None,
+        state: Arc::clone(&state),
+        cut_calls: Arc::new(Mutex::new(Vec::new())),
+    });
+    let mgr = SessionManager::new_with_host(dir.path(), None, host);
+    mgr.set_config_json(
+        r#"{"auto_clips":true,"auto_minimap":false,"min_match_duration_s":10.0,"min_blackout_duration_s":3.0}"#,
+    )
+    .unwrap();
+
+    let rec = dir.path().join("live_fast.mkv");
+    mgr.on_recording_start(rec.to_str().unwrap());
+    let bright = vec![120u8; 32 * 18];
+    let dark = vec![2u8; 32 * 18];
+    let sb_on = fill_scorebar_emblem_strip(true);
+    let sb_off = fill_scorebar_emblem_strip(false);
+    let w = SCOREBAR_V2_PROBE_WIDTH;
+    let h = SCOREBAR_V2_TOP_STRIP_HEIGHT;
+
+    for i in 0..=96u64 {
+        let ts_ns = i * 250_000_000;
+        let t = i as f64 * 0.25;
+        let is_dark = (2.0..=4.0).contains(&t) || (18.0..=20.0).contains(&t);
+        let y_buf = if is_dark { &dark } else { &bright };
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !mgr.push_frame_y800(y_buf, 32, 18, 32, ts_ns) {
+            assert!(Instant::now() < deadline, "push_frame_y800 timeout at i={i}");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        if i % 4 == 0 {
+            let sb_buf = if (5.0..=17.0).contains(&t) { &sb_on } else { &sb_off };
+            let sb_deadline = Instant::now() + Duration::from_secs(3);
+            while !mgr.push_scorebar_rgba(sb_buf, w, h, w * 4, ts_ns) {
+                assert!(Instant::now() < sb_deadline, "push_scorebar_rgba timeout at i={i}");
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+    }
+    wait_until(Duration::from_secs(3), || {
+        let v: Value = serde_json::from_str(&mgr.get_state_json()).unwrap();
+        v["live_scorebar_frames"].as_u64().unwrap_or(0) >= 25
+    });
+    mgr.on_recording_stop(rec.to_str().unwrap(), 0, 1440);
+    wait_until(Duration::from_secs(5), || {
+        mgr.snapshot_jobs().len() == 1 && mgr.snapshot_jobs()[0].status == JobStatus::Completed
+    });
+
+    let calls = state.lock().unwrap().calls.clone();
+    let cmds: Vec<&str> = calls.iter().map(|(_, a)| a[0].as_str()).collect();
+    assert!(!cmds.contains(&"detect"), "must skip CLI detect when live metadata succeeds: {cmds:?}");
+    assert_eq!(cmds, vec!["export", "indicators", "clips"]);
+
+    let meta_path = dir.path().join("live_fast_allaganeye").join("metadata.json");
+    let meta: Value = serde_json::from_str(&fs::read_to_string(meta_path).unwrap()).unwrap();
+    assert_eq!(meta["schema_version"], "1");
+    assert_eq!(meta["matches"].as_array().unwrap().len(), 1);
+    assert_eq!(meta["matches"][0]["type"], "fl_match");
+    assert_eq!(meta["indicator_status"], "skipped");
+    assert!(meta["brightness_samples"]["values"].as_array().unwrap().len() >= 10);
+    assert_eq!(meta["capture_regions"]["coarse"]["source"], "fallback");
+    assert_eq!(mgr.snapshot_jobs()[0].match_count, 1);
+
+    // Fallback check: Y800-only recording (no scorebar frames) falls back to CLI detect.
+    state.lock().unwrap().calls.clear();
+    let rec2 = dir.path().join("fallback_no_sb.mkv");
+    mgr.on_recording_start(rec2.to_str().unwrap());
+    for i in 0..=24u64 {
+        let ts_ns = i * 1_000_000_000;
+        let y_buf = if (2..=4).contains(&i) { &dark } else { &bright };
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !mgr.push_frame_y800(y_buf, 32, 18, 32, ts_ns) {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+    mgr.on_recording_stop(rec2.to_str().unwrap(), 0, 1440);
+    wait_until(Duration::from_secs(5), || {
+        mgr.snapshot_jobs().len() == 2 && mgr.snapshot_jobs()[1].status == JobStatus::Completed
+    });
+    let calls2 = state.lock().unwrap().calls.clone();
+    let cmds2: Vec<&str> = calls2.iter().map(|(_, a)| a[0].as_str()).collect();
+    assert_eq!(cmds2, vec!["detect", "export", "clips"]);
+}
+
+#[test]
+fn finalize_live_boundaries_rejects_sparse_scorebar_and_guards_merge_and_post_match() {
+    let cfg = LiveDetectorConfig {
+        min_match_duration_s: 10.0,
+        min_blackout_duration_s: 3.0,
+        ..Default::default()
+    };
+    let mut b_trace = Vec::new();
+    for i in 0..=200 {
+        let t = i as f64 * 0.25;
+        let b = if (10.0..=12.0).contains(&t) || (30.0..=32.0).contains(&t) { 2.0 } else { 100.0 };
+        b_trace.push((t, b));
+    }
+    // Only 2 samples across 50s -> sparse fallback (None).
+    assert!(finalize_live_boundaries(&b_trace, &[(0.0, false), (49.0, false)], 50.0, &cfg).is_none());
+    // Head gap > 5s -> fallback (None).
+    let head_gap: Vec<(f64, bool)> = (6..=50).map(|s| (s as f64, s > 12 && s < 30)).collect();
+    assert!(finalize_live_boundaries(&b_trace, &head_gap, 50.0, &cfg).is_none());
+    // Inner gap > 5s -> fallback (None).
+    let inner_gap: Vec<(f64, bool)> = (0..=50).filter(|&s| !(20..=26).contains(&s)).map(|s| (s as f64, s > 12 && s < 30)).collect();
+    assert!(finalize_live_boundaries(&b_trace, &inner_gap, 50.0, &cfg).is_none());
+    // Tail gap > 5s -> fallback (None).
+    let tail_gap: Vec<(f64, bool)> = (0..=44).map(|s| (s as f64, s > 12 && s < 30)).collect();
+    assert!(finalize_live_boundaries(&b_trace, &tail_gap, 50.0, &cfg).is_none());
+
+    // Sparse gap between two match_boundary regions (only 1 sample in 10s gap) does NOT merge.
+    let mut b_gap = Vec::new();
+    for i in 0..=280 {
+        let t = i as f64 * 0.25;
+        let b = if (10.0..=12.0).contains(&t) || (22.0..=24.0).contains(&t) || (50.0..=52.0).contains(&t) { 2.0 } else { 100.0 };
+        b_gap.push((t, b));
+    }
+    let sb_gap: Vec<(f64, bool)> = (0..=70)
+        .filter(|&s| s <= 12 || s >= 22 || s == 17) // 5s gaps inside 12..22 pass cover check, fail 3s merge check
+        .map(|s| (s as f64, (0..10).contains(&s) || (24..50).contains(&s)))
+        .collect();
+    let unmerged = finalize_live_boundaries(&b_gap, &sb_gap, 70.0, &cfg).unwrap();
+    assert!(
+        !unmerged.iter().any(|m| m.match_type == "fl_match" && m.start > 22.0 && m.end < 53.0 && unmerged.len() == 1),
+        "expected unmerged boundaries across sparse gap, got {unmerged:?}"
+    );
+    assert!(unmerged.iter().any(|m| m.end <= 13.0));
+
+    // Trailing segment with missing planned probe point (at 42.0s; 39->44 gap passes 5s cover check).
+    let sb_missing_probe: Vec<(f64, bool)> = (0..=50)
+        .filter(|&s| !(40..=43).contains(&s))
+        .map(|s| (s as f64, s > 12 && s < 30))
+        .collect();
+    let no_pm = finalize_live_boundaries(&b_trace, &sb_missing_probe, 50.0, &cfg).unwrap();
+    let last = no_pm.last().unwrap();
+    assert_eq!(last.match_type, "unknown");
+    assert_eq!(last.post_match, None);
+
+    // Sub-microsecond duplicate brightness timestamps deduplicate and preserve dt = 0.25s.
+    let mut dup_b = b_trace.clone();
+    dup_b.push((0.000_000_1, 100.0));
+    dup_b.push((10.000_000_1, 2.0));
+    let sb_full: Vec<(f64, bool)> = (0..=50).map(|s| (s as f64, s > 12 && s < 30)).collect();
+    let fin = finalize_live_boundaries_with_trace(&dup_b, &sb_full, 50.0, &cfg).unwrap();
+    assert!((fin.sample_interval_s - 0.25).abs() < 1e-9);
+    assert!(fin.cleaned_brightness.windows(2).all(|w| w[1].0 - w[0].0 > 1e-6));
+}
+
+#[test]
+fn live_match_state_rebases_out_of_order_ts_suppresses_lobby_and_rejects_dip_plus_dim() {
+    let mut st = LiveMatchState::new(LiveDetectorConfig {
+        min_match_duration_s: 10.0,
+        min_blackout_duration_s: 3.0,
+        ..Default::default()
+    });
+    // Scorebar arrives at T=1.0s before brightness at T=0.25s -> rebase without clamping to 0.0.
+    st.push_scorebar_ns(1_000_000_000, true);
+    st.push_brightness_ns(250_000_000, 100.0);
+    st.push_brightness_ns(500_000_000, 100.0);
+    assert!((st.trace()[0].0 - 0.0).abs() < 1e-9);
+    assert!((st.trace()[1].0 - 0.25).abs() < 1e-9);
+    assert!((st.scorebar_trace()[0].0 - 0.75).abs() < 1e-9);
+
+    // 5-minute lobby with false scorebar frames followed by 2s blackout must NOT emit live match.
+    let mut lobby = LiveMatchState::new(LiveDetectorConfig::default());
+    for i in 0..=1200u32 {
+        let t = i as f64 * 0.25;
+        if i % 4 == 0 {
+            lobby.push_scorebar_s(t, false);
+        }
+        assert!(lobby.push_brightness_s(t, 100.0).is_none());
+    }
+    for i in 1201..=1209u32 {
+        assert!(lobby.push_brightness_s(i as f64 * 0.25, 2.0).is_none());
+    }
+    assert!(lobby.matches().is_empty());
+
+    // 0.25s dark dip (<17) + 1.25s dim UI (30.0 < 55.0) must NOT emit live match.
+    let mut dip = LiveMatchState::new(LiveDetectorConfig {
+        min_match_duration_s: 10.0,
+        min_blackout_duration_s: 3.0,
+        ..Default::default()
+    });
+    for i in 0..=80u32 {
+        assert!(dip.push_brightness_s(i as f64 * 0.25, 100.0).is_none());
+    }
+    assert!(dip.push_brightness_s(20.25, 2.0).is_none());
+    for i in 82..=87u32 {
+        assert!(dip.push_brightness_s(i as f64 * 0.25, 30.0).is_none());
+    }
+    assert!(dip.matches().is_empty());
+}
+
+#[test]
+fn session_live_metadata_handles_indicators_failure_probe_err_and_active_route() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = Arc::new(Mutex::new(MockState {
+        probe_result: Some(ProbeResult {
+            duration: 24.0,
+            width: 1920,
+            height: 1080,
+            fps: 60.0,
+            fps_num: 60,
+            fps_den: 1,
+            codec: "av1".into(),
+            audio_codec: Some("aac".into()),
+        }),
+        indicators_exit_code: Some(1),
+        ..Default::default()
+    }));
+    let host = Arc::new(MockHost {
+        tools: resolve_bundled_tools(dir.path()),
+        debounce: Duration::from_millis(20),
+        integrity: None,
+        state: Arc::clone(&state),
+        cut_calls: Arc::new(Mutex::new(Vec::new())),
+    });
+    let mgr = SessionManager::new_with_host(dir.path(), None, host);
+    mgr.set_config_json(
+        r#"{"auto_clips":true,"auto_minimap":false,"min_match_duration_s":10.0,"min_blackout_duration_s":3.0}"#,
+    )
+    .unwrap();
+
+    let rec = dir.path().join("ind_fail.mkv");
+    mgr.on_recording_start(rec.to_str().unwrap());
+    // Mid-recording route change must NOT overwrite active_route on state snapshot.
+    mgr.set_config_json(r#"{"detect_route":"vtuber"}"#).unwrap();
+    let snap: Value = serde_json::from_str(&mgr.get_state_json()).unwrap();
+    assert_eq!(snap["active_route"], "standard");
+    mgr.set_config_json(r#"{"detect_route":"standard"}"#).unwrap();
+
+    let bright = vec![120u8; 32 * 18];
+    let dark = vec![2u8; 32 * 18];
+    let sb_on = fill_scorebar_emblem_strip(true);
+    let sb_off = fill_scorebar_emblem_strip(false);
+    let (w, h) = (SCOREBAR_V2_PROBE_WIDTH, SCOREBAR_V2_TOP_STRIP_HEIGHT);
+    for i in 0..=96u64 {
+        let ts_ns = i * 250_000_000;
+        let t = i as f64 * 0.25;
+        let y_buf = if (2.0..=4.0).contains(&t) || (18.0..=20.0).contains(&t) { &dark } else { &bright };
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !mgr.push_frame_y800(y_buf, 32, 18, 32, ts_ns) {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        if i % 4 == 0 {
+            let sb_buf = if (5.0..=17.0).contains(&t) { &sb_on } else { &sb_off };
+            let sb_deadline = Instant::now() + Duration::from_secs(3);
+            while !mgr.push_scorebar_rgba(sb_buf, w, h, w * 4, ts_ns) {
+                assert!(Instant::now() < sb_deadline);
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+    }
+    // Duplicate sub-microsecond brightness frame must not break brightness_samples.interval_s.
+    let _ = mgr.push_frame_y800(&bright, 32, 18, 32, 100);
+    wait_until(Duration::from_secs(3), || {
+        let v: Value = serde_json::from_str(&mgr.get_state_json()).unwrap();
+        v["live_scorebar_frames"].as_u64().unwrap_or(0) >= 25
+    });
+    mgr.on_recording_stop(rec.to_str().unwrap(), 0, 1440);
+    wait_until(Duration::from_secs(5), || {
+        mgr.snapshot_jobs().len() == 1 && mgr.snapshot_jobs()[0].status == JobStatus::Completed
+    });
+
+    let calls = state.lock().unwrap().calls.clone();
+    let cmds: Vec<&str> = calls.iter().map(|(_, a)| a[0].as_str()).collect();
+    assert_eq!(cmds, vec!["export", "indicators"], "clips must be skipped when indicators fails");
+    let job = mgr.snapshot_jobs()[0].clone();
+    assert!(job.error.as_deref().unwrap_or("").contains("indicators failed"));
+    let meta: Value = serde_json::from_str(&fs::read_to_string(dir.path().join("ind_fail_allaganeye/metadata.json")).unwrap()).unwrap();
+    assert_eq!(meta["indicator_status"], "failed");
+    assert_eq!(meta["detection_params"]["sample_interval"], 0.25);
+    assert!(meta["brightness_samples"]["interval_s"].as_f64().unwrap() > 0.0);
+    assert!(meta["warnings"].as_array().unwrap().iter().any(|w| w["code"] == "indicators_failed"));
+
+    // probe_video error falls back cleanly to CLI detect.
+    state.lock().unwrap().probe_result = None;
+    state.lock().unwrap().calls.clear();
+    let rec2 = dir.path().join("probe_err.mkv");
+    mgr.on_recording_start(rec2.to_str().unwrap());
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while !mgr.push_frame_y800(&bright, 32, 18, 32, 0) {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    mgr.on_recording_stop(rec2.to_str().unwrap(), 0, 60);
+    wait_until(Duration::from_secs(5), || {
+        mgr.snapshot_jobs().len() == 2 && mgr.snapshot_jobs()[1].status == JobStatus::Completed
+    });
+    let calls2 = state.lock().unwrap().calls.clone();
+    let cmds2: Vec<&str> = calls2.iter().map(|(_, a)| a[0].as_str()).collect();
+    assert_eq!(cmds2, vec!["detect", "export", "clips"]);
 }

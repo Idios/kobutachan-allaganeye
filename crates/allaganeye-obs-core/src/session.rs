@@ -9,15 +9,29 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use allaganeye_core::config::SplitConfig;
+use allaganeye_core::detection::format::iso_utc_now;
+use allaganeye_core::detection::metadata_writer::write_metadata_atomic;
+use allaganeye_core::detection::warnings::{build_warnings, default_warning_message};
 use allaganeye_core::integrity::IntegrityErrorPayload;
+use allaganeye_core::pipeline::helpers::{find_gaps, partition_post_match};
+use allaganeye_core::pipeline::metadata::{
+    build_brightness_samples, build_metadata_payload, MetadataBuildInput,
+    BRIGHTNESS_TIMELINE_TARGET_SAMPLES,
+};
+use allaganeye_core::pipeline::split_matches::DEFAULT_MIN_GAP_SECS;
 use allaganeye_core::video::live_samples::{LiveSamplesPayload, LIVE_SAMPLES_SCHEMA_VERSION};
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 
 use crate::config::{
     derive_output_dir, resolve_effective_mode, validate_video_file, write_config_atomic,
     PluginConfig,
 };
-use crate::detector::{LiveDetectorConfig, LiveDetectorSnapshot, LiveDetectorWorker};
+use crate::detector::{
+    finalize_live_boundaries_with_trace, LiveDetectorConfig, LiveDetectorSnapshot,
+    LiveDetectorWorker, LiveRecordingData,
+};
 use crate::host::{
     resolve_bundled_tools, CliRunSpec, JobCancellation, ObsHost, Option3CutMetric, SystemObsHost,
 };
@@ -68,6 +82,10 @@ pub struct JobRecord {
     pub finished_at_ms: Option<u64>,
     #[serde(skip)]
     pub live_samples_path: Option<PathBuf>,
+    #[serde(skip)]
+    pub live_recording: Option<LiveRecordingData>,
+    #[serde(skip)]
+    pub used_live_metadata: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -95,7 +113,11 @@ pub struct StateSnapshot {
     pub recording_active: bool,
     pub current_session_id: Option<u64>,
     pub current_recording_path: Option<String>,
+    #[serde(default)]
+    pub active_route: Option<String>,
     pub live_match_count: usize,
+    pub live_in_frontline: bool,
+    pub live_scorebar_frames: u64,
     pub frames_received: u64,
     pub frames_dropped_channel: u64,
     pub last_obs_frames_dropped: u64,
@@ -124,7 +146,7 @@ struct ActiveSession {
     mode: String,
     detect_route: String,
     started_at_ms: u64,
-    live_worker: Option<LiveDetectorWorker>,
+    live_worker: Option<Arc<LiveDetectorWorker>>,
 }
 
 struct ActiveCut {
@@ -253,7 +275,7 @@ impl SessionManager {
 
     pub fn on_recording_start(&self, recording_path: &str) {
         let rec_path = PathBuf::from(recording_path);
-        if let Some(mut stale) = self
+        if let Some(stale) = self
             .ctx
             .shared
             .lock()
@@ -261,10 +283,9 @@ impl SessionManager {
             .active_session
             .take()
         {
-            let _ = stale
-                .live_worker
-                .take()
-                .map(LiveDetectorWorker::stop_and_take_result);
+            if let Some(worker) = stale.live_worker {
+                let _ = worker.stop_and_take_result();
+            }
         }
         let (session_id, cfg, effective_mode) = {
             let mut st = self.ctx.shared.lock().unwrap_or_else(|e| e.into_inner());
@@ -288,7 +309,7 @@ impl SessionManager {
                 min_blackout_duration_s: cfg.min_blackout_duration_s,
                 ..Default::default()
             };
-            Some(LiveDetectorWorker::spawn(det_cfg, move |boundary| {
+            Some(Arc::new(LiveDetectorWorker::spawn(det_cfg, move |boundary| {
                 if add_ch {
                     shared_cb
                         .lock()
@@ -321,7 +342,7 @@ impl SessionManager {
                         .active_cuts
                         .push(ActiveCut { cancel, handle });
                 }
-            }))
+            })))
         } else {
             None
         };
@@ -349,13 +370,14 @@ impl SessionManager {
             st.active_session.take()
         };
         let stopped_at_ms = now_ms();
-        let (session_id, final_path, mode, route, started_at_ms, snap, trace) =
-            if let Some(mut s) = active {
-                let (snap, trace) = s
+        let stopped_at_iso = iso_utc_now();
+        let (session_id, final_path, mode, route, started_at_ms, snap, mut live_data) =
+            if let Some(s) = active {
+                let (snap, mut live_data) = s
                     .live_worker
-                    .take()
-                    .map(LiveDetectorWorker::stop_and_take_result)
+                    .map(|w| w.stop_and_take_result())
                     .unwrap_or_default();
+                live_data.stopped_at_iso = stopped_at_iso;
                 let p = if recording_path.is_empty() {
                     s.recording_path.to_string_lossy().into_owned()
                 } else {
@@ -368,7 +390,7 @@ impl SessionManager {
                     s.detect_route,
                     s.started_at_ms,
                     snap,
-                    trace,
+                    live_data,
                 )
             } else {
                 let cfg = self
@@ -385,7 +407,10 @@ impl SessionManager {
                     cfg.detect_route,
                     stopped_at_ms,
                     LiveDetectorSnapshot::default(),
-                    Vec::new(),
+                    LiveRecordingData {
+                        stopped_at_iso,
+                        ..Default::default()
+                    },
                 )
             };
         let mut st = self.ctx.shared.lock().unwrap_or_else(|e| e.into_inner());
@@ -399,8 +424,10 @@ impl SessionManager {
                 &route,
                 &cfg,
             );
-            if route == "standard" && !trace.is_empty() {
-                job.live_samples_path = write_live_samples_temp(job.job_id, &trace);
+            if route == "standard" && !live_data.brightness_trace.is_empty() {
+                job.live_samples_path =
+                    write_live_samples_temp(job.job_id, &live_data.brightness_trace);
+                job.live_recording = Some(std::mem::take(&mut live_data));
             }
             st.job_cancels
                 .insert(job.job_id, Arc::new(JobCancellation::new()));
@@ -422,19 +449,17 @@ impl SessionManager {
         self.ctx.cv.notify_all();
     }
 
-    pub fn push_frame_y800(
-        &self,
-        data: &[u8],
-        width: usize,
-        height: usize,
-        linesize: usize,
-        ts_ns: u64,
-    ) -> bool {
-        let st = self.ctx.shared.lock().unwrap_or_else(|e| e.into_inner());
-        st.active_session
-            .as_ref()
-            .and_then(|s| s.live_worker.as_ref())
-            .is_some_and(|w| w.try_push_y800(data, width, height, linesize, ts_ns))
+    fn active_live_worker(&self) -> Option<Arc<LiveDetectorWorker>> {
+        let st = self.ctx.shared.try_lock().ok()?;
+        st.active_session.as_ref()?.live_worker.as_ref().map(Arc::clone)
+    }
+
+    pub fn push_frame_y800(&self, data: &[u8], width: usize, height: usize, linesize: usize, ts_ns: u64) -> bool {
+        self.active_live_worker().is_some_and(|w| w.try_push_y800(data, width, height, linesize, ts_ns))
+    }
+
+    pub fn push_scorebar_rgba(&self, data: &[u8], width: usize, height: usize, linesize: usize, ts_ns: u64) -> bool {
+        self.active_live_worker().is_some_and(|w| w.try_push_scorebar_rgba(data, width, height, linesize, ts_ns))
     }
 
     pub fn record_callback_us(&self, elapsed_us: u64) {
@@ -477,6 +502,7 @@ impl SessionManager {
                     j.status = JobStatus::Cancelled;
                     j.phase = "cancelled".to_string();
                     j.finished_at_ms = Some(now_ms());
+                    j.live_recording = None;
                     cleanup_temp_file(&mut j.live_samples_path);
                 }
             }
@@ -512,15 +538,18 @@ impl SessionManager {
     pub fn get_state_json(&self) -> String {
         let st = self.ctx.shared.lock().unwrap_or_else(|e| e.into_inner());
         let tools = self.ctx.host.tools();
-        let (sid, spath, lmc, fr, fd) =
+        let (sid, spath, aroute, lmc, in_fl, sb_frames, fr, fd) =
             st.active_session
                 .as_ref()
-                .map_or((None, None, 0, 0, 0), |s| {
-                    let snap = s.live_worker.as_ref().map(LiveDetectorWorker::snapshot);
+                .map_or((None, None, None, 0, false, 0, 0, 0), |s| {
+                    let snap = s.live_worker.as_deref().map(LiveDetectorWorker::snapshot);
                     (
                         Some(s.session_id),
                         Some(s.recording_path.to_string_lossy().into_owned()),
+                        Some(s.detect_route.clone()),
                         snap.as_ref().map_or(0, |x| x.matches.len()),
+                        snap.as_ref().is_some_and(|x| x.in_frontline),
+                        snap.as_ref().map_or(0, |x| x.scorebar_frames_processed),
                         snap.as_ref().map_or(0, |x| x.frames_received),
                         snap.as_ref().map_or(0, |x| x.frames_dropped_channel),
                     )
@@ -529,7 +558,10 @@ impl SessionManager {
             recording_active: st.recording_active,
             current_session_id: sid,
             current_recording_path: spath,
+            active_route: aroute,
             live_match_count: lmc,
+            live_in_frontline: in_fl,
+            live_scorebar_frames: sb_frames,
             frames_received: fr,
             frames_dropped_channel: fd,
             last_obs_frames_dropped: st.last_obs_frames_dropped,
@@ -566,6 +598,7 @@ impl Drop for SessionManager {
             let mut st = self.ctx.shared.lock().unwrap_or_else(|e| e.into_inner());
             st.shutdown = true;
             for j in &mut st.jobs {
+                j.live_recording = None;
                 cleanup_temp_file(&mut j.live_samples_path);
             }
             (
@@ -573,11 +606,10 @@ impl Drop for SessionManager {
                 std::mem::take(&mut st.active_cuts),
             )
         };
-        if let Some(mut s) = stale_session {
-            let _ = s
-                .live_worker
-                .take()
-                .map(LiveDetectorWorker::stop_and_take_result);
+        if let Some(s) = stale_session {
+            if let Some(worker) = s.live_worker {
+                let _ = worker.stop_and_take_result();
+            }
         }
         self.ctx.cv.notify_all();
         if let Some(j) = self.dispatcher.take() {
@@ -733,6 +765,120 @@ fn run_minimap_stage(
     MinimapStageResult::Done(step_t0.elapsed().as_millis() as u64)
 }
 
+fn mark_indicators_failed(metadata_path: &Path) {
+    let Ok(raw) = fs::read_to_string(metadata_path) else {
+        return;
+    };
+    let Ok(mut doc) = serde_json::from_str::<Value>(&raw) else {
+        return;
+    };
+    let Some(obj) = doc.as_object_mut() else {
+        return;
+    };
+    obj.insert("indicator_status".into(), json!("failed"));
+    let warnings = obj.entry("warnings").or_insert_with(|| json!([]));
+    if let Some(arr) = warnings.as_array_mut() {
+        let exists = arr
+            .iter()
+            .any(|w| w.get("code").and_then(Value::as_str) == Some("indicators_failed"));
+        if !exists {
+            arr.push(json!({
+                "code": "indicators_failed",
+                "message_en": default_warning_message("indicators_failed"),
+                "severity": "warn",
+            }));
+        }
+    }
+    let _ = write_metadata_atomic(metadata_path, &doc);
+}
+
+fn try_write_live_metadata(
+    ctx: &DispatchCtx,
+    job: &JobRecord,
+    cfg: &PluginConfig,
+    out_dir: &Path,
+    metadata_path: &Path,
+    cancel: &JobCancellation,
+) -> Option<usize> {
+    let detect_started_at = iso_utc_now();
+    let live = job.live_recording.as_ref()?;
+    let probe = ctx.host.probe_video(Path::new(&job.video_path)).ok()?;
+    if cancel.is_cancelled() || is_shutdown(ctx) {
+        return None;
+    }
+    if !probe.duration.is_finite() || probe.duration <= 0.0 || !probe.fps.is_finite() || probe.fps <= 0.0 {
+        return None;
+    }
+    let det_cfg = LiveDetectorConfig {
+        min_match_duration_s: cfg.min_match_duration_s,
+        min_blackout_duration_s: cfg.min_blackout_duration_s,
+        ..Default::default()
+    };
+    let finalized = finalize_live_boundaries_with_trace(
+        &live.brightness_trace,
+        &live.scorebar_trace,
+        probe.duration,
+        &det_cfg,
+    )?;
+    let (active_boundaries, post_match_boundaries) = partition_post_match(&finalized.boundaries);
+    let placeholder_paths: Vec<PathBuf> = (0..active_boundaries.len())
+        .map(|i| PathBuf::from(format!("match_{:03}.mp4", i + 1)))
+        .collect();
+    let gaps = find_gaps(&finalized.boundaries, DEFAULT_MIN_GAP_SECS);
+    let system_info = ctx.host.system_info();
+    let brightness_samples =
+        build_brightness_samples(&finalized.cleaned_brightness, BRIGHTNESS_TIMELINE_TARGET_SAMPLES)
+            .filter(|bs| bs.interval_s > 0.0);
+    let effective_interval = finalized.sample_interval_s;
+    let split_cfg = SplitConfig {
+        output_dir: out_dir.to_path_buf(),
+        sample_interval: effective_interval,
+        blackout_threshold: det_cfg.blackout_threshold,
+        min_match_duration: cfg.min_match_duration_s,
+        min_blackout_duration: cfg.min_blackout_duration_s,
+        ..SplitConfig::default()
+    };
+    let warnings = build_warnings();
+    let capture_regions = json!({
+        "coarse": { "x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0, "confidence": 1.0, "source": "fallback" },
+        "segments": [],
+        "fallback_reason": null,
+    });
+    let detect_completed_at = iso_utc_now();
+    let detected_at = if live.stopped_at_iso.is_empty() {
+        detect_completed_at.clone()
+    } else {
+        live.stopped_at_iso.clone()
+    };
+    let mut payload = build_metadata_payload(&MetadataBuildInput {
+        video_path: Path::new(&job.video_path),
+        source_duration: probe.duration,
+        source_fps: probe.fps,
+        detected_at: &detected_at,
+        detection_started_at: &detect_started_at,
+        detection_completed_at: &detect_completed_at,
+        effective_interval,
+        config: &split_cfg,
+        boundaries: &active_boundaries,
+        post_match_boundaries: &post_match_boundaries,
+        output_files: &placeholder_paths,
+        gaps: &gaps,
+        system_info: &system_info,
+        brightness_samples: brightness_samples.as_ref(),
+        masked_fallback_used: false,
+        warnings: Some(&warnings),
+        capture_regions: Some(&capture_regions),
+        cwd_override: None,
+    })
+    .ok()?;
+    payload.insert("indicator_status".into(), json!("skipped"));
+    if cancel.is_cancelled() || is_shutdown(ctx) {
+        return None;
+    }
+    write_metadata_atomic(metadata_path, &Value::Object(payload)).ok()?;
+    Some(active_boundaries.len())
+}
+
 fn execute_job(
     ctx: &DispatchCtx,
     mut job: JobRecord,
@@ -752,6 +898,7 @@ fn execute_job(
             t0,
         );
     }
+    let mut final_error: Option<String> = None;
     let stages = [
         (JobStage::DetectDone, "detecting", 0, 50, true),
         (JobStage::ExportDone, "exporting", 50, 85, true),
@@ -791,16 +938,98 @@ fn execute_job(
                 }
             }
         }
+        if target == JobStage::DetectDone
+            && job.detect_route == "standard"
+            && job.live_recording.is_some()
+        {
+            update_job(ctx, job.job_id, |j| {
+                j.phase = phase.to_string();
+                j.progress_pct = j.progress_pct.max(p0);
+            });
+            let step_t0 = Instant::now();
+            let written = try_write_live_metadata(ctx, &job, &cfg, &out_dir, &metadata_path, &cancel);
+            if cancel.is_cancelled() || is_shutdown(ctx) {
+                return finish_job(ctx, job.job_id, JobStatus::Cancelled, "cancelled", None, t0);
+            }
+            if let Some(mc) = written {
+                let elapsed = step_t0.elapsed().as_millis() as u64;
+                job.completed_stage = target;
+                job.used_live_metadata = true;
+                job.live_recording = None;
+                update_job(ctx, job.job_id, |j| {
+                    j.completed_stage = target;
+                    j.progress_pct = p1;
+                    j.detect_ms = Some(elapsed);
+                    j.match_count = mc;
+                    j.used_live_metadata = true;
+                    j.live_recording = None;
+                    cleanup_temp_file(&mut j.live_samples_path);
+                });
+                continue;
+            }
+        }
+        let mut step_p0 = p0;
+        if target == JobStage::ClipsDone && job.used_live_metadata {
+            update_job(ctx, job.job_id, |j| {
+                j.phase = phase.to_string();
+                j.progress_pct = j.progress_pct.max(p0);
+            });
+            let ind_mid = p0 + (p1.saturating_sub(p0)) / 2;
+            let ind_spec = CliRunSpec {
+                args: vec![
+                    OsString::from("indicators"),
+                    metadata_path.as_os_str().to_os_string(),
+                    OsString::from("--json"),
+                ],
+                phase: phase.to_string(),
+                pct_start: p0,
+                pct_end: ind_mid,
+            };
+            let ind_res = ctx.host.run_cli_step(&ind_spec, &cancel, &mut |pct| {
+                update_job(ctx, job.job_id, |j| {
+                    j.progress_pct = j.progress_pct.max(pct)
+                });
+            });
+            if cancel.is_cancelled() || is_shutdown(ctx) {
+                return finish_job(ctx, job.job_id, JobStatus::Cancelled, "cancelled", None, t0);
+            }
+            match ind_res {
+                Ok(o) if o.exit_code == 0 => {
+                    job.used_live_metadata = false;
+                    update_job(ctx, job.job_id, |j| j.used_live_metadata = false);
+                    if is_recording_active(ctx) {
+                        return defer_job(ctx, job.job_id);
+                    }
+                    step_p0 = ind_mid;
+                }
+                other => {
+                    let msg = match other {
+                        Ok(o) => format!("indicators failed with exit code {}", o.exit_code),
+                        Err(err) => format!("indicators failed: {err}"),
+                    };
+                    mark_indicators_failed(&metadata_path);
+                    final_error = Some(msg);
+                    job.used_live_metadata = false;
+                    job.completed_stage = target;
+                    update_job(ctx, job.job_id, |j| {
+                        j.used_live_metadata = false;
+                        j.completed_stage = target;
+                        j.progress_pct = p1;
+                    });
+                    continue;
+                }
+            }
+        }
         let args = build_stage_args(target, &job, &cfg, &out_dir, &metadata_path);
         update_job(ctx, job.job_id, |j| {
             j.phase = phase.to_string();
-            j.progress_pct = j.progress_pct.max(p0);
+            j.progress_pct = j.progress_pct.max(step_p0);
         });
         let step_t0 = Instant::now();
         let spec = CliRunSpec {
             args,
             phase: phase.to_string(),
-            pct_start: p0,
+            pct_start: step_p0,
             pct_end: p1,
         };
         let res = ctx.host.run_cli_step(&spec, &cancel, &mut |pct| {
@@ -823,6 +1052,7 @@ fn execute_job(
                         JobStage::DetectDone => {
                             j.detect_ms = Some(elapsed);
                             j.match_count = mc.unwrap_or(0);
+                            j.live_recording = None;
                             cleanup_temp_file(&mut j.live_samples_path);
                         }
                         JobStage::ExportDone => j.export_ms = Some(elapsed),
@@ -851,7 +1081,14 @@ fn execute_job(
             }
         }
     }
-    finish_job(ctx, job.job_id, JobStatus::Completed, "completed", None, t0);
+    finish_job(
+        ctx,
+        job.job_id,
+        JobStatus::Completed,
+        "completed",
+        final_error,
+        t0,
+    );
 }
 
 fn build_stage_args(
@@ -945,6 +1182,8 @@ fn make_job(
         enqueued_at_ms: now_ms(),
         finished_at_ms: None,
         live_samples_path: None,
+        live_recording: None,
+        used_live_metadata: false,
     }
 }
 
@@ -986,6 +1225,7 @@ fn finish_job(
         }
         j.total_ms = Some(t0.elapsed().as_millis() as u64);
         j.finished_at_ms = Some(now_ms());
+        j.live_recording = None;
         cleanup_temp_file(&mut j.live_samples_path);
     }
     st.job_cancels.remove(&job_id);
