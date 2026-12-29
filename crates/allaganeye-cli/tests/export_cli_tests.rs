@@ -8,9 +8,11 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::AtomicBool;
 
 use allaganeye_cli::commands::export::{
-    load_metadata_json, parse_indexes_csv, run_export_with_runner, ExportOptions,
+    load_metadata_json, parse_indexes_csv, resolve_encoder_slots_from_metadata_with,
+    run_export_with_runner, ExportOptions,
 };
 use allaganeye_core::error::AllaganEyeError;
+use allaganeye_core::export::encoder::H264Encoder;
 use allaganeye_core::export::pool::ExportMatch;
 use allaganeye_core::export::schema::{ExportError, ExportSummary, ProgressEvent};
 use allaganeye_core::ffmpeg_path::find_ffmpeg;
@@ -599,4 +601,81 @@ fn export_wire_protocol_end_to_end_with_real_ffmpeg() {
         assert!(ev["duration_ms"].as_u64().is_some());
         assert!(!ev["encoder_used"].as_str().unwrap().is_empty());
     }
+}
+
+#[test]
+fn resolve_encoder_slots_probes_only_when_system_info_absent_and_h264() {
+    use std::cell::Cell;
+    use serde_json::Map;
+
+    let absent = Map::new();
+    let vendor_calls = Cell::new(0usize);
+    let gpu_calls = Cell::new(0usize);
+    let slots = resolve_encoder_slots_from_metadata_with(
+        &absent,
+        "h264",
+        None,
+        || {
+            vendor_calls.set(vendor_calls.get() + 1);
+            vec!["nvidia".into()]
+        },
+        || {
+            gpu_calls.set(gpu_calls.get() + 1);
+            vec!["NVIDIA GeForce RTX 4090".into()]
+        },
+    );
+    assert_eq!((vendor_calls.get(), gpu_calls.get()), (1, 1));
+    assert!(!slots.is_empty());
+    assert_eq!(slots[0].encoder_kind, H264Encoder::Nvenc);
+
+    // null system_info also probes, and skips GPU model probe when vendors are empty.
+    let mut null_sys = Map::new();
+    null_sys.insert("system_info".into(), Value::Null);
+    let v_null = Cell::new(0usize);
+    let g_null = Cell::new(0usize);
+    let sw_slots = resolve_encoder_slots_from_metadata_with(
+        &null_sys,
+        "h264",
+        None,
+        || {
+            v_null.set(v_null.get() + 1);
+            vec![]
+        },
+        || {
+            g_null.set(g_null.get() + 1);
+            vec!["unused".into()]
+        },
+    );
+    assert_eq!((v_null.get(), g_null.get()), (1, 0));
+    assert_eq!(sw_slots.len(), 1);
+    assert_eq!(sw_slots[0].encoder_kind, H264Encoder::Libx264);
+
+    // Explicit empty, empty-object, and non-object system_info do NOT probe (CPU-only fallback).
+    for sys_val in [
+        json!({"gpu_vendors_available": [], "vendor_preference": ["nvidia"], "gpu": []}),
+        json!({}),
+        json!("junk"),
+    ] {
+        let mut present = Map::new();
+        present.insert("system_info".into(), sys_val);
+        let cpu_slots = resolve_encoder_slots_from_metadata_with(
+            &present,
+            "h264",
+            None,
+            || panic!("must not probe when system_info is present"),
+            || panic!("must not probe when system_info is present"),
+        );
+        assert_eq!(cpu_slots.len(), 1);
+        assert_eq!(cpu_slots[0].encoder_kind, H264Encoder::Libx264);
+    }
+
+    // codec=copy never probes even when system_info is absent.
+    let copy_slots = resolve_encoder_slots_from_metadata_with(
+        &absent,
+        "copy",
+        None,
+        || panic!("must not probe for codec=copy"),
+        || panic!("must not probe for codec=copy"),
+    );
+    assert_eq!(copy_slots.len(), 1);
 }

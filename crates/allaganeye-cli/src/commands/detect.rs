@@ -397,12 +397,16 @@ pub fn run_detect_with_hooks<W1: Write + Send, W2: Write + Send>(
             gpu_vendor: gpu_vendor.as_deref(),
             live_samples: validated_live.as_deref(),
         };
+        let effective_detect_hooks = DetectHooks {
+            cancel: hooks.detect_hooks.cancel.or(stop),
+            ..hooks.detect_hooks
+        };
         let det = match &mut sink {
             DetectSink::Json(em) => run_detection_with_emitter(
                 &run_input,
                 stats.as_mut(),
                 hooks.detect_override,
-                &hooks.detect_hooks,
+                &effective_detect_hooks,
                 em,
             )?,
             DetectSink::Text(_) => {
@@ -411,7 +415,7 @@ pub fn run_detect_with_hooks<W1: Write + Send, W2: Write + Send>(
                     &run_input,
                     stats.as_mut(),
                     hooks.detect_override,
-                    &hooks.detect_hooks,
+                    &effective_detect_hooks,
                     &mut split_out,
                 )?
             }

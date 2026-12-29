@@ -57,7 +57,7 @@ QString phaseLabelJa(const QString &phase, const QString &status) {
     return QStringLiteral("試合分割中");
   }
   if (phase == QStringLiteral("minimap")) {
-    return QStringLiteral("ミニマップ検出中");
+    return QStringLiteral("ミニマップ処理中");
   }
   if (phase == QStringLiteral("clips")) {
     return QStringLiteral("ハイライト作成中");
@@ -167,7 +167,7 @@ void AllaganEyeDock::buildUi() {
   clipsRow->addWidget(clipsTopSpin_);
   form->addRow(clipsRow);
 
-  autoMinimapCheck_ = new QCheckBox(QStringLiteral("ミニマップ自動提案も実行する"), settingsBox_);
+  autoMinimapCheck_ = new QCheckBox(QStringLiteral("ミニマップも自動で切り抜く"), settingsBox_);
   connect(autoMinimapCheck_, &QCheckBox::toggled, this, &AllaganEyeDock::onConfigChanged);
   form->addRow(autoMinimapCheck_);
 

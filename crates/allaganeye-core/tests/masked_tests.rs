@@ -285,6 +285,7 @@ fn detect_masked_fallback_full_pipeline_and_gpu_fallback() {
         gpu_scanner: Some(&gpu_fail),
         cpu_scanner: Some(&cpu_scan),
         scorebar_localizer: None,
+        cancel: None,
     };
     let mut stats = DetectionStats::default();
     let (segs, resolved_reg) =

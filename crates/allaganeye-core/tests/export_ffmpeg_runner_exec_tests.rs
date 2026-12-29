@@ -471,8 +471,8 @@ fn three_tier_fallback_ladder_for_filtered_and_unfiltered_encoders() {
         let cancel = AtomicBool::new(false);
         let mut progress = |_: f64, _: &str| {};
         let mut fallbacks = Vec::new();
-        let mut fb_cb = |f: H264Encoder, t: H264Encoder, m: &str| {
-            fallbacks.push((f, t, m.to_string()));
+        let mut fb_cb = |f: &str, t: &str, m: &str| {
+            fallbacks.push((f.to_string(), t.to_string(), m.to_string()));
         };
         let mut captured: Vec<Vec<String>> = Vec::new();
         let mut step = 0;
@@ -531,8 +531,8 @@ fn three_tier_fallback_ladder_for_filtered_and_unfiltered_encoders() {
         let cancel = AtomicBool::new(false);
         let mut progress = |_: f64, _: &str| {};
         let mut fallbacks = Vec::new();
-        let mut fb_cb = |f: H264Encoder, t: H264Encoder, m: &str| {
-            fallbacks.push((f, t, m.to_string()));
+        let mut fb_cb = |f: &str, t: &str, m: &str| {
+            fallbacks.push((f.to_string(), t.to_string(), m.to_string()));
         };
         let mut captured: Vec<Vec<String>> = Vec::new();
         let mut step = 0;
@@ -572,8 +572,8 @@ fn three_tier_fallback_ladder_for_filtered_and_unfiltered_encoders() {
         assert_eq!(res.encoder_used, "libx264");
         assert_eq!(res.fallback_from.as_deref(), Some("h264_nvenc"));
         assert_eq!(fallbacks.len(), 1);
-        assert_eq!(fallbacks[0].0, H264Encoder::Nvenc);
-        assert_eq!(fallbacks[0].1, H264Encoder::Libx264);
+        assert_eq!(fallbacks[0].0, "h264_nvenc");
+        assert_eq!(fallbacks[0].1, "libx264");
         assert!(fallbacks[0].2.contains("NVENC init failed"));
     }
 

@@ -18,6 +18,13 @@ use crate::export::encoder::H264Encoder;
 use crate::export::paths::{display_io_error, os_path, utf16_units};
 use crate::export::schema::{ExportError, ExportResult};
 use crate::ffmpeg_path::find_ffmpeg;
+use crate::video::gpu_detector::configure_parent_death_signal;
+
+/// Software H.264 fallback codec used when GPL `libx264` is absent (e.g. BtbN LGPLv3 builds).
+pub const LIBOPENH264_CODEC: &str = "libopenh264";
+/// Quality/rate-control arguments for `libopenh264` (`-crf` and `-preset` are unsupported).
+pub const LIBOPENH264_QUALITY_ARGS: &[&str] =
+    &["-pix_fmt", "yuv420p", "-rc_mode", "quality", "-b:v", "8M"];
 
 /// Maximum queued stderr lines from the reader thread (ring buffer evicts oldest on flood, P2-40).
 pub const STDERR_QUEUE_MAX: usize = 4096;
@@ -120,6 +127,39 @@ pub struct FfmpegArgsParams<'a> {
     pub encoder: H264Encoder,
     pub video_filter: Option<&'a str>,
     pub force_software_decode: bool,
+}
+
+/// True iff `stderr_text` reports that `libx264` is not compiled into the active `ffmpeg`.
+pub fn is_libx264_unavailable(stderr_text: &str) -> bool {
+    let lower = stderr_text.to_lowercase();
+    lower.contains("unknown encoder 'libx264'") || lower.contains("encoder 'libx264' not found")
+}
+
+/// Construct FFmpeg argv for software H.264 encoding via `libopenh264` (no `-hwaccel` / `-crf`).
+pub fn build_libopenh264_ffmpeg_args(params: &FfmpegArgsParams<'_>) -> Vec<OsString> {
+    let mut args: Vec<OsString> = vec![
+        params.ffmpeg.to_os_string(),
+        "-hide_banner".into(),
+        "-loglevel".into(),
+        "info".into(),
+        "-progress".into(),
+        "pipe:2".into(),
+        "-y".into(),
+        "-ss".into(),
+        format!("{:.3}", params.start).into(),
+        "-to".into(),
+        format!("{:.3}", params.end).into(),
+        "-i".into(),
+        os_path(params.video).into_os_string(),
+    ];
+    if let Some(vf) = params.video_filter {
+        args.extend(["-vf".into(), vf.into()]);
+    }
+    args.extend(["-c:v".into(), LIBOPENH264_CODEC.into()]);
+    args.extend(LIBOPENH264_QUALITY_ARGS.iter().map(OsString::from));
+    args.extend(["-c:a".into(), "copy".into()]);
+    args.push(os_path(params.output).into_os_string());
+    args
 }
 
 /// Construct the FFmpeg argv list preserving OS-native path encoding (`OsString` / `\\?\`).
@@ -754,8 +794,8 @@ pub struct AttemptOutcome {
 
 /// Progress callback `(percent, stage)`.
 pub type ProgressCb<'a> = dyn FnMut(f64, &str) + 'a;
-/// Fallback notification callback `(from_encoder, to_encoder, message)`.
-pub type FallbackCb<'a> = dyn FnMut(H264Encoder, H264Encoder, &str) + 'a;
+/// Fallback notification callback `(from_codec, to_codec, message)`.
+pub type FallbackCb<'a> = dyn FnMut(&str, &str, &str) + 'a;
 /// Temporary partial-file creation callback invoked immediately after exclusive reservation.
 pub type PartialCreatedCb<'a> = dyn FnMut(&Path) + 'a;
 
@@ -847,6 +887,7 @@ pub fn run_single_attempt_in_dir(
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(win_ffi::CREATE_NO_WINDOW);
     }
+    configure_parent_death_signal(&mut cmd);
 
     let mut child = cmd.spawn().map_err(|err| {
         ExportError::new(
@@ -988,6 +1029,7 @@ where
         return Err(err);
     }
     let (duration, started) = (req.end - req.start, Instant::now());
+    let mut fallback_cb = fallback_cb;
     let args_for = |encoder: H264Encoder, force_software_decode: bool| {
         build_ffmpeg_args(&FfmpegArgsParams {
             ffmpeg: ffmpeg_bin, video: req.video, start: req.start, end: req.end,
@@ -995,15 +1037,74 @@ where
             force_software_decode,
         })
     };
+    let openh264_args = || {
+        build_libopenh264_ffmpeg_args(&FfmpegArgsParams {
+            ffmpeg: ffmpeg_bin, video: req.video, start: req.start, end: req.end,
+            output: partial, codec: req.codec, encoder: H264Encoder::Libx264,
+            video_filter: req.video_filter, force_software_decode: true,
+        })
+    };
     let result_for = |encoder_used: String, fallback_from: Option<String>| ExportResult {
         match_index: 0, output_path: partial.to_path_buf(),
         duration_ms: started.elapsed().as_millis() as u64, encoder_used, fallback_from,
+    };
+    let retry_openh264 = |fallback_from: &str,
+                          original_stderr: &str,
+                          runner: &mut F,
+                          progress_cb: &mut P,
+                          fallback_cb: &mut Option<&mut FallbackCb<'_>>|
+     -> Result<ExportResult, ExportError> {
+        if let Some(cb) = fallback_cb.as_deref_mut() {
+            cb(
+                fallback_from,
+                LIBOPENH264_CODEC,
+                "libx264 unavailable; retrying with libopenh264",
+            );
+        }
+        let retry = invoke_and_check_cancel(
+            runner,
+            &openh264_args(),
+            duration,
+            progress_cb,
+            cancel_flag,
+            partial,
+        )?;
+        if retry.returncode == 0 {
+            return Ok(result_for(
+                LIBOPENH264_CODEC.to_string(),
+                Some(fallback_from.to_string()),
+            ));
+        }
+        unlink_partial(partial);
+        Err(ExportError::new(
+            "ffmpeg.exit_failed",
+            format!(
+                "libopenh264 retry after unavailable libx264 exited with {}: {} (original: {})",
+                retry.returncode,
+                retry.stderr_tail.trim(),
+                original_stderr.trim(),
+            ),
+            Some("Check ffmpeg/codec installation or verify the input video."),
+        ))
     };
 
     let mut outcome = invoke_and_check_cancel(runner, &args_for(req.encoder, false), duration, progress_cb, cancel_flag, partial)?;
     if outcome.returncode == 0 {
         let used = if req.codec == "copy" { "copy" } else { req.encoder.as_ffmpeg_codec() };
         return Ok(result_for(used.to_string(), None));
+    }
+    // Direct software path on LGPL builds without libx264 -> retry with libopenh264.
+    if req.codec == "h264"
+        && req.encoder == H264Encoder::Libx264
+        && is_libx264_unavailable(&outcome.stderr_tail)
+    {
+        return retry_openh264(
+            H264Encoder::Libx264.as_ffmpeg_codec(),
+            &outcome.stderr_tail,
+            runner,
+            progress_cb,
+            &mut fallback_cb,
+        );
     }
     // #899 Tier 2: filtered NVENC NVDEC decode-stage failure -> silent software decode + NVENC retry.
     if req.codec == "h264" && req.encoder == H264Encoder::Nvenc && req.video_filter.is_some() && is_nvenc_decode_stage_failure(&outcome.stderr_tail) {
@@ -1014,12 +1115,25 @@ where
     }
     // Tier 3: GPU encoder init failure -> libx264 retry (overwriting `partial` in place via `-y`).
     if req.codec == "h264" && req.encoder != H264Encoder::Libx264 && is_gpu_encoder_failure(&outcome.stderr_tail, req.encoder) {
-        if let Some(cb) = fallback_cb {
-            cb(req.encoder, H264Encoder::Libx264, &format!("{} init failed; retrying with libx264", req.encoder.display_label()));
+        if let Some(cb) = fallback_cb.as_deref_mut() {
+            cb(
+                req.encoder.as_ffmpeg_codec(),
+                H264Encoder::Libx264.as_ffmpeg_codec(),
+                &format!("{} init failed; retrying with libx264", req.encoder.display_label()),
+            );
         }
         let retry = invoke_and_check_cancel(runner, &args_for(H264Encoder::Libx264, false), duration, progress_cb, cancel_flag, partial)?;
         if retry.returncode == 0 {
             return Ok(result_for(H264Encoder::Libx264.as_ffmpeg_codec().to_string(), Some(req.encoder.as_ffmpeg_codec().to_string())));
+        }
+        if is_libx264_unavailable(&retry.stderr_tail) {
+            return retry_openh264(
+                req.encoder.as_ffmpeg_codec(),
+                &retry.stderr_tail,
+                runner,
+                progress_cb,
+                &mut fallback_cb,
+            );
         }
         unlink_partial(partial);
         return Err(ExportError::new("ffmpeg.exit_failed", format!("libx264 retry exited with {}: {}", retry.returncode, retry.stderr_tail.trim()), Some("Check ffmpeg/codec installation or verify the input video.")));

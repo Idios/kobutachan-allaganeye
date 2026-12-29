@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use crate::error::{AllaganEyeError, Result};
-use crate::export::encoder::{EncoderSlot, H264Encoder};
+use crate::export::encoder::EncoderSlot;
 use crate::export::ffmpeg_runner::{
     file_identity, run_export_attempt_with_hook, ExportAttemptRequest, FallbackCb,
     PartialCreatedCb, ProgressCb,
@@ -461,13 +461,8 @@ where
                         let mut on_progress = |percent: f64, stage: &str| {
                             cb_ref(ProgressEvent::progress(m.index, percent, stage));
                         };
-                        let mut on_fallback = |src: H264Encoder, dst: H264Encoder, msg: &str| {
-                            cb_ref(ProgressEvent::fallback(
-                                m.index,
-                                src.as_ffmpeg_codec(),
-                                dst.as_ffmpeg_codec(),
-                                msg,
-                            ));
+                        let mut on_fallback = |src: &str, dst: &str, msg: &str| {
+                            cb_ref(ProgressEvent::fallback(m.index, src, dst, msg));
                         };
                         let mut on_partial = |partial_path: &Path| {
                             cb_ref(ProgressEvent::partial(m.index, partial_path));

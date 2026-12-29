@@ -144,7 +144,7 @@ fn runs_n_workers_in_parallel_and_emits_events() {
             progress(50.0, "encoding");
             if req.start == 0.0 {
                 if let Some(fb) = fallback {
-                    fb(H264Encoder::Nvenc, H264Encoder::Libx264, "nvenc failed");
+                    fb("h264_nvenc", "libx264", "nvenc failed");
                 }
             }
             std::thread::sleep(Duration::from_millis(40));

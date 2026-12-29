@@ -10,7 +10,7 @@ use std::sync::{mpsc, Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::error::{truncate_stderr_tail, AllaganEyeError, Result};
+use crate::error::{truncate_stderr_tail, AllaganEyeError, ErrorKind, Result};
 use crate::export::paths::os_path;
 use crate::ffmpeg_path::find_ffmpeg;
 use crate::video::capture_region::CaptureRegion;
@@ -23,7 +23,73 @@ use crate::video::scorebar_eval::{SAMPLE_HEIGHT, SAMPLE_WIDTH};
 pub const TARGET_CHUNK_WALL_SECS: f64 = 90.0;
 pub const MAX_CHUNKS: usize = 32;
 pub const MAX_PARALLEL_CAP: usize = 16;
+pub const WSL2_MAX_PARALLEL_CAP: usize = 4;
 pub const VENDOR_PREFERENCE: &[&str] = &["nvidia", "amd", "intel"];
+const CANCEL_POLL_INTERVAL: Duration = Duration::from_millis(100);
+
+/// Return `true` when a Linux `/proc/version` string identifies a WSL2 kernel.
+pub fn is_wsl2_kernel_version(proc_version: &str) -> bool {
+    let lower = proc_version.to_ascii_lowercase();
+    lower.contains("microsoft") || lower.contains("wsl")
+}
+
+/// Return `true` when running inside WSL2 (always `false` on non-Linux hosts).
+pub fn running_on_wsl2() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        std::fs::read_to_string("/proc/version")
+            .ok()
+            .is_some_and(|v| is_wsl2_kernel_version(&v))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
+/// Kill child `ffmpeg` if the parent process (or spawning thread on Linux) exits.
+///
+/// Only attach this at same-thread spawn-and-wait sites; moving the `Child` to
+/// another thread would fire `SIGKILL` when the spawning thread returns.
+#[cfg(target_os = "linux")]
+pub(crate) fn configure_parent_death_signal(cmd: &mut Command) {
+    use std::os::unix::process::CommandExt;
+
+    extern "C" {
+        fn prctl(option: std::ffi::c_int, ...) -> std::ffi::c_int;
+        fn getppid() -> std::ffi::c_int;
+        fn _exit(status: std::ffi::c_int) -> !;
+    }
+
+    const PR_SET_PDEATHSIG: std::ffi::c_int = 1;
+    const SIGKILL: std::ffi::c_ulong = 9;
+    let parent_pid = std::process::id() as std::ffi::c_int;
+    // SAFETY: `pre_exec` runs between fork and exec in the child process;
+    // `prctl`, `getppid`, and `_exit` are async-signal-safe calls.
+    unsafe {
+        cmd.pre_exec(move || {
+            if prctl(
+                PR_SET_PDEATHSIG,
+                SIGKILL,
+                0 as std::ffi::c_ulong,
+                0 as std::ffi::c_ulong,
+                0 as std::ffi::c_ulong,
+            ) != 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            if getppid() != parent_pid {
+                _exit(128 + 9);
+            }
+            Ok(())
+        });
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn configure_parent_death_signal(cmd: &mut Command) {
+    let _ = cmd;
+}
 
 /// Map `(vendor, codec)` to the FFmpeg hardware decoder name.
 ///
@@ -161,13 +227,15 @@ pub struct GpuChunkPlan {
     pub total_expected: usize,
 }
 
-/// Partition `[0, duration)` into dynamically scaled chunks aligned with `generate_timestamps`.
-pub fn plan_gpu_chunks(
+/// Partition `[0, duration)` into dynamically scaled chunks with an explicit concurrency cap.
+pub fn plan_gpu_chunks_with_cap(
     duration: f64,
     sample_interval: f64,
     cpu_count: usize,
+    parallel_cap: usize,
 ) -> Result<GpuChunkPlan> {
-    let max_parallel = (if cpu_count == 0 { 4 } else { cpu_count }).min(MAX_PARALLEL_CAP);
+    let eff_cap = parallel_cap.clamp(1, MAX_PARALLEL_CAP);
+    let max_parallel = (if cpu_count == 0 { 4 } else { cpu_count }).min(eff_cap);
     let target_from_duration = if duration > 0.0 && duration.is_finite() {
         (duration / TARGET_CHUNK_WALL_SECS).ceil() as usize
     } else {
@@ -205,6 +273,15 @@ pub fn plan_gpu_chunks(
         reported_num_chunks,
         total_expected,
     })
+}
+
+/// Partition `[0, duration)` into dynamically scaled chunks aligned with `generate_timestamps`.
+pub fn plan_gpu_chunks(
+    duration: f64,
+    sample_interval: f64,
+    cpu_count: usize,
+) -> Result<GpuChunkPlan> {
+    plan_gpu_chunks_with_cap(duration, sample_interval, cpu_count, MAX_PARALLEL_CAP)
 }
 
 /// Compute chunk decode watchdog/wait deadline: `max(300, int(max(0, chunk_duration) * 2))`s.
@@ -304,12 +381,17 @@ pub fn build_gpu_chunk_args(
     args
 }
 
-/// Decode one GPU chunk using an explicit `ffmpeg` binary and optional deadline override.
-pub fn decode_chunk_with_bin_and_deadline(
+/// Decode one GPU chunk using an explicit `ffmpeg` binary, optional deadline override,
+/// and optional abort flag.
+pub fn decode_chunk_with_bin_and_cancel(
     params: &GpuChunkDecodeParams<'_>,
     ffmpeg_bin: &Path,
     deadline_override: Option<Duration>,
+    cancel_flag: Option<&AtomicBool>,
 ) -> Result<(Vec<(f64, f64)>, String)> {
+    if cancel_flag.is_some_and(|f| f.load(Ordering::Acquire)) {
+        return Err(AllaganEyeError::cancelled("GPU decode cancelled"));
+    }
     let (fps_num, fps_den) =
         resolve_fps_rational(params.source_fps_num, params.source_fps_den, params.source_fps)?;
     let args = build_gpu_chunk_args(params, fps_num, fps_den);
@@ -325,6 +407,7 @@ pub fn decode_chunk_with_bin_and_deadline(
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
+    configure_parent_death_signal(&mut cmd);
     let mut raw_child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -347,45 +430,78 @@ pub fn decode_chunk_with_bin_and_deadline(
     let stderr_handle = read_all_bytes(raw_child.stderr.take());
 
     let child: Arc<Mutex<Child>> = Arc::new(Mutex::new(raw_child));
-    let done = Arc::new((Mutex::new(false), Condvar::new()));
-    let watchdog_fired = Arc::new(AtomicBool::new(false));
-    let child_wd = Arc::clone(&child);
-    let done_wd = Arc::clone(&done);
-    let fired_wd = Arc::clone(&watchdog_fired);
-    let watchdog_handle = thread::spawn(move || {
-        let (lock, cvar) = &*done_wd;
-        let guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
-        let (guard, _) = cvar
-            .wait_timeout_while(guard, deadline, |finished| !*finished)
-            .unwrap_or_else(PoisonError::into_inner);
-        if !*guard {
-            fired_wd.store(true, Ordering::SeqCst);
-            let mut c = child_wd.lock().unwrap_or_else(PoisonError::into_inner);
-            let _ = c.kill();
+    let done = (Mutex::new(false), Condvar::new());
+    let watchdog_fired = AtomicBool::new(false);
+    let aborted_by_cancel = AtomicBool::new(false);
+
+    let (sample_res, exit_status, wait_timed_out) = thread::scope(|scope| {
+        let child_wd = Arc::clone(&child);
+        let done_wd = &done;
+        let fired_wd = &watchdog_fired;
+        let cancel_wd = &aborted_by_cancel;
+        let started_wd = Instant::now();
+        let watchdog_handle = scope.spawn(move || {
+            let (lock, cvar) = done_wd;
+            let mut guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
+            while !*guard {
+                if cancel_flag.is_some_and(|f| f.load(Ordering::Acquire)) {
+                    cancel_wd.store(true, Ordering::SeqCst);
+                    let mut c = child_wd.lock().unwrap_or_else(PoisonError::into_inner);
+                    let _ = c.kill();
+                    break;
+                }
+                let elapsed = started_wd.elapsed();
+                if elapsed >= deadline {
+                    fired_wd.store(true, Ordering::SeqCst);
+                    let mut c = child_wd.lock().unwrap_or_else(PoisonError::into_inner);
+                    let _ = c.kill();
+                    break;
+                }
+                let remaining = deadline.saturating_sub(elapsed);
+                let wait_for = if cancel_flag.is_some() {
+                    remaining.min(CANCEL_POLL_INTERVAL)
+                } else {
+                    remaining
+                };
+                let (next_guard, _) = cvar
+                    .wait_timeout(guard, wait_for)
+                    .unwrap_or_else(PoisonError::into_inner);
+                guard = next_guard;
+            }
+        });
+
+        let sample_res = sample_chunk_frames(
+            &mut stdout,
+            params.chunk_timestamps,
+            fps_num,
+            fps_den,
+            params.chunk_timestamps.len(),
+            params.is_tail_chunk,
+            &params.region,
+        );
+        drop(stdout);
+
+        let (exit_status, wait_timed_out) =
+            wait_with_deadline(&child, deadline, sample_res.is_err());
+        {
+            let (lock, cvar) = &done;
+            let mut guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
+            *guard = true;
+            cvar.notify_all();
         }
+        let _ = watchdog_handle.join();
+        (sample_res, exit_status, wait_timed_out)
     });
-
-    let sample_res = sample_chunk_frames(
-        &mut stdout,
-        params.chunk_timestamps,
-        fps_num,
-        fps_den,
-        params.chunk_timestamps.len(),
-        params.is_tail_chunk,
-        &params.region,
-    );
-    drop(stdout);
-
-    let (exit_status, wait_timed_out) = wait_with_deadline(&child, deadline, sample_res.is_err());
-    {
-        let (lock, cvar) = &*done;
-        let mut guard = lock.lock().unwrap_or_else(PoisonError::into_inner);
-        *guard = true;
-        cvar.notify_all();
-    }
-    let _ = watchdog_handle.join();
     let stderr_text = String::from_utf8_lossy(&stderr_handle.join().unwrap_or_default()).into_owned();
 
+    if aborted_by_cancel.load(Ordering::SeqCst)
+        || cancel_flag.is_some_and(|f| f.load(Ordering::Acquire))
+    {
+        return Err(AllaganEyeError::cancelled(format!(
+            "GPU decode v2 cancelled for chunk {}",
+            params.chunk_start
+        )));
+    }
     if watchdog_fired.load(Ordering::SeqCst) {
         return Err(AllaganEyeError::video_processing(format!(
             "GPU decode v2 watchdog timed out for chunk {}",
@@ -414,6 +530,15 @@ pub fn decode_chunk_with_bin_and_deadline(
                 .with_context("stderr_tail", truncate_stderr_tail(&stderr_text)))
         }
     }
+}
+
+/// Decode one GPU chunk using an explicit `ffmpeg` binary and optional deadline override.
+pub fn decode_chunk_with_bin_and_deadline(
+    params: &GpuChunkDecodeParams<'_>,
+    ffmpeg_bin: &Path,
+    deadline_override: Option<Duration>,
+) -> Result<(Vec<(f64, f64)>, String)> {
+    decode_chunk_with_bin_and_cancel(params, ffmpeg_bin, deadline_override, None)
 }
 
 pub(crate) fn wait_with_deadline(
@@ -505,19 +630,28 @@ pub struct GpuScanCallbacks<'a> {
     pub boundary_drop: Option<&'a mut dyn FnMut(usize, usize, usize)>,
 }
 
-/// Execute chunked parallel GPU scanning using an injected per-chunk runner.
-pub fn scan_gpu_with_runner<F>(
+fn scan_gpu_core<F>(
     options: &GpuScanOptions,
     callbacks: &mut GpuScanCallbacks<'_>,
+    external_cancel: Option<&AtomicBool>,
+    chunk_abort: &AtomicBool,
     chunk_runner: F,
 ) -> Result<Vec<(f64, f64)>>
 where
     F: Fn(&GpuChunkSpec) -> Result<(Vec<(f64, f64)>, String)> + Send + Sync,
 {
+    if external_cancel.is_some_and(|f| f.load(Ordering::Acquire)) {
+        return Err(AllaganEyeError::cancelled("GPU scan cancelled by user"));
+    }
     let cpu_count = options
         .cpu_count_override
         .unwrap_or_else(|| thread::available_parallelism().map(usize::from).unwrap_or(4));
-    let plan = plan_gpu_chunks(options.duration, options.sample_interval, cpu_count)?;
+    let cap = if options.cpu_count_override.is_none() && running_on_wsl2() {
+        WSL2_MAX_PARALLEL_CAP
+    } else {
+        MAX_PARALLEL_CAP
+    };
+    let plan = plan_gpu_chunks_with_cap(options.duration, options.sample_interval, cpu_count, cap)?;
     let lookup_vendor = options
         .vendor
         .as_deref()
@@ -535,7 +669,6 @@ where
     }
 
     let queue = Mutex::new(VecDeque::from(plan.chunks.clone()));
-    let cancelled = AtomicBool::new(false);
     let (tx, rx) = mpsc::channel();
     let worker_count = plan.max_parallel.min(plan.chunks.len());
     let mut merged: BTreeMap<u64, (f64, f64)> = BTreeMap::new();
@@ -544,15 +677,20 @@ where
     let mut chunks_done = 0usize;
     let mut fallback_checked = false;
     let mut gpu_failed = false;
+    let mut saw_cancelled_err = false;
+    let mut cancelled_by_user = false;
 
     thread::scope(|scope| {
         for _ in 0..worker_count {
             let tx_w = tx.clone();
             let queue_ref = &queue;
-            let cancel_ref = &cancelled;
+            let abort_ref = chunk_abort;
             let runner_ref = &chunk_runner;
             scope.spawn(move || loop {
-                if cancel_ref.load(Ordering::Acquire) {
+                if abort_ref.load(Ordering::Acquire)
+                    || external_cancel.is_some_and(|f| f.load(Ordering::Acquire))
+                {
+                    abort_ref.store(true, Ordering::Release);
                     break;
                 }
                 let next = queue_ref
@@ -563,7 +701,7 @@ where
                 let result = runner_ref(&spec);
                 let failed = result.is_err();
                 if failed {
-                    cancel_ref.store(true, Ordering::Release);
+                    abort_ref.store(true, Ordering::Release);
                 }
                 if tx_w.send(result).is_err() || failed {
                     break;
@@ -572,11 +710,30 @@ where
         }
         drop(tx);
 
-        for outcome in rx {
+        loop {
+            if external_cancel.is_some_and(|f| f.load(Ordering::Acquire)) {
+                chunk_abort.store(true, Ordering::Release);
+                cancelled_by_user = true;
+                break;
+            }
+            let outcome = match rx.recv_timeout(CANCEL_POLL_INTERVAL) {
+                Ok(msg) => msg,
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            };
             let (chunk_results, stderr_text) = match outcome {
                 Ok(pair) => pair,
-                Err(_) => {
-                    cancelled.store(true, Ordering::Release);
+                Err(e) => {
+                    if external_cancel.is_some_and(|f| f.load(Ordering::Acquire)) {
+                        chunk_abort.store(true, Ordering::Release);
+                        cancelled_by_user = true;
+                        break;
+                    }
+                    if e.kind() == ErrorKind::Cancelled {
+                        saw_cancelled_err = true;
+                        continue;
+                    }
+                    chunk_abort.store(true, Ordering::Release);
                     gpu_failed = true;
                     break;
                 }
@@ -613,6 +770,12 @@ where
         }
     });
 
+    if cancelled_by_user
+        || external_cancel.is_some_and(|f| f.load(Ordering::Acquire))
+        || (!gpu_failed && saw_cancelled_err)
+    {
+        return Err(AllaganEyeError::cancelled("GPU scan cancelled by user"));
+    }
     if gpu_failed {
         return Err(AllaganEyeError::video_processing(
             "GPU decode failed, falling back to CPU",
@@ -633,13 +796,28 @@ where
     Ok(out)
 }
 
-/// Execute chunked parallel GPU scanning using an explicit `ffmpeg` binary.
-pub fn scan_gpu_with_bin(
+/// Execute chunked parallel GPU scanning using an injected per-chunk runner.
+pub fn scan_gpu_with_runner<F>(
+    options: &GpuScanOptions,
+    callbacks: &mut GpuScanCallbacks<'_>,
+    chunk_runner: F,
+) -> Result<Vec<(f64, f64)>>
+where
+    F: Fn(&GpuChunkSpec) -> Result<(Vec<(f64, f64)>, String)> + Send + Sync,
+{
+    let chunk_abort = AtomicBool::new(false);
+    scan_gpu_core(options, callbacks, None, &chunk_abort, chunk_runner)
+}
+
+/// Execute chunked parallel GPU scanning using an explicit `ffmpeg` binary and optional cancel flag.
+pub fn scan_gpu_with_bin_and_cancel(
     options: &GpuScanOptions,
     ffmpeg_bin: &Path,
     callbacks: &mut GpuScanCallbacks<'_>,
+    external_cancel: Option<&AtomicBool>,
 ) -> Result<Vec<(f64, f64)>> {
-    scan_gpu_with_runner(options, callbacks, |spec| {
+    let chunk_abort = AtomicBool::new(false);
+    scan_gpu_core(options, callbacks, external_cancel, &chunk_abort, |spec| {
         let params = GpuChunkDecodeParams {
             video_path: &options.video_path,
             chunk_start: spec.chunk_start,
@@ -654,8 +832,27 @@ pub fn scan_gpu_with_bin(
             is_tail_chunk: spec.is_tail,
             region: options.region.clone(),
         };
-        decode_chunk_with_bin(&params, ffmpeg_bin)
+        decode_chunk_with_bin_and_cancel(&params, ffmpeg_bin, None, Some(&chunk_abort))
     })
+}
+
+/// Execute chunked parallel GPU scanning using an explicit `ffmpeg` binary.
+pub fn scan_gpu_with_bin(
+    options: &GpuScanOptions,
+    ffmpeg_bin: &Path,
+    callbacks: &mut GpuScanCallbacks<'_>,
+) -> Result<Vec<(f64, f64)>> {
+    scan_gpu_with_bin_and_cancel(options, ffmpeg_bin, callbacks, None)
+}
+
+/// Execute chunked parallel GPU scanning using auto-discovered `ffmpeg` and optional cancel flag.
+pub fn scan_gpu_with_cancel(
+    options: &GpuScanOptions,
+    callbacks: &mut GpuScanCallbacks<'_>,
+    external_cancel: Option<&AtomicBool>,
+) -> Result<Vec<(f64, f64)>> {
+    let bin: OsString = find_ffmpeg()?.into_os_string();
+    scan_gpu_with_bin_and_cancel(options, Path::new(&bin), callbacks, external_cancel)
 }
 
 /// Execute chunked parallel GPU scanning using auto-discovered `ffmpeg`.
@@ -663,6 +860,5 @@ pub fn scan_gpu(
     options: &GpuScanOptions,
     callbacks: &mut GpuScanCallbacks<'_>,
 ) -> Result<Vec<(f64, f64)>> {
-    let bin: OsString = find_ffmpeg()?.into_os_string();
-    scan_gpu_with_bin(options, Path::new(&bin), callbacks)
+    scan_gpu_with_cancel(options, callbacks, None)
 }

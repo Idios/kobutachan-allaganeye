@@ -16,7 +16,7 @@ use crate::export::ffmpeg_runner::{
     assert_output_replaceable, cleanup_stale_partials, file_identity, name_utf16_units,
     publish_output, reserve_partial_output_path, run_export_into_partial,
     run_single_attempt_in_dir, unlink_partial, AttemptOutcome, ExportAttemptRequest, FallbackCb,
-    ProgressCb, MAX_FILENAME_UTF16_UNITS,
+    ProgressCb, LIBOPENH264_CODEC, MAX_FILENAME_UTF16_UNITS,
 };
 use crate::export::paths::{display_io_error, os_path, resolve_for_check};
 use crate::export::pool::{
@@ -523,13 +523,8 @@ fn run_stage1_parallel(
                             };
                             let mut on_prog =
                                 |pct: f64, st: &str| cb(ProgressEvent::progress(m.index, pct, st));
-                            let mut on_fb = |s: H264Encoder, d: H264Encoder, msg: &str| {
-                                cb(ProgressEvent::fallback(
-                                    m.index,
-                                    s.as_ffmpeg_codec(),
-                                    d.as_ffmpeg_codec(),
-                                    msg,
-                                ))
+                            let mut on_fb = |s: &str, d: &str, msg: &str| {
+                                cb(ProgressEvent::fallback(m.index, s, d, msg))
                             };
                             match seg_runner(&req, &partial, &mut on_prog, Some(&mut on_fb), s_ref)
                             {
@@ -604,12 +599,19 @@ fn unify_stage1_encoders(
     if distinct.len() <= 1 {
         return Ok(());
     }
+    let target_codec = if distinct.contains(LIBOPENH264_CODEC)
+        && !distinct.contains(H264Encoder::Libx264.as_ffmpeg_codec())
+    {
+        LIBOPENH264_CODEC
+    } else {
+        H264Encoder::Libx264.as_ffmpeg_codec()
+    };
     for (pos, seg) in done.iter_mut().enumerate() {
         if user_cancel.load(Ordering::Acquire) {
             let err = ExportError::new("cancelled", "digest cancelled by user", None::<&str>);
             return Err(temp.fail_summary(cb, 0, &err, 0, true));
         }
-        if seg.result.encoder_used == H264Encoder::Libx264.as_ffmpeg_codec() {
+        if seg.result.encoder_used == target_codec {
             continue;
         }
         let m = &ordered[pos];
@@ -617,8 +619,10 @@ fn unify_stage1_encoders(
         cb(ProgressEvent::fallback(
             m.index,
             &seg.result.encoder_used,
-            H264Encoder::Libx264.as_ffmpeg_codec(),
-            "mixed Stage 1 encoders detected; re-encoding segment with libx264 for uniform concat",
+            target_codec,
+            &format!(
+                "mixed Stage 1 encoders detected; re-encoding segment with {target_codec} for uniform concat"
+            ),
         ));
         let req = ExportAttemptRequest {
             video: cfg.source_video,
@@ -631,7 +635,18 @@ fn unify_stage1_encoders(
         };
         let mut on_prog = |pct: f64, st: &str| cb(ProgressEvent::progress(m.index, pct, st));
         match seg_runner(&req, &seg.partial, &mut on_prog, None, user_cancel) {
-            Ok(res) => seg.result = res,
+            Ok(res) if res.encoder_used == target_codec => seg.result = res,
+            Ok(res) => {
+                let err = ExportError::new(
+                    "ffmpeg.exit_failed",
+                    format!(
+                        "uniform re-encode produced '{}' instead of expected '{target_codec}'",
+                        res.encoder_used
+                    ),
+                    Some("Check ffmpeg/codec installation before concatenating segments."),
+                );
+                return Err(temp.fail_summary(cb, m.index, &err, 0, false));
+            }
             Err(err) => {
                 let cancelled = user_cancel.load(Ordering::Acquire) || err.kind == "cancelled";
                 return Err(temp.fail_summary(cb, m.index, &err, 0, cancelled));

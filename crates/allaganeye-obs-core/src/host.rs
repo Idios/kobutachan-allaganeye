@@ -1,5 +1,6 @@
 //! `ObsHost` abstraction decoupling `SessionManager` from real processes and integrity checks.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs;
 use std::io::{BufRead, BufReader};
@@ -24,6 +25,80 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
 
 pub const DEFAULT_DEBOUNCE_DURATION: Duration = Duration::from_secs(3);
+pub const MAX_CAPTURED_PROPOSALS: usize = 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MinimapProposalRegion {
+    pub match_index: usize,
+    pub x: i64,
+    pub y: i64,
+    pub w: i64,
+    pub h: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CliStepOutcome {
+    pub exit_code: i32,
+    pub minimap_proposals: Vec<MinimapProposalRegion>,
+}
+
+impl CliStepOutcome {
+    pub fn from_code(exit_code: i32) -> Self {
+        Self {
+            exit_code,
+            minimap_proposals: Vec::new(),
+        }
+    }
+}
+
+/// Parse a validated minimap `proposal` NDJSON event (`region != null`, `x/y >= 0`, `w/h >= 16`).
+pub fn parse_minimap_proposal_value(val: &serde_json::Value) -> Option<MinimapProposalRegion> {
+    if val.get("type")?.as_str()? != "proposal" {
+        return None;
+    }
+    let match_index = usize::try_from(val.get("match_index")?.as_u64()?).ok()?;
+    let reg = val.get("region")?.as_object()?;
+    let x = reg.get("x")?.as_i64()?;
+    let y = reg.get("y")?.as_i64()?;
+    let w = reg.get("w")?.as_i64()?;
+    let h = reg.get("h")?.as_i64()?;
+    if x < 0 || y < 0 || w < 16 || h < 16 {
+        return None;
+    }
+    x.checked_add(w)?;
+    y.checked_add(h)?;
+    Some(MinimapProposalRegion {
+        match_index,
+        x,
+        y,
+        w,
+        h,
+    })
+}
+
+/// Grouped minimap crop batch: `((x, y, w, h), sorted_unique_match_indexes)`.
+pub type MinimapCropBatch = ((i64, i64, i64, i64), Vec<usize>);
+
+/// Group deduplicated `match_index` values by exact `(x, y, w, h)` crop rectangle.
+///
+/// If a corrupt stream repeats the same `match_index`, the first occurrence wins.
+pub fn group_minimap_crop_batches(proposals: &[MinimapProposalRegion]) -> Vec<MinimapCropBatch> {
+    let mut seen_matches = BTreeSet::new();
+    let mut by_region: BTreeMap<(i64, i64, i64, i64), BTreeSet<usize>> = BTreeMap::new();
+    for p in proposals {
+        if !seen_matches.insert(p.match_index) {
+            continue;
+        }
+        by_region
+            .entry((p.x, p.y, p.w, p.h))
+            .or_default()
+            .insert(p.match_index);
+    }
+    by_region
+        .into_iter()
+        .map(|(rect, set)| (rect, set.into_iter().collect()))
+        .collect()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BundledTools {
@@ -151,7 +226,7 @@ pub trait ObsHost: Send + Sync + 'static {
         spec: &CliRunSpec,
         cancel: &JobCancellation,
         on_progress: &mut dyn FnMut(u32),
-    ) -> Result<i32, String>;
+    ) -> Result<CliStepOutcome, String>;
     fn run_option3_cut(
         &self,
         session_id: u64,
@@ -222,9 +297,9 @@ impl ObsHost for SystemObsHost {
         spec: &CliRunSpec,
         cancel: &JobCancellation,
         on_progress: &mut dyn FnMut(u32),
-    ) -> Result<i32, String> {
+    ) -> Result<CliStepOutcome, String> {
         if cancel.is_cancelled() {
-            return Ok(-1);
+            return Ok(CliStepOutcome::from_code(-1));
         }
         let mut cmd = Command::new(&self.tools.allaganeye_bin);
         cmd.args(&spec.args)
@@ -239,8 +314,11 @@ impl ObsHost for SystemObsHost {
         })?;
         let stdout = child.stdout.take();
         if !cancel.set_child(child) {
-            return Ok(-1);
+            return Ok(CliStepOutcome::from_code(-1));
         }
+        let mut minimap_proposals = Vec::new();
+        let capture_proposals =
+            spec.phase == "minimap" && !spec.args.iter().any(|a| a == "--region");
         if let Some(out) = stdout {
             let span = spec.pct_end.saturating_sub(spec.pct_start) as f64;
             for line in BufReader::new(out).lines().map_while(Result::ok) {
@@ -255,6 +333,11 @@ impl ObsHost for SystemObsHost {
                             on_progress(pct);
                         }
                     }
+                    if capture_proposals && minimap_proposals.len() < MAX_CAPTURED_PROPOSALS {
+                        if let Some(p) = parse_minimap_proposal_value(&val) {
+                            minimap_proposals.push(p);
+                        }
+                    }
                 }
             }
         }
@@ -262,7 +345,10 @@ impl ObsHost for SystemObsHost {
             .take_child()
             .and_then(|mut c| c.wait().ok())
             .and_then(|s| s.code());
-        Ok(code.unwrap_or(-1))
+        Ok(CliStepOutcome {
+            exit_code: code.unwrap_or(-1),
+            minimap_proposals,
+        })
     }
 
     fn run_option3_cut(

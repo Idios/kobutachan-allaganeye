@@ -25,7 +25,8 @@ use allaganeye_obs_core::ffi::{
     AeObsHandle,
 };
 use allaganeye_obs_core::host::{
-    resolve_bundled_tools, BundledTools, CliRunSpec, JobCancellation, ObsHost, Option3CutMetric,
+    group_minimap_crop_batches, parse_minimap_proposal_value, resolve_bundled_tools, BundledTools,
+    CliRunSpec, CliStepOutcome, JobCancellation, MinimapProposalRegion, ObsHost, Option3CutMetric,
     SystemObsHost,
 };
 use allaganeye_obs_core::session::{JobStage, JobStatus, SessionManager};
@@ -474,6 +475,11 @@ fn job_cancellation_tracks_and_cancels_flag() {
 struct MockState {
     calls: Vec<(String, Vec<String>)>,
     on_detect_complete: Option<Box<dyn Fn() + Send>>,
+    on_minimap_proposal_complete: Option<Box<dyn Fn() + Send>>,
+    minimap_proposals: Vec<MinimapProposalRegion>,
+    minimap_proposal_exit_code: Option<i32>,
+    minimap_crop_exit_code: i32,
+    fail_first_minimap_crop: bool,
     write_match_count: Option<usize>,
 }
 
@@ -503,9 +509,9 @@ impl ObsHost for MockHost {
         spec: &CliRunSpec,
         cancel: &JobCancellation,
         on_progress: &mut dyn FnMut(u32),
-    ) -> Result<i32, String> {
+    ) -> Result<CliStepOutcome, String> {
         if cancel.is_cancelled() {
-            return Ok(-1);
+            return Ok(CliStepOutcome::from_code(-1));
         }
         on_progress(spec.pct_end);
         let args: Vec<String> = spec
@@ -513,15 +519,37 @@ impl ObsHost for MockHost {
             .iter()
             .map(|a| a.to_string_lossy().into_owned())
             .collect();
-        let (cb, match_count) = {
+        let is_minimap_proposal =
+            spec.phase == "minimap" && !args.iter().any(|a| a == "--region");
+        let is_minimap_crop = spec.phase == "minimap" && args.iter().any(|a| a == "--region");
+        let (cb, match_count, proposals, prop_exit, crop_exit) = {
             let mut st = self.state.lock().unwrap();
             st.calls.push((spec.phase.clone(), args.clone()));
             let cb = if spec.phase == "detecting" {
                 st.on_detect_complete.take()
+            } else if is_minimap_proposal {
+                st.on_minimap_proposal_complete.take()
             } else {
                 None
             };
-            (cb, st.write_match_count)
+            let proposals = if is_minimap_proposal {
+                std::mem::take(&mut st.minimap_proposals)
+            } else {
+                Vec::new()
+            };
+            let crop_exit = if is_minimap_crop && st.fail_first_minimap_crop {
+                st.fail_first_minimap_crop = false;
+                1
+            } else {
+                st.minimap_crop_exit_code
+            };
+            (
+                cb,
+                st.write_match_count,
+                proposals,
+                st.minimap_proposal_exit_code.unwrap_or(4),
+                crop_exit,
+            )
         };
         if spec.phase == "detecting" {
             if let (Some(n), Some(pos)) = (match_count, args.iter().position(|a| a == "-o")) {
@@ -538,7 +566,16 @@ impl ObsHost for MockHost {
         if let Some(f) = cb {
             f();
         }
-        Ok(0)
+        if is_minimap_proposal {
+            return Ok(CliStepOutcome {
+                exit_code: prop_exit,
+                minimap_proposals: proposals,
+            });
+        }
+        if is_minimap_crop {
+            return Ok(CliStepOutcome::from_code(crop_exit));
+        }
+        Ok(CliStepOutcome::from_code(0))
     }
 
     fn run_option3_cut(
@@ -1034,4 +1071,180 @@ fn ffi_lifecycle_validation_chapters_and_null_safety() {
         ae_obs_cancel_all(h);
         ae_obs_destroy(h);
     }
+}
+
+#[test]
+fn minimap_proposal_parsing_and_batch_grouping_units() {
+    let valid = serde_json::json!({
+        "type": "proposal", "match_index": 2,
+        "region": {"x": 10, "y": 20, "w": 300, "h": 400},
+        "confidence": 1.0, "scattered": false
+    });
+    assert_eq!(
+        parse_minimap_proposal_value(&valid),
+        Some(MinimapProposalRegion { match_index: 2, x: 10, y: 20, w: 300, h: 400 })
+    );
+    let null_reg = serde_json::json!({"type": "proposal", "match_index": 1, "region": null});
+    assert_eq!(parse_minimap_proposal_value(&null_reg), None);
+    let too_small = serde_json::json!({
+        "type": "proposal", "match_index": 1, "region": {"x": 0, "y": 0, "w": 15, "h": 100}
+    });
+    assert_eq!(parse_minimap_proposal_value(&too_small), None);
+    let neg_xy = serde_json::json!({
+        "type": "proposal", "match_index": 1, "region": {"x": -1, "y": 0, "w": 100, "h": 100}
+    });
+    assert_eq!(parse_minimap_proposal_value(&neg_xy), None);
+    let other_ev = serde_json::json!({"type": "summary", "match_index": 1});
+    assert_eq!(parse_minimap_proposal_value(&other_ev), None);
+
+    let batches = group_minimap_crop_batches(&[
+        MinimapProposalRegion { match_index: 3, x: 10, y: 20, w: 300, h: 400 },
+        MinimapProposalRegion { match_index: 1, x: 10, y: 20, w: 300, h: 400 },
+        MinimapProposalRegion { match_index: 1, x: 99, y: 99, w: 200, h: 200 }, // dup ignored
+        MinimapProposalRegion { match_index: 2, x: 50, y: 60, w: 200, h: 200 },
+    ]);
+    assert_eq!(
+        batches,
+        vec![
+            ((10, 20, 300, 400), vec![1, 3]),
+            ((50, 60, 200, 200), vec![2]),
+        ]
+    );
+}
+
+#[test]
+fn auto_minimap_runs_crop_after_proposal_soft_skips_and_defers() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = Arc::new(Mutex::new(MockState {
+        write_match_count: Some(2),
+        minimap_proposals: vec![
+            MinimapProposalRegion { match_index: 1, x: 0, y: 0, w: 300, h: 300 },
+            MinimapProposalRegion { match_index: 2, x: 0, y: 0, w: 300, h: 300 },
+        ],
+        ..Default::default()
+    }));
+    let host = Arc::new(MockHost {
+        tools: resolve_bundled_tools(dir.path()),
+        debounce: Duration::from_millis(20),
+        integrity: None,
+        state: Arc::clone(&state),
+        cut_calls: Arc::new(Mutex::new(Vec::new())),
+    });
+    let mgr = Arc::new(SessionManager::new_with_host(dir.path(), None, host));
+    mgr.set_config_json(r#"{"auto_minimap":true,"auto_clips":false}"#)
+        .unwrap();
+
+    // (a) Proposal returns two matching regions -> crops once with --region and --include 1,2.
+    let rec1 = dir.path().join("r1.mkv");
+    mgr.on_recording_start(rec1.to_str().unwrap());
+    mgr.on_recording_stop(rec1.to_str().unwrap(), 0, 100);
+    wait_until(Duration::from_secs(5), || {
+        mgr.snapshot_jobs().len() == 1 && mgr.snapshot_jobs()[0].status == JobStatus::Completed
+    });
+    let calls = state.lock().unwrap().calls.clone();
+    let mm_calls: Vec<&Vec<String>> = calls
+        .iter()
+        .filter(|(p, _)| p == "minimap")
+        .map(|(_, a)| a)
+        .collect();
+    assert_eq!(mm_calls.len(), 2);
+    assert!(!mm_calls[0].iter().any(|a| a == "--region"));
+    assert!(mm_calls[1].windows(2).any(|w| w == ["--region", "0,0,300,300"]));
+    assert!(mm_calls[1].windows(2).any(|w| w == ["--include", "1,2"]));
+
+    // (b) Crop failure still completes the job (soft skip).
+    {
+        let mut st = state.lock().unwrap();
+        st.calls.clear();
+        st.minimap_proposals = vec![MinimapProposalRegion {
+            match_index: 1, x: 10, y: 20, w: 300, h: 300,
+        }];
+        st.minimap_crop_exit_code = 1;
+    }
+    let rec2 = dir.path().join("r2.mkv");
+    mgr.on_recording_start(rec2.to_str().unwrap());
+    mgr.on_recording_stop(rec2.to_str().unwrap(), 0, 100);
+    wait_until(Duration::from_secs(5), || {
+        mgr.snapshot_jobs().len() == 2 && mgr.snapshot_jobs()[1].status == JobStatus::Completed
+    });
+
+    // (c) Recording restart between proposal and crop defers the job instead of cropping mid-rec.
+    let rec_block = dir.path().join("block.mkv");
+    let rec_block_c = rec_block.clone();
+    let mgr_cb = Arc::clone(&mgr);
+    {
+        let mut st = state.lock().unwrap();
+        st.calls.clear();
+        st.minimap_crop_exit_code = 0;
+        st.minimap_proposals = vec![MinimapProposalRegion {
+            match_index: 1, x: 10, y: 20, w: 300, h: 300,
+        }];
+        st.on_minimap_proposal_complete = Some(Box::new(move || {
+            mgr_cb.on_recording_start(rec_block_c.to_str().unwrap());
+        }));
+    }
+    let rec3 = dir.path().join("r3.mkv");
+    mgr.on_recording_start(rec3.to_str().unwrap());
+    mgr.on_recording_stop(rec3.to_str().unwrap(), 0, 100);
+    wait_until(Duration::from_secs(5), || {
+        let j = &mgr.snapshot_jobs()[2];
+        j.phase == "deferred_recording" && j.completed_stage == JobStage::ExportDone
+    });
+    assert!(
+        !state
+            .lock()
+            .unwrap()
+            .calls
+            .iter()
+            .any(|(p, a)| p == "minimap" && a.iter().any(|x| x == "--region")),
+        "must not start minimap crop while recording is active"
+    );
+    mgr.on_recording_stop(rec_block.to_str().unwrap(), 0, 100);
+    wait_until(Duration::from_secs(5), || {
+        let jobs = mgr.snapshot_jobs();
+        jobs.len() >= 4 && jobs.iter().all(|j| j.status == JobStatus::Completed)
+    });
+
+    // (d) Unknown match indexes are dropped, distinct batches are capped at 64,
+    // and one failed batch does not skip remaining batches.
+    {
+        let mut st = state.lock().unwrap();
+        st.calls.clear();
+        st.write_match_count = Some(70);
+        st.fail_first_minimap_crop = true;
+        st.minimap_crop_exit_code = 0;
+        let mut props: Vec<MinimapProposalRegion> = (1..=70)
+            .map(|i| MinimapProposalRegion {
+                match_index: i,
+                x: (i * 10) as i64,
+                y: 0,
+                w: 200,
+                h: 200,
+            })
+            .collect();
+        props.push(MinimapProposalRegion {
+            match_index: 999,
+            x: 5,
+            y: 5,
+            w: 200,
+            h: 200,
+        });
+        st.minimap_proposals = props;
+    }
+    let rec4 = dir.path().join("r4.mkv");
+    mgr.on_recording_start(rec4.to_str().unwrap());
+    mgr.on_recording_stop(rec4.to_str().unwrap(), 0, 100);
+    wait_until(Duration::from_secs(5), || {
+        mgr.snapshot_jobs()
+            .iter()
+            .any(|j| j.video_path.ends_with("r4.mkv") && j.status == JobStatus::Completed)
+    });
+    let calls4 = state.lock().unwrap().calls.clone();
+    let crop_calls: Vec<&Vec<String>> = calls4
+        .iter()
+        .filter(|(p, a)| p == "minimap" && a.iter().any(|x| x == "--region"))
+        .map(|(_, a)| a)
+        .collect();
+    assert_eq!(crop_calls.len(), 64);
+    assert!(!crop_calls.iter().any(|a| a.iter().any(|x| x == "999")));
 }
