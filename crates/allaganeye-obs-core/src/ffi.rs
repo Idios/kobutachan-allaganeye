@@ -12,6 +12,8 @@ use crate::session::SessionManager;
 
 /// Upper bound for a single incoming Y800 frame slice (64 MiB) to reject bogus dimensions from C callers.
 const MAX_Y800_FRAME_BYTES: usize = 64 * 1024 * 1024;
+/// Upper bound for a single incoming RGBA scorebar top-strip slice (16 MiB).
+const MAX_SCOREBAR_FRAME_BYTES: usize = 16 * 1024 * 1024;
 
 pub struct AeObsHandle {
     manager: SessionManager,
@@ -180,6 +182,53 @@ pub unsafe extern "C" fn ae_obs_push_frame_y800(
             return false;
         };
         h.manager.push_frame_y800(
+            unsafe { slice::from_raw_parts(plane_data, req) },
+            w,
+            ht,
+            ls,
+            timestamp_ns,
+        )
+    }))
+    .unwrap_or(false)
+}
+
+/// # Safety
+/// `handle` must be null or valid; `plane_data` must cover `(height - 1) * linesize + width * 4` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn ae_obs_push_scorebar_rgba(
+    handle: *mut AeObsHandle,
+    plane_data: *const u8,
+    width: u32,
+    height: u32,
+    linesize: u32,
+    timestamp_ns: u64,
+) -> bool {
+    catch_unwind(AssertUnwindSafe(|| {
+        let Some(h) = (unsafe { handle.as_ref() }) else {
+            return false;
+        };
+        if plane_data.is_null()
+            || width as usize != allaganeye_core::video::scorebar_eval::SCOREBAR_V2_PROBE_WIDTH
+            || height as usize != allaganeye_core::video::scorebar_eval::SCOREBAR_V2_TOP_STRIP_HEIGHT
+        {
+            return false;
+        }
+        let (w, ht, ls) = (width as usize, height as usize, linesize as usize);
+        let Some(row_bytes) = w.checked_mul(4) else {
+            return false;
+        };
+        if ls < row_bytes {
+            return false;
+        }
+        let Some(req) = ht
+            .checked_sub(1)
+            .and_then(|r| r.checked_mul(ls))
+            .and_then(|o| o.checked_add(row_bytes))
+            .filter(|&n| n <= MAX_SCOREBAR_FRAME_BYTES)
+        else {
+            return false;
+        };
+        h.manager.push_scorebar_rgba(
             unsafe { slice::from_raw_parts(plane_data, req) },
             w,
             ht,

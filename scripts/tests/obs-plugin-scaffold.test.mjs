@@ -85,7 +85,7 @@ test('obs-plugin/CMakeLists.txt derives version from manifest.json and targets C
 test('obs-plugin/src matches all ae_obs_* C-ABI declarations and drops PoC/Option 2 artifacts', () => {
   const header = readUtf8('crates/allaganeye-obs-core/include/allaganeye_obs.h');
   const declared = new Set([...header.matchAll(/\b(ae_obs_[a-z0-9_]+)\s*\(/g)].map((m) => m[1]));
-  assert.equal(declared.size, 14);
+  assert.equal(declared.size, 15);
 
   const mainCpp = readUtf8('obs-plugin/src/plugin-main.cpp');
   const dockHpp = readUtf8('obs-plugin/src/dock-widget.hpp');
@@ -113,9 +113,11 @@ test('obs-plugin/src matches all ae_obs_* C-ABI declarations and drops PoC/Optio
   }
 
   for (const token of [
-    'std::max<long long>',
+    'std::clamp<long long>',
     'VIDEO_FORMAT_Y800',
     'VIDEO_RANGE_FULL',
+    'VIDEO_FORMAT_RGBA',
+    'ae_obs_push_scorebar_rgba',
     'ae_obs_record_callback_us',
     'QPointer<AllaganEyeDock>',
   ]) {

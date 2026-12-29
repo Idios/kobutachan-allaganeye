@@ -113,11 +113,12 @@ Allagan Eye の L5 では、OBS Studio を離れずに録画の試合分割・�
 
 1. **案 2（MKV / Hybrid MP4 追記追従ワーカー）は不採用とする。** MKV では追記中に長さを読めず動作せず、Hybrid MP4 でも読み取り失敗と検出漏れが発生した。
 2. **案 3（生フレームフック + 録画中 `-c copy` 並行切り抜き）は MKV 録画時（`detect_route == "standard"`）専用の切替オプションとして採用する。** MKV では約 60 ms・フレームドロップ `0 / 1973` で全長を切り出せる一方、Hybrid MP4 では末尾約 6.3 秒の欠落が実測されたため、コンテナが Hybrid MP4 または MP4 の場合は案 3 が選ばれていても自動で案 3b へ切り替えられ、ドック上に理由が表示される。
-3. **案 3b（既定）では Pass 1 ライブサンプル注入を `PR 4-2` で実装する。** PoC では停止後にフル `detect` を再実行していたため 66 秒動画で約 14.5 秒を要した。`PR 4-2` の契約を以下で固定する。
+3. **案 3b（既定）では録画中検知完結（4 fps 輝度 + 1 fps 上端スコアバー V2）を実装し、`--live-samples` はフォールバック経路として保持する。** `PR 4-2` 初期実装では停止後に Pass 2 とスコアバー V2 を再シークしていたため、実機 4K AV1 18 分録画で停止後約 45 秒を要した（`2026-12-29 21-27-39.mkv`）。確定契約を以下とする。
    - **適用対象**: `detect_route == "standard"` に限定する。`masked` / `vtuber` ではチャット欄マスクや配信レイアウトが全体輝度を汚染するため、全編 `detect --masked` / `--vtuber` をそのまま実行する。
+   - **録画中コールバック**: `320×180 Y800`（`VIDEO_RANGE_FULL`、4 fps）と `1920×1080 RGBA` 上端 45 行ストリップ（`VIDEO_RANGE_FULL`、1 fps）を非ブロッキングでワーカーへ渡し、試合中はドックに `● 録画中（フロントライン試合中）` を表示する。
+   - **停止時の即書き出し**: 蓄積済みデータ（`finalize_live_boundaries` + `ffprobe` 1 回）が有効な場合は `metadata.json` を直接書き出してそのまま `export` へ進み、`auto_clips=true` 時は `clips` の前に `indicators` を実行する。データ欠損・過疎・0 暗転時は従来の `allaganeye detect --live-samples <path>` へ自動でフォールバックする。
    - **内部 CLI オプション**: `allaganeye detect --live-samples <path>`（隠し / 内部オプションとして追加し、`docs/cli-spec.md` と `scripts/check-declarations.mjs` の `cli-options` 監査へ整合させる）。入力 JSON は `{ "schema_version": 1, "samples": [[t_s, brightness], ...] }` の配列とし、録画終了後のジョブ完了・中断・失敗時に一時ファイルを削除する。
-   - **パリティ維持とフォールバック**: Pass 1 走査だけを置き換え、Pass 2 精密計測・スコアバー V2 フィルタ・`post_match` 判定・`brightness_samples` 出力は既存 `allaganeye-core` の経路をそのまま通す。一時ファイルが欠損・破損・スパース（期待区間に対して欠落が大きい）である場合は、自動で通常の Pass 1 全編走査へフォールバックする。
-   - **閾値と色範囲の検証**: PoC 試作値（`blackout_threshold: 20.0` / `upper_margin: 15.0` / `min_blackout_duration_s: 1.5`）を本体既定（`15.0` / `2.0` / `3.0`）へ揃え、`PR 4-2` で OBS `VIDEO_FORMAT_Y800` + `VIDEO_RANGE_FULL` の平均輝度と FFmpeg `320×180` grayscale 輝度のパリティ誤差を実測検証する。
+   - **閾値と色範囲の検証**: PoC 試作値（`blackout_threshold: 20.0` / `upper_margin: 15.0` / `min_blackout_duration_s: 1.5`）を本体既定（`15.0` / `2.0` / `3.0`、精密確定下限はオフライン同様 `REFINED_MIN_BLACKOUT = 1.5`、遷移輝度 `< 55.0` を継続扱い）へ揃え、OBS `VIDEO_FORMAT_Y800` + `VIDEO_RANGE_FULL` の平均輝度と FFmpeg `320×180` grayscale 輝度のパリティ誤差を実測検証する。
 
 ### 3.4 連続録画の保護設計（実験 4 実測知見の反映）
 

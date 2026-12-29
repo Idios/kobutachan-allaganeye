@@ -450,17 +450,28 @@ void AllaganEyeDock::onRefreshTick() {
 
   const bool recording = state.value(QStringLiteral("recording_active")).toBool(false);
   const QString route =
-      cfgObj.value(QStringLiteral("detect_route")).toString(QStringLiteral("standard"));
+      state.value(QStringLiteral("active_route"))
+          .toString(cfgObj.value(QStringLiteral("detect_route"))
+                        .toString(QStringLiteral("standard")));
   const int liveMatches = state.value(QStringLiteral("live_match_count")).toInt(0);
+  const bool liveInFrontline = state.value(QStringLiteral("live_in_frontline")).toBool(false);
   const qint64 chDrops = state.value(QStringLiteral("frames_dropped_channel")).toInteger(0);
   const qint64 obsDrops = state.value(QStringLiteral("last_obs_frames_dropped")).toInteger(0);
 
   if (recording) {
-    statusBadgeLabel_->setText(route == QStringLiteral("standard")
-                                   ? QStringLiteral("● 録画中（ライブ監視中）")
-                                   : QStringLiteral("● 録画中（停止後に全編検知）"));
+    if (route != QStringLiteral("standard")) {
+      statusBadgeLabel_->setText(QStringLiteral("● 録画中（停止後に全編検知）"));
+      statusBadgeLabel_->setStyleSheet(QString());
+    } else if (liveInFrontline) {
+      statusBadgeLabel_->setText(QStringLiteral("● 録画中（フロントライン試合中）"));
+      statusBadgeLabel_->setStyleSheet(QStringLiteral("color: #16a34a; font-weight: bold;"));
+    } else {
+      statusBadgeLabel_->setText(QStringLiteral("● 録画中（ライブ監視中）"));
+      statusBadgeLabel_->setStyleSheet(QString());
+    }
   } else {
     statusBadgeLabel_->setText(QStringLiteral("○ 待機中"));
+    statusBadgeLabel_->setStyleSheet(QString());
   }
   statusDetailLabel_->setText(
       QStringLiteral("検知済み: %1 試合 / チャネル drop: %2 / 直近 OBS drop: %3")

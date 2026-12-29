@@ -20,6 +20,8 @@ pub const SCOREBAR_EDGE_THRESHOLD: f64 = 8.0;
 
 pub const SCOREBAR_V2_PROBE_WIDTH: usize = 1920;
 pub const SCOREBAR_V2_PROBE_HEIGHT: usize = 1080;
+/// Top rows of a 1920x1080 RGB24 frame covering all V2 scorebar and emblem checks.
+pub const SCOREBAR_V2_TOP_STRIP_HEIGHT: usize = SCOREBAR_SCAN_Y_END;
 
 pub const EMBLEM_POSITIONS: [(&str, usize, usize, usize, usize); 3] = [
     ("left", 600, 2, 665, 40),
@@ -149,10 +151,19 @@ pub fn emblem_metrics(rgb_region: &[u8], height: usize, width: usize) -> (f64, f
     (mean_sat, edge_sum / px_count as f64)
 }
 
-/// Detect inclusive horizontal extent `(x_left, x_right)` of the centered FL scorebar (#522/#803).
-pub fn find_scorebar_horizontal_range(raw_rgb: &[u8]) -> Option<(usize, usize)> {
-    let frame_bytes = SCOREBAR_V2_PROBE_WIDTH * SCOREBAR_V2_PROBE_HEIGHT * 3;
-    if raw_rgb.len() < frame_bytes {
+/// Detect inclusive horizontal extent `(x_left, x_right)` of the centered FL scorebar
+/// from a packed `1920 x strip_height` RGB24 top strip (`strip_height >= SCOREBAR_V2_TOP_STRIP_HEIGHT`).
+pub fn find_scorebar_horizontal_range_in_strip(
+    raw_rgb: &[u8],
+    strip_height: usize,
+) -> Option<(usize, usize)> {
+    if strip_height < SCOREBAR_V2_TOP_STRIP_HEIGHT {
+        return None;
+    }
+    let min_bytes = SCOREBAR_V2_PROBE_WIDTH
+        .checked_mul(strip_height)?
+        .checked_mul(3)?;
+    if raw_rgb.len() < min_bytes {
         return None;
     }
     let row_bytes = SCOREBAR_V2_PROBE_WIDTH * 3;
@@ -166,6 +177,15 @@ pub fn find_scorebar_horizontal_range(raw_rgb: &[u8]) -> Option<(usize, usize)> 
         return None;
     }
     Some(center_run)
+}
+
+/// Detect inclusive horizontal extent `(x_left, x_right)` of the centered FL scorebar (#522/#803).
+pub fn find_scorebar_horizontal_range(raw_rgb: &[u8]) -> Option<(usize, usize)> {
+    let frame_bytes = SCOREBAR_V2_PROBE_WIDTH * SCOREBAR_V2_PROBE_HEIGHT * 3;
+    if raw_rgb.len() < frame_bytes {
+        return None;
+    }
+    find_scorebar_horizontal_range_in_strip(raw_rgb, SCOREBAR_V2_PROBE_HEIGHT)
 }
 
 /// Evaluate the 3-point GC-emblem AND check on `positions` `(name, x1, y1, x2, y2)`.
@@ -208,24 +228,25 @@ pub fn emblem_and_check(
     true
 }
 
-/// Two-path OR scorebar V2 detection on a 1920x1080 RGB24 frame (#307/#522).
+/// Two-path OR scorebar V2 detection on a packed `1920 x strip_height` RGB24 top strip.
 ///
-/// Returns `None` when `raw_rgb` is `None` or shorter than a full 1920x1080 RGB24 frame.
-pub fn has_scorebar_v2(raw_rgb: Option<&[u8]>) -> Option<bool> {
+/// Returns `None` when `raw_rgb` is `None`, `strip_height < SCOREBAR_V2_TOP_STRIP_HEIGHT`,
+/// or the slice is shorter than `1920 * strip_height * 3` bytes.
+pub fn has_scorebar_v2_top_strip(raw_rgb: Option<&[u8]>, strip_height: usize) -> Option<bool> {
     let raw = raw_rgb?;
-    let frame_bytes = SCOREBAR_V2_PROBE_WIDTH * SCOREBAR_V2_PROBE_HEIGHT * 3;
-    if raw.len() < frame_bytes {
+    if strip_height < SCOREBAR_V2_TOP_STRIP_HEIGHT {
         return None;
     }
-    if emblem_and_check(
-        raw,
-        SCOREBAR_V2_PROBE_HEIGHT,
-        SCOREBAR_V2_PROBE_WIDTH,
-        &EMBLEM_POSITIONS,
-    ) {
+    let min_bytes = SCOREBAR_V2_PROBE_WIDTH
+        .checked_mul(strip_height)?
+        .checked_mul(3)?;
+    if raw.len() < min_bytes {
+        return None;
+    }
+    if emblem_and_check(raw, strip_height, SCOREBAR_V2_PROBE_WIDTH, &EMBLEM_POSITIONS) {
         return Some(true);
     }
-    if let Some((x_left, x_right)) = find_scorebar_horizontal_range(raw) {
+    if let Some((x_left, x_right)) = find_scorebar_horizontal_range_in_strip(raw, strip_height) {
         let bar_width = (x_right - x_left) as f64;
         let positions: Vec<(&str, usize, usize, usize, usize)> = EMBLEM_RELATIVE_POSITIONS
             .iter()
@@ -239,11 +260,23 @@ pub fn has_scorebar_v2(raw_rgb: Option<&[u8]>) -> Option<bool> {
                 (name, x1, y1, x2, y2)
             })
             .collect();
-        if emblem_and_check(raw, SCOREBAR_V2_PROBE_HEIGHT, SCOREBAR_V2_PROBE_WIDTH, &positions) {
+        if emblem_and_check(raw, strip_height, SCOREBAR_V2_PROBE_WIDTH, &positions) {
             return Some(true);
         }
     }
     Some(false)
+}
+
+/// Two-path OR scorebar V2 detection on a 1920x1080 RGB24 frame (#307/#522).
+///
+/// Returns `None` when `raw_rgb` is `None` or shorter than a full 1920x1080 RGB24 frame.
+pub fn has_scorebar_v2(raw_rgb: Option<&[u8]>) -> Option<bool> {
+    let raw = raw_rgb?;
+    let frame_bytes = SCOREBAR_V2_PROBE_WIDTH * SCOREBAR_V2_PROBE_HEIGHT * 3;
+    if raw.len() < frame_bytes {
+        return None;
+    }
+    has_scorebar_v2_top_strip(Some(raw), SCOREBAR_V2_PROBE_HEIGHT)
 }
 
 /// V1 channel-std + horizontal-edge scorebar detector (fallback when V2 is unavailable).

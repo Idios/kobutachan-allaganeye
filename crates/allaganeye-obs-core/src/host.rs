@@ -13,6 +13,9 @@ use std::time::{Duration, Instant};
 use allaganeye_core::integrity::{
     check_install_dir_with_log_root, IntegrityErrorPayload, INTEGRITY_SKIP_ENV,
 };
+use allaganeye_core::pipeline::metadata::{build_system_info, build_system_info_with, SystemInfoPayload};
+use allaganeye_core::system_info::probe_gpu_vendors;
+use allaganeye_core::video::probe::{probe_video_with_bin, ProbeResult};
 use serde::{Deserialize, Serialize};
 
 use crate::detector::LiveMatchBoundary;
@@ -238,6 +241,12 @@ pub trait ObsHost: Send + Sync + 'static {
     fn debounce_duration(&self) -> Duration {
         DEFAULT_DEBOUNCE_DURATION
     }
+    fn probe_video(&self, _video_path: &Path) -> Result<ProbeResult, String> {
+        Err("probe unavailable".to_string())
+    }
+    fn system_info(&self) -> SystemInfoPayload {
+        build_system_info_with(Vec::new(), None, Vec::new())
+    }
 }
 
 pub struct SystemObsHost {
@@ -290,6 +299,14 @@ impl ObsHost for SystemObsHost {
             plugin_dir,
             log_root,
         )
+    }
+
+    fn probe_video(&self, video_path: &Path) -> Result<ProbeResult, String> {
+        probe_video_with_bin(video_path, &self.tools.ffprobe_bin).map_err(|e| e.to_string())
+    }
+
+    fn system_info(&self) -> SystemInfoPayload {
+        build_system_info(probe_gpu_vendors(), None)
     }
 
     fn run_cli_step(
