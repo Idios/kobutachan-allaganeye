@@ -2,7 +2,7 @@
 //! (port of `tests/test_areamap_slow.py` and `tests/test_areamap.py` lines 198-461).
 //!
 //! All manifest, coverage, role, helper, and bidirectional drift tests run on every PR
-//! in the default `cargo nextest` suite. The 9 real-video tests are marked
+//! in the default `cargo nextest` suite. The 19 real-video tests are marked
 //! `#[ignore = "real video: G2 areamap"]` for Windows execution against `test-data/`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,8 +11,10 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use allaganeye_core::video::areamap::{resolve_match_regions, ResolveMatchRegionsOptions};
-use allaganeye_core::video::frame_source::{FfmpegFrameSource, FrameSource};
+use allaganeye_core::video::areamap::{
+    resolve_match_regions, ResolveMatchRegionsOptions, AREAMAP_WORK_H, AREAMAP_WORK_W,
+};
+use allaganeye_core::video::frame_source::FfmpegFrameSource;
 use serde_json::{json, Value};
 
 type CaseKey = (String, i64);
@@ -31,14 +33,28 @@ const EXPECTED_GT_CASES: &[(&str, &[f64])] = &[
     ("obs-20260118-2", &[600.0]),
     ("masked-a29-m001", &[200.0, 400.0]),
     ("obs-20260209-mkv", &[1106.0, 2354.0]),
+    ("masked-20260527", &[120.0, 800.0]),
+    ("vtuber-gyawa", &[150.0, 600.0]),
+    ("vtuber-kyuma", &[400.0]),
+    ("vtuber-meteor", &[700.0]),
+    ("vtuber-shikke", &[600.0]),
+    ("vtuber-shinryu", &[700.0]),
+    ("vtuber-shirurori", &[350.0, 900.0]),
 ];
 
 /// Pinned GT cases intentionally excluded from per-case assertions with a recorded reason (`#997`).
-const EXCLUDED_GT_CASES: &[(&str, f64, &str)] = &[(
-    "obs-20260209-mkv",
-    1106.0,
-    "city map window (non-FL content, bbox=null): there is no bbox to assert seed locality against, and proposal-mode never samples out-of-match frames, so neither a positive nor a negative assertion applies",
-)];
+const EXCLUDED_GT_CASES: &[(&str, f64, &str)] = &[
+    (
+        "obs-20260209-mkv",
+        1106.0,
+        "city map window (non-FL content, bbox=null): there is no bbox to assert seed locality against, and proposal-mode never samples out-of-match frames, so neither a positive nor a negative assertion applies",
+    ),
+    (
+        "obs-20260209-mkv",
+        2354.0,
+        "city map window in Empyreum lobby (non-FL content, t=2324..2358, bbox=null): relabeled visible=true on 2026-12-30; proposal-mode never samples out-of-match frames",
+    ),
+];
 
 /// Single declaration site (`#997` F3): expands each positive case into both its slice entry
 /// and an ignored real-video seed-locality test.
@@ -81,10 +97,22 @@ declare_seed_locality_tests!(OBS_POSITIVE_GT_CASES => {
 declare_seed_locality_tests!(MASKED_POSITIVE_GT_CASES => {
     g2_areamap_seed_locality_masked_a29_m001_t200 => ("masked-a29-m001", 200.0),
     g2_areamap_seed_locality_masked_a29_m001_t400 => ("masked-a29-m001", 400.0),
+    g2_areamap_seed_locality_masked_20260527_t800 => ("masked-20260527", 800.0),
+});
+
+declare_seed_locality_tests!(VTUBER_POSITIVE_GT_CASES => {
+    g2_areamap_seed_locality_vtuber_gyawa_t600 => ("vtuber-gyawa", 600.0),
+    g2_areamap_seed_locality_vtuber_kyuma_t400 => ("vtuber-kyuma", 400.0),
+    g2_areamap_seed_locality_vtuber_meteor_t700 => ("vtuber-meteor", 700.0),
+    g2_areamap_seed_locality_vtuber_shikke_t600 => ("vtuber-shikke", 600.0),
+    g2_areamap_seed_locality_vtuber_shinryu_t700 => ("vtuber-shinryu", 700.0),
+    g2_areamap_seed_locality_vtuber_shirurori_t900 => ("vtuber-shirurori", 900.0),
 });
 
 declare_negative_tests!(NEGATIVE_GT_CASES => {
-    g2_areamap_no_detection_when_invisible_obs_20260209_t2354 => ("obs-20260209-mkv", 2354.0),
+    g2_areamap_no_detection_when_invisible_masked_20260527_t120 => ("masked-20260527", 120.0),
+    g2_areamap_no_detection_when_invisible_vtuber_gyawa_t150 => ("vtuber-gyawa", 150.0),
+    g2_areamap_no_detection_when_invisible_vtuber_shirurori_t350 => ("vtuber-shirurori", 350.0),
 });
 
 fn repo_root() -> PathBuf {
@@ -137,6 +165,7 @@ fn all_positive_cases() -> Vec<(&'static str, f64)> {
     OBS_POSITIVE_GT_CASES
         .iter()
         .chain(MASKED_POSITIVE_GT_CASES.iter())
+        .chain(VTUBER_POSITIVE_GT_CASES.iter())
         .copied()
         .collect()
 }
@@ -145,6 +174,7 @@ fn asserted_gt_cases() -> BTreeSet<CaseKey> {
     OBS_POSITIVE_GT_CASES
         .iter()
         .chain(MASKED_POSITIVE_GT_CASES.iter())
+        .chain(VTUBER_POSITIVE_GT_CASES.iter())
         .chain(NEGATIVE_GT_CASES.iter())
         .map(|&(vid, t)| case_key(vid, t))
         .collect()
@@ -580,13 +610,19 @@ fn run_positive_proposal_rate(group_label: &str, cases: &[(&str, f64)], base_req
 #[test]
 #[ignore = "real video: G2 areamap"]
 fn g2_areamap_positive_proposal_rate_obs() {
-    run_positive_proposal_rate("OBS", OBS_POSITIVE_GT_CASES, 2);
+    run_positive_proposal_rate("OBS", OBS_POSITIVE_GT_CASES, 3);
 }
 
 #[test]
 #[ignore = "real video: G2 areamap"]
 fn g2_areamap_positive_proposal_rate_masked() {
-    run_positive_proposal_rate("masked", MASKED_POSITIVE_GT_CASES, 1);
+    run_positive_proposal_rate("masked", MASKED_POSITIVE_GT_CASES, 3);
+}
+
+#[test]
+#[ignore = "real video: G2 areamap"]
+fn g2_areamap_positive_proposal_rate_vtuber() {
+    run_positive_proposal_rate("VTuber", VTUBER_POSITIVE_GT_CASES, 6);
 }
 
 #[test]
@@ -640,7 +676,7 @@ fn g2_areamap_gt_video_availability() {
             .unwrap_or(&[]);
         let mut failed = Vec::new();
         for &t in pinned_ts {
-            match source.probe_rgb_hires(t) {
+            match source.probe_rgb_scaled(t, AREAMAP_WORK_W, AREAMAP_WORK_H) {
                 Ok(Some(_)) => {}
                 Ok(None) | Err(_) => failed.push(t),
             }
@@ -723,14 +759,22 @@ fn areamap_gt_manifest_shape_coverage_and_roles_are_complete() {
         Vec::<String>::new()
     );
     assert!(
-        asserted.contains(&case_key("obs-20260209-mkv", 2354.0)),
-        "negative GT case must be asserted"
+        asserted.contains(&case_key("masked-20260527", 120.0))
+            && asserted.contains(&case_key("vtuber-gyawa", 150.0))
+            && asserted.contains(&case_key("vtuber-shirurori", 350.0)),
+        "negative GT cases must be asserted"
     );
     assert!(
         EXCLUDED_GT_CASES
             .iter()
             .any(|&(id, t, _)| id == "obs-20260209-mkv" && (t - 1106.0).abs() < 1e-9),
         "city map window t=1106 must stay explicitly excluded"
+    );
+    assert!(
+        EXCLUDED_GT_CASES
+            .iter()
+            .any(|&(id, t, _)| id == "obs-20260209-mkv" && (t - 2354.0).abs() < 1e-9),
+        "city map window t=2354 must stay explicitly excluded"
     );
     assert!(expand_video_path("/abs/unknown/video.mp4").is_err());
 }

@@ -88,6 +88,35 @@ pub fn build_rgb_hires_probe_args(video_path: &Path, timestamp_s: f64) -> Vec<Os
     ]
 }
 
+/// Build FFmpeg argv for a single area-scaled `width x height` RGB24 rawvideo frame.
+pub fn build_rgb_scaled_probe_args(
+    video_path: &Path,
+    timestamp_s: f64,
+    width: usize,
+    height: usize,
+) -> Vec<OsString> {
+    let ts = if timestamp_s.is_finite() {
+        timestamp_s.max(0.0)
+    } else {
+        0.0
+    };
+    vec![
+        OsString::from("-threads"),
+        OsString::from("1"),
+        OsString::from("-ss"),
+        OsString::from(format!("{ts}")),
+        OsString::from("-i"),
+        os_path(video_path).into_os_string(),
+        OsString::from("-frames:v"),
+        OsString::from("1"),
+        OsString::from("-vf"),
+        OsString::from(format!("scale={width}:{height}:flags=area,format=rgb24")),
+        OsString::from("-f"),
+        OsString::from("rawvideo"),
+        OsString::from("pipe:1"),
+    ]
+}
+
 /// [`FrameSource`] backed by single-frame FFmpeg subprocess invocations.
 #[derive(Debug, Clone)]
 pub struct FfmpegFrameSource {
@@ -126,6 +155,23 @@ impl FfmpegFrameSource {
             ffmpeg_bin: Some(ffmpeg_bin.into()),
             timeout,
         }
+    }
+
+    /// Return an area-scaled `width x height` RGB24 frame, or `Ok(None)` on failure or invalid args.
+    pub fn probe_rgb_scaled(
+        &self,
+        timestamp_s: f64,
+        width: usize,
+        height: usize,
+    ) -> Result<Option<Vec<u8>>> {
+        if width == 0 || height == 0 || !timestamp_s.is_finite() {
+            return Ok(None);
+        }
+        let Some(expected) = width.checked_mul(height).and_then(|px| px.checked_mul(3)) else {
+            return Ok(None);
+        };
+        let args = build_rgb_scaled_probe_args(&self.video_path, timestamp_s, width, height);
+        self.run_probe(&args, expected)
     }
 
     fn run_probe(&self, args: &[OsString], expected_bytes: usize) -> Result<Option<Vec<u8>>> {
