@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Prepare the synthetic fixture for the headless GUI workflow E2E.
-// Node.js stdlib port of `scripts/e2e/prepare_workflow.py` (Rust CLI cache v5 parity).
+// Node.js stdlib port of `scripts/e2e/prepare_workflow.py` (Rust CLI cache v6 parity).
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -8,9 +8,9 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-// Synced with crates/allaganeye-core/src/config.rs (DETECTION_CACHE_VERSION = 5)
+// Synced with crates/allaganeye-core/src/config.rs (DETECTION_CACHE_VERSION = 6)
 // and crates/allaganeye-core/src/pipeline/cache.rs (MASKED_ALGO_VERSION / VTUBER_ALGO_VERSION).
-export const CACHE_VERSION = 5;
+export const CACHE_VERSION = 6;
 export const MASKED_ALGO_VERSION = 3;
 export const VTUBER_ALGO_VERSION = 7;
 export const DEFAULT_SAMPLE_INTERVAL = 1.0;

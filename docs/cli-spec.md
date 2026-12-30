@@ -204,7 +204,7 @@ verbose モードの UX 目的 (= 情報取得) を優先する設計。silent r
 | `Pass 1` | Pass 1 のサンプル数・暗転フレーム数・所要時間 |
 | `Pass 2` | Pass 2 精密計測の region 数・所要時間 (#366) |
 | `Scorebar` | Scorebar 分類 (match_boundary / in_match / non_fl / unknown) のカウントと所要時間 (#386) |
-| `Filter` | Scorebar 通過後の候補数 → 最終 match 数。`below_min_match_duration` / `other` が 0 より大きい場合のみ内訳を追加出力 (#388)。masked fallback 採用 run では Filter 後に Layer 2 validation (drop/merge) が match 数をさらに変更する。録画途中で開始 / 終了する `unknown` 試合 (Detected には含まれるが Filter "kept" には含まれない) がある場合、内訳の直下に `+ N unknown match (録画途中試合)` 行を出力 (#433) |
+| `Filter` | Scorebar 通過後の候補数 → 最終 match 数。`below_min_match_duration` / `pre_match_leading` / `other` が 0 より大きい場合のみ内訳を追加出力 (#388)。masked fallback 採用 run では Filter 後に Layer 2 validation (drop/merge) が match 数をさらに変更する。録画途中で開始 / 終了する `unknown` 試合 (Detected には含まれるが Filter "kept" には含まれない) がある場合、内訳の直下に `+ N unknown match (録画途中試合)` 行を出力 (#433) |
 | `masked L2 validation` | masked fallback 採用 run のみ。`_validate_match_segments` が 15-probe at-anchor quorum (>=2) 判定で除去した segment 数 (#822) |
 | `masked L2 zero-gap merge` | masked fallback 採用 run のみ。flank flicker 由来の零ギャップ隣接 validated ペアをマージした件数 (#822) |
 | `Timeline (vtuber)` | `--vtuber` 採用 run のみ。V1 scan のプローブ総数と V0 anchor confidence を表示。例: `Timeline (vtuber): 1450 probes, anchor conf 0.62` (#895) |

@@ -13,7 +13,7 @@ pub const SUPPORTED_EXTENSIONS: &[&str] = &[".mp4", ".mkv", ".avi", ".mov"];
 ///
 /// Bumped above Python's `_CACHE_VERSION = 4` per PR 1-1 spec §7.2 so pre-0.5.0
 /// Python caches are never silently reused by the Rust implementation.
-pub const DETECTION_CACHE_VERSION: u32 = 5;
+pub const DETECTION_CACHE_VERSION: u32 = 6;
 
 /// Return `true` if `path` has a supported video extension (case-insensitive).
 pub fn is_supported_extension(path: &Path) -> bool {

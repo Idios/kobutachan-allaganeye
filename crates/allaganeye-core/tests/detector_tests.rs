@@ -8,10 +8,10 @@ use allaganeye_core::ffmpeg_path::{find_ffmpeg, find_ffprobe};
 use allaganeye_core::video::capture_region::{CaptureRegion, RegionTimeline};
 use allaganeye_core::video::detector::{
     decode_chunk_cpu, detect_match_boundaries, detect_match_boundaries_with_hooks,
-    flag_post_match_trailing, plan_cpu_chunks, plan_refine_timestamps, plan_trailing_probe_points,
-    probe_single_frame_brightness, refine_blackout_regions, scan_cpu, scan_cpu_with_runner,
-    CpuChunkDecodeParams, CpuScanOptions, DetectCallbacks, DetectHooks, DetectOptions,
-    CPU_CHUNK_CAP,
+    drop_pre_match_leading, flag_post_match_trailing, plan_cpu_chunks, plan_leading_probe_points,
+    plan_refine_timestamps, plan_trailing_probe_points, probe_single_frame_brightness,
+    refine_blackout_regions, scan_cpu, scan_cpu_with_runner, CpuChunkDecodeParams, CpuScanOptions,
+    DetectCallbacks, DetectHooks, DetectOptions, CPU_CHUNK_CAP,
 };
 use allaganeye_core::video::detector_alg::{generate_timestamps, DetectionStats, MatchBoundary};
 use allaganeye_core::video::frame_source::SyntheticFrameSource;
@@ -209,6 +209,124 @@ fn refine_and_trailing_edge_cases() {
     let flagged = flag_post_match_trailing(vec![seg(0.0, 400.0, "fl_match"), seg(405.0, 1000.0, "unknown")], &false_src, 1000.0, 300.0, Some(&mut st));
     assert_eq!(flagged[1].post_match, Some(true));
     assert_eq!(st.filter_drops.unwrap().get("post_match_trailing"), Some(&1));
+}
+
+#[test]
+fn leading_probe_points_and_drop_pre_match_leading_guards() {
+    assert!(plan_leading_probe_points(10.0, 10.0, 300.0).is_empty());
+    assert!(plan_leading_probe_points(10.0, 5.0, 300.0).is_empty());
+    assert!(plan_leading_probe_points(f64::NAN, 10.0, 300.0).is_empty());
+    assert!(plan_leading_probe_points(0.0, 10.0, 0.0).is_empty());
+    assert!(plan_leading_probe_points(0.0, f64::from_bits(1), 300.0).is_empty());
+    assert_eq!(plan_leading_probe_points(0.0, 2.0, 300.0), vec![1.0]);
+    assert_eq!(plan_leading_probe_points(0.0, 2.5, 300.0), vec![1.25]);
+    assert_eq!(plan_leading_probe_points(0.0, 10.0, 300.0), vec![1.0, 9.0]);
+
+    // 22m lobby: step <= 150s -> 10 points; 3h lobby: max adjacent gap <= 150s.
+    let lobby_22m = plan_leading_probe_points(0.0, 1325.0, 300.0);
+    assert_eq!(lobby_22m.len(), 10);
+    assert!(lobby_22m.windows(2).all(|w| w[0] < w[1] && w[1] - w[0] <= 150.0 + 1e-6));
+    let lobby_3h = plan_leading_probe_points(0.0, 10800.0, 300.0);
+    assert!(lobby_3h.len() >= 70);
+    assert!(lobby_3h.windows(2).all(|w| w[0] < w[1] && w[1] - w[0] <= 150.0 + 1e-6));
+    assert!(lobby_3h.iter().all(|&t| t > 0.0 && t < 10800.0));
+    // Large finite timestamps terminate cleanly without looping forever.
+    let large_pts = plan_leading_probe_points(1e18, 1e18 + 200.0, 300.0);
+    assert!(!large_pts.is_empty() && large_pts.len() <= 3 && large_pts.windows(2).all(|w| w[0] < w[1]));
+
+    let seg = |s: f64, e: f64, ty: &str| MatchBoundary {
+        start: s,
+        end: e,
+        match_type: ty.into(),
+        post_match: None,
+    };
+    let false_src = SyntheticFrameSource::new().with_rgb_hires(|_| Ok(Some(V2_FALSE_FRAME.clone())));
+    let true_src = SyntheticFrameSource::new().with_rgb_hires(|_| Ok(Some(V2_TRUE_FRAME.clone())));
+    let none_src = SyntheticFrameSource::new();
+    let err_src = SyntheticFrameSource::new()
+        .with_rgb_hires(|_| Err(AllaganEyeError::video_processing("decode failed")));
+    let one_true_src = SyntheticFrameSource::new().with_rgb_hires(|t| {
+        Ok(Some(if (t - 1.0).abs() < 1e-6 {
+            V2_TRUE_FRAME.clone()
+        } else {
+            V2_FALSE_FRAME.clone()
+        }))
+    });
+
+    // Guards: single segment, already fl_match, start >= 1.0 / < 0.0 / NaN, no subsequent fl_match.
+    let mut st = DetectionStats {
+        filter_unknown: Some(2),
+        ..Default::default()
+    };
+    assert_eq!(drop_pre_match_leading(vec![seg(0.0, 1000.0, "unknown")], &false_src, 300.0, Some(&mut st)).len(), 1);
+    assert_eq!(drop_pre_match_leading(vec![seg(0.0, 400.0, "fl_match"), seg(405.0, 1000.0, "fl_match")], &false_src, 300.0, Some(&mut st)).len(), 2);
+    assert_eq!(drop_pre_match_leading(vec![seg(1.0, 400.0, "unknown"), seg(405.0, 1000.0, "fl_match")], &false_src, 300.0, Some(&mut st)).len(), 2);
+    assert_eq!(drop_pre_match_leading(vec![seg(-0.5, 400.0, "unknown"), seg(405.0, 1000.0, "fl_match")], &false_src, 300.0, Some(&mut st)).len(), 2);
+    assert_eq!(drop_pre_match_leading(vec![seg(f64::NAN, 400.0, "unknown"), seg(405.0, 1000.0, "fl_match")], &false_src, 300.0, Some(&mut st)).len(), 2);
+    assert_eq!(drop_pre_match_leading(vec![seg(0.0, 400.0, "unknown"), seg(405.0, 1000.0, "unknown")], &false_src, 300.0, Some(&mut st)).len(), 2);
+    assert!(st.filter_drops.is_none());
+    assert_eq!(st.filter_unknown, Some(2));
+
+    // Mid-match leading (all true or single true), None, and Err are preserved (fail-safe).
+    let sample = vec![seg(0.0, 400.0, "unknown"), seg(405.0, 1000.0, "fl_match")];
+    assert_eq!(drop_pre_match_leading(sample.clone(), &true_src, 300.0, Some(&mut st)).len(), 2);
+    assert_eq!(drop_pre_match_leading(sample.clone(), &one_true_src, 300.0, Some(&mut st)).len(), 2);
+    assert_eq!(drop_pre_match_leading(sample.clone(), &none_src, 300.0, Some(&mut st)).len(), 2);
+    assert_eq!(drop_pre_match_leading(sample.clone(), &err_src, 300.0, Some(&mut st)).len(), 2);
+    assert!(st.filter_drops.is_none());
+
+    // Confirmed pre-match lobby before fl_match is dropped and stats updated.
+    let dropped = drop_pre_match_leading(sample, &false_src, 300.0, Some(&mut st));
+    assert_eq!(dropped.len(), 1);
+    assert_eq!(dropped[0].match_type, "fl_match");
+    assert_eq!(st.filter_drops.unwrap().get("pre_match_leading"), Some(&1));
+    assert_eq!(st.filter_unknown, Some(1));
+
+    // Pipeline integration: standard drops leading + flags trailing; keep_trailing keeps trailing;
+    // masked fallback (returning None) keeps leading.
+    let cpu = |_: &_, _: Option<&mut dyn FnMut(usize, usize, usize)>| {
+        Ok(vec![(0.0, 100.0), (500.0, 10.0), (1000.0, 10.0), (1590.0, 100.0)])
+    };
+    let src = SyntheticFrameSource::new()
+        .with_gray(|t| {
+            let dark = (499.0..=502.0).contains(&t) || (999.0..=1002.0).contains(&t);
+            Ok(Some(vec![if dark { 5u8 } else { 100u8 }; FRAME_SIZE]))
+        })
+        .with_rgb_hires(|t| {
+            Ok(Some(if t > 502.0 && t < 999.0 { V2_TRUE_FRAME.clone() } else { V2_FALSE_FRAME.clone() }))
+        });
+    let no_masked = |_: &DetectOptions, _: &[(f64, f64)], _: Option<&mut DetectionStats>| None;
+    let base_opts = || {
+        let mut o = DetectOptions::new("v.mp4");
+        o.duration_hint = Some(1600.0);
+        o.sample_interval = 10.0;
+        o.min_match_duration = 300.0;
+        o.src_resolution = Some((1920, 1080));
+        o
+    };
+    let hooks = DetectHooks {
+        frame_source: Some(&src),
+        cpu_scanner: Some(&cpu),
+        masked_fallback: Some(&no_masked),
+        ..DetectHooks::default()
+    };
+    let std_segs = detect_match_boundaries_with_hooks(&base_opts(), None, &mut DetectCallbacks::default(), &hooks).unwrap();
+    assert_eq!(std_segs.len(), 2);
+    assert_eq!(std_segs[0].match_type, "fl_match");
+    assert_eq!(std_segs[1].post_match, Some(true));
+
+    let mut kt_opts = base_opts();
+    kt_opts.keep_trailing = true;
+    let kt_segs = detect_match_boundaries_with_hooks(&kt_opts, None, &mut DetectCallbacks::default(), &hooks).unwrap();
+    assert_eq!(kt_segs.len(), 2);
+    assert_eq!(kt_segs[0].match_type, "fl_match");
+    assert_eq!(kt_segs[1].post_match, None);
+
+    let mut m_opts = base_opts();
+    m_opts.masked = true;
+    let m_segs = detect_match_boundaries_with_hooks(&m_opts, None, &mut DetectCallbacks::default(), &hooks).unwrap();
+    assert_eq!(m_segs.len(), 3);
+    assert_eq!(m_segs[0].match_type, "unknown");
 }
 
 proptest! {

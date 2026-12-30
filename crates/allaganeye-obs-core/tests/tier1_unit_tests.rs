@@ -1398,14 +1398,12 @@ fn finalize_live_boundaries_fallback_merge_non_fl_and_post_match() {
     let no_dark: Vec<(f64, f64)> = (0..=200).map(|i| (i as f64 * 0.25, 100.0)).collect();
     assert!(finalize_live_boundaries(&no_dark, &sb_trace, 50.0, &cfg).is_none());
 
-    // Valid lobby segment (0..10s) + FL match (12..30s) + trailing non-FL post_match segment (32..50s).
+    // Pre-match lobby (0..10s, scorebar=false) is dropped; FL match (12..30s) + trailing post_match (32..50s) remain.
     let segs = finalize_live_boundaries(&b_trace, &sb_trace, 50.0, &cfg).unwrap();
-    assert_eq!(segs.len(), 3);
-    assert_eq!(segs[0].match_type, "unknown");
-    assert_eq!(segs[0].post_match, None);
-    assert_eq!(segs[1].match_type, "fl_match");
-    assert_eq!(segs[2].match_type, "unknown");
-    assert_eq!(segs[2].post_match, Some(true));
+    assert_eq!(segs.len(), 2);
+    assert_eq!(segs[0].match_type, "fl_match");
+    assert_eq!(segs[1].match_type, "unknown");
+    assert_eq!(segs[1].post_match, Some(true));
 
     // Non-FL video (all scorebar=false) drops non_fl blackouts -> 1 unknown segment (CLI parity).
     let all_false: Vec<(f64, bool)> = (0..=50).map(|i| (i as f64, false)).collect();
@@ -1669,6 +1667,55 @@ fn finalize_live_boundaries_rejects_sparse_scorebar_and_guards_merge_and_post_ma
     let fin = finalize_live_boundaries_with_trace(&dup_b, &sb_full, 50.0, &cfg).unwrap();
     assert!((fin.sample_interval_s - 0.25).abs() < 1e-9);
     assert!(fin.cleaned_brightness.windows(2).all(|w| w[1].0 - w[0].0 > 1e-6));
+
+    // Leading segment with a single positive scorebar sample (mid-match) is preserved.
+    let mut sb_lead_true = sb_full.clone();
+    sb_lead_true[3] = (3.0, true);
+    let kept_lead = finalize_live_boundaries(&b_trace, &sb_lead_true, 50.0, &cfg).unwrap();
+    assert_eq!(kept_lead.len(), 3);
+    assert_eq!(kept_lead[0].match_type, "unknown");
+
+    // Leading segment with a head hole omitting 0..=2s (starts at 3.0s <= 5s cover check; nearest to 1.0s is 2.0s > 1.5s away).
+    let sb_lead_hole: Vec<(f64, bool)> = (3..=50)
+        .map(|s| (s as f64, s > 12 && s < 30))
+        .collect();
+    let kept_hole = finalize_live_boundaries(&b_trace, &sb_lead_hole, 50.0, &cfg).unwrap();
+    assert_eq!(kept_hole.len(), 3);
+    assert_eq!(kept_hole[0].match_type, "unknown");
+
+    // 22-minute pre-match lobby (0..1325s, scorebar=false) + 1 FL match (1325..2325s) drops the lobby.
+    let def_cfg = LiveDetectorConfig::default();
+    let b_lobby: Vec<(f64, f64)> = (0..=(2330 * 4))
+        .map(|i| {
+            let t = i as f64 * 0.25;
+            let b = if (1324.0..=1326.0).contains(&t) || (2324.0..=2326.0).contains(&t) { 2.0 } else { 100.0 };
+            (t, b)
+        })
+        .collect();
+    let sb_lobby: Vec<(f64, bool)> = (0..=2330)
+        .map(|s| (s as f64, (1327..=2323).contains(&s)))
+        .collect();
+    let real_like = finalize_live_boundaries(&b_lobby, &sb_lobby, 2330.0, &def_cfg).unwrap();
+    assert_eq!(real_like.len(), 1);
+    assert_eq!(real_like[0].match_type, "fl_match");
+
+    // Short leading segment (min_match_duration_s = 1.5, first.end <= 2.0) handled cleanly.
+    let short_cfg = LiveDetectorConfig {
+        min_match_duration_s: 1.5,
+        min_blackout_duration_s: 1.5,
+        ..Default::default()
+    };
+    let b_short: Vec<(f64, f64)> = (0..=(20 * 4))
+        .map(|i| {
+            let t = i as f64 * 0.25;
+            let b = if (1.0..=3.0).contains(&t) || (10.0..=12.0).contains(&t) { 2.0 } else { 100.0 };
+            (t, b)
+        })
+        .collect();
+    let sb_short: Vec<(f64, bool)> = (0..=20).map(|s| (s as f64, (3..=10).contains(&s))).collect();
+    let short_segs = finalize_live_boundaries(&b_short, &sb_short, 20.0, &short_cfg).unwrap();
+    assert_eq!(short_segs.len(), 2);
+    assert_eq!(short_segs[0].match_type, "fl_match");
 }
 
 #[test]

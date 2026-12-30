@@ -686,6 +686,85 @@ pub fn plan_trailing_probe_points(start: f64, end: f64, min_match_duration: f64)
     pts.into_iter().filter(|&p| p > start).collect()
 }
 
+/// Compute evenly spaced probe timestamps across a leading `unknown` segment,
+/// capping spacing to `<= min_match_duration * 0.5` (within `2.0..=150.0` seconds).
+pub fn plan_leading_probe_points(start: f64, end: f64, min_match_duration: f64) -> Vec<f64> {
+    if !start.is_finite()
+        || !end.is_finite()
+        || !min_match_duration.is_finite()
+        || end <= start
+        || min_match_duration <= 0.0
+    {
+        return Vec::new();
+    }
+    let span = end - start;
+    if !span.is_finite() {
+        return Vec::new();
+    }
+    if span <= 3.0 {
+        let mid = start + span * 0.5;
+        return if mid > start && mid < end {
+            vec![mid]
+        } else {
+            Vec::new()
+        };
+    }
+    let lo = start + 1.0;
+    let hi = end - 1.0;
+    let inner = hi - lo;
+    let step = (min_match_duration * 0.5).clamp(2.0, 150.0);
+    let mut pts = vec![lo];
+    let intervals = (inner / step).floor();
+    if intervals.is_finite() && intervals > 0.0 && intervals <= 10_000.0 {
+        for i in 1..=(intervals as usize) {
+            let t = lo + step * (i as f64);
+            if t < hi - 1e-6 && pts.last().is_none_or(|&prev| t > prev) {
+                pts.push(t);
+            }
+        }
+    }
+    if pts.last().is_none_or(|&prev| hi - prev > 1e-6) {
+        pts.push(hi);
+    }
+    pts
+}
+
+/// Drop a leading `unknown` segment when a later `fl_match` confirms V2 works and every
+/// leading probe returns `Some(false)` (preserves mid-match starts and `None` probes).
+pub fn drop_pre_match_leading(
+    mut segments: Vec<MatchBoundary>,
+    source: &dyn FrameSource,
+    min_match_duration: f64,
+    stats: Option<&mut DetectionStats>,
+) -> Vec<MatchBoundary> {
+    if segments.len() < 2
+        || segments[0].match_type != "unknown"
+        || !(0.0..1.0).contains(&segments[0].start)
+        || !segments[1..].iter().any(|m| m.match_type == "fl_match")
+    {
+        return segments;
+    }
+    let pts = plan_leading_probe_points(segments[0].start, segments[0].end, min_match_duration);
+    if pts.is_empty() {
+        return segments;
+    }
+    for probe_at in pts {
+        let raw = source.probe_rgb_hires(probe_at).ok().flatten();
+        if has_scorebar_v2(raw.as_deref()) != Some(false) {
+            return segments;
+        }
+    }
+    segments.remove(0);
+    if let Some(st) = stats {
+        let drops = st.filter_drops.get_or_insert_with(BTreeMap::new);
+        *drops.entry("pre_match_leading".into()).or_insert(0) += 1;
+        if let Some(u) = &mut st.filter_unknown {
+            *u = u.saturating_sub(1);
+        }
+    }
+    segments
+}
+
 /// Non-destructively flag a trailing `unknown` segment as `post_match = Some(true)` when all
 /// early-window V2 scorebar probes return `Some(false)` (`#797`, `#805`).
 pub fn flag_post_match_trailing(
@@ -1118,7 +1197,7 @@ pub fn detect_match_boundaries_with_hooks(
     }
 
     let effective_min = options.min_blackout_duration.min(REFINED_MIN_BLACKOUT);
-    let segments = filter_and_extract_segments(
+    let mut segments = filter_and_extract_segments(
         &refined_regions,
         duration_hint,
         options.min_match_duration,
@@ -1126,14 +1205,24 @@ pub fn detect_match_boundaries_with_hooks(
         region_classifications.as_deref(),
         stats.as_deref_mut(),
     );
-    if options.src_resolution.is_some() && !options.vtuber && !options.keep_trailing {
-        return Ok(flag_post_match_trailing(
-            segments,
-            source,
-            duration_hint,
-            options.min_match_duration,
-            stats,
-        ));
+    if options.src_resolution.is_some() && !options.vtuber {
+        if !options.masked {
+            segments = drop_pre_match_leading(
+                segments,
+                source,
+                options.min_match_duration,
+                stats.as_deref_mut(),
+            );
+        }
+        if !options.keep_trailing {
+            segments = flag_post_match_trailing(
+                segments,
+                source,
+                duration_hint,
+                options.min_match_duration,
+                stats,
+            );
+        }
     }
     Ok(segments)
 }
