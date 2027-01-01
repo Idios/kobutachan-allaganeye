@@ -132,7 +132,7 @@ jobs:
       # バージョンは exact pin。本 action は moving major tag (v5 等) を発行して
       # おらず v5.0.0 のような完全版タグしか無いため、更新は手動 bump が必要。
       - name: Dependency Review
-        uses: actions/dependency-review-action@v5.0.0
+        uses: actions/dependency-review-action@v5.0.1
         with:
           # moderate 以上で fail。動機となった serde_with は medium だったので
           # high では取りこぼす。npm audit の `--audit-level=high` より厳しいが、
